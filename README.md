@@ -110,6 +110,8 @@ You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one stic
 | C | Quick melee |
 | Left click or F | Fire, or lunge with the sword |
 
+Each ranged weapon has its own sight. Try **Q** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the sniper has a graduated 4× scope. The sword stays unzoomed.
+
 On touch screens use the swap, reload, zoom, camera and grenade selector buttons. Tap a pickup prompt to collect it. The grenade and crossed swords buttons trigger a throw and quick melee.
 
 ## Host an online game

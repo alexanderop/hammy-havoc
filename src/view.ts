@@ -1,3 +1,4 @@
+import { Zoom, sights } from './zoom'
 import { optics } from './optics'
 import { ship, podZ, overGap } from './shipLayout'
 import { novaCamera } from './princess'
@@ -104,6 +105,7 @@ const poses: Record<Weapon, Pose> = {
 }
 export class View {
   scene = new T.Scene()
+  zoom = new Zoom()
   lens = new T.PerspectiveCamera(67, 1, 0.05, 190)
   renderer: T.WebGLRenderer
   pilots = new Map<
@@ -256,8 +258,26 @@ export class View {
       this.lens.fov = fov
     }
     const me = state.players[this.id]
-    const { eye, focus } = camera({ ...me, yaw: view.yaw, pitch: view.pitch }, this.blocks)
     const ride = state.vehicles[me.ride]
+    const active = me.slots[me.slot].kind
+    const sight = sights[active]
+    const wasAiming = this.zoom.aiming
+    const disabled = !!(ride || me.dead || state.campaign?.rescued || state.winner >= 0)
+    this.zoom.advance(active, me.zoom, dt, disabled)
+    const zoom = this.zoom.amount
+    if (this.zoom.aiming !== wasAiming && !disabled && sight.pitch) {
+      if (this.zoom.aiming) tone(sight.pitch * 0.48, sight.enter, sight.pitch, 0.033, 'triangle')
+      else tone(sight.pitch, sight.exit, sight.pitch * 0.45, 0.02)
+    }
+    const { eye, focus } = camera(
+      { ...me, yaw: view.yaw, pitch: view.pitch, zoom: zoom === 1 },
+      this.blocks,
+    )
+    if (zoom && zoom < 1 && !me.first) {
+      eye.x += (focus.x - eye.x) * zoom
+      eye.y += (focus.y - eye.y) * zoom
+      eye.z += (focus.z - eye.z) * zoom
+    }
     const movement = this.pilots.get(me.id)?.motion
     const deck = this.deck
     deck?.advance(me, dt, view.yaw)
@@ -269,17 +289,15 @@ export class View {
     const lean = deck?.lean ?? 0
     const lift = deck?.lift ?? 0
     this.lens.position.copy(vec(eye))
-    if (!me.zoom) this.lens.position.y += deck?.offset ?? -impact * 0.115
-    const active = me.slots[me.slot].kind
+    this.lens.position.y += (deck?.offset ?? -impact * 0.115) * (1 - zoom)
     const rescueTime = state.campaign?.rescued ?? 0
     const reveal = T.MathUtils.smoothstep(rescueTime, 0, 0.87)
     const boost =
       ride?.kind === 'plane' && ride.boost
         ? 10
         : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
-    const targetFov =
-      ((this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost) /
-      (me.zoom ? gear[active].zoom : 1)
+    const targetFov = (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
+    this.lens.zoom = this.zoom.power
     this.lens.fov += (targetFov - this.lens.fov) * Math.min(1, dt * 10)
     this.lens.updateProjectionMatrix()
     // Place the main kick in the hand rig. Keep the camera close to the aim ray.
@@ -296,9 +314,9 @@ export class View {
     this.lastPitch = view.pitch
     this.lens.rotation.order = 'YXZ'
     this.lens.rotation.set(
-      view.pitch + recoil * (me.zoom ? 0.002 : 0.007) - (deck ? 0 : impact * 0.015),
+      view.pitch + recoil * (0.007 - 0.005 * zoom) - (deck ? 0 : impact * 0.015 * (1 - zoom)),
       -view.yaw,
-      me.zoom ? 0 : -0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01),
+      (1 - zoom) * (-0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01)),
     )
 
     // Keep the first-person perspective while lowering the hands to see Nova.
@@ -322,7 +340,7 @@ export class View {
     this.swing = Math.max(0, this.swing - dt)
     const kick = Math.sin((this.swing * Math.PI) / 0.32),
       moving = Math.min(1, Math.hypot(me.v.x, me.v.z) / 6)
-    fp.visible = me.first && !me.zoom && !me.dead && reveal < 1
+    fp.visible = me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
     if (!me.dead && !ride) {
       if (me.dash > this.dash || (me.jet && !this.jet)) sound('boost', 0.32)
       if (deck) {
@@ -410,6 +428,22 @@ export class View {
         recoil * this.roll * 1.6 -
         0.23 * impact,
     )
+    if (zoom) {
+      // Shoulder the carbine and shotgun. Lift the other rigs into the sight
+      // line, then clear the glass as the visor takes over.
+      const rise = Math.sin(zoom * Math.PI)
+      fp.position.x *= 1 - zoom
+      fp.rotation.y *= 1 - zoom
+      fp.rotation.z *= 1 - zoom
+      fp.position.y += rise * 0.028
+      if (sight.open) {
+        fp.position.y += zoom * (active === 'pulse' ? 0.008 : 0.004)
+        fp.position.z -= zoom * 0.038
+      } else {
+        fp.position.y -= zoom * zoom * 0.3
+        fp.rotation.x -= zoom * zoom * 0.38
+      }
+    }
     this.lens.updateMatrixWorld()
     this.effects.update(dt, this.lens, fp, view.yaw)
     this.padLabels = []

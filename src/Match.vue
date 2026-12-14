@@ -19,6 +19,7 @@ import {
   Check,
   Trophy,
 } from '@lucide/vue'
+import ZoomSight from './ZoomSight.vue'
 import CampaignHud from './CampaignHud.vue'
 import { AlienCalls, voicePosition, type AlienCall } from './alienCalls'
 import { novaSpeech } from './novaSpeech'
@@ -169,6 +170,7 @@ const pending = new Set<string>()
 const bearing = ref(0)
 const dangerUntil = ref(0)
 const hitIndex = ref(0)
+const zoomAmount = ref(0)
 const onTarget = ref(false)
 const kick = ref(0)
 let firedAt = -1000
@@ -242,8 +244,7 @@ const zonePin = computed(() => {
 const room = computed(() => options.value.room)
 const live = () => !paused.value && !done.value && !!view
 function mouseAim(x: number, y: number) {
-  const sensitivity =
-    props.sensitivity / (me.value?.zoom && active.value ? gear[active.value.kind].zoom : 1)
+  const sensitivity = props.sensitivity / (view?.zoom.power ?? 1)
   control.yaw += x * 0.000029 * sensitivity
   control.pitch = clamp(control.pitch - y * 0.000029 * sensitivity, -1.23, 1.12)
 }
@@ -397,8 +398,9 @@ function update(now: number) {
   control.fly = held('Space')
   control.fire = firing || held('KeyF')
   control.dash = held('ShiftLeft') || held('ShiftRight')
-  control.yaw += axis('ArrowRight', 'ArrowLeft') * dt * 2.7
-  control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.7, -1.23, 1.12)
+  const aimStep = dt / view.zoom.power
+  control.yaw += axis('ArrowRight', 'ArrowLeft') * aimStep * 2.7
+  control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * aimStep * 1.7, -1.23, 1.12)
   if (game) {
     acc += dt
     game.inputs[0] = control
@@ -536,6 +538,7 @@ function update(now: number) {
   const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
   const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
   labels.value = view.draw(snapshot, control, dt, now / 1000, speech, linkFrame.value)
+  zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
   state.value = {
     ...snapshot,
@@ -685,9 +688,14 @@ onUnmounted(() => {
         {{ label.name }}
       </div>
       <div v-if="me.warp" class="warp-flash" :style="{ opacity: me.warp }"></div>
-      <div v-if="me.zoom && active.kind === 'sniper'" class="scope" aria-label="Sniper scope">
-        <span>4×</span>
-      </div>
+      <ZoomSight
+        v-if="zoomAmount"
+        :kind="active.kind"
+        :amount="zoomAmount"
+        :ammo="active.ammo"
+        :kick="kick"
+        :on-target="onTarget"
+      />
       <button v-if="pad" class="pickup" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd
         >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
@@ -752,7 +760,7 @@ onUnmounted(() => {
         </svg>
         <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
           <g
-            v-if="!me.zoom || active.kind !== 'sniper'"
+            :opacity="1 - zoomAmount"
             :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
             class="brackets"
           >
@@ -761,7 +769,7 @@ onUnmounted(() => {
               <path d="M40 11 V17" />
             </g>
           </g>
-          <circle cx="40" cy="40" r="1.9" fill="white" stroke="none" />
+          <circle :opacity="1 - zoomAmount" cx="40" cy="40" r="1.9" fill="white" stroke="none" />
           <path
             v-if="hit"
             :key="hitIndex"

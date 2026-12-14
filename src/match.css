@@ -455,29 +455,6 @@
   min-width: 0;
   color: white;
 }
-.scope {
-  position: absolute;
-  width: min(78vw, 78vh);
-  aspect-ratio: 1;
-  border: 3rem solid #97ffeb;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
-  box-shadow:
-    0 0 0 100vmax #031330d9,
-    inset 0 0 48rem #1bcffd72;
-  border-radius: 50%;
-  background:
-    linear-gradient(to right, transparent 49.9%, #1125428a 50%, transparent 50.15%),
-    linear-gradient(transparent 49.9%, #1125428a 50%, transparent 50.15%);
-}
-.scope span {
-  position: absolute;
-  left: 52%;
-  top: 53%;
-  color: white;
-  text-shadow: 0 1px 3px #162241;
-}
 .touchkit {
   display: flex;
   position: absolute;
