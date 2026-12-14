@@ -218,8 +218,10 @@ function radio(now: number) {
   if (next.id !== lastLine && (!comms.value || next.id < 6 || next.id === 7)) {
     lastLine = next.id
     comms.value = next
-    lineStart = now
-    lineEnd = now + next.duration
+    // A cold shader compile can outlast the first subtitle. Keep the radio
+    // channel until decode completes, with a fallback for a stalled fetch.
+    lineStart = performance.now()
+    lineEnd = lineStart + 10000
     tone(1120, 0.1, 1570, 0.042)
     void announce('line' + next.id, undefined, true).then(() => {
       if (comms.value === next) {

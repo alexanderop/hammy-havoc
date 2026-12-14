@@ -35,6 +35,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
     }
     const start = flight ? 'Launch shuttle' : scene === 'Starfall' ? 'Campaign' : 'Start Match'
     await page.getByRole('button', { name: start, exact: true }).click()
+    if (scene === 'Starfall') await page.getByRole('button', { name: 'Skip intro' }).click()
     await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15000 })
     if (ctf) {
       await expect(page.getByLabel('Capture the Flag')).toBeVisible()

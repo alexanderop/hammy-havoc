@@ -76,6 +76,10 @@ The Skitter, Wraith and Titan use original articulated Three.js rigs. Each speci
 
 ## Starfall Rescue
 
+[The royal convoy ambush](public/film/starfall.mp4) is an original 26.5-second opening film. The camera moves from a wide convoy shot to Nova’s distress call and the Ranger’s cockpit. The pacing references the [orbital opening of The Pillar of Autumn](https://www.halopedia.org/Pillar_of_Autumn_%28Halo%3A_Combat_Evolved_level%29) and the [boarding sequence in Warship Gbraakon](https://www.halopedia.org/Warship_Gbraakon).
+
+The 636 frames were rendered offline in Three.js using the game’s orbital sky, shuttle, carrier, Titan, Reef Ranger and Princess Nova rigs. The convoy, rotating containment field, cockpit and title sequence were staged for the film. Four new Qwen3-TTS VoiceDesign recordings accompany the original score and synthesized flight effects. Nova’s mouth follows the speech amplitude. The MP4 contains the complete stereo mix. Turning off campaign music uses the synchronized dialogue and effects in `public/film/voices.mp3`. Captions follow the video clock in `src/CampaignIntro.vue`.
+
 The ship, orbital sky, moving doors, cryo tanks, reactor, rescue pod and Princess Nova are original procedural models and textures. Nova uses the game's hamster face rig. The captain and princess deliver eight original English lines synthesized locally with Qwen3-TTS VoiceDesign. The clips have radio filtering and are bundled with the game. No live speech service is required.
 
 [Listen to the captain and Nova](Starfall-Radio.mp3).

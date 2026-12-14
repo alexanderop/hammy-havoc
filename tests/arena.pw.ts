@@ -412,15 +412,15 @@ test('Sunspire Basin keeps its extended dimensions in an online room', async ({ 
   expect(errors).toEqual([])
 })
 
-test('Campaign drops straight into combat and resumes the saved ship compartment', async ({
-  page,
-}) => {
+test('Campaign skips the intro and resumes the saved ship compartment', async ({ page }) => {
   test.setTimeout(80000)
   const errors = renderingErrors(page)
   await traceVoicePlayback(page)
   await page.goto('/')
   await page.evaluate(() => localStorage.setItem('announcer', 'off'))
   await button(page, 'Campaign').click()
+  await expect(button(page, 'Skip intro')).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.locator('body')).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18000 })
   await expect(page.getByRole('img', { name: 'Princess Nova video feed' })).toBeHidden()
   await expect(page.getByText(/Ranger, rescue Princess Nova from the aliens!/)).toBeVisible()
@@ -474,6 +474,7 @@ test('alien voices follow the captain and pause with the campaign', async ({ pag
   await traceVoicePlayback(page)
   await page.goto('/')
   await button(page, 'Campaign').click()
+  await button(page, 'Skip intro').click()
   const playback = page.locator('body')
   await expect(playback).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18000 })
   const line = page.getByRole('status').filter({ hasText: /Skitter|Wraith/ })
@@ -492,6 +493,7 @@ test('Starfall starts the score together and rewards an opening dash', async ({ 
   await traceVoicePlayback(page)
   await page.goto('/')
   await button(page, 'Campaign').click()
+  await button(page, 'Skip intro').click()
   await expect(page.locator('body')).toHaveAttribute(
     'data-music',
     'orbital.mp3pursuit.mp3crown.mp3',
@@ -518,6 +520,11 @@ test('campaign music can be muted without cutting off the captain', async ({ pag
   await expect(button(page, 'Campaign music off')).toBeVisible()
   await button(page, 'Done').click()
   await button(page, 'Campaign').click()
+  await expect(page.locator('video')).toHaveJSProperty('muted', true)
+  await expect
+    .poll(() => page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime))
+    .toBeGreaterThan(0)
+  await button(page, 'Skip intro').click()
   await expect(page.locator('body')).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18000 })
   await expect(page.locator('body')).not.toHaveAttribute('data-music', /.+/)
 })

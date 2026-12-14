@@ -34,7 +34,11 @@ Approach the lit console near the inner end of either steel bridge. Press **E** 
 
 ## Alien campaign
 
-Choose **Campaign** to board the Starfall in first person and rescue Princess Nova from the aliens. The captain and Princess Nova speak over the radio, with subtitles even when sound is muted. The lobby's Announcer switch controls competitive callouts separately. If you enter directly at `/?campaign`, click the arena to enable audio and capture the mouse.
+Choose **Campaign** to board the Starfall in first person and rescue Princess Nova from the aliens. A new run opens with [the royal convoy ambush](public/film/starfall.mp4). Press **Esc** or choose **Skip intro** to go straight to the airlock. You can pause the film with Space or the on-screen control. If your browser blocks automatic playback, choose **Play intro**.
+
+Resuming a saved run or retrying a room skips the movie. **Settings → Replay campaign intro** plays it without changing your checkpoint.
+
+The captain and Princess Nova speak over the radio, with subtitles even when sound is muted. The lobby's Announcer switch controls competitive callouts separately. If you enter directly at `/?campaign`, click the arena to enable audio and capture the mouse.
 
 Listen for the aliens between transmissions. Skitters warn one another and scatter when a leader falls. Wraiths bank into low passes. A Titan raises its arms before a shockwave. The voices follow the speaker in stereo and the captions stay on when you mute the game.
 

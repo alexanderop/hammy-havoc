@@ -42,10 +42,11 @@ import {
   type Options,
   type Checkpoint,
 } from './catalog'
+import CampaignIntro from './CampaignIntro.vue'
 import { teamRosterSize } from './flags'
 import { missions, rescueId } from './encounters'
 import { playerCount, minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
-import { tone, announce, calls, stopAnnouncer } from './audio'
+import { tone, announce, calls, prepareRadio, stopAnnouncer } from './audio'
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
 const EscapeRun = defineAsyncComponent(() => import('./EscapeRun.vue'))
 const Match = defineAsyncComponent(() => import('./Match.vue'))
@@ -128,6 +129,7 @@ function close() {
   overlay.value = ''
 }
 const checkpoint = ref(saved('starfallRoom', missions[rescueId].stages.length - 1))
+const intro = ref<'campaign' | 'replay'>()
 const flight = ref(false)
 const standalone = ref(false)
 const sector = ref(saved('starfallFlight', 2))
@@ -154,6 +156,7 @@ function finishFlight() {
   sector.value = 0
   pendingEscape.value = false
   localStorage.removeItem('starfallFlight')
+  localStorage.removeItem('starfallIntro')
   localStorage.removeItem('flightRings')
   localStorage.removeItem('flightKills')
   save({ mission: rescueId, stage: 0 })
@@ -164,7 +167,23 @@ function restartFromFlight() {
 }
 function campaign() {
   if (pendingEscape.value) launchFlight()
-  else launch()
+  else if (checkpoint.value === 0 && !localStorage.starfallIntro) {
+    prepareRadio(0)
+    intro.value = 'campaign'
+    void import('./Match.vue')
+  } else launch()
+}
+function replayIntro() {
+  stopPreview()
+  intro.value = 'replay'
+}
+function finishIntro() {
+  const startCampaign = intro.value === 'campaign'
+  intro.value = undefined
+  if (startCampaign) {
+    localStorage.starfallIntro = 'seen'
+    launch()
+  }
 }
 const deployment = ref<Options>()
 const sequence = ref(0)
@@ -190,6 +209,7 @@ function launch(
 ) {
   flight.value = false
   close()
+  if (spot.mission === rescueId) prepareRadio(spot.stage)
   save(spot)
   sequence.value++
   deployment.value = {
@@ -260,7 +280,7 @@ function previewCall(index: number) {
   if (preview.value) void announce(preview.value, () => previewCall(index + 1))
 }
 function escape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !playing.value) {
+  if (e.key === 'Escape' && !playing.value && !intro.value) {
     if (overlay.value) close()
     else page.value = 'Play'
   }
@@ -273,7 +293,8 @@ async function fullscreen() {
 }
 </script>
 <template>
-  <template v-if="playing"
+  <CampaignIntro v-if="intro" :muted="muted" :music="music" @finish="finishIntro" />
+  <template v-else-if="playing"
     ><div class="loading">Entering arena…</div>
     <EscapeRun
       v-if="flight"
@@ -528,6 +549,7 @@ async function fullscreen() {
           <button class="join" @click="sound">
             <VolumeX v-if="muted" /><Volume2 v-else />Sound {{ muted ? 'off' : 'on' }}
           </button>
+          <button class="join" @click="replayIntro"><Play />Replay campaign intro</button>
           <button class="join" :aria-pressed="music" @click="toggleMusic">
             Campaign music {{ music ? 'on' : 'off' }}
           </button>

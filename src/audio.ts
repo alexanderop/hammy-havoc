@@ -159,6 +159,11 @@ function loadClip(ctx: AudioContext, name: string, directory = 'announcer') {
   return clip
 }
 
+export function prepareRadio(id: number) {
+  const ctx = context()
+  if (ctx) void loadClip(ctx, 'line' + id)
+}
+
 export function prepareAnnouncer() {
   if (localStorage.announcer === 'off') return
   const ctx = context()
