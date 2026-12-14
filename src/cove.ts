@@ -347,10 +347,10 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
   }
   batch(true)
   return {
-    update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer) {
+    update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer, reflect: boolean) {
       rotateRelay(time)
       sky.position.copy(camera.position)
-      tide.update(time, camera, renderer)
+      tide.update(time, camera, renderer, reflect)
     },
     dispose: tide.dispose,
   }

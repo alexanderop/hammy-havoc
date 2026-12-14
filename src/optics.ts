@@ -30,6 +30,7 @@ const composite = `
   uniform sampler2D image, lights, depthMap;
   uniform vec2 texel, clip;
   uniform float cabin, focus, lowRes;
+  uniform bool highRefresh;
   float viewDepth(vec2 at) {
     return clip.x/(1.-textureLod(depthMap,at,0.).x*(1.-clip.x/clip.y));
   }
@@ -51,7 +52,7 @@ const composite = `
     float shade=0.;
     if(z<45.){
       shade=cavity(vec2(2.,0.),z)+cavity(vec2(0.,2.),z);
-      if(lowRes<.3){
+      if(!highRefresh && lowRes<.3){
         shade+=cavity(vec2(.49,.49)*span,z)+cavity(vec2(.49,-.49)*span,z)
           +cavity(vec2(.38,1.08)*span,z)+cavity(vec2(1.08,-.38)*span,z);
       }
@@ -107,6 +108,7 @@ export function optics(aboard: boolean) {
       clip: { value: clip },
       focus: { value: 1 },
       lowRes: { value: 0 },
+      highRefresh: { value: false },
     },
     depthTest: false,
     depthWrite: false,
@@ -116,10 +118,16 @@ export function optics(aboard: boolean) {
   const camera = new T.OrthographicCamera()
   let prepared = false
   return {
-    render(renderer: T.WebGLRenderer, scene: T.Scene, lens: T.PerspectiveCamera, scale: number) {
+    render(
+      renderer: T.WebGLRenderer,
+      scene: T.Scene,
+      lens: T.PerspectiveCamera,
+      scale: number,
+      highRefresh: boolean,
+    ) {
       const { width, height } = renderer.domElement
       // When dynamic resolution drops, reduce bandwidth on the scene pass too.
-      const samples = scale < 0.9 ? 0 : 2
+      const samples = highRefresh || scale < 0.9 ? 0 : 2
       if (full.samples !== samples) {
         full.dispose()
         full.samples = samples
@@ -129,6 +137,7 @@ export function optics(aboard: boolean) {
       texel.set(1 / width, 1 / height)
       clip.set(lens.near, lens.far)
       finish.uniforms.focus.value = 2 / (height * lens.projectionMatrix.elements[5])
+      finish.uniforms.highRefresh.value = highRefresh
       finish.uniforms.lowRes.value = (1 - scale) * 1.12
       renderer.setRenderTarget(full)
       if (!prepared) {

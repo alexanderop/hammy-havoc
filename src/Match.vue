@@ -19,6 +19,8 @@ import {
   Check,
   Trophy,
 } from '@lucide/vue'
+import { simulationHz } from './performance'
+import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
 import ZoomSight from './ZoomSight.vue'
 import CampaignHud from './CampaignHud.vue'
@@ -119,6 +121,8 @@ let frame = 0,
   firing = false,
   drag = false
 const shots: Shot[] = []
+const renderMotion = new RenderMotion()
+const tick = 1 / simulationHz
 const padLabels = shallowRef<View['padLabels']>([])
 const ride = computed(() =>
   state.value && me.value ? state.value.vehicles[me.value.ride] : undefined,
@@ -412,10 +416,11 @@ function update(now: number) {
   if (game) {
     acc += dt
     game.inputs[0] = control
-    while (acc >= 1 / 60) {
-      game.step(1 / 60)
+    while (acc >= tick) {
+      if (view.highRefresh && acc < 2 * tick) renderMotion.capture(snapshot)
+      game.step(tick)
       pending.clear()
-      acc -= 1 / 60
+      acc -= tick
     }
     shots.push(...game.shots.splice(0))
   } else if (socket?.readyState === WebSocket.OPEN && now - lastSend > 33) {
@@ -545,7 +550,10 @@ function update(now: number) {
   const callNow = comms.value
   const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
   const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
-  labels.value = view.draw(snapshot, control, dt, now / 1000, speech, linkFrame.value)
+  // Render between simulation ticks. Keep live look input and hit detection
+  // on the authoritative state, including during camera and weapon changes.
+  const scene = game && view.highRefresh ? renderMotion.sample(snapshot, acc / tick) : snapshot
+  labels.value = view.draw(scene, control, dt, now / 1000, speech, linkFrame.value)
   record(now)
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels

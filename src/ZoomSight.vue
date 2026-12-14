@@ -178,6 +178,7 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  will-change: opacity;
   background: radial-gradient(ellipse, transparent 39%, #02142745 70%, #010715ab);
 }
 .optic svg {
@@ -192,7 +193,7 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
   stroke: currentColor;
 }
 .etched {
-  filter: drop-shadow(0 1px 1px #021023) drop-shadow(0 0 1px #001c29);
+  filter: drop-shadow(0 1px 1px #021023);
 }
 .tracked {
   color: #ff613e;

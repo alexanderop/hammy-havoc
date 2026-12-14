@@ -90,8 +90,14 @@ export function surf(scene: T.Scene, radius: number) {
   const direction = new T.Vector3()
   const lastView = new T.Matrix4(),
     lastProjection = new T.Matrix4()
-  function update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer) {
+  function update(
+    time: number,
+    camera: T.PerspectiveCamera,
+    renderer: T.WebGLRenderer,
+    reflect: boolean,
+  ) {
     clock.value = time
+    if (cached && !reflect) return
     // Only the static coast is reflected. Reuse its view while the waves move.
     if (
       cached &&

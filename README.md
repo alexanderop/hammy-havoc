@@ -126,13 +126,17 @@ For internet hosting use a single persistent Node process with the project files
 
 Press **F3** during a match or shuttle flight to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
 
-### Running the 60 FPS regression test
+When the browser delivers high-refresh frames, the game automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
+
+At high refresh, matches cap the internal image at 1.28 megapixels, stagger shadows and reflections, and reduce contact shading and multisampling. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
+
+### Running the 120 FPS regression test
 
 Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the production game and runs the same performance cases included in `pnpm e2e`. Use `pnpm exec playwright install chromium` to install the test browser if needed.
 
 - Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
 - After warm-up, each of the five arenas, the Starfall opening and the shuttle gets six seconds of scripted play. The tests move, fire, zoom and swap in matches and steer through gates in flight.
-- The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. It fails on a single measured interval over 16.67 ms, a rolling 60-frame window over one second, or a software GPU. Other workloads and OS pauses can affect the result.
+- The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Every rolling 120-frame window must finish in one second or less. At least 99% of frames must finish within 8.33 ms (1/120 s), and every measured frame must stay within the previous 16.67 ms budget (1/60 s). The test rejects software rendering. Other workloads and OS pauses can affect the result.
 - Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
 - The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.
 

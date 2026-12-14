@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { frameBudget, targetFps } from '../src/performance'
+import { frameBudget, minimumFps, targetFps } from '../src/performance'
 import { course, sectorLength } from '../src/escape'
 import { maps } from '../src/catalog'
 import { frameReport } from './frameReport'
@@ -20,7 +20,7 @@ test.use({
 })
 
 for (const scene of [...maps, 'Starfall', 'Shuttle']) {
-  test(`60 FPS during combat in ${scene}`, async ({ page, browser }) => {
+  test(`${targetFps} FPS during combat in ${scene}`, async ({ page, browser }) => {
     const flight = scene === 'Shuttle'
     const canvas = page.getByLabel(flight ? 'Shuttle flight' : 'Arena', { exact: true })
     await page.goto(flight ? '/?escape&fps' : '/?fps')
@@ -43,7 +43,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle']) {
     // Let textures, the initial transmission and shader compilation settle.
     await page.waitForTimeout(2500)
     const result = await canvas.evaluate(
-      async (node, { display, flight, course, sectorLength }) => {
+      async (node, { display, flight, course, sectorLength, frameBudget }) => {
         const gl = (node as HTMLCanvasElement).getContext('webgl2')!
         const pixel = new Uint8Array(4)
         const times: number[] = []
@@ -92,7 +92,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle']) {
               // Flush warm-up draws before starting the timed input sequence.
               start = times[0]
               const gap = times.length > 1 ? times.at(-1)! - times.at(-2)! : 0
-              if (gap > 16.8)
+              if (gap > frameBudget)
                 slow.push(
                   `t=${Math.round(beforeRead - start)}ms gap=${gap.toFixed(1)}ms readback=${(performance.now() - beforeRead).toFixed(1)}ms`,
                 )
@@ -124,14 +124,17 @@ for (const scene of [...maps, 'Starfall', 'Shuttle']) {
           window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
         }
       },
-      { display, flight, course, sectorLength },
+      { display, flight, course, sectorLength, frameBudget },
     )
     const report = frameReport(result.times)
     console.log(scene, browser.version(), info, result.pixels, report, result.slow.slice(0, 5))
     if (!display) {
-      expect(report.minimumFps, 'Slowest 60-frame window').toBeGreaterThanOrEqual(targetFps)
+      expect(report.minimumFps, `Slowest ${targetFps}-frame window`).toBeGreaterThanOrEqual(
+        targetFps,
+      )
       expect(report.p99Ms, '99th percentile frame time').toBeLessThanOrEqual(frameBudget)
-      expect(report.worstMs, 'Slowest frame').toBeLessThanOrEqual(frameBudget)
+      // Keep the original hard 60 FPS floor for individual frames as well.
+      expect(report.worstMs, 'Slowest frame').toBeLessThanOrEqual(1000 / minimumFps)
     }
   })
 }

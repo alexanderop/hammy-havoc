@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FrameMeter, RenderScale, frameBudget, targetFps } from '../src/performance'
+import { FrameMeter, RenderScale, frameBudget, simulationHz, targetFps } from '../src/performance'
 import { basin } from '../src/catalog'
+import { RenderMotion } from '../src/renderMotion'
 import { Game } from '../src/game'
 import { frameReport } from './frameReport'
 
@@ -11,27 +12,49 @@ describe('frame timing', () => {
     expect(meter.sample(1000)).toEqual({ fps: 91, worst: 100 })
     meter.reset()
     expect(meter.sample(9000)).toBeUndefined()
-    for (let i = 1; i < 60; i++) meter.sample(9000 + i * frameBudget)
-    expect(meter.sample(10000)?.fps).toBe(60)
+    for (let i = 1; i < targetFps; i++) meter.sample(9000 + i * frameBudget)
+    expect(meter.sample(10000)?.fps).toBe(120)
   })
 
-  it('catches a slow window even when the average exceeds 60 FPS', () => {
+  it('catches a slow window even when the average exceeds 120 FPS', () => {
     const times = [0]
-    for (let i = 0; i < 300; i++) times.push(times[i] + (i >= 90 && i < 150 ? 20 : 10))
+    for (let i = 0; i < 480; i++) times.push(times[i] + (i >= 60 && i < 180 ? 10 : 5))
     const report = frameReport(times)
     expect(report.fps).toBeGreaterThan(targetFps)
-    expect(report.minimumFps).toBe(50)
-    expect(report.worstMs).toBe(20)
-    expect(() => frameReport(times.slice(0, 60))).toThrow()
-    expect(() => frameReport([...times, times[300]])).toThrow()
+    expect(report.minimumFps).toBe(100)
+    expect(report.worstMs).toBe(10)
+    expect(() => frameReport(times.slice(0, targetFps))).toThrow()
+    expect(() => frameReport([...times, times[480]])).toThrow()
   })
 
   it('reports an isolated missed frame even when every rolling window passes', () => {
     const times = Array.from({ length: 300 }, (_, i) => i * 8 + (i > 120 ? 12 : 0))
     const report = frameReport(times)
-    expect(report.minimumFps).toBeGreaterThan(60)
+    expect(report.minimumFps).toBeGreaterThan(targetFps)
     expect(report.p99Ms).toBeLessThan(frameBudget)
     expect(report.worstMs).toBeGreaterThan(frameBudget)
+  })
+
+  it('detects sustained high refresh and adapts to missed 120 Hz frames', () => {
+    const scale = new RenderScale()
+    const quality = scale.pixelBudget
+    for (let i = 0; i < 120; i++) scale.advance((i % 3 ? 8.3 : 8.4) / 1000)
+    expect(scale.target).toBe(120)
+    expect(scale.value).toBe(1)
+    expect(scale.pixelBudget).toBeLessThan(quality)
+    for (let i = 0; i < 120; i++) scale.advance(i % 5 ? 1 / 120 : 1 / 60)
+    expect(scale.value).toBeLessThan(1)
+    for (let i = 0; i < 600; i++) scale.advance(1 / 60)
+    expect(scale.target).toBe(60)
+    expect(scale.pixelBudget).toBe(quality)
+    expect(scale.value).toBe(1)
+  })
+
+  it('does not drop resolution for a 60 Hz panel with isolated short intervals', () => {
+    const scale = new RenderScale()
+    for (let i = 0; i < 300; i++) scale.advance(i % 30 ? 1 / 60 : 1 / 120)
+    expect(scale.target).toBe(60)
+    expect(scale.value).toBe(1)
   })
 
   it('responds to intermittent missed refreshes and restores quality cautiously', () => {
@@ -66,11 +89,63 @@ it('keeps eight-player Sunspire simulation within the frame budget', () => {
   const windows = []
   for (let second = 0; second < 10; second++) {
     const start = performance.now()
-    for (let i = 0; i < targetFps; i++) {
-      match.step(1 / targetFps)
+    for (let i = 0; i < simulationHz; i++) {
+      match.step(1 / simulationHz)
       match.shots.length = 0
     }
-    windows.push((performance.now() - start) / targetFps)
+    windows.push((performance.now() - start) / simulationHz)
   }
   expect(Math.max(...windows)).toBeLessThan(frameBudget / 4)
+})
+
+describe('high-refresh movement', () => {
+  const match = () =>
+    new Game({
+      players: 2,
+      map: basin,
+      mode: 0,
+      level: 1,
+      name: 'Pip',
+      skin: 0,
+      online: false,
+      room: '',
+    })
+
+  it('draws distinct intermediate poses without moving simulation or changing aim', () => {
+    const game = match()
+    const motion = new RenderMotion()
+    const pilot = game.state.players[0]
+    const vehicle = game.state.vehicles[0]
+    pilot.p.x = vehicle.p.x = 0
+    vehicle.yaw = Math.PI - 0.1
+    motion.capture(game.state)
+    pilot.p.x = 0.1
+    vehicle.p.x = 0.5
+    vehicle.yaw = -Math.PI + 0.1
+    const frame = motion.sample(game.state, 0.5)
+    expect(frame.players[0].p.x).toBeCloseTo(0.05)
+    expect(frame.vehicles[0].p.x).toBeCloseTo(0.25)
+    expect(frame.vehicles[0].yaw).toBeCloseTo(Math.PI)
+    expect(pilot.p.x).toBe(0.1)
+    expect(vehicle.p.x).toBe(0.5)
+    expect(motion.sample(game.state, 1).players[0].p.x).toBe(0.1)
+  })
+
+  it('snaps across gates, boarding and respawns', () => {
+    const { state } = match()
+    const motion = new RenderMotion()
+    const pilot = state.players[0]
+    motion.capture(state)
+    pilot.p.x += 40
+    expect(motion.sample(state, 0.5).players[0]).toBe(pilot)
+    motion.capture(state)
+    pilot.p.x += 1
+    pilot.ride = 0
+    expect(motion.sample(state, 0.5).players[0]).toBe(pilot)
+    pilot.dead = 0.1
+    motion.capture(state)
+    pilot.dead = 0
+    pilot.p.x += 1
+    expect(motion.sample(state, 0.5).players[0]).toBe(pilot)
+  })
 })

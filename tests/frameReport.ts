@@ -1,6 +1,6 @@
 import { targetFps } from '../src/performance'
 
-// Evaluate every overlapping group of 60 completed frames, so a dip crossing
+// Evaluate every overlapping one-second frame budget, so a dip crossing
 // a second boundary cannot disappear into the overall average.
 export function frameReport(timestamps: number[]) {
   if (timestamps.length <= targetFps) throw new Error('Insufficient rendered frames')

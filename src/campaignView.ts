@@ -9,7 +9,7 @@ import { alienStats, pulseSpeed, type CampaignState, type Pulse } from './campai
 import { invasion } from './invasion'
 import { sound, tone } from './audio'
 import { spatialMix } from './soundscape'
-import { add, pt, trace, type State, type Block } from './arena'
+import { add, pt, trace, type State, type Point, type Block } from './arena'
 import { footfall } from './footfall'
 import { Motion } from './motion'
 import { paint, texture } from './surface'
@@ -138,7 +138,9 @@ export class CampaignView {
     titan: [],
   }
   private pool: ReturnType<typeof plasma>[] = []
-  private active = new Set<CampaignState['bolts'][number]>()
+  // Interpolated bolt positions change every draw. The launch point stays
+  // identical across frames and is shared by every bolt in one volley.
+  private heard = new WeakSet<Point>()
   private intact: number[] = []
   private attempt = -1
   private previous = -1
@@ -227,19 +229,17 @@ export class CampaignView {
       model.bloom.visible = model.group.visible = !!bolt
       if (!bolt) continue
       model.update(bolt, camera)
-      if (!this.active.has(bolt)) {
+      if (!this.heard.has(bolt.start)) {
+        this.heard.add(bolt.start)
         const mix = spatialMix(
           bolt.start.x - player.p.x,
           bolt.start.z - player.p.z,
           player.yaw,
           false,
         )
-        const titan = bolt.kind === 'titan'
-        if (!titan || !c.bolts.slice(0, i).some((b) => b.start === bolt.start))
-          sound(bolt.kind, mix.volume * 1.52, mix.pan)
+        sound(bolt.kind, mix.volume * 1.52, mix.pan)
       }
     }
-    this.active = new Set(c.bolts)
     const labels = []
     for (const p of state.players) {
       const kind = p.species

@@ -1,4 +1,6 @@
-export const targetFps = 60
+export const targetFps = 120
+export const minimumFps = 60
+export const simulationHz = 60
 export const frameBudget = 1000 / targetFps
 
 // Count intervals between actual game frames, independently of the 60 Hz
@@ -31,30 +33,50 @@ export class FrameMeter {
   }
 }
 
-// A 60 Hz display often alternates 16.6 and 16.7 ms intervals. Evaluate
-// sustained pressure, including intermittent missed refreshes, before resizing.
+// Use real animation-frame intervals to detect a high-refresh browser. A
+// steady 60 Hz callback stream should never cause a resolution downgrade.
 export class RenderScale {
   value = 1
+  target = minimumFps
   private frames = 0
   private elapsed = 0
   private healthy = 0
+  private fast = 0
+  private capped = 0
+
+  get highRefresh() {
+    return this.target > minimumFps
+  }
+
+  get pixelBudget() {
+    return this.highRefresh ? 1280000 : 2350000
+  }
 
   advance(seconds: number) {
     if (seconds <= 0) return false
     this.frames++
     this.elapsed += Math.min(seconds, 0.05)
+    if (seconds < 1 / 108) this.fast++
+    if (seconds >= 0.0162 && seconds <= 0.0172) this.capped++
     if (this.elapsed < 0.5) return false
     const fps = this.frames / this.elapsed
     const before = this.value
-    this.healthy = fps >= targetFps - 0.5 ? this.healthy + this.elapsed : 0
-    if (fps < targetFps - 2) {
-      this.value = Math.max(0.6, this.value - (fps < 45 ? 0.2 : 0.1))
+    const oldTarget = this.target
+    if (this.fast >= 8) this.target = targetFps
+    else if (this.capped === this.frames) this.target = minimumFps
+    if (this.target !== oldTarget) {
+      this.healthy = 0
+      if (!this.highRefresh) this.value = 1
+    }
+    this.healthy = fps >= this.target - 0.5 ? this.healthy + this.elapsed : 0
+    if (fps < this.target - 2) {
+      this.value = Math.max(0.6, this.value - (fps < this.target * 0.75 ? 0.2 : 0.1))
     } else if (this.healthy >= 5 && this.value < 1) {
       this.value = Math.min(1, this.value + 0.1)
       this.healthy = 0
     }
     this.value = Math.round(this.value * 10) / 10
-    this.elapsed = this.frames = 0
-    return this.value !== before
+    this.elapsed = this.frames = this.fast = this.capped = 0
+    return this.value !== before || oldTarget !== this.target
   }
 }

@@ -1,0 +1,61 @@
+import type { Point, State } from './arena'
+
+// The simulation mutates coordinates in place. Save the last tick's poses,
+// keeping object identity so newly spawned actors never inherit an old pose.
+type Moving = { p: Point; yaw?: number; ride?: number; dead?: number; wait?: number }
+type Pose = Point & { yaw: number; ride?: number; inactive: boolean }
+
+export class RenderMotion {
+  private previous = new WeakMap<Moving, Pose>()
+
+  private remember(item: Moving) {
+    let pose = this.previous.get(item)
+    if (!pose) {
+      pose = { x: 0, y: 0, z: 0, yaw: 0, inactive: false }
+      this.previous.set(item, pose)
+    }
+    pose.x = item.p.x
+    pose.y = item.p.y
+    pose.z = item.p.z
+    pose.yaw = item.yaw ?? 0
+    pose.ride = item.ride
+    pose.inactive = !!(item.dead || item.wait)
+  }
+
+  capture(state: State) {
+    for (const player of state.players) this.remember(player)
+    for (const vehicle of state.vehicles) this.remember(vehicle)
+    for (const orb of state.orbs) this.remember(orb)
+    if (state.campaign) for (const bolt of state.campaign.bolts) this.remember(bolt)
+  }
+
+  private blend<T extends Moving>(item: T, alpha: number): T {
+    const from = this.previous.get(item)
+    if (!from || from.inactive || item.dead || item.wait || item.ride !== from.ride) return item
+    const dx = item.p.x - from.x,
+      dy = item.p.y - from.y,
+      dz = item.p.z - from.z
+    // Teleports and checkpoint resets should appear immediately.
+    const distance = dx * dx + dy * dy + dz * dz
+    if (distance > 4 || (!distance && (item.yaw ?? 0) === from.yaw)) return item
+    const p = { x: from.x + dx * alpha, y: from.y + dy * alpha, z: from.z + dz * alpha }
+    if (item.yaw === undefined) return { ...item, p }
+    const turn = item.yaw - from.yaw
+    const yaw = from.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
+    return { ...item, p, yaw }
+  }
+
+  sample(state: State, alpha: number): State {
+    const campaign = state.campaign
+    return {
+      ...state,
+      players: state.players.map((p) => this.blend(p, alpha)),
+      vehicles: state.vehicles.map((v) => this.blend(v, alpha)),
+      orbs: state.orbs.map((o) => this.blend(o, alpha)),
+      campaign: campaign && {
+        ...campaign,
+        bolts: campaign.bolts.map((b) => this.blend(b, alpha)),
+      },
+    }
+  }
+}

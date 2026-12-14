@@ -127,6 +127,11 @@ export class View {
   private campaign?: CampaignView
   private link?: ReturnType<typeof novaCamera>
   private scale = new RenderScale()
+  private lastShadow = -Infinity
+  private lastReflection = -Infinity
+  get highRefresh() {
+    return this.scale.highRefresh
+  }
   private step = 0
   private dash = 0
   private jet = false
@@ -214,7 +219,8 @@ export class View {
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2350000 / (w * h))) * this.scale.value,
+      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(this.scale.pixelBudget / (w * h))) *
+        this.scale.value,
     )
     this.renderer.setSize(w, h, false)
     this.lens.aspect = w / h
@@ -633,9 +639,26 @@ export class View {
       this.arena.field.material.color.copy(this.arena.boundary.material.color)
       this.arena.field.material.opacity = 0.16 + Math.sin(time * 4) * 0.06
     }
-    this.arena.update(time, this.lens, this.renderer)
-    this.campaign?.reflect(this.lens, this.renderer)
-    this.optics.render(this.renderer, this.scene, this.lens, this.scale.value)
+    // Stagger the two secondary scene passes on high-refresh displays.
+    // The camera, water ripples and animated geometry still run every frame.
+    const interval = 1 / 60 - 0.0002
+    const shadows = !this.highRefresh || time - this.lastShadow >= interval
+    const reflect =
+      !this.highRefresh ||
+      (!shadows && time - this.lastReflection >= interval) ||
+      time - this.lastReflection >= 2 * interval
+    if (shadows) this.lastShadow = time
+    if (reflect) this.lastReflection = time
+    this.renderer.shadowMap.autoUpdate = shadows
+    this.arena.update(time, this.lens, this.renderer, reflect)
+    if (reflect) this.campaign?.reflect(this.lens, this.renderer)
+    this.optics.render(
+      this.renderer,
+      this.scene,
+      this.lens,
+      this.scale.value,
+      this.scale.highRefresh,
+    )
     if (speech && frame) this.link?.draw(this.renderer, frame, speech)
     return labels
   }
