@@ -1,3 +1,4 @@
+import { RenderScale } from './performance'
 import { Zoom, sights } from './zoom'
 import { optics } from './optics'
 import { ship, podZ, overGap } from './shipLayout'
@@ -125,9 +126,7 @@ export class View {
   speaker?: number
   private campaign?: CampaignView
   private link?: ReturnType<typeof novaCamera>
-  private resolution = 1
-  private slowFrames = 0
-  private fastFrames = 0
+  private scale = new RenderScale()
   private step = 0
   private dash = 0
   private jet = false
@@ -162,7 +161,10 @@ export class View {
     this.online = config.online
     this.coastal = config.map === coast
     this.aboard = config.map === ship
-    if (this.aboard) this.deck = new DeckMotion()
+    if (this.aboard) {
+      this.deck = new DeckMotion()
+      this.link = novaCamera()
+    }
     this.optics = optics(this.aboard)
     this.renderer = new T.WebGLRenderer({
       canvas,
@@ -186,6 +188,7 @@ export class View {
         arenaDepth(radius, config.map),
         this.blocks,
         this.effects,
+        config.campaign.mission,
       )
     this.pads = makePads(this.blocks, config.map, radius).map(padModel)
     for (const pad of this.pads) this.scene.add(pad.base)
@@ -199,6 +202,9 @@ export class View {
     this.grip = gloves.grip
     this.support = gloves.support
     this.lens.add(this.hands.group)
+    // Bake the detailed models before play. First swaps and pickups used to
+    // build their geometry and vertex occlusion inside the frame callback.
+    for (const kind of Object.keys(gear) as Weapon[]) this.hands.prepare(kind)
     this.hands.group.traverse((child) => {
       if (child instanceof T.Mesh) child.castShadow = false
     })
@@ -208,11 +214,10 @@ export class View {
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2350000 / (w * h))) * this.resolution,
+      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2350000 / (w * h))) * this.scale.value,
     )
     this.renderer.setSize(w, h, false)
     this.lens.aspect = w / h
-    this.lens.fov = w < h ? 82 : 67
     this.lens.updateProjectionMatrix()
   }
   shot(shot: Shot) {
@@ -239,24 +244,7 @@ export class View {
     speech?: NovaSpeech,
     frame?: HTMLElement,
   ) {
-    // Keep input responsive on slower devices. Allow much more time to
-    // recover than to step down so resolution doesn't oscillate during fights.
-    this.slowFrames = dt > 0.038 ? this.slowFrames + 1 : 0
-    this.fastFrames = dt > 0 && dt < 0.021 ? this.fastFrames + 1 : 0
-    if (
-      (this.slowFrames >= 7 && this.resolution > 0.7) ||
-      (this.fastFrames >= 120 && this.resolution < 1)
-    ) {
-      this.resolution = T.MathUtils.clamp(
-        this.resolution + (this.slowFrames ? -0.15 : 0.15),
-        0.7,
-        1,
-      )
-      this.slowFrames = this.fastFrames = 0
-      const fov = this.lens.fov
-      this.resize()
-      this.lens.fov = fov
-    }
+    if (this.scale.advance(dt)) this.resize()
     const me = state.players[this.id]
     const ride = state.vehicles[me.ride]
     const active = me.slots[me.slot].kind
@@ -581,6 +569,7 @@ export class View {
           motion: new Motion(),
           contact: footfall(),
         }
+        for (const slot of p.slots) model.held.prepare(slot.kind)
         this.scene.add(model.group, model.contact.mesh)
         this.pilots.set(p.id, model)
       }
@@ -646,11 +635,8 @@ export class View {
     }
     this.arena.update(time, this.lens, this.renderer)
     this.campaign?.reflect(this.lens, this.renderer)
-    this.optics.render(this.renderer, this.scene, this.lens, this.resolution)
-    if (speech && frame) {
-      this.link ??= novaCamera()
-      this.link.draw(this.renderer, frame, speech)
-    }
+    this.optics.render(this.renderer, this.scene, this.lens, this.scale.value)
+    if (speech && frame) this.link?.draw(this.renderer, frame, speech)
     return labels
   }
   destroy() {

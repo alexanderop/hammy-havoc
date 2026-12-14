@@ -122,6 +122,20 @@ Choose **Online → Create room**. The round starts immediately. Share the five-
 
 For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for /arena to that process. Static hosting alone supports only solo play. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
 
+## Checking frame rate
+
+Press **F3** during a match or shuttle flight to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
+
+### Running the 60 FPS regression test
+
+Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the production game and runs the same performance cases included in `pnpm e2e`. Use `pnpm exec playwright install chromium` to install the test browser if needed.
+
+- Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
+- After warm-up, each of the five arenas, the Starfall opening and the shuttle gets six seconds of scripted play. The tests move, fire, zoom and swap in matches and steer through gates in flight.
+- The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. It fails on a single measured interval over 16.67 ms, a rolling 60-frame window over one second, or a software GPU. Other workloads and OS pauses can affect the result.
+- Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
+- The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.
+
 ## Verification
 
 - `pnpm test` exercises the shared simulation.

@@ -26,6 +26,7 @@ const profiles = {
   impact: [175, 740, 0.05, 0.26, 0.79],
 } as const
 export type Cue = keyof typeof profiles
+export const cues = Object.keys(profiles) as Cue[]
 
 export function renderCue(cue: Cue, rate: number) {
   const [base, ring, decay, duration, grit] = profiles[cue]

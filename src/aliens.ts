@@ -637,7 +637,7 @@ export function alienModel(kind: Species) {
     mesh.position.copy(from)
     mesh.quaternion.setFromUnitVectors(down, axis.normalize())
   }
-  const gait = new AlienGait(heavy)
+  let gait = new AlienGait(heavy)
   let flight = 0,
     lastCooldown = Infinity,
     lastVitals = 0,
@@ -819,5 +819,12 @@ export function alienModel(kind: Species) {
     }
     return planted && !p.dead
   }
-  return { group, update }
+  function reset() {
+    gait = new AlienGait(heavy)
+    lastCooldown = Infinity
+    lastVitals = recoil = flinch = flight = 0
+    flee = dodge = brace = dive = coil = spring = slam = recovery = bank = fall = 0
+    group.visible = true
+  }
+  return { group, update, reset }
 }

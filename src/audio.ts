@@ -1,4 +1,4 @@
-import { renderCue, type Cue } from './soundscape'
+import { cues, renderCue, type Cue } from './soundscape'
 
 let engine: AudioContext | undefined
 let output: DynamicsCompressorNode
@@ -18,9 +18,7 @@ function context() {
   return engine
 }
 
-export function sound(cue: Cue, volume = 0.42, pan = 0, pitch = 1, delay = 0) {
-  const ctx = context()
-  if (!ctx || volume < 0.012) return
+function sample(ctx: AudioContext, cue: Cue) {
   let buffer = bank.get(cue)
   if (!buffer) {
     const data = renderCue(cue, ctx.sampleRate)
@@ -28,6 +26,13 @@ export function sound(cue: Cue, volume = 0.42, pan = 0, pitch = 1, delay = 0) {
     buffer.getChannelData(0).set(data)
     bank.set(cue, buffer)
   }
+  return buffer
+}
+
+export function sound(cue: Cue, volume = 0.42, pan = 0, pitch = 1, delay = 0) {
+  const ctx = context()
+  if (!ctx || volume < 0.012) return
+  const buffer = sample(ctx, cue)
   const voice = ctx.createBufferSource(),
     gain = ctx.createGain(),
     stereo = ctx.createStereoPanner()
@@ -67,6 +72,8 @@ export function tone(
 export function ambience(coastal: boolean, aboard = false) {
   const ctx = context()
   if (!ctx) return
+  // Synthesize the short effects once before the match clock starts.
+  for (const cue of cues) sample(ctx, cue)
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 8, ctx.sampleRate)
   for (let ear = 0; ear < 2; ear++) {
     const data = buffer.getChannelData(ear)

@@ -83,7 +83,31 @@ export class Effects {
   ) {
     this.sparks.frustumCulled = false
     this.sparks.count = 0
+    this.sparks.setColorAt(0, this.tmp)
     scene.add(this.sparks, this.light)
+    // Keep both shader variants in the pool from the first render.
+    this.allocateFlash(this.plane, this.star)
+    this.allocateFlash(this.plane, this.glow)
+    this.allocateFlash(this.line, null)
+  }
+  private allocateFlash(geometry: T.BufferGeometry, map: T.Texture | null) {
+    const mesh = new T.Mesh(
+      geometry,
+      new T.MeshBasicMaterial({
+        map,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        side: T.DoubleSide,
+        fog: false,
+      }),
+    )
+    mesh.visible = false
+    mesh.material.forceSinglePass = true
+    this.scene.add(mesh)
+    const entry = { mesh, age: 0, life: 0, size: 0, alpha: 0, expand: 0 }
+    this.pool.push(entry)
+    return entry
   }
   private flash(
     g: T.BufferGeometry,
@@ -96,23 +120,9 @@ export class Effects {
     map: T.Texture | null = null,
   ) {
     // Reuse a bounded pool, including when a whole room fires in one frame.
-    let f = this.pool.find((f) => !f.mesh.visible)
-    if (!f && this.pool.length < 100) {
-      const mesh = new T.Mesh(
-        g,
-        new T.MeshBasicMaterial({
-          transparent: true,
-          depthWrite: false,
-          blending: T.AdditiveBlending,
-          side: T.DoubleSide,
-          fog: false,
-        }),
-      )
-      mesh.material.forceSinglePass = true
-      this.scene.add(mesh)
-      f = { mesh, age: 0, life, size, alpha, expand }
-      this.pool.push(f)
-    }
+    let f = this.pool.find((f) => !f.mesh.visible && !!f.mesh.material.map === !!map)
+    if (!f && this.pool.length < 100) f = this.allocateFlash(g, map)
+    if (!f) f = this.pool.find((f) => !f.mesh.visible)
     f ??= this.pool[this.next++ % this.pool.length]
     Object.assign(f, { age: 0, life, size, alpha, expand })
     const m = f.mesh

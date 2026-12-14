@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RenderScale } from './performance'
 import { orbitalSky } from './orbitSky'
 import { escort, mothership } from './invasion'
 import { Shapes } from './shapes'
@@ -175,6 +176,7 @@ function line(radius: number, color: string) {
   )
 }
 export function escapeView(canvas: HTMLCanvasElement, onReady: () => void) {
+  const scale = new RenderScale()
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(61, 1, 0.08, 2800)
@@ -308,11 +310,13 @@ export function escapeView(canvas: HTMLCanvasElement, onReady: () => void) {
       dispose(scene)
       renderer.dispose()
     },
-    draw(f: Escape) {
-      if (canvas.clientWidth !== width || canvas.clientHeight !== height) {
+    draw(f: Escape, dt: number) {
+      if (scale.advance(dt) || canvas.clientWidth !== width || canvas.clientHeight !== height) {
         width = canvas.clientWidth
         height = canvas.clientHeight
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5, 1600 / Math.max(1, width)))
+        renderer.setPixelRatio(
+          Math.min(window.devicePixelRatio, 1.5, 1600 / Math.max(1, width)) * scale.value,
+        )
         renderer.setSize(width, height, false)
         camera.aspect = width / height
       }

@@ -2,6 +2,7 @@
 import { ref, shallowRef, onMounted, onUnmounted } from 'vue'
 import { Pause, Play, RotateCcw, Orbit } from '@lucide/vue'
 import { Escape, sectorLength, sectors, hull, carrierHP, type XY } from './escape'
+import { useFrameMeter } from './useFrameMeter'
 import { escapeView } from './escapeView'
 import { starfallMusic, motor, tone } from './audio'
 
@@ -13,6 +14,7 @@ const emit = defineEmits<{
   complete: []
 }>()
 const canvas = ref<HTMLCanvasElement>()
+const { enabled: showFps, reading, reset, toggle, record } = useFrameMeter()
 const touch = matchMedia('(pointer:coarse)').matches
 const status = ref<'ready' | 'flying' | 'paused' | 'down' | 'home'>('ready')
 const flight = new Escape(props.sector, props.rings, props.kills)
@@ -56,6 +58,7 @@ function fly() {
   }
   if (status.value === 'down') flight.retry()
   if (status.value === 'flying') return
+  reset()
   status.value = 'flying'
   engine = motor()
   music ??= starfallMusic()
@@ -87,6 +90,11 @@ function up(e: PointerEvent) {
 }
 function key(e: KeyboardEvent) {
   if (e.repeat) return
+  if (e.code === 'F3') {
+    e.preventDefault()
+    toggle()
+    return
+  }
   if (e.code === 'Escape') {
     if (status.value === 'flying') pause('paused')
     else if (status.value === 'paused') fly()
@@ -142,7 +150,8 @@ function draw(now: number) {
       }
     }
     const f = flight
-    markers.value = view.draw(f)
+    markers.value = view.draw(f, playing ? (now - last) / 1000 : 0)
+    if (playing) record(now)
     hud.value = {
       stage: f.sector,
       shield: f.shield,
@@ -199,6 +208,7 @@ onUnmounted(() => {
       @lostpointercapture="up"
       @contextmenu.prevent
     ></canvas>
+    <div v-if="showFps && status === 'flying'" class="frame-meter">{{ reading }}</div>
     <div class="edges" :class="{ boost: hud.boost }"></div>
     <div v-if="hud.flash" class="impact" :style="{ opacity: hud.flash }"></div>
     <template v-if="status === 'flying'">

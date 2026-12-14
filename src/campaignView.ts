@@ -12,9 +12,8 @@ import { spatialMix } from './soundscape'
 import { add, pt, trace, type State, type Block } from './arena'
 import { footfall } from './footfall'
 import { Motion } from './motion'
-import { dispose } from './sculpt'
 import { paint, texture } from './surface'
-import type { Species } from './encounters'
+import { missions, type Species } from './encounters'
 
 function plasma() {
   const group = new T.Group()
@@ -133,6 +132,11 @@ export class CampaignView {
   private interior?: ReturnType<typeof flightDeck>
   private sky?: ReturnType<typeof invasion>
   private actors = new Map<number, ReturnType<typeof actor>>()
+  private reserves: Record<Species, ReturnType<typeof actor>[]> = {
+    skitter: [],
+    wraith: [],
+    titan: [],
+  }
   private pool: ReturnType<typeof plasma>[] = []
   private active = new Set<CampaignState['bolts'][number]>()
   private intact: number[] = []
@@ -146,7 +150,23 @@ export class CampaignView {
     depth: number,
     private blocks: Block[],
     private effects: Effects,
+    mission: number,
   ) {
+    // Allocate each species up to its largest simultaneous squad once.
+    // Hidden reserves stay in the scene for disposal at match exit.
+    for (const kind of Object.keys(this.reserves) as Species[]) {
+      const count = Math.max(
+        ...missions[mission].stages.map(
+          (stage) => stage.enemies.filter((enemy) => enemy.kind === kind).length,
+        ),
+      )
+      for (let i = 0; i < count; i++) {
+        const model = actor(kind)
+        this.reserves[kind].push(model)
+        model.group.visible = model.contact.mesh.visible = false
+        scene.add(model.group, model.contact.mesh)
+      }
+    }
     this.wave = pulseMesh(scene, blocks)
     if (map === ship) this.interior = flightDeck(scene, blocks)
     else this.sky = invasion(scene, map, radius, depth)
@@ -156,13 +176,6 @@ export class CampaignView {
   }
   dispose() {
     this.interior?.dispose()
-  }
-  private remove(id: number) {
-    const model = this.actors.get(id)!
-    this.scene.remove(model.group, model.contact.mesh)
-    dispose(model.group)
-    dispose(model.contact.mesh)
-    this.actors.delete(id)
   }
   draw(state: State, camera: T.Camera, dt: number, speech?: NovaSpeech, speaker?: number) {
     const c = state.campaign!
@@ -191,7 +204,11 @@ export class CampaignView {
         sound('boost', 0.34, 0, 1.36)
       }
       this.previous = c.stage
-      for (const id of this.actors.keys()) this.remove(id)
+      for (const model of this.actors.values()) {
+        model.group.visible = model.contact.mesh.visible = false
+        this.reserves[model.kind].push(model)
+      }
+      this.actors.clear()
     }
     if (!this.interior && this.live && !c.remaining) {
       tone(620, 0.6, 1440, 0.09)
@@ -230,9 +247,9 @@ export class CampaignView {
       let model = this.actors.get(p.id)
       if (!model) {
         if (c.stage) this.effects.arrival(p.p, alienStats[kind].color, kind === 'titan')
-        model = actor(kind)
+        model = this.reserves[kind].pop()!
+        model.reset()
         this.actors.set(p.id, model)
-        this.scene.add(model.group, model.contact.mesh)
       }
       const root = model.group
       root.position.copy(p.p)

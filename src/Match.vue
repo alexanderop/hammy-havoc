@@ -19,6 +19,7 @@ import {
   Check,
   Trophy,
 } from '@lucide/vue'
+import { useFrameMeter } from './useFrameMeter'
 import ZoomSight from './ZoomSight.vue'
 import CampaignHud from './CampaignHud.vue'
 import { AlienCalls, voicePosition, type AlienCall } from './alienCalls'
@@ -86,6 +87,7 @@ const canvas = ref<HTMLCanvasElement>(),
   id = ref(0)
 const state = shallowRef<State>(),
   labels = shallowRef<ReturnType<View['draw']>>([])
+const { enabled: showFps, reading, reset, toggle, record } = useFrameMeter()
 const paused = ref(false),
   showScores = ref(false),
   hit = ref(false),
@@ -287,9 +289,15 @@ function resume() {
   environment?.listen(true)
   paused.value = false
   last = performance.now()
+  reset()
   lock()
 }
 function keydown(e: KeyboardEvent) {
+  if (e.code === 'F3') {
+    e.preventDefault()
+    if (!e.repeat) toggle()
+    return
+  }
   if (e.code === 'Escape') {
     if (paused.value) resume()
     else pause()
@@ -538,6 +546,7 @@ function update(now: number) {
   const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
   const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
   labels.value = view.draw(snapshot, control, dt, now / 1000, speech, linkFrame.value)
+  record(now)
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
   state.value = {
@@ -678,6 +687,7 @@ onUnmounted(() => {
       <span class="live"><i></i>Live</span>
       <span class="callsign">Nova</span>
     </div>
+    <div v-if="showFps && !paused" class="frame-meter">{{ reading }}</div>
     <template v-if="state && me && active">
       <div
         v-for="(label, i) in padLabels"

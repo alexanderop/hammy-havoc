@@ -976,3 +976,16 @@ nav .campaign-launch small {
     padding: 0 7rem;
   }
 }
+
+.frame-meter {
+  position: absolute;
+  z-index: 3;
+  top: 12%;
+  left: 2%;
+  padding: 4px 7px;
+  color: #b1f8ff;
+  background: #041625db;
+  font: 600 clamp(10px, 1.6vh, 15px) monospace;
+  border-radius: 4px;
+  pointer-events: none;
+}

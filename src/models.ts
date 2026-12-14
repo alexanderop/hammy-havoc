@@ -53,19 +53,25 @@ export function armory(firstPerson = false) {
   // designs over a round, and the same meshes can be reused after a swap.
   const models = new Map<Weapon, ReturnType<typeof equipmentModel>>()
   let previous: Weapon | undefined
+  function prepare(kind: Weapon) {
+    let art = models.get(kind)
+    if (!art) {
+      art = equipmentModel(kind, firstPerson)
+      if (!firstPerson && kind === 'pulse') {
+        art.model.scale.setScalar(0.87)
+        art.model.position.z = -0.131
+      }
+      art.model.visible = false
+      models.set(kind, art)
+      group.add(art.model)
+    }
+    return art
+  }
   return {
     group,
+    prepare,
     show: (kind: Weapon, ammo = 0, time = 0, kick = 0, reload = 0) => {
-      let art = models.get(kind)
-      if (!art) {
-        art = equipmentModel(kind, firstPerson)
-        if (!firstPerson && kind === 'pulse') {
-          art.model.scale.setScalar(0.87)
-          art.model.position.z = -0.131
-        }
-        models.set(kind, art)
-        group.add(art.model)
-      }
+      const art = prepare(kind)
       if (previous !== kind) {
         if (previous) models.get(previous)!.model.visible = false
         art.model.visible = true

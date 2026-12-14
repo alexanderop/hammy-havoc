@@ -114,6 +114,7 @@ export function optics(aboard: boolean) {
   const screen = new T.Mesh(new T.PlaneGeometry(2, 2), down)
   screen.frustumCulled = false
   const camera = new T.OrthographicCamera()
+  let prepared = false
   return {
     render(renderer: T.WebGLRenderer, scene: T.Scene, lens: T.PerspectiveCamera, scale: number) {
       const { width, height } = renderer.domElement
@@ -130,6 +131,11 @@ export function optics(aboard: boolean) {
       finish.uniforms.focus.value = 2 / (height * lens.projectionMatrix.elements[5])
       finish.uniforms.lowRes.value = (1 - scale) * 1.12
       renderer.setRenderTarget(full)
+      if (!prepared) {
+        // Include hidden equipment and effect variants in the scene pass.
+        renderer.compile(scene, lens)
+        prepared = true
+      }
       renderer.render(scene, lens)
       renderer.setRenderTarget(halo)
       screen.material = down
