@@ -1,0 +1,216 @@
+import { maps } from '../src/catalog'
+import { describe, expect, it } from 'vitest'
+import { Game, joinPlayer, pt, len, sub, add } from '../src/game'
+import { equip } from '../src/equipment'
+import { boarding, crew, hurtVehicle, joinGunner, rides } from '../src/vehicles'
+
+function arena(players = 4, map = 3) {
+  const g = new Game({
+    players,
+    map,
+    level: 0,
+    mode: 0,
+    skin: 0,
+    name: 'Pip',
+    room: '',
+    online: true,
+  })
+  const s = g.state
+  for (const q of s.players) joinPlayer(s, q.id, 0, 'Pilot ' + q.id)
+  const [a, b, c] = s.players
+  const [driver, gunner] = g.inputs
+  const [buggy, manta] = s.vehicles
+  const step = (count = 1) => {
+    for (let n = 0; n < count; n++) g.step(1 / 60)
+  }
+  return { g, s, a, b, c, driver, gunner, buggy, manta, step }
+}
+describe('vehicle seats', () => {
+  it('parks on clear ground on every layout, with both vehicle types near the first spawn', () => {
+    for (let map = 0; map < maps.length; map++)
+      for (let count = 2; count <= 8; count++) {
+        const { g, s, a } = arena(count, map)
+        for (const v of s.vehicles) {
+          const r = rides[v.kind].radius
+          for (const z of [v.p.z, v.p.z - 2 * Math.cos(v.yaw)]) {
+            expect(
+              g.blocks.some(
+                (b) => Math.abs(v.p.x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r,
+              ),
+            ).toBe(false)
+          }
+          expect(s.pads.some((d) => len(sub(d.p, v.p)) < r + 1)).toBe(false)
+        }
+        expect(s.vehicles.filter((v) => len(sub(v.p, a.p)) < 9).map((v) => v.kind)).toEqual([
+          'buggy',
+          'skimmer',
+        ])
+      }
+  })
+  it('shares one moving chassis while the gunner aims independently, without using carried gear', () => {
+    const { g, s, a, b, c, buggy, driver, gunner, step } = arena()
+    g.blocks = []
+    a.p = add(buggy.p, pt(-2))
+    b.p = add(buggy.p, pt(0, 0, 3))
+    c.p = add(buggy.p, pt(-2.2))
+    driver.take = gunner.take = true
+    driver.fire = true
+    gunner.yaw = Math.PI / 2
+    step()
+    expect(crew(s, 0, false)).toBe(a)
+    expect(crew(s, 0, true)).toBe(b)
+    expect(boarding(c, s, [])).toBeUndefined()
+    expect(g.shots).toHaveLength(0)
+    driver.forward = 1
+    driver.swap = gunner.swap = true
+    gunner.fire = true
+    step(30)
+    expect(buggy.p.z).toBeLessThan(buggy.home.z - 4)
+    expect(b.p.z - a.p.z).toBeCloseTo(1.62)
+    expect(g.shots.length).toBeGreaterThan(2)
+    expect(g.shots.every((x) => x.id === b.id && x.mount === 'buggy' && x.end.x > x.start.x)).toBe(
+      true,
+    )
+    expect(b.slots[0].ammo).toBe(24)
+    expect(a.gunner).toBe(false)
+    driver.take = true
+    gunner.fire = false
+    step()
+    expect(a.ride).toBe(-1)
+    gunner.swap = true
+    step()
+    expect(crew(s, 0, false)).toBe(b)
+  })
+  it('never assigns the same gunner seat twice and releases a disconnected player', () => {
+    const { s, a, b, c, buggy, driver, step } = arena()
+    a.p = add(buggy.p, pt(0, 0, 2.7))
+    driver.take = true
+    step()
+    joinGunner(s, 1)
+    joinGunner(s, 2)
+    expect(b.gunner).toBe(true)
+    expect(c.ride).toBe(-1)
+    b.bot = true
+    step()
+    expect(crew(s, 0, true)).toBeUndefined()
+    joinGunner(s, 2)
+    expect(c.gunner).toBe(true)
+  })
+  it('allows the Manta pilot to strafe and fire, cuts fire while boosting, and cools after overheating', () => {
+    const { g, s, a, b, manta, driver, step } = arena()
+    g.blocks = []
+    a.p = add(manta.p, pt(2))
+    driver.take = driver.fire = true
+    driver.right = 1
+    step(15)
+    expect(manta.p.x).toBeGreaterThan(manta.home.x)
+    expect(g.shots[0].mount).toBe('skimmer')
+    b.p = add(manta.p, pt(2))
+    expect(boarding(b, s, [])).toBeUndefined()
+    driver.right = 0
+    driver.forward = 1
+    driver.dash = true
+    g.shots.length = 0
+    step(30)
+    expect(manta.boost).toBe(true)
+    expect(g.shots).toHaveLength(0)
+    driver.dash = false
+    driver.forward = 0
+    for (let n = 0; n < 240 && !manta.locked; n++) step()
+    expect(manta.locked).toBe(true)
+    driver.fire = false
+    step(131)
+    expect(manta.locked).toBe(false)
+  })
+  it('stops at cover, ejects both riders on destruction and respawns at home', () => {
+    const { g, s, a, b, buggy, driver, step } = arena()
+    a.p = add(buggy.p, pt(0, 0, 2.7))
+    g.blocks = [{ x: 0, z: 22, w: 20, h: 6, d: 2 }]
+    driver.take = true
+    driver.forward = 1
+    step()
+    joinGunner(s, 1)
+    step(100)
+    expect(buggy.p.z).toBeGreaterThanOrEqual(25)
+    expect(buggy.p.z).toBeLessThan(25.5)
+    hurtVehicle(s, g.blocks, buggy, 500)
+    expect([a.ride, b.ride]).toEqual([-1, -1])
+    expect(buggy.wait).toBeGreaterThan(0)
+    driver.forward = 0
+    step(610)
+    expect(buggy.p).toEqual(buggy.home)
+    expect(buggy.hull).toBe(rides.buggy.hull)
+  })
+})
+describe('Firefly', () => {
+  it('takes the launcher from a pad, then flies to a target, with delayed splash and KO credit', () => {
+    const { g, a, b, c, driver, s, step } = arena()
+    g.blocks = []
+    a.p = { ...s.pads.find((d) => d.kind === 'rocket')!.p }
+    driver.take = true
+    driver.first = true
+    driver.pitch = 0
+    step(25)
+    expect(a.slots[0].kind).toBe('rocket')
+    b.immune = c.immune = 0
+    b.p = add(a.p, pt(0, 0, -12))
+    c.p = add(b.p, pt(4))
+    driver.fire = true
+    step()
+    driver.fire = false
+    expect(s.orbs[0].kind).toBe('rocket')
+    expect(a.slots[0].ammo).toBe(1)
+    expect(b.shield).toBe(90)
+    step(25)
+    expect(s.orbs).toHaveLength(0)
+    expect(a.kos).toBe(1)
+    expect(c.shield).toBeLessThan(90)
+    expect(g.shots.some((s) => s.ko && s.chain === 1)).toBe(true)
+  })
+  it('detonates on cover and protects the far side', () => {
+    const { g, a, b, s, step } = arena()
+    g.blocks = [{ x: 0, z: 5, h: 5, w: 8, d: 0.24 }]
+    a.p = pt(0, 0, 15)
+    a.first = true
+    a.yaw = a.pitch = 0
+    a.slots[0] = equip('rocket')
+    b.immune = 0
+    b.p = pt(0, 0, 3)
+    g.fire(a)
+    step(23)
+    expect(s.orbs).toHaveLength(0)
+    expect(b.shield).toBe(90)
+    expect(g.shots.some((x) => x.kind === 'pop' && x.start.z > 5)).toBe(true)
+  })
+  it('damages a parked vehicle on impact', () => {
+    const { g, a, manta, step } = arena()
+    g.blocks = []
+    a.p = add(manta.p, pt(0, 0, -11))
+    a.first = true
+    a.pitch = 0
+    a.yaw = Math.PI
+    a.slots[0] = equip('rocket')
+    g.fire(a)
+    step(24)
+    expect(manta.hull).toBe(0)
+    expect(manta.wait).toBeGreaterThan(0)
+  })
+})
+
+it('credits a turret KO to the gunner while the driver is in the line of sight', () => {
+  const { g, s, a, b, c, buggy, driver, gunner, step } = arena()
+  g.blocks = []
+  a.p = add(buggy.p, pt(-2))
+  driver.take = true
+  step()
+  joinGunner(s, b.id)
+  c.immune = 0
+  c.p = add(b.p, pt(0, -b.p.y, -16))
+  gunner.pitch = Math.atan2(1.18 - 3.5, 16)
+  gunner.fire = true
+  step(58)
+  expect(b.kos).toBe(1)
+  expect(c.dead).toBeGreaterThan(0)
+  expect(a.shield).toBe(90)
+  expect(a.kos).toBe(0)
+})

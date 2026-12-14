@@ -1,0 +1,241 @@
+import * as T from 'three'
+import { paint, randomSequence } from './surface'
+
+// A tile of fine grain, chipped paint and longer scuffs. The three channels
+// carry independent masks, sampled in model space so the wear stays put.
+let sheet: HTMLCanvasElement | undefined
+function microSurface() {
+  if (!sheet) {
+    const n = 512,
+      c = paint(n),
+      rng = randomSequence(2846),
+      data = c.createImageData(n, n)
+    for (let i = 0; i < data.data.length; i += 4) {
+      data.data[i] = rng() ** 8 * 170
+      data.data[i + 1] = rng() * 255
+      data.data[i + 2] =
+        128 +
+        64 * Math.sin(((i / 4) % 512) * 0.031) * Math.cos(Math.floor(i / 2048) * 0.076) +
+        rng() * 28
+      data.data[i + 3] = 255
+    }
+    c.putImageData(data, 0, 0)
+    for (let i = 0; i < 1900; i++) {
+      const x = rng() * n,
+        y = rng() * n,
+        a = rng() ** 4 * 2 - 0.25,
+        l = 2 + rng() ** 5 * 62
+      c.strokeStyle = i % 3 ? '#ffdeac95' : '#18090899'
+      c.lineWidth = 0.35 + rng() * 0.86
+      c.beginPath()
+      c.moveTo(x, y)
+      c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l)
+      c.stroke()
+    }
+    sheet = c.canvas
+  }
+  const map = new T.CanvasTexture(sheet)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.anisotropy = 4
+  return map
+}
+
+// Approximate local occlusion in the cracks between adjoining plates. Rasterize
+// triangles into a small grid once, then sample a hemisphere at each vertex.
+function cavities(g: T.BufferGeometry, scale: number) {
+  const { position: p, normal: n } = g.attributes
+  const ao = new Float32Array(p.count),
+    uvs = new Float32Array(p.count * 2)
+  const size = 48 / scale,
+    side = 64,
+    depth = 176
+  const grid = new Uint8Array(side * side * depth)
+  const addr = (x: number, y: number, z: number) => {
+    const u = Math.floor(x * size + 32),
+      v = Math.floor(y * size + 32),
+      w = Math.floor(z * size + 108)
+    return u < 0 || u >= side || v < 0 || v >= side || w < 0 || w >= depth
+      ? -1
+      : u + side * (v + side * w)
+  }
+  for (let i = 0; i < p.count; i += 3) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const ax = p.getX(i + 1) - x,
+      ay = p.getY(i + 1) - y,
+      az = p.getZ(i + 1) - z
+    const bx = p.getX(i + 2) - x,
+      by = p.getY(i + 2) - y,
+      bz = p.getZ(i + 2) - z
+    const a = Math.ceil(Math.hypot(ax, ay, az) * size),
+      b = Math.ceil(Math.hypot(bx, by, bz) * size)
+    if (!a || !b) continue
+    for (let j = 0; j <= a; j++)
+      for (let k = 0; k <= b * (1 - j / a); k++) {
+        const u = j / a,
+          v = k / b
+        grid[addr(x + ax * u + bx * v, y + ay * u + by * v, z + az * u + bz * v)] = 1
+      }
+  }
+  const dirs = Array.from({ length: 26 }, (_, i) => {
+    const y = (i + 0.5) / 13 - 1,
+      r = Math.sqrt(1 - y * y)
+    return new T.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r)
+  })
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      nx = n.getX(i),
+      ny = n.getY(i),
+      nz = n.getZ(i)
+    let shade = 0
+    for (const d of dirs) {
+      const weight = d.x * nx + d.y * ny + d.z * nz
+      if (weight < 0.22) continue
+      for (let j = 1; j <= 4; j++) {
+        const t = 0.023 * j * scale
+        if (
+          grid[
+            addr(
+              x + nx * (0.011 * scale) + d.x * t,
+              y + ny * (0.011 * scale) + d.y * t,
+              z + nz * (0.011 * scale) + d.z * t,
+            )
+          ]
+        ) {
+          shade += weight * (1 - 0.17 * j)
+          break
+        }
+      }
+    }
+    ao[i] = Math.max(0.22, 1 - 0.194 * shade)
+    const axial = Math.abs(nz) > 0.72
+    uvs[i * 2] = (axial ? x : z) * 0.64
+    uvs[i * 2 + 1] = (Math.abs(ny) > 0.72 ? x : y) * 0.64
+  }
+  g.setAttribute('cavity', new T.BufferAttribute(ao, 1))
+  g.setAttribute('uv', new T.BufferAttribute(uvs, 2))
+}
+
+// Only hard creases get edge wear. Match the two triangles on each edge
+// so invisible diagonals across flat panels never acquire a silver line.
+function creases(g: T.BufferGeometry, scale: number) {
+  const pos = g.attributes.position
+  const edges = new Map<number, number>()
+  const seam = new Float32Array(pos.count * 3).fill(1)
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3()
+  const ids = new Map<number, number>()
+  const vertices = new Uint32Array(pos.count)
+  const normals = new Float32Array(pos.count)
+  for (let i = 0; i < pos.count; i++) {
+    const id =
+      Math.round(pos.getX(i) * 1e4) +
+      Math.round(pos.getY(i) * 1e4) * 65536 +
+      Math.round(pos.getZ(i) * 1e4) * 4294967296
+    if (!ids.has(id)) ids.set(id, ids.size)
+    vertices[i] = ids.get(id)!
+  }
+  function mark(i: number) {
+    const row = i - (i % 3)
+    a.fromBufferAttribute(pos, i)
+    b.fromBufferAttribute(pos, row + ((i + 1) % 3))
+    c.fromBufferAttribute(pos, row + ((i + 2) % 3))
+    a.sub(b)
+    c.sub(b)
+    const h = a.cross(c).length() / Math.max(0.00001, c.length())
+    for (let j = 0; j < 3; j++) seam[(row + j) * 3 + (i % 3)] = j === i % 3 ? h / scale : 0
+  }
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i)
+    b.fromBufferAttribute(pos, i + 1)
+    c.fromBufferAttribute(pos, i + 2)
+    a.sub(b).cross(c.sub(b)).normalize().toArray(normals, i)
+    for (let j = 0; j < 3; j++) {
+      const lo = vertices[i + ((j + 1) % 3)],
+        hi = vertices[i + ((j + 2) % 3)]
+      const key = Math.min(lo, hi) * ids.size + Math.max(lo, hi)
+      const other = edges.get(key)
+      if (other === undefined) {
+        edges.set(key, i + j)
+        continue
+      }
+      const u = other - (other % 3)
+      if (a.x * normals[u] + a.y * normals[u + 1] + a.z * normals[u + 2] < 0.89) {
+        mark(other)
+        mark(i + j)
+        a.fromArray(normals, i)
+      }
+    }
+  }
+  g.setAttribute('crease', new T.BufferAttribute(seam, 3))
+}
+// The third-person vehicle bodies use a coarser wear scale and cast shadows.
+// Camera-mounted models never participate in the world shadow pass.
+export function hardSurface(
+  mesh: T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>,
+  fabric = false,
+  scale = 1,
+) {
+  mesh.receiveShadow = mesh.castShadow = scale > 1
+  cavities(mesh.geometry, scale)
+  creases(mesh.geometry, scale)
+  const mat = mesh.material
+
+  mat.map = microSurface()
+  mat.shininess = fabric ? 14 : 48
+  mat.specular.set(fabric ? '#252930' : '#646b71')
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute float cavity;attribute vec3 crease;varying vec3 edgeDistance; varying float occlusion; varying vec3 objectN;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+     #include <begin_vertex>
+     occlusion=cavity;edgeDistance=crease;
+     objectN=normal;
+   `,
+      )
+    shader.fragmentShader =
+      'varying vec3 edgeDistance;varying float occlusion; varying vec3 objectN;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+       vec3 mask=texture2D(map,vMapUv).rgb;
+       vec3 axis=abs(normalize(objectN));
+       float bevel=smoothstep(.04,.25,1.-max(axis.x,max(axis.y,axis.z)));
+       float dist=min(edgeDistance.x,min(edgeDistance.y,edgeDistance.z));
+       float edge=1.-smoothstep(.00024,.0017+mask.g*.0014,dist);
+       float chips=(1.-smoothstep(.0006,.009,dist))*smoothstep(.33,.86,mask.r+mask.g*.61);
+       float wear=smoothstep(.32,.68,mask.r+.13*bevel)+chips;
+       float grain=(mask.g-.5);
+       float polish=smoothstep(.015,.18,max(diffuseColor.r,diffuseColor.g));
+       diffuseColor.rgb*=.69+grain*.36+mask.b*.49;
+       diffuseColor.rgb*=1.-.24*(1.-smoothstep(.002,.021,dist));
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.4,.42),min(1.,wear*(.52+.37*bevel)));
+     `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+       vec3 viewDir=normalize(vViewPosition);
+       vec3 reflection=reflect(-viewDir,normal);
+       float rim=pow(1.-clamp(dot(viewDir,normal),0.,1.),3.);
+       float sky=smoothstep(.1,.77,reflection.y+grain*.08);
+       float band=pow(max(0.,dot(reflection,normalize(vec3(-.84,.5,-.31)))),12.);
+       float streak=pow(max(0.,dot(reflection,normalize(vec3(.4,.91,.12)))),35.);
+       float grazing=.06+rim*.65+bevel*.11+wear*.15;
+       vec3 bounce=mix(vec3(.055,.042,.035),vec3(.38,.62,.86),sky);
+       bounce+=vec3(.85,.96,1.)*band*1.35+vec3(1.,.82,.58)*streak*1.6;
+       outgoingLight=outgoingLight*(.86+grain*.13)+bounce*grazing*(.5+.45*polish+grain*.26);
+       outgoingLight+=vec3(.3,.34,.39)*(edge*.76+chips)*(.17+.46*max(normal.y,0.)+mask.g*.35);
+       outgoingLight*=occlusion;
+       #include <opaque_fragment>
+     `,
+        )
+  }
+}

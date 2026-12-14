@@ -1,0 +1,59 @@
+export const maps = [
+  'Skyfall Isles',
+  'Ember Canyon',
+  'Neon Heights',
+  'Tidebreak Cove',
+  'Sunspire Basin',
+]
+export const coast = 3
+export const basin = 4
+export const suits = [
+  'Crab Commando',
+  'Dino Dash',
+  'Ninja Nibbles',
+  'Bunny Blitz',
+  'Shark Byte',
+  'Reef Ranger',
+]
+export const rangerSuit = suits.indexOf('Reef Ranger')
+export const difficulty = ['Easy', 'Normal', 'Hard']
+export const modes = ['Free for All', 'Zone Control']
+export const goals = ['First to 10 knockouts wins.', 'Hold the center alone for 30 seconds.']
+export const tutorial = [
+  ['W A S D', 'Move'],
+  ['Mouse', 'Look & aim'],
+  ['Left click', 'Fire • hold for rapid fire'],
+  ['Space', 'Jump • hold to fly'],
+  ['Shift', 'Dash'],
+  ['Right click / Z', 'Zoom • hold / toggle'],
+  ['Q / wheel', 'Swap equipment'],
+  ['E', 'Board • exit • take gear'],
+  ['Q in buggy', 'Switch to an open seat'],
+  ['WASD + mouse', 'Drive • look to steer'],
+  ['Shift in vehicle', 'Boost • pauses pilot fire'],
+  ['Space / C in Kestrel', 'Climb / descend'],
+  ['R', 'Reload'],
+  ['G / H', 'Throw / switch grenade'],
+  ['C', 'Quick melee'],
+  ['V', 'Change camera'],
+  ['Tab', 'Scoreboard'],
+  ['Esc', 'Pause / menu'],
+]
+export type Checkpoint = {
+  mission: number
+  stage: number
+  kos?: number
+  core?: import('./starfall.ts').Core
+}
+export interface Options {
+  campaign?: Checkpoint
+  players: number
+  map: number
+  mode: number
+  level: number
+  skin: number
+  gunner?: boolean
+  online: boolean
+  room: string
+  name: string
+}

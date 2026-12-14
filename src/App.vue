@@ -1,0 +1,572 @@
+<script setup lang="ts">
+import { ref, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
+import {
+  Orbit,
+  Gamepad2,
+  Shirt,
+  Trophy,
+  Settings,
+  Volume2,
+  VolumeX,
+  Keyboard,
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
+  Flag,
+  UserRound,
+  Users,
+  X,
+  Check,
+  Bot,
+  Play,
+  Square,
+  PawPrint,
+  Map,
+  Globe,
+  Maximize,
+  Pencil,
+  ArrowLeft,
+} from '@lucide/vue'
+import {
+  coast,
+  basin,
+  maps,
+  suits,
+  rangerSuit,
+  difficulty,
+  modes,
+  goals,
+  tutorial,
+  type Options,
+  type Checkpoint,
+} from './catalog'
+import { missions, rescueId } from './encounters'
+import { playerCount, minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
+import { tone, announce, calls, stopAnnouncer } from './audio'
+const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
+const EscapeRun = defineAsyncComponent(() => import('./EscapeRun.vue'))
+const Match = defineAsyncComponent(() => import('./Match.vue'))
+const saved = (key: string, max: number, fallback = 0) => {
+  const n = Number(localStorage[key])
+  return Number.isInteger(n) && n >= 0 && n <= max ? n : fallback
+}
+const roomsAvailable = import.meta.env.MODE !== 'pages'
+// The sky URL is consumed in a separate stylesheet, so resolve it against the page.
+const artRoot = new URL('art/', document.baseURI).href
+const canFullscreen = document.fullscreenEnabled
+const page = ref('Play'),
+  overlay = ref(''),
+  muted = ref(localStorage.silent === 'true'),
+  music = ref(localStorage.starfallMusic !== 'off'),
+  announcer = ref(localStorage.announcer !== 'off'),
+  preview = ref(''),
+  sensitivity = ref(saved('sensitivity', 180, 85)),
+  playing = ref(false)
+const config = reactive<Options>({
+  map: new URLSearchParams(location.search).get('map') === 'sunspire' ? basin : coast,
+  players: playerCount(Number(localStorage.matchPlayers)),
+  mode: 0,
+  level: 1,
+  skin: saved('suit', suits.length - 1, rangerSuit),
+  name: (localStorage.nickname || 'Hammy').slice(0, 14),
+  online: false,
+  room: '',
+})
+const halfWidth = computed(() => arenaRadius(config.players, config.map))
+watch(
+  () => config.players,
+  (count) => (localStorage.matchPlayers = String(count)),
+)
+const stats = reactive({
+  matches: saved('matches', 1e7),
+  wins: saved('wins', 1e7),
+  kos: saved('kos', 1e8),
+})
+const join = ref(''),
+  issue = ref('')
+const tabs = [
+  { name: 'Play', icon: Gamepad2 },
+  { name: 'Locker', icon: Shirt },
+  { name: 'Stats', icon: Trophy },
+]
+const lockerOrder = [rangerSuit, ...suits.map((_, i) => i).filter((i) => i !== rangerSuit)]
+const title = computed(() => suits[config.skin])
+watch(
+  () => config.skin,
+  (v) => (localStorage.suit = v),
+)
+watch(sensitivity, (v) => (localStorage.sensitivity = v))
+function cycle(key: 'skin' | 'map' | 'level', i: number) {
+  const n = { skin: suits.length, map: maps.length, level: difficulty.length }[key]
+  config[key] = (config[key] + i + n) % n
+}
+function openJoin() {
+  config.gunner = false
+  join.value = ''
+  overlay.value = 'Join room'
+}
+function selectMap(i: number) {
+  config.map = i
+  close()
+}
+function close() {
+  stopPreview()
+  config.name = config.name.trim() || 'Hammy'
+  localStorage.nickname = config.name
+  overlay.value = ''
+}
+const checkpoint = ref(saved('starfallRoom', missions[rescueId].stages.length - 1))
+const flight = ref(false)
+const standalone = ref(false)
+const sector = ref(saved('starfallFlight', 2))
+const pendingEscape = ref(localStorage.starfallFlight !== undefined)
+function trackFlight(
+  stage: number,
+  rings = saved('flightRings', 16),
+  kills = saved('flightKills', 3),
+) {
+  if (standalone.value) return
+  sector.value = stage
+  pendingEscape.value = true
+  localStorage.flightRings = String(stage ? rings : 0)
+  localStorage.flightKills = String(stage ? kills : 0)
+  localStorage.starfallFlight = String(stage)
+}
+function launchFlight(direct = false) {
+  standalone.value = direct
+  if (!direct) trackFlight(sector.value)
+  playing.value = flight.value = true
+}
+function finishFlight() {
+  if (standalone.value) return
+  sector.value = 0
+  pendingEscape.value = false
+  localStorage.removeItem('starfallFlight')
+  localStorage.removeItem('flightRings')
+  localStorage.removeItem('flightKills')
+  save({ mission: rescueId, stage: 0 })
+}
+function restartFromFlight() {
+  finishFlight()
+  launch({ mission: rescueId, stage: 0 })
+}
+function campaign() {
+  if (pendingEscape.value) launchFlight()
+  else launch()
+}
+const deployment = ref<Options>()
+const sequence = ref(0)
+function save(spot: Checkpoint) {
+  if (spot.mission === rescueId) {
+    checkpoint.value = spot.stage
+    localStorage.starfallRoom = String(spot.stage)
+    if (spot.core) localStorage.starfallCore = spot.core
+    else localStorage.removeItem('starfallCore')
+    localStorage.starfallKills = String(spot.kos ?? 0)
+  } else localStorage.invasionCheckpoint = String(spot.mission * 3 + spot.stage)
+}
+function launch(
+  spot: Checkpoint = {
+    mission: rescueId,
+    stage: checkpoint.value,
+    kos: saved('starfallKills', 100),
+    core:
+      checkpoint.value > 1 && ['arc', 'guard'].includes(localStorage.starfallCore)
+        ? localStorage.starfallCore
+        : undefined,
+  },
+) {
+  flight.value = false
+  close()
+  save(spot)
+  sequence.value++
+  deployment.value = {
+    ...config,
+    room: '',
+    online: false,
+    mode: 0,
+    players: 4,
+    map: missions[spot.mission].map,
+    campaign: spot,
+  }
+  playing.value = true
+  tone(155, 0.55, 600, 0.08, 'triangle')
+}
+function fieldMissions() {
+  const value = saved('invasionCheckpoint', rescueId * 3 - 1)
+  launch({ mission: Math.floor(value / 3), stage: value % 3 })
+}
+if (new URLSearchParams(location.search).has('escape')) launchFlight(true)
+else if (new URLSearchParams(location.search).has('campaign')) campaign()
+else if (new URLSearchParams(location.search).has('invasion')) fieldMissions()
+function start(code = '') {
+  deployment.value = undefined
+  close()
+  config.room = code.trim().toUpperCase()
+  playing.value = true
+  issue.value = ''
+  tone(380, 0.32, 1100, 0.11)
+}
+function record(kos: number, won: boolean) {
+  stats.matches++
+  stats.kos += kos
+  if (won) stats.wins++
+  Object.assign(localStorage, {
+    matches: String(stats.matches),
+    kos: String(stats.kos),
+    wins: String(stats.wins),
+  })
+}
+function exit(error = '') {
+  flight.value = false
+  playing.value = false
+  if (error) {
+    issue.value = error
+    overlay.value = 'Connection'
+  }
+}
+function sound() {
+  muted.value = !muted.value
+  localStorage.silent = muted.value
+  if (muted.value) stopPreview()
+}
+function toggleMusic() {
+  music.value = !music.value
+  localStorage.starfallMusic = music.value ? 'on' : 'off'
+}
+function toggleAnnouncer() {
+  announcer.value = !announcer.value
+  localStorage.announcer = announcer.value ? 'on' : 'off'
+  if (!announcer.value) stopPreview()
+}
+function stopPreview() {
+  stopAnnouncer()
+  preview.value = ''
+}
+function previewCall(index: number) {
+  preview.value = calls[index] ?? ''
+  if (preview.value) void announce(preview.value, () => previewCall(index + 1))
+}
+function escape(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !playing.value) {
+    if (overlay.value) close()
+    else page.value = 'Play'
+  }
+}
+window.addEventListener('keydown', escape)
+onUnmounted(() => window.removeEventListener('keydown', escape))
+async function fullscreen() {
+  if (document.fullscreenElement) await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+}
+</script>
+<template>
+  <template v-if="playing"
+    ><div class="loading">Entering arena…</div>
+    <EscapeRun
+      v-if="flight"
+      :sector="standalone ? 0 : sector"
+      :campaign="!standalone"
+      :rings="standalone ? 0 : saved('flightRings', 16)"
+      :kills="standalone ? 0 : saved('flightKills', 3)"
+      @restart="restartFromFlight"
+      @exit="exit"
+      @checkpoint="trackFlight"
+      @complete="finishFlight" />
+    <Match
+      v-else
+      @escape="launchFlight()"
+      :key="sequence"
+      :config="deployment ?? { ...config }"
+      @launch="launch"
+      @field="fieldMissions"
+      @save="save"
+      :sensitivity="sensitivity"
+      @exit="exit"
+      @record="record"
+  /></template>
+  <main
+    v-else
+    class="lobby"
+    @click.capture="($event.target as HTMLElement).closest('button') && tone()"
+  >
+    <div
+      class="sky"
+      :style="{
+        '--sky':
+          'url(' +
+          artRoot +
+          (config.map === coast ? 'tide-relay' : config.map === 0 ? 'isles' : 'map' + config.map) +
+          '.webp)',
+      }"
+    ></div>
+    <div class="sparkles" aria-hidden="true">
+      <i
+        v-for="i in 28"
+        :key="i"
+        :style="{
+          left: ((i * 17.37) % 100) + '%',
+          bottom: ((i * i) % 65) + '%',
+          animationDelay: -i * 0.71 + 's',
+        }"
+      ></i>
+    </div>
+    <header>
+      <h1 aria-label="Hammy Havoc" class="logo">
+        <span>HAMMY</span><span>HAV<PawPrint fill="currentColor" />C</span>
+      </h1>
+      <nav>
+        <button
+          class="campaign-launch"
+          aria-label="Campaign"
+          @click="campaign()"
+          :title="
+            checkpoint
+              ? 'Continue ' + missions[rescueId].name
+              : 'Rescue Princess Nova from the aliens'
+          "
+        >
+          <Orbit />Campaign <small v-if="pendingEscape">Escape</small
+          ><small v-else-if="checkpoint">Resume</small>
+        </button>
+        <button
+          v-for="tab in tabs"
+          :key="tab.name"
+          :class="{ active: page === tab.name }"
+          @click="page = tab.name"
+        >
+          <component :is="tab.icon" />{{ tab.name }}
+        </button>
+      </nav>
+      <div class="tools">
+        <button :aria-label="muted ? 'Enable sound' : 'Mute sound'" @click="sound">
+          <VolumeX v-if="muted" /><Volume2 v-else /></button
+        ><button aria-label="Settings" @click="overlay = 'Settings'"><Settings /></button>
+      </div>
+    </header>
+    <section class="hero" aria-label="Selected costume">
+      <div class="pad"><div></div></div>
+      <LockerPilot v-if="page === 'Locker'" :name="title" :skin="config.skin" />
+      <template v-else>
+        <LockerPilot v-if="config.skin === rangerSuit" idle :name="title" :skin="config.skin" />
+        <img
+          v-else
+          :key="config.skin"
+          :src="artRoot + config.skin + '.webp'"
+          :alt="title"
+          draggable="false"
+        />
+        <button class="inspect" aria-label="Preview animations in Locker" @click="page = 'Locker'">
+          <span>Preview in 3D</span>
+        </button>
+      </template>
+      <div class="skin-picker">
+        <button aria-label="Previous costume" @click="cycle('skin', -1)"><ChevronLeft /></button>
+        <button class="skin-name" @click="page = 'Locker'"><Shirt />{{ title }}</button>
+        <button aria-label="Next costume" @click="cycle('skin', 1)"><ChevronRight /></button>
+      </div>
+    </section>
+    <div class="right">
+      <section class="panel setup" v-if="page === 'Play'">
+        <div v-if="roomsAvailable" class="switch">
+          <button :class="{ selected: !config.online }" @click="config.online = false">
+            <UserRound fill="currentColor" />Single Player
+          </button>
+          <button :class="{ selected: config.online }" @click="config.online = true">
+            <Users fill="currentColor" />Online
+          </button>
+        </div>
+        <h3>
+          <Map />Map
+          <span class="arena-size" aria-live="polite"
+            >Auto · {{ halfWidth * 2 }} × {{ arenaDepth(halfWidth, config.map) * 2 }}</span
+          >
+        </h3>
+        <div
+          class="map"
+          :style="{ backgroundImage: 'url(' + artRoot + 'map' + config.map + '.webp)' }"
+        >
+          <button aria-label="Previous map" @click="cycle('map', -1)"><ChevronLeft /></button>
+          <button class="map-name" @click="overlay = 'Choose map'">
+            {{ maps[config.map] }}
+            <span class="dots"
+              ><i v-for="(_, i) in maps" :class="{ on: config.map === i }" :key="i"></i
+            ></span>
+          </button>
+          <button aria-label="Next map" @click="cycle('map', 1)"><ChevronRight /></button>
+        </div>
+        <h3><Gamepad2 />Game Mode</h3>
+        <div class="modes">
+          <button
+            v-for="(mode, i) in modes"
+            :key="mode"
+            :class="{ selected: config.mode === i }"
+            @click="config.mode = i"
+            :title="goals[i]"
+          >
+            <Crosshair v-if="!i" /><Flag v-else fill="currentColor" />{{ mode
+            }}<b v-if="config.mode === i"><Check /></b>
+          </button>
+        </div>
+        <div class="difficulty roster">
+          <section>
+            <h3><Users />Players</h3>
+            <span>{{
+              config.online
+                ? 'Bots fill open slots'
+                : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
+            }}</span>
+          </section>
+          <div>
+            <button
+              aria-label="Fewer players"
+              :disabled="config.players === minPlayers"
+              @click="config.players--"
+            >
+              <ChevronLeft />
+            </button>
+            <output aria-label="Total players">{{ config.players }}</output>
+            <button
+              aria-label="More players"
+              :disabled="config.players === maxPlayers"
+              @click="config.players++"
+            >
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+        <div class="difficulty" v-if="!config.online">
+          <h3><Bot />Bot Difficulty</h3>
+          <div>
+            <button aria-label="Lower difficulty" @click="cycle('level', -1)">
+              <ChevronLeft /></button
+            >{{ difficulty[config.level]
+            }}<button aria-label="Higher difficulty" @click="cycle('level', 1)">
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+        <button v-else class="join" @click="openJoin"><Globe />Join with room code</button>
+        <button class="cta" @click="start()">
+          <Play fill="currentColor" />{{ config.online ? 'Create room' : 'Start Match' }}
+        </button>
+      </section>
+      <section class="panel extra" v-else>
+        <button class="back" @click="page = 'Play'"><ArrowLeft />Play</button>
+        <h2>{{ page }}</h2>
+        <template v-if="page === 'Locker'">
+          <div class="suits">
+            <button
+              v-for="i in lockerOrder"
+              :key="i"
+              :class="{ selected: config.skin === i }"
+              @click="config.skin = i"
+            >
+              <img :src="artRoot + i + '.webp'" alt="" />{{ suits[i]
+              }}<b v-if="config.skin === i"><Check /></b>
+            </button>
+          </div>
+          <button class="cta" @click="page = 'Play'"><Check />Ready</button>
+        </template>
+        <template v-else>
+          <button class="profile" @click="overlay = 'Settings'">
+            <img :src="artRoot + config.skin + '.webp'" alt="" />{{ config.name }} <Pencil />
+          </button>
+          <div class="stat">
+            <Gamepad2 />Matches <span>{{ stats.matches }}</span>
+          </div>
+          <div class="stat">
+            <Trophy />Wins <span>{{ stats.wins }}</span>
+          </div>
+          <div class="stat">
+            <Crosshair />Knockouts <span>{{ stats.kos }}</span>
+          </div>
+          <p>Completed matches on this device</p>
+        </template>
+      </section>
+    </div>
+    <button class="controls" @click="overlay = 'Controls'"><Keyboard />Controls</button>
+    <div class="veil" v-if="overlay" @click.self="close">
+      <section role="dialog" aria-modal="true" :aria-label="overlay" class="panel extra modal">
+        <button class="close" aria-label="Close" @click="close"><X /></button>
+        <h2>{{ overlay }}</h2>
+        <template v-if="overlay === 'Controls'">
+          <div class="keys" v-for="[key, action] in tutorial" :key="key">
+            <kbd>{{ key }}</kbd>{{ action }}
+          </div>
+          <p v-for="(goal, i) in goals" :key="i">
+            <strong>{{ modes[i] }}</strong> · {{ goal }}
+          </p>
+        </template>
+        <template v-if="overlay === 'Settings'">
+          <label
+            >Player name<input v-model="config.name" maxlength="14" @keydown.enter="close"
+          /></label>
+          <label
+            >Look sensitivity · {{ sensitivity }}%<input
+              type="range"
+              min="20"
+              max="180"
+              v-model.number="sensitivity"
+          /></label>
+          <button class="join" @click="sound">
+            <VolumeX v-if="muted" /><Volume2 v-else />Sound {{ muted ? 'off' : 'on' }}
+          </button>
+          <button class="join" :aria-pressed="music" @click="toggleMusic">
+            Campaign music {{ music ? 'on' : 'off' }}
+          </button>
+          <div class="voice-controls">
+            <button class="join" :aria-pressed="announcer" @click="toggleAnnouncer">
+              Announcer {{ announcer ? 'on' : 'off' }}
+            </button>
+            <button
+              class="join"
+              :disabled="muted || !announcer"
+              @click="preview ? stopPreview() : previewCall(0)"
+              :aria-label="preview ? 'Stop preview' : 'Preview announcer'"
+            >
+              <Square v-if="preview" fill="currentColor" /><Play v-else fill="currentColor" />
+              {{ preview || 'Preview' }}
+            </button>
+          </div>
+          <button v-if="canFullscreen" class="join" @click="fullscreen">
+            <Maximize />Toggle fullscreen
+          </button>
+          <button class="cta" @click="close">Done</button>
+        </template>
+        <form v-if="overlay === 'Join room'" @submit.prevent="start(join)">
+          <label
+            >Room code<input
+              required
+              placeholder="ABCDE"
+              maxlength="5"
+              minlength="5"
+              pattern="[A-Za-z0-9]{5}"
+              v-model.trim="join"
+              style="text-transform: uppercase"
+          /></label>
+          <label class="crew-choice"
+            ><input type="checkbox" v-model="config.gunner" />Join the host’s gunner seat if
+            open</label
+          >
+          <button class="cta">Join match</button>
+        </form>
+        <p v-if="issue && overlay === 'Connection'">{{ issue }}</p>
+        <template v-if="overlay === 'Choose map'"
+          ><button
+            v-for="(m, i) in maps"
+            :key="m"
+            class="map choice"
+            :style="{
+              backgroundImage:
+                'linear-gradient(0deg,#081636b0,transparent),url(' + artRoot + 'map' + i + '.webp)',
+            }"
+            @click="selectMap(i)"
+          >
+            {{ m }}
+          </button></template
+        >
+      </section>
+    </div>
+  </main>
+</template>

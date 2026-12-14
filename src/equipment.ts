@@ -1,0 +1,72 @@
+export const gear = {
+  pulse: {
+    name: 'Pulse Carbine',
+    color: '#46ebff',
+    size: 24,
+    reserve: 96,
+    delay: 0.14,
+    reload: 1.28,
+    zoom: 1.5,
+  },
+  pistol: {
+    name: 'Pip Pistol',
+    color: '#ffdf4f',
+    size: 10,
+    reserve: 50,
+    delay: 0.29,
+    reload: 0.96,
+    zoom: 1.9,
+  },
+  shotgun: {
+    name: 'Popcorn Shotgun',
+    color: '#ff974d',
+    size: 5,
+    reserve: 15,
+    delay: 0.86,
+    reload: 1.75,
+    zoom: 1.3,
+  },
+  sniper: {
+    name: 'Comet Sniper',
+    color: '#8fffc0',
+    size: 4,
+    reserve: 8,
+    delay: 1.12,
+    reload: 1.9,
+    zoom: 4,
+  },
+  rocket: {
+    name: 'Firefly Launcher',
+    color: '#ff8055',
+    size: 2,
+    reserve: 4,
+    delay: 0.98,
+    reload: 2.1,
+    zoom: 1.55,
+  },
+  sword: {
+    name: 'Nova Sword',
+    color: '#ff7bdf',
+    size: 6,
+    reserve: 0,
+    delay: 0.88,
+    reload: 0,
+    zoom: 1,
+  },
+}
+export type Weapon = keyof typeof gear
+export function equip(kind: Weapon) {
+  const { size, reserve } = gear[kind]
+  return { kind, ammo: size, reserve }
+}
+export type Slot = ReturnType<typeof equip>
+export const actions = ['swap', 'reload', 'take', 'grenade', 'melee', 'changeBomb'] as const
+export const commands = () => ({
+  swap: false,
+  reload: false,
+  take: false,
+  grenade: false,
+  melee: false,
+  changeBomb: false,
+})
+export type Bomb = 'pop' | 'jelly'

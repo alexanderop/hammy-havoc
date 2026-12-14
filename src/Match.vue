@@ -1,0 +1,1187 @@
+<script setup lang="ts">
+import { ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
+import {
+  Pause,
+  Bomb,
+  Swords,
+  RefreshCw,
+  Repeat2,
+  ScanEye,
+  ZoomIn,
+  Shield,
+  Heart,
+  Rocket,
+  ChevronsRight,
+  Crosshair,
+  ArrowUp,
+  ArrowDown,
+  Copy,
+  Check,
+  Trophy,
+} from '@lucide/vue'
+import CampaignHud from './CampaignHud.vue'
+import { AlienCalls, voicePosition, type AlienCall } from './alienCalls'
+import { novaSpeech } from './novaSpeech'
+import { transmission } from './radio'
+import { missions, rescueId } from './encounters'
+import {
+  basin,
+  coast,
+  type Checkpoint,
+  type Options,
+  goals,
+  modes,
+  maps,
+  tutorial,
+} from './catalog'
+import {
+  Game,
+  clamp,
+  detectionRange,
+  input,
+  standings,
+  targets,
+  type State,
+  type Shot,
+} from './game'
+import { gear, actions } from './equipment'
+import { nearestPad, underSight } from './combat'
+import { View } from './view'
+import { boarding, rides, crew, canShoot } from './vehicles'
+import {
+  motor,
+  tone,
+  sound,
+  ambience,
+  starfallMusic,
+  calls,
+  announce,
+  prepareAnnouncer,
+  voiceTime,
+  trackVoice,
+  stopAnnouncer,
+} from './audio'
+import {
+  charging,
+  healing,
+  flashDuration,
+  shieldPercent,
+  healthPercent,
+  maxShield,
+  maxHealth,
+} from './vitals'
+import './match.css'
+const props = defineProps<{ config: Options; sensitivity: number }>()
+const emit = defineEmits<{
+  field: []
+  escape: []
+  launch: [spot: Checkpoint]
+  save: [spot: Checkpoint]
+  exit: [error?: string]
+  record: [kos: number, won: boolean]
+}>()
+const canvas = ref<HTMLCanvasElement>(),
+  options = shallowRef(props.config),
+  id = ref(0)
+const state = shallowRef<State>(),
+  labels = shallowRef<ReturnType<View['draw']>>([])
+const paused = ref(false),
+  showScores = ref(false),
+  hit = ref(false),
+  intro = ref(true),
+  locked = ref(false),
+  copied = ref(false)
+const touch = matchMedia('(pointer:coarse)').matches
+const keys = new Set<string>(),
+  control = input(),
+  stick = ref({ x: 0, y: 0 })
+let engine: ReturnType<typeof motor>
+function stopEngine() {
+  engine?.stop()
+  engine = undefined
+}
+let music: ReturnType<typeof starfallMusic>
+let environment: ReturnType<typeof ambience>
+let game: Game | undefined,
+  view: View | undefined,
+  socket: WebSocket | undefined,
+  snapshot: State | undefined
+let frame = 0,
+  last = 0,
+  acc = 0,
+  lastSend = 0,
+  hitUntil = 0,
+  started = 0,
+  disposed = false,
+  firing = false,
+  drag = false
+const shots: Shot[] = []
+const padLabels = shallowRef<View['padLabels']>([])
+const ride = computed(() =>
+  state.value && me.value ? state.value.vehicles[me.value.ride] : undefined,
+)
+const partner = computed(() =>
+  ride.value ? crew(state.value!, me.value!.ride, !me.value!.gunner) : undefined,
+)
+const nearby = computed(() =>
+  state.value && me.value && view ? boarding(me.value, state.value, view.blocks) : undefined,
+)
+const pad = computed(() =>
+  me.value && !me.value.dead && !ride.value ? nearestPad(me.value, state.value!.pads) : undefined,
+)
+const active = computed(() => me.value?.slots[me.value.slot])
+const coastal = computed(() => options.value.map === coast)
+const canyon = computed(() => options.value.map === basin)
+const first = ref(false)
+const toggleZoom = ref(false)
+const recoveryStatus = computed(() => {
+  const p = me.value
+  if (!p || p.dead) return ''
+  if (p.broken) return 'Shield broken'
+  if (charging(p)) return 'Recharging'
+  if (!p.shield) return 'Shield down'
+  if (healing(p)) return 'Healing'
+  return ''
+})
+function tap(code: string) {
+  if (!live()) return
+  if (aboard.value && code === 'KeyV') return
+  if (ride.value && (code === 'KeyV' || code === 'KeyZ')) return
+  if (code === 'KeyV') {
+    first.value = !first.value
+    localStorage.firstPerson = String(first.value)
+  } else if (code === 'KeyZ') toggleZoom.value = !toggleZoom.value
+  else pending.add(code)
+}
+function wheel() {
+  tap('KeyQ')
+}
+function buttons(e: MouseEvent) {
+  // A tap on an overlay button can be followed by a synthetic mouse press.
+  if (!live() || (e.type === 'mousedown' && (touch || e.target !== canvas.value))) return
+  firing = (e.buttons & 1) !== 0
+  if (e.buttons & 2) keys.add('Aim')
+  else keys.delete('Aim')
+  if (e.type === 'mousedown' && e.button === 0) pending.add('KeyF')
+}
+// Remember short taps that land between simulation frames.
+const pending = new Set<string>()
+const bearing = ref(0)
+const dangerUntil = ref(0)
+const hitIndex = ref(0)
+const onTarget = ref(false)
+const kick = ref(0)
+let firedAt = -1000
+const notice = ref('')
+let noticeUntil = 0
+const knockout = ref('')
+const chain = ref(0)
+const call = computed(() => calls[Math.min(chain.value, calls.length) - 1])
+let knockoutUntil = 0
+function press(code: string) {
+  if (!keys.has(code)) pending.add(code)
+  keys.add(code)
+}
+function held(code: string) {
+  return keys.has(code) || pending.has(code)
+}
+const run = computed(() => state.value?.campaign)
+const mission = computed(() => (run.value ? missions[run.value.mission] : undefined))
+const aboard = computed(() => options.value.campaign?.mission === rescueId)
+const lastMission = computed(() => aboard.value || run.value?.mission === rescueId - 1)
+const comms = shallowRef<ReturnType<typeof transmission>>()
+const linkFrame = ref<HTMLElement>()
+const onScreen = computed(() => comms.value?.nova && !paused.value && !done.value)
+const chatter = new AlienCalls()
+const enemyCall = shallowRef<AlienCall>()
+let lastLine = -1
+let lineStart = 0
+let lineEnd = 0
+function radio(now: number) {
+  const c = snapshot?.campaign
+  if (!c || !aboard.value || c.elapsed < 0.06) return
+  const next = transmission(c)
+  if (next.id !== lastLine && (!comms.value || next.id < 6 || next.id === 7)) {
+    lastLine = next.id
+    comms.value = next
+    lineStart = now
+    lineEnd = now + next.duration
+    tone(1120, 0.1, 1570, 0.042)
+    void announce('line' + next.id, undefined, true).then(() => {
+      if (comms.value === next) {
+        lineStart = performance.now()
+        lineEnd = lineStart + next.duration
+      }
+    })
+  }
+  if (now > lineEnd) comms.value = undefined
+}
+const me = computed(() => state.value?.players[id.value])
+const done = computed(() => !!state.value && state.value.winner !== -1)
+const ranks = computed(() => (state.value ? standings(state.value) : []))
+const clock = computed(() => {
+  const t = Math.max(0, Math.ceil(state.value?.time ?? 180))
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
+})
+const zoneText = computed(() => {
+  const s = state.value!
+  return s.owner === id.value
+    ? 'Holding zone'
+    : s.owner === -2
+      ? 'Contested'
+      : s.owner === -1
+        ? 'Capture the zone'
+        : s.players[s.owner].name + ' holds zone'
+})
+// Keep the objective on the radar rim when spawning in a distant corner.
+const zonePin = computed(() => {
+  const pos = me.value!.p
+  const scale = Math.min(1, 45 / Math.hypot(pos.x, pos.z))
+  return { left: 50 - pos.x * scale + '%', top: 50 - pos.z * scale + '%' }
+})
+const room = computed(() => options.value.room)
+const live = () => !paused.value && !done.value && !!view
+function mouseAim(x: number, y: number) {
+  const sensitivity =
+    props.sensitivity / (me.value?.zoom && active.value ? gear[active.value.kind].zoom : 1)
+  control.yaw += x * 0.000029 * sensitivity
+  control.pitch = clamp(control.pitch - y * 0.000029 * sensitivity, -1.23, 1.12)
+}
+function release() {
+  keys.clear()
+  toggleZoom.value = false
+  pending.clear()
+  firing = drag = false
+  stick.value = { x: 0, y: 0 }
+  showScores.value = false
+}
+function unlock() {
+  if (document.pointerLockElement) document.exitPointerLock()
+}
+function pause() {
+  if (!done.value) {
+    stopEngine()
+    environment?.listen(false)
+    music?.quiet()
+    stopAnnouncer()
+    enemyCall.value = undefined
+    if (comms.value) {
+      lastLine = -1
+      comms.value = undefined
+    }
+    paused.value = true
+    release()
+    unlock()
+    if (socket?.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify({ ...input(), yaw: control.yaw, pitch: control.pitch }))
+  }
+}
+function lock() {
+  if (touch || document.pointerLockElement) return
+  try {
+    canvas.value?.requestPointerLock()?.catch(() => {})
+  } catch {}
+}
+function resume() {
+  environment?.listen(true)
+  paused.value = false
+  last = performance.now()
+  lock()
+}
+function keydown(e: KeyboardEvent) {
+  if (e.code === 'Escape') {
+    if (paused.value) resume()
+    else pause()
+    return
+  }
+  if (!live()) return
+  if (e.code === 'Tab' || e.code === 'Space') e.preventDefault()
+  if (e.code === 'KeyV' || e.code === 'KeyZ') {
+    if (!e.repeat) tap(e.code)
+    return
+  }
+  press(e.code)
+  showScores.value = keys.has('Tab')
+}
+function keyup(e: KeyboardEvent) {
+  keys.delete(e.code)
+  showScores.value = keys.has('Tab')
+}
+function mouse(e: MouseEvent) {
+  if (live() && (locked.value || drag)) mouseAim(e.movementX, e.movementY)
+}
+function lockChange() {
+  const was = locked.value
+  locked.value = document.pointerLockElement === canvas.value
+  if (was && !locked.value && !disposed) pause()
+}
+function blur() {
+  if (live()) pause()
+}
+function down(e: PointerEvent) {
+  if (!live()) return
+  if (e.pointerType === 'touch') {
+    const target = e.currentTarget as HTMLElement
+    target.setPointerCapture(e.pointerId)
+    let x = e.clientX,
+      y = e.clientY
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) {
+        mouseAim((ev.clientX - x) * 2, (ev.clientY - y) * 2)
+        x = ev.clientX
+        y = ev.clientY
+      }
+    }
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) {
+        target.removeEventListener('pointermove', move)
+        target.removeEventListener('lostpointercapture', end)
+      }
+    }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('lostpointercapture', end)
+  } else {
+    lock()
+    drag = true
+    buttons(e)
+  }
+}
+function moveStick(e: PointerEvent) {
+  const target = e.currentTarget as HTMLElement
+  if (e.type === 'pointerdown') target.setPointerCapture(e.pointerId)
+  if (!target.hasPointerCapture(e.pointerId)) return
+  const b = target.getBoundingClientRect()
+  stick.value = {
+    x: clamp(((e.clientX - b.left - b.width / 2) * 2) / b.width, -1, 1),
+    y: clamp(((e.clientY - b.top - b.height / 2) * 2) / b.height, -1, 1),
+  }
+}
+function touchKey(e: PointerEvent, key: string) {
+  const target = e.currentTarget as HTMLElement
+  target.setPointerCapture(e.pointerId)
+  press(key)
+  target.onlostpointercapture = () => keys.delete(key)
+}
+function up(e: PointerEvent) {
+  if (e.pointerType !== 'touch') {
+    drag = firing = false
+    keys.delete('Aim')
+  }
+}
+function update(now: number) {
+  if (!view || !snapshot || disposed) return
+  const dt = Math.max(0, Math.min((now - last) / 1000, 0.1))
+  last = now
+  if (paused.value && snapshot.winner === -1) {
+    // Rooms keep ticking while the menu is up. Refresh scores without
+    // drawing a full arena behind the menu or replaying old effects on resume.
+    if (!game) {
+      state.value = snapshot
+      shots.length = 0
+    }
+    frame = requestAnimationFrame(update)
+    return
+  }
+  const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
+  control.forward = axis('KeyW', 'KeyS') - stick.value.y
+  control.right = axis('KeyD', 'KeyA') + stick.value.x
+  control.first = first.value
+  control.zoom = toggleZoom.value || keys.has('Aim')
+  control.swap = pending.has('KeyQ')
+  control.take = pending.has('KeyE')
+  control.descend = ride.value?.kind === 'plane' && held('KeyC')
+  control.melee = !control.descend && pending.has('KeyC')
+  control.grenade = pending.has('KeyG')
+  control.changeBomb = pending.has('KeyH')
+  control.reload = pending.has('KeyR')
+  control.fly = held('Space')
+  control.fire = firing || held('KeyF')
+  control.dash = held('ShiftLeft') || held('ShiftRight')
+  control.yaw += axis('ArrowRight', 'ArrowLeft') * dt * 2.7
+  control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.7, -1.23, 1.12)
+  if (game) {
+    acc += dt
+    game.inputs[0] = control
+    while (acc >= 1 / 60) {
+      game.step(1 / 60)
+      pending.clear()
+      acc -= 1 / 60
+    }
+    shots.push(...game.shots.splice(0))
+  } else if (socket?.readyState === WebSocket.OPEN && now - lastSend > 33) {
+    socket.send(JSON.stringify(control))
+    lastSend = now
+    pending.clear()
+  }
+  let best: Shot | undefined
+  for (const shot of shots) {
+    view.shot(shot)
+    if (shot.id === id.value && !shot.extra && shot.kind !== 'pop' && shot.kind !== 'jelly')
+      firedAt = now
+    if (shot.hit === id.value && shot.id !== id.value) {
+      const here = snapshot.players[id.value].p
+      bearing.value = Math.atan2(shot.start.x - here.x, here.z - shot.start.z)
+      dangerUntil.value = 0.85
+    }
+    if (
+      shot.id === id.value &&
+      shot.hit !== id.value &&
+      shot.ko &&
+      (!best || (shot.chain ?? 1) >= (best.chain ?? 1))
+    )
+      best = shot
+    if (shot.id === id.value && shot.hit >= 0 && shot.hit !== id.value) {
+      hitIndex.value++
+      hitUntil = now + 135
+      if (shot.crack || shot.critical) {
+        notice.value = shot.critical ? 'Critical!' : 'Shield break'
+        noticeUntil = now + 550
+      }
+    }
+  }
+  // A single blast can award several KOs. Play just the highest one.
+  if (best && !paused.value) {
+    // A hit can land on the same frame the next compartment replaces the squad.
+    const roster =
+      snapshot.campaign?.stage === run.value?.stage ? snapshot.players : state.value?.players
+    knockout.value = roster?.[best.hit]?.name ?? 'Alien'
+    chain.value = best.chain ?? 1
+    knockoutUntil = now + 1450
+    if (!aboard.value) void announce(call.value)
+  }
+  shots.length = 0
+  if (now > noticeUntil) notice.value = ''
+  if (now > knockoutUntil) knockout.value = ''
+  hit.value = now < hitUntil
+  kick.value = Math.exp(-(now - firedAt) / 68)
+  dangerUntil.value = Math.max(0, dangerUntil.value - dt)
+  const player = snapshot.players[id.value]
+  const current = snapshot.campaign
+  radio(now)
+  if (current) {
+    const playing = enemyCall.value
+    const busy =
+      !!comms.value || (!aboard.value && now < knockoutUntil && localStorage.announcer !== 'off')
+    if (
+      playing &&
+      (busy ||
+        player.dead ||
+        snapshot.winner !== -1 ||
+        playing.speaker.dead ||
+        !snapshot.players.includes(playing.speaker) ||
+        now > playing.until)
+    ) {
+      if (!busy) stopAnnouncer()
+      enemyCall.value = undefined
+    }
+    const next = chatter.choose(snapshot, now, busy || !!enemyCall.value)
+    if (next) {
+      enemyCall.value = next
+      void announce(next.key, undefined, false, next)
+    }
+    if (enemyCall.value) trackVoice(voicePosition(enemyCall.value.speaker, player))
+    view.speaker = enemyCall.value?.speaker.id
+    music?.mix(
+      current.stage,
+      !!current.remaining && !player.dead,
+      !!comms.value || !!enemyCall.value,
+    )
+  }
+  if (current && current.stage !== run.value?.stage)
+    emit('save', {
+      mission: current.mission,
+      stage: current.stage,
+      kos: player.kos,
+      core: current.core,
+    })
+  const vehicle = snapshot.vehicles[player.ride]
+  if (vehicle) {
+    if (!ride.value) {
+      sound('latch', 0.5)
+      toggleZoom.value = false
+    }
+    if (vehicle.boost && !ride.value?.boost) sound('boost', 0.34)
+    engine ??= motor()
+    engine?.drive(
+      vehicle.kind !== 'buggy',
+      Math.hypot(vehicle.v.x, vehicle.v.y, vehicle.v.z),
+      vehicle.boost,
+    )
+  } else if (engine) stopEngine()
+  if (player.warp > (me.value?.warp ?? 0)) {
+    sound('boost', 0.4, 0, 1.22)
+    tone(380, 0.52, 1490, 0.072)
+    toggleZoom.value = false
+  }
+  if (me.value?.dead && !player.dead) {
+    control.yaw = current ? player.yaw : Math.atan2(-player.p.x, player.p.z)
+    control.pitch = current ? -0.06 : coastal.value && first.value ? -0.095 : -0.15
+  }
+  if (me.value) {
+    if (!me.value.dead && !player.dead) {
+      if (!charging(me.value) && charging(player)) tone(230, 1.05, 1350, 0.095, 'triangle')
+      if (me.value.shield < maxShield && player.shield === maxShield) tone(820, 0.24, 1340, 0.054)
+      if (!healing(me.value) && healing(player)) tone(480, 0.37, 740, 0.04)
+    }
+    if ((me.value.reload && !player.reload) || player.swapTime > me.value.swapTime)
+      sound('latch', 0.32, 0.26, 1.22)
+    if (me.value.slot !== player.slot || player.dead) toggleZoom.value = false
+  }
+  onTarget.value = underSight(
+    { ...player, yaw: control.yaw, pitch: control.pitch },
+    snapshot.players,
+    view.blocks,
+  )
+  const callNow = comms.value
+  const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
+  const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
+  labels.value = view.draw(snapshot, control, dt, now / 1000, speech, linkFrame.value)
+  padLabels.value = view.padLabels
+  state.value = {
+    ...snapshot,
+    campaign: current ? { ...current } : undefined,
+    vehicles: snapshot.vehicles.map((v) => ({ ...v })),
+    players: snapshot.players.map((p) => ({ ...p })),
+  }
+  intro.value = now - started < 4500
+  if (done.value) {
+    unlock()
+    release()
+    paused.value = false
+    stopEngine()
+    environment?.listen(false)
+    music?.quiet()
+    if (aboard.value) emit('escape')
+    else if (current)
+      emit('save', {
+        mission: aboard.value ? rescueId : lastMission.value ? 0 : current.mission + 1,
+        stage: 0,
+      })
+    else emit('record', player.kos, snapshot.winner === id.value)
+    tone(300, 0.8, snapshot.winner === id.value ? 1200 : 140, 0.1)
+    return
+  }
+  frame = requestAnimationFrame(update)
+}
+function begin(data: State) {
+  snapshot = data
+  try {
+    view = new View(
+      canvas.value!,
+      { ...options.value, skin: data.players[id.value].skin },
+      id.value,
+    )
+  } catch (error) {
+    console.error(error)
+    emit('exit', 'Could not start 3D graphics. Check that WebGL 2 is enabled.')
+    return
+  }
+  control.yaw = data.players[id.value].yaw
+  first.value = aboard.value
+    ? true
+    : localStorage.firstPerson === undefined
+      ? !!data.campaign || coastal.value || canyon.value
+      : localStorage.firstPerson === 'true'
+  control.pitch = data.campaign ? -0.06 : coastal.value && first.value ? -0.095 : -0.1
+  environment = ambience(coastal.value, aboard.value)
+  if (aboard.value) music = starfallMusic()
+  else prepareAnnouncer()
+  last = started = performance.now()
+  update(last)
+}
+async function copyCode() {
+  try {
+    await navigator.clipboard.writeText(room.value)
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1600)
+  } catch {
+    window.prompt('Room code', room.value)
+  }
+}
+const timeout = setTimeout(() => {
+  if (!view) emit('exit', 'Connection timed out. Check that the arena server is running.')
+}, 12000)
+onMounted(() => {
+  window.addEventListener('mousedown', buttons)
+  window.addEventListener('mouseup', buttons)
+  window.addEventListener('wheel', wheel)
+  window.addEventListener('keydown', keydown)
+  window.addEventListener('keyup', keyup)
+  document.addEventListener('pointerlockchange', lockChange)
+  window.addEventListener('blur', blur)
+  window.addEventListener('mousemove', mouse)
+  window.addEventListener('pointerup', up)
+  if (!props.config.online) {
+    game = new Game(options.value)
+    begin(game.state)
+    return
+  }
+  socket = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena',
+  )
+  socket.onopen = () => socket?.send(JSON.stringify(props.config))
+  socket.onmessage = (event) => {
+    const msg = JSON.parse(event.data)
+    if (msg.options) {
+      options.value = msg.options
+      id.value = msg.id
+      begin(msg.state)
+    } else {
+      snapshot = msg.state
+      if (!document.hidden) shots.push(...msg.shots)
+    }
+  }
+  socket.onclose = (e) => {
+    if (!disposed && !done.value) emit('exit', e.reason || 'Disconnected from the arena server.')
+  }
+})
+onUnmounted(() => {
+  disposed = true
+  clearTimeout(timeout)
+  cancelAnimationFrame(frame)
+  unlock()
+  socket?.close()
+  stopEngine()
+  music?.stop()
+  environment?.stop()
+  stopAnnouncer()
+  view?.destroy()
+  window.removeEventListener('mousedown', buttons)
+  window.removeEventListener('mouseup', buttons)
+  window.removeEventListener('wheel', wheel)
+  window.removeEventListener('keydown', keydown)
+  window.removeEventListener('keyup', keyup)
+  document.removeEventListener('pointerlockchange', lockChange)
+  window.removeEventListener('blur', blur)
+  window.removeEventListener('mousemove', mouse)
+  window.removeEventListener('pointerup', up)
+})
+</script>
+<template>
+  <main
+    class="arena visor"
+    :class="{ rescued: run?.rescued, transmitting: onScreen }"
+    :data-view="ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
+  >
+    <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
+    <div
+      v-if="aboard"
+      ref="linkFrame"
+      class="nova-link"
+      :aria-hidden="!onScreen"
+      role="img"
+      aria-label="Princess Nova video feed"
+    >
+      <span class="live"><i></i>Live</span>
+      <span class="callsign">Nova</span>
+    </div>
+    <template v-if="state && me && active">
+      <div
+        v-for="(label, i) in padLabels"
+        :key="i"
+        class="pad-label"
+        :style="{ left: label.x + '%', top: label.y + '%', color: label.color }"
+      >
+        {{ label.name }}
+      </div>
+      <div v-if="me.warp" class="warp-flash" :style="{ opacity: me.warp }"></div>
+      <div v-if="me.zoom && active.kind === 'sniper'" class="scope" aria-label="Sniper scope">
+        <span>4×</span>
+      </div>
+      <button v-if="pad" class="pickup" @click="tap('KeyE')">
+        <kbd v-if="!touch">E</kbd
+        >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
+      </button>
+      <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
+        <kbd v-if="!touch">E</kbd>
+        {{ nearby.gunner ? 'Join gunner seat' : nearby.kind === 'buggy' ? 'Drive' : 'Pilot' }} ·
+        {{ rides[nearby.kind].name }}
+      </button>
+      <div
+        v-if="recoveryStatus"
+        role="status"
+        class="shield-state"
+        :class="{ recharging: charging(me), healing: healing(me) }"
+      >
+        {{ recoveryStatus }}
+      </div>
+      <div
+        v-if="me.sinceHit < flashDuration"
+        class="hurt"
+        :class="{ absorbed: me.shield > 0, cracked: me.broken }"
+        :style="{ opacity: 1 - me.sinceHit / flashDuration }"
+      ></div>
+      <div
+        v-for="l in labels"
+        :key="l.id"
+        class="enemy"
+        :style="{ left: l.x + '%', top: l.y + '%' }"
+      >
+        {{ l.name }}
+        <div><i :style="{ width: l.shield + '%', background: '#68edff' }"></i></div>
+        <div><i :style="{ width: l.health + '%', background: l.immune ? '#55eaff' : '' }"></i></div>
+      </div>
+      <CampaignHud v-if="run && !done" :state="state" :run="run" :me="me" />
+      <div v-if="!run" class="match-info">
+        <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
+        ><span>{{ Math.floor(me.score) }} / {{ targets[options.mode] }}</span>
+      </div>
+      <div class="objective" v-if="options.mode">{{ zoneText }}</div>
+      <button class="pause" aria-label="Pause" @click="pause"><Pause fill="currentColor" /></button>
+      <button class="room" v-if="room" @click="copyCode">
+        Room {{ room }}<Check v-if="copied" /><Copy v-else />
+      </button>
+      <div class="feed" v-if="!run && state.feedTime > 0">{{ state.feed }}</div>
+      <div
+        class="reticle"
+        v-if="!run?.rescued && !me.dead && (!ride || canShoot(me, ride))"
+        :class="[ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
+      >
+        <svg
+          v-if="dangerUntil"
+          class="incoming"
+          viewBox="0 0 100 100"
+          :style="{
+            transform: 'rotate(' + (bearing - me.yaw) + 'rad)',
+            opacity: Math.min(1, dangerUntil * 3),
+          }"
+          aria-hidden="true"
+        >
+          <path d="M29 12 Q50 -1 71 12 L50 7 Z" fill="currentColor" />
+          <path d="M42 13 50 9 58 13" fill="none" stroke="currentColor" />
+        </svg>
+        <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
+          <g
+            v-if="!me.zoom || active.kind !== 'sniper'"
+            :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
+            class="brackets"
+          >
+            <g v-for="i in 4" :key="i" :transform="'rotate(' + i * 90 + ' 40 40)'">
+              <path d="M31 19 A23 23 0 0 1 49 19" />
+              <path d="M40 11 V17" />
+            </g>
+          </g>
+          <circle cx="40" cy="40" r="1.9" fill="white" stroke="none" />
+          <path
+            v-if="hit"
+            :key="hitIndex"
+            class="hit-mark"
+            :class="{ finish: knockout }"
+            d="M32 32 25 25M48 32 55 25M32 48 25 55M48 48 55 55"
+          />
+        </svg>
+      </div>
+      <div v-if="!touch" class="radar" aria-label="Radar">
+        <i class="you"></i>
+        <div :style="{ transform: 'rotate(' + -me.yaw + 'rad)' }">
+          <i v-if="options.mode" class="center" :style="zonePin"></i>
+          <template v-for="(drop, i) in state.pads" :key="'pad' + i"
+            ><i
+              v-if="!drop.wait"
+              class="pin"
+              :style="{
+                left: 50 + drop.p.x - me.p.x + '%',
+                top: 50 + drop.p.z - me.p.z + '%',
+                background: drop.kind === 'refill' ? '#65ffbe' : gear[drop.kind].color,
+              }"
+            ></i
+          ></template>
+          <template v-for="(v, n) in state.vehicles" :key="'vehicle' + n">
+            <i
+              v-if="!v.wait && n !== me.ride"
+              class="car-pin"
+              :style="{
+                left: 50 + v.p.x - me.p.x + '%',
+                top: 50 + v.p.z - me.p.z + '%',
+                background: rides[v.kind].color,
+              }"
+            ></i>
+          </template>
+          <template v-for="p in state.players" :key="p.id">
+            <i
+              v-if="
+                p.id !== me.id &&
+                (!ride || me.ride !== p.ride) &&
+                !p.dead &&
+                Math.hypot(p.p.x - me.p.x, p.p.z - me.p.z) <= detectionRange
+              "
+              :style="{ left: 50 + p.p.x - me.p.x + '%', top: 50 + p.p.z - me.p.z + '%' }"
+            ></i>
+          </template>
+        </div>
+      </div>
+      <div
+        class="meters"
+        :class="{
+          depleted: !me.shield,
+          charging: charging(me),
+          healing: healing(me),
+          injured: me.life < maxHealth,
+        }"
+      >
+        <div
+          role="meter"
+          aria-label="Shield"
+          :aria-valuemax="maxShield"
+          :aria-valuenow="Math.ceil(me.shield)"
+        >
+          <Shield fill="#5febff" /><span><i :style="{ width: shieldPercent(me) + '%' }"></i></span>
+          {{ Math.ceil(me.shield) }}
+        </div>
+        <div
+          role="meter"
+          aria-label="Health"
+          :aria-valuemax="maxHealth"
+          :aria-valuenow="Math.ceil(me.life)"
+        >
+          <Heart fill="#81fa83" /><span><i :style="{ width: healthPercent(me) + '%' }"></i></span>
+          {{ Math.ceil(me.life) }}
+        </div>
+      </div>
+
+      <section v-if="ride" class="dashboard" aria-label="Vehicle">
+        <div class="ride-heading">
+          <b
+            >{{ rides[ride.kind].name }} ·
+            {{ me.gunner ? 'Gunner' : ride.kind === 'buggy' ? 'Driver' : 'Pilot' }}</b
+          >
+          <strong>{{ Math.round(Math.hypot(ride.v.x, ride.v.z) * 3.6) }} km/h</strong>
+        </div>
+        <div class="ride-gauge" :style="{ '--tint': rides[ride.kind].color }">
+          Hull <i><b :style="{ width: (100 * ride.hull) / rides[ride.kind].hull + '%' }"></b></i>
+          {{ ride.locked ? 'Cooling' : 'Heat' }}
+          <i
+            ><b
+              :style="{
+                width: ride.heat * 100 + '%',
+                background: ride.locked ? '#ff5362' : '#ffaf58',
+              }"
+            ></b
+          ></i>
+        </div>
+        <div v-if="ride.kind === 'buggy'">
+          {{ me.gunner ? 'Driver' : 'Gunner' }} · {{ partner?.name || 'Seat open' }}
+          <span v-if="!partner && !touch"> · Q switch seats</span>
+        </div>
+        <div v-if="ride.kind === 'plane'">
+          Altitude {{ Math.round(ride.p.y) }} m ·
+          {{ touch ? '↑ climb · ↓ land' : 'Space climb · C descend · Shift boost · E exit' }}
+        </div>
+        <div v-else-if="!touch">
+          {{
+            me.gunner
+              ? 'Aim + fire'
+              : ride.kind === 'skimmer'
+                ? 'WASD · Fire or Shift boost'
+                : 'WASD · Steer with mouse · Shift boost'
+          }}
+          · E exit
+        </div>
+        <div v-else-if="ride.kind === 'skimmer'">Release boost to fire</div>
+      </section>
+      <section
+        v-else
+        class="kit"
+        aria-label="Equipment"
+        :style="{ '--accent': gear[active.kind].color }"
+      >
+        <div class="equipped" :class="{ low: active.ammo <= gear[active.kind].size * 0.24 }">
+          <svg class="silhouette" viewBox="0 0 96 32" aria-hidden="true" fill="currentColor">
+            <path
+              v-if="active.kind === 'pulse'"
+              fill-rule="evenodd"
+              d="M2 12h11l6-6h24l4-4h14l4 4h11l6 3h12v17H77l-10-6H53l-5 10H37l3-11H20l-5-3H2zM24 10v2h11v-2zM49 10v2h23v-2z"
+            />
+            <path v-else-if="active.kind === 'pistol'" d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z" />
+            <path
+              v-else-if="active.kind === 'sniper'"
+              d="M0 13h39l5-4h8V6h-6V2h25v4h-8v3h15l4 4h14v11H81l-8-5h-9l-5 9H49l4-10H39l-2-2H0z"
+            />
+            <path
+              v-else-if="active.kind === 'shotgun'"
+              d="M3 9h52l4-4h11l5 4h17l3 15H81l-11-6H54l-3 10H41l2-10H17v-5H3z"
+            />
+            <path
+              v-else-if="active.kind === 'rocket'"
+              d="M2 5h9v2h38V4h21v3h17V3h8v21h-9v-3H59l-4 9H44l2-9H11v2H2z"
+            />
+            <path v-else d="M0 15 26 7l45 4 6-9v11h18v6H77v11l-6-9-45 3z" />
+          </svg>
+          <span>{{ gear[active.kind].name }}</span>
+          <strong
+            >{{ active.ammo
+            }}<small v-if="active.kind !== 'sword'"> / {{ active.reserve }}</small></strong
+          >
+        </div>
+        <div class="charge" :style="{ '--cells': gear[active.kind].size }">
+          <i
+            :style="{
+              width:
+                (me.reload
+                  ? 1 - me.reload / gear[active.kind].reload
+                  : active.ammo / gear[active.kind].size) *
+                  100 +
+                '%',
+            }"
+          ></i>
+        </div>
+        <div class="backup">
+          {{ touch ? 'Swap' : 'Q' }} · {{ gear[me.slots[1 - me.slot].kind].name }}
+        </div>
+        <div class="bomb">
+          <Bomb />{{ touch ? '' : 'G · ' }}{{ me.bomb === 'pop' ? 'Bounce' : 'Sticky' }} ×
+          {{ me.bombs[me.bomb] }}<small v-if="!touch">H · Switch</small>
+        </div>
+      </section>
+      <div v-if="!ride && (me.reload || (!active.ammo && !active.reserve))" class="reload">
+        {{ me.reload ? 'Reloading…' : 'Empty · Swap gear' }}
+      </div>
+      <div class="abilities" v-if="!ride">
+        <i class="fuel-track"><b :style="{ width: me.fuel + '%' }"></b></i>
+        <div>
+          <ChevronsRight />{{
+            me.dash > 0 ? me.dash.toFixed(1) + 's' : aboard && !touch ? 'Shift · Dash' : 'Dash'
+          }}
+        </div>
+        <div><Rocket />{{ Math.floor(me.fuel) }}%</div>
+      </div>
+      <div class="tip" v-if="!run && !me.dead && intro && !pad && !nearby && !ride">
+        <strong v-if="intro">{{ maps[options.map] }} · {{ goals[options.mode] }}</strong>
+        <span v-if="!touch">{{
+          canyon
+            ? 'E board · Kestrel aircraft to the right of each outpost'
+            : 'Click to fire · Space fly · E board / pick up · C melee · V camera'
+        }}</span>
+        <span v-else>Drag to aim · Use the joystick to move</span>
+      </div>
+      <template v-if="touch">
+        <div v-if="ride" class="touchkit seats">
+          <button v-if="ride.kind === 'buggy' && !partner" @click="tap('KeyQ')">Switch seat</button>
+          <button @click="tap('KeyE')">Exit vehicle</button>
+        </div>
+        <div v-else class="touchkit">
+          <button aria-label="Swap" @click="tap('KeyQ')"><Repeat2 /></button>
+          <button aria-label="Reload" @click="tap('KeyR')"><RefreshCw /></button>
+          <button aria-label="Zoom" :class="{ on: toggleZoom }" @click="tap('KeyZ')">
+            <ZoomIn />
+          </button>
+          <button v-if="!aboard" aria-label="Camera" @click="tap('KeyV')"><ScanEye /></button>
+          <button aria-label="Change grenade" @click="tap('KeyH')">
+            {{ me.bomb === 'pop' ? 'B' : 'S' }}
+          </button>
+        </div>
+        <button v-if="!ride" class="action toss" aria-label="Throw grenade" @click="tap('KeyG')">
+          <Bomb />
+        </button>
+        <button v-if="!ride" class="action strike" aria-label="Melee" @click="tap('KeyC')">
+          <Swords />
+        </button>
+        <div
+          class="stick"
+          @pointerdown="moveStick"
+          @pointermove="moveStick"
+          @lostpointercapture="stick = { x: 0, y: 0 }"
+        >
+          <i :style="{ translate: stick.x * 65 + '% ' + stick.y * 65 + '%' }"></i>
+        </div>
+        <button
+          v-if="!ride || canShoot(me, ride)"
+          class="action blast"
+          aria-label="Fire"
+          @pointerdown="touchKey($event, 'KeyF')"
+        >
+          <Crosshair />
+        </button>
+        <button
+          v-if="ride?.kind === 'plane'"
+          class="action toss"
+          aria-label="Descend"
+          @pointerdown="touchKey($event, 'KeyC')"
+        >
+          <ArrowDown />
+        </button>
+        <button
+          v-if="!ride || ride.kind === 'plane'"
+          class="action fly"
+          aria-label="Fly"
+          @pointerdown="touchKey($event, 'Space')"
+        >
+          <ArrowUp />
+        </button>
+        <button
+          v-if="!me.gunner"
+          class="action dash"
+          :aria-label="ride ? 'Boost' : 'Dash'"
+          @pointerdown="touchKey($event, 'ShiftLeft')"
+        >
+          <ChevronsRight />
+        </button>
+      </template>
+      <div
+        v-if="knockout"
+        :key="me.kos"
+        class="knockout"
+        :class="{ combo: chain > 1 }"
+        role="status"
+      >
+        <b>{{ call }}</b>
+        <strong v-if="chain > 1">×{{ chain }}</strong>
+        <span>{{ knockout }}</span>
+      </div>
+      <div v-else-if="notice" class="knockout break">{{ notice }}</div>
+      <div
+        class="radio-line"
+        role="status"
+        v-if="comms && !paused && !done"
+        :class="{ nova: comms.nova }"
+      >
+        <strong><i></i>{{ comms.speaker }}</strong
+        ><span>{{ comms.text }}</span>
+      </div>
+      <div v-else-if="enemyCall && !paused && !done" class="radio-line alien" role="status">
+        <strong :class="enemyCall.speaker.species"><i></i>{{ enemyCall.speaker.name }}</strong>
+        <span>{{ enemyCall.text }}</span>
+      </div>
+      <div v-if="me.dead > 0" class="respawn">
+        {{ run ? 'Returning in' : 'Respawning in' }} {{ Math.ceil(me.dead) }}
+      </div>
+      <div v-if="paused || showScores || done" class="veil">
+        <section v-if="mission && run" class="panel extra modal campaign-menu">
+          <p class="eyebrow">
+            {{
+              aboard ? 'Starfall  /  Deck 0' + (run.stage + 1) : 'Campaign  /  ' + maps[options.map]
+            }}
+          </p>
+          <h2>
+            {{
+              done
+                ? aboard
+                  ? 'Princess Nova rescued'
+                  : lastMission
+                    ? 'Campaign complete'
+                    : 'Mission complete'
+                : mission.name
+            }}
+          </h2>
+          <p>
+            {{ done ? mission.name : mission.stages[run.stage].name }} · {{ me.kos }} aliens
+            defeated · {{ Math.floor(run.elapsed / 60) }}m {{ Math.floor(run.elapsed % 60) }}s
+          </p>
+          <div class="mission-path">
+            <span
+              v-for="(stage, n) in mission.stages"
+              :key="stage.name"
+              :class="{ reached: done || n <= run.stage }"
+            >
+              <Check v-if="done || n < run.stage" /><Crosshair v-else />{{ stage.name }}
+            </span>
+          </div>
+          <template v-if="paused">
+            <p>
+              {{
+                aboard
+                  ? 'Rescue Princess Nova from the aliens. Follow the radio calls to reach the hangar. Dash into aliens or plasma to strike back and recharge your dash.'
+                  : 'Defeat the aliens to advance.'
+              }}
+            </p>
+            <p v-if="!touch">
+              Click to fire · Space to fly · E to interact · G for grenades · Q to swap
+            </p>
+            <button class="cta" @click="resume">Resume</button>
+            <button
+              class="join"
+              @click="
+                emit('launch', {
+                  mission: run.mission,
+                  stage: run.stage,
+                  kos: run.checkpointKills,
+                  core: run.core,
+                })
+              "
+            >
+              Restart encounter
+            </button>
+            <button
+              v-if="run.stage || (!aboard && run.mission)"
+              class="join"
+              @click="emit('launch', { mission: aboard ? rescueId : 0, stage: 0 })"
+            >
+              Restart campaign
+            </button>
+          </template>
+          <button
+            v-if="done"
+            class="cta"
+            @click="
+              emit('launch', {
+                mission: aboard ? rescueId : lastMission ? 0 : run.mission + 1,
+                stage: 0,
+              })
+            "
+          >
+            {{ lastMission ? 'Play again' : 'Next mission · ' + missions[run.mission + 1].name }}
+          </button>
+          <button v-if="aboard && (paused || done)" class="join" @click="emit('field')">
+            Outdoor missions
+          </button>
+          <button v-if="paused || done" class="join" @click="emit('exit')">
+            {{ done ? 'Back to lobby' : 'Save and leave' }}
+          </button>
+        </section>
+        <section v-else class="panel extra modal">
+          <h2>
+            {{
+              done
+                ? state.winner === -2
+                  ? 'Draw'
+                  : state.winner === id
+                    ? 'Victory!'
+                    : 'Match over'
+                : paused
+                  ? room
+                    ? 'Match menu'
+                    : 'Paused'
+                  : 'Standings'
+            }}
+          </h2>
+          <p>{{ modes[options.mode] }} · {{ goals[options.mode] }}</p>
+          <p>
+            {{ maps[options.map] }} · {{ state.players.length }} players · {{ state.radius * 2 }} ×
+            {{ state.depth * 2 }}
+          </p>
+          <div class="rank"><strong>Player</strong><span>KOs</span><span>Score</span></div>
+          <div
+            class="rank"
+            v-for="(player, i) in ranks"
+            :key="player.id"
+            :class="{ mine: player.id === id }"
+          >
+            <Trophy v-if="i === 0" /><strong
+              >{{ player.name }}
+              {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
+            ><span>{{ player.kos }}</span
+            ><span>{{ Math.floor(player.score) }}</span>
+          </div>
+          <template v-if="paused">
+            <p v-if="room">Online play continues while this menu is open.</p>
+            <button v-if="room" class="join" @click="copyCode">
+              {{ copied ? 'Copied!' : 'Room ' + room }}<Copy />
+            </button>
+            <p v-if="!touch">
+              {{
+                tutorial
+                  .slice(0, -2)
+                  .map((t) => t.join(' '))
+                  .join(' • ')
+              }}
+            </p>
+            <button class="cta" @click="resume">Resume</button>
+          </template>
+          <button v-if="paused || done" :class="done ? 'cta' : 'join'" @click="emit('exit')">
+            {{ done ? 'Back to lobby' : 'Leave match' }}
+          </button>
+        </section>
+      </div>
+    </template>
+  </main>
+</template>

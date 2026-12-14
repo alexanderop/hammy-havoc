@@ -1,0 +1,537 @@
+import { ship, relays } from './shipLayout.ts'
+import { basinDepth, type Terrain, floorHeight } from './basinLayout.ts'
+import { canShoot, hurtVehicle, type Vehicle } from './vehicles.ts'
+import { applyHit, maxHealth, zoomLock } from './vitals.ts'
+import { arenaRadius } from './roster.ts'
+import { coast, basin } from './catalog.ts'
+import { gear, equip, type Slot } from './equipment.ts'
+import {
+  aim,
+  pt,
+  trace,
+  camera,
+  len,
+  sub,
+  add,
+  clamp,
+  type Input,
+  type Pilot,
+  type State,
+  type Shot,
+  type Block,
+  type Point,
+  type Orb,
+  type Pad,
+} from './arena.ts'
+
+const center = (p: Pilot) => add(p.p, pt(0, p.species === 'titan' ? 2.05 : 1.18))
+const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z
+const unit = (v: Point) => add(pt(), v, 1 / (len(v) || 1))
+function clear(from: Point, to: Point, blocks: Block[]) {
+  const delta = sub(to, from)
+  return trace(from, unit(delta), blocks, len(delta)) >= len(delta) - 0.03
+}
+// The sight tests the same unobstructed center ray as the combat simulation.
+function cast(p: Pilot, players: Pilot[], blocks: Terrain, source: Point, focus: Point, v: Point) {
+  const kind = p.slots[p.slot].kind
+  let distance = trace(
+    source,
+    v,
+    blocks,
+    kind === 'shotgun' && p.ride < 0
+      ? 13
+      : kind === 'sniper' && p.ride < 0 && blocks.basinRadius
+        ? 250
+        : 80,
+  )
+  let hit: Pilot | undefined,
+    critical = false
+  for (const q of players) {
+    if (q.id === p.id || q.dead || q.immune || (p.ride >= 0 && q.ride === p.ride)) continue
+    const delta = sub(center(q), source),
+      d = dot(delta, v)
+    if (d < 0 || d > distance + 0.05) continue
+    const off = sub(add(source, v, d), center(q))
+    const width =
+      q.species === 'titan'
+        ? 1.43
+        : (p.ride >= 0 || kind === 'pulse') && !p.bot
+          ? 0.88 + d * 0.009
+          : 0.77
+    if (Math.hypot(off.x, off.y * 0.77, off.z) > width || !clear(focus, center(q), blocks)) continue
+    hit = q
+    distance = d
+    critical = off.y > (q.species === 'titan' ? 0.65 : 0.32)
+  }
+  return { hit, distance, critical }
+}
+function originFor(p: Pilot, eye: Point, focus: Point, dir: Point) {
+  if (p.ride >= 0) return eye
+  if (p.bot) return center(p)
+  return p.slots[p.slot].kind === 'shotgun' ? add(eye, dir, len(sub(eye, focus))) : eye
+}
+export function underSight(p: Pilot, players: Pilot[], blocks: Block[]) {
+  if (p.dead || (p.ride < 0 && p.slots[p.slot].kind === 'sword')) return false
+  const { eye, dir, focus } = camera(p, blocks)
+  return !!cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir).hit
+}
+export function makePads(blocks: Block[], map: number, radius: number) {
+  const pads: Pad[] = []
+  function pad(kind: Pad['kind'], x: number, z: number) {
+    const floor = blocks.find(
+      (b) => !b.bottom && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2,
+    )
+    pads.push({ kind, p: pt(x, floor?.h ?? floorHeight(blocks, x, z), z), wait: 0 })
+  }
+  if (map === ship) {
+    pad('shotgun', -2.95, 83)
+    pad('refill', -4.5, 56)
+    pad('sword', 1.5, 35)
+    pad('rocket', 8, 24)
+    pad('sniper', -9, -3)
+    pad('refill', 2.4, -26)
+    pad('rocket', 0, -34)
+    pad('shotgun', 3, -55)
+    pad('rocket', -7.5, -64)
+    return pads
+  }
+  if (map === basin)
+    for (const b of blocks) {
+      if (b.kind === 'bridge') pads.push({ kind: 'refill', p: pt(b.x, b.h, b.z), wait: 0 })
+    }
+  pad('sword', 0, 0)
+  for (const sign of [-1, 1]) {
+    if (map === basin) {
+      pad('sniper', -9 * sign, (basinDepth(radius) - 18) * sign)
+      pad('rocket', 3.1 * sign, (basinDepth(radius) - 26) * sign)
+      pad('shotgun', 19 * sign, 4 * sign)
+      pad('refill', radius * 0.53 * sign, (radius * 0.1 - 3) * sign)
+      pad('rocket', radius * 0.78 * sign, -radius * 0.35 * sign)
+      continue
+    }
+    pad('shotgun', (map === coast ? 10 : 2.4) * sign, (map === coast ? 19 : 17.8) * sign)
+    pad('sniper', -10 * sign, 13 * sign)
+    pad('rocket', 0, (radius === 36 ? 19 : radius - 13) * sign)
+    pad('refill', 20 * sign, 3 * sign)
+    if (radius >= arenaRadius(3)) pad('shotgun', -13 * sign, (radius - 5) * sign)
+    if (radius >= arenaRadius(4)) pad('sniper', (radius - 10) * sign, -5 * sign)
+    if (radius >= arenaRadius(7)) {
+      // Large arenas have enough space for pickups along the cross routes.
+      pad('shotgun', 16 * sign, (radius - 19) * sign)
+      pad('sniper', (radius - 19) * sign, -16 * sign)
+    }
+    if (radius >= arenaRadius(5)) {
+      const offset = radius - 10
+      pad('refill', offset * sign, offset * sign)
+      pad('refill', offset * sign, -offset * sign)
+    }
+  }
+  return pads
+}
+export function nearestPad(p: Pilot, pads: Pad[]) {
+  return pads.find((pad) => !pad.wait && len(sub(p.p, pad.p)) < 2.1)
+}
+function reload(p: Pilot, s: Slot) {
+  if (!p.reload && s.reserve && s.ammo < gear[s.kind].size) p.reload = gear[s.kind].reload
+}
+export class Combat {
+  nextId = 0
+  private chains = new WeakMap<Pilot, { count: number; remaining: number }>()
+  constructor(
+    public state: State,
+    public shots: Shot[],
+    public zoneMode: boolean,
+  ) {}
+  damage(p: Pilot, q: Pilot, damage: number, shot: Shot) {
+    shot.hit = q.id
+    shot.crack = applyHit(q, damage)
+    if (q.life > 0) return
+    q.dead = 2.7
+    q.ride = -1
+    q.gunner = false
+    q.jet = false
+    shot.ko = true
+    this.chains.delete(q)
+    if (p !== q) {
+      // Use the simulation countdown, so pausing solo or receiving a batch of
+      // online hits doesn't change the five-second window between KOs.
+      const last = this.chains.get(p)
+      const remaining = this.state.time
+      shot.chain = last && last.remaining - remaining <= 5 + 1e-8 ? last.count + 1 : 1
+      if (!p.dead) this.chains.set(p, { count: shot.chain, remaining })
+      p.kos++
+      if (!this.zoneMode) p.score++
+    }
+    this.state.feed = p === q ? q.name + ' popped!' : p.name + '  KO  ' + q.name
+    this.state.feedTime = 2.6
+  }
+
+  private take(p: Pilot) {
+    const pad = nearestPad(p, this.state.pads)
+    if (!pad) return
+    if (pad.kind === 'refill') {
+      p.bombs = { pop: 2, jelly: 1 }
+      for (const s of p.slots) s.reserve = gear[s.kind].reserve
+    } else {
+      const duplicate = p.slots.findIndex((s) => s.kind === pad.kind)
+      if (duplicate >= 0) p.slot = duplicate
+      p.slots[p.slot] = equip(pad.kind)
+      p.swapTime = 0.28
+      p.reload = 0
+      p.zoom = false
+    }
+    pad.wait = pad.kind === 'sword' ? 25 : 16
+  }
+  act(p: Pilot, i: Input, dt: number, blocks: Block[]) {
+    for (const key of ['reload', 'swapTime', 'meleeTime', 'throwTime'] as const) {
+      if (!p[key]) continue
+      p[key] = Math.max(0, p[key] - dt)
+      if (key === 'reload' && !p.reload) {
+        const s = p.slots[p.slot],
+          n = Math.min(s.reserve, gear[s.kind].size - s.ammo)
+        s.ammo += n
+        s.reserve -= n
+      }
+    }
+    // Accept a fresh tap during the final 80 ms of recovery. Releasing
+    // continuous fire must never enqueue another shot.
+    p.bufferedFire = Math.max(0, p.bufferedFire - dt)
+    if (!p.bot && i.fire && !p.triggerDown && p.cool > 0 && p.cool <= 0.08) p.bufferedFire = 0.1
+    p.triggerDown = i.fire
+    if (i.swap || i.take || i.reload || i.melee || i.grenade || p.reload || p.swapTime)
+      p.bufferedFire = 0
+    p.first = i.first
+    if (i.changeBomb) p.bomb = p.bomb === 'pop' ? 'jelly' : 'pop'
+    if (!p.swapTime) {
+      if (i.take) this.take(p)
+      else if (i.swap) {
+        p.slot = 1 - p.slot
+        p.reload = 0
+        p.swapTime = 0.23
+      }
+    }
+    const s = p.slots[p.slot]
+    p.zoom = i.zoom && s.kind !== 'sword' && !p.reload && !p.swapTime && p.sinceHit >= zoomLock
+    if (i.melee && !p.meleeTime && !p.swapTime) {
+      p.reload = 0
+      p.immune = 0
+      p.meleeTime = 0.82
+      p.cool = Math.max(0.5, p.cool)
+      this.slash(p, 'melee', blocks)
+    } else if (i.grenade && !p.throwTime && p.bombs[p.bomb]) {
+      this.toss(p)
+    } else if (!p.swapTime && !p.reload) {
+      if (i.reload || !s.ammo) reload(p, s)
+      if (p.reload) p.zoom = false
+      if ((i.fire || p.bufferedFire) && !p.cool && !p.reload && s.ammo) {
+        p.bufferedFire = 0
+        this.fire(p, blocks)
+      }
+    }
+  }
+  // The orange pylons are solid blocks. Only impacts reaching the casing count.
+  private relayHit(point: Point, damage: number, radius = 0) {
+    const locks = this.state.campaign?.relays
+    if (!locks?.length) return
+    for (const [i, r] of relays.entries()) {
+      const distance = Math.hypot(
+        Math.max(0, Math.abs(point.x - r.x) - 1.21),
+        Math.max(0, Math.abs(point.z - r.z) - 1.21),
+        Math.max(0, Math.abs(point.y - 1.825) - 1.83),
+      )
+      if (distance <= radius) locks[i] = Math.max(0, locks[i] - damage)
+    }
+  }
+  private slash(p: Pilot, kind: 'sword' | 'melee', blocks: Block[]) {
+    const from = center(p),
+      dir = aim(p.yaw, p.pitch),
+      sword = kind === 'sword'
+    let target: Pilot | undefined,
+      range = sword ? 5.3 : 2.55
+    for (const q of this.state.players) {
+      if (q === p || q.dead || q.immune) continue
+      const diff = sub(center(q), from)
+      if (len(diff) > range || dot(diff, dir) < len(diff) * 0.45 || !clear(from, center(q), blocks))
+        continue
+      target = q
+      range = len(diff)
+    }
+    const shot: Shot = {
+      kind,
+      id: p.id,
+      start: from,
+      end: target ? center(target) : add(from, dir, 1.7),
+      hit: -1,
+      ko: false,
+    }
+    this.shots.push(shot)
+    if (!target) {
+      this.relayHit(add(from, dir, trace(from, dir, blocks, range)), 78)
+      return
+    }
+    if (sword) {
+      p.slots[p.slot].ammo--
+      const delta = sub(target.p, p.p),
+        travel = Math.max(0, len(delta) - 1.45)
+      const distance = trace(add(p.p, pt(0, 0.55)), unit(delta), blocks, travel, 0.53)
+      p.p = add(p.p, unit(delta), Math.max(0, distance - 0.04))
+    }
+    this.damage(p, target, sword ? 160 : 78, shot)
+  }
+  private hullHit(p: Pilot, source: Point, dir: Point, distance: number, blocks: Block[]) {
+    let target: Vehicle | undefined
+    for (const [index, v] of this.state.vehicles.entries()) {
+      if (v.wait || p.ride === index) continue
+      const center = add(v.p, pt(0, 0.98))
+      const delta = sub(center, source),
+        along = dot(delta, dir)
+      if (along < 0 || along >= distance) continue
+      const offset = sub(add(source, dir, along), center)
+      if (Math.hypot(offset.x, offset.y * 1.6, offset.z) > 1.55 || !clear(source, center, blocks))
+        continue
+      target = v
+      distance = along
+    }
+    return { target, distance }
+  }
+  mounted(p: Pilot, i: Input, blocks: Block[]) {
+    const ride = this.state.vehicles[p.ride]
+    if (!canShoot(p, ride) || !i.fire || p.cool || ride.locked || (ride.boost && !p.gunner)) return
+    const hover = ride.kind !== 'buggy'
+    const { eye, focus, dir } = camera(p, blocks)
+    const result = cast(p, this.state.players, blocks, eye, focus, dir)
+    const hull = this.hullHit(p, eye, dir, result.distance, blocks)
+    const side = aim(p.yaw + Math.PI / 2, 0)
+    ride.port *= -1
+    const start = hover
+      ? add(add(add(ride.p, pt(0, 1.08)), aim(ride.yaw, 0), 1.25), side, ride.port * 1.21)
+      : add(add(add(focus, pt(0, 0.04)), dir, 1.95), side, ride.port * 0.61)
+    const goal = add(eye, dir, hull.distance)
+    const path = sub(goal, start),
+      length = len(path)
+    const reach = trace(start, unit(path), blocks, length)
+    const shot: Shot = {
+      kind: 'pulse',
+      mount: ride.kind,
+      id: p.id,
+      hit: -1,
+      start,
+      end: add(start, unit(path), reach),
+      ko: false,
+    }
+    this.shots.push(shot)
+    if (reach >= length - 0.01) {
+      const amount = hover ? 22 : 17
+      if (hull.target) hurtVehicle(this.state, blocks, hull.target, amount)
+      else if (result.hit) this.damage(p, result.hit, amount, shot)
+    }
+    p.cool = hover ? 0.17 : 0.095
+    ride.heat = Math.min(1, ride.heat + (hover ? 0.11 : 0.066))
+    if (ride.heat >= 1) ride.locked = true
+  }
+  fire(p: Pilot, blocks: Block[]) {
+    const s = p.slots[p.slot],
+      kind = s.kind
+    if (!s.ammo) return
+    p.immune = 0
+    p.cool = gear[kind].delay
+    if (kind === 'sword') {
+      this.slash(p, kind, blocks)
+      return
+    }
+    s.ammo--
+    const { eye, dir, focus } = camera(p, blocks)
+    const side = aim(p.yaw + Math.PI / 2, 0),
+      up = aim(p.yaw, p.pitch + Math.PI / 2)
+    // Spread originates at the pilot even when the reticle is behind their shoulder.
+    const source = originFor(p, eye, focus, dir)
+    const start = add(add(add(focus, side, 0.53), up, -0.36), dir, 0.75)
+    if (kind === 'rocket') {
+      const aimed = cast(p, this.state.players, blocks, eye, focus, dir)
+      const goal = add(eye, dir, aimed.distance)
+      const v = unit(sub(goal, focus))
+      this.state.orbs.push({
+        id: this.nextId++,
+        kind,
+        owner: p.id,
+        p: { ...focus },
+        v: add(pt(), v, 37),
+        time: 3,
+        attached: -1,
+      })
+      this.shots.push({ kind, start, end: start, id: p.id, hit: -1, ko: false })
+      return
+    }
+    const count = kind === 'shotgun' ? 9 : 1
+    for (let n = 0; n < count; n++) {
+      const angle = n * 2.4,
+        r = Math.sqrt(n / 8) * 0.178
+      const v = unit(add(add(dir, side, r * Math.sin(angle)), up, r * Math.cos(angle)))
+      const { distance, hit, critical } = cast(p, this.state.players, blocks, source, focus, v)
+      const shot: Shot = {
+        kind,
+        id: p.id,
+        start,
+        end: add(source, v, distance),
+        hit: -1,
+        ko: false,
+        extra: n > 0,
+      }
+      this.shots.push(shot)
+      const hull = this.hullHit(p, source, v, distance, blocks)
+      if (hull.target) {
+        shot.end = add(source, v, hull.distance)
+        hurtVehicle(
+          this.state,
+          blocks,
+          hull.target,
+          kind === 'sniper' ? 83 : kind === 'shotgun' ? 12 : kind === 'pulse' ? 12 : 19,
+        )
+        continue
+      }
+      if (!hit) {
+        this.relayHit(shot.end, kind === 'sniper' ? 105 : kind === 'pulse' ? 14 : 20)
+        continue
+      }
+      shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit.shield))
+      const damage = {
+        pulse: 14,
+        pistol: shot.critical ? maxHealth : 23,
+        shotgun: 19,
+        sniper: shot.critical ? 160 : 105,
+      }[kind]
+      this.damage(p, hit, damage, shot)
+    }
+  }
+  private toss(p: Pilot) {
+    const kind = p.bomb
+    p.bombs[kind]--
+    if (!p.bombs[kind]) p.bomb = kind === 'pop' ? 'jelly' : 'pop'
+    p.throwTime = 1.05
+    p.cool = Math.max(0.4, p.cool)
+    p.immune = 0
+    const v = add(pt(0, 5), aim(p.yaw, p.pitch), 16)
+    this.state.orbs.push({
+      id: this.nextId++,
+      owner: p.id,
+      p: center(p),
+      v,
+      time: 1.55,
+      attached: -1,
+      kind,
+    })
+  }
+  private bounce(o: Orb, dt: number, blocks: Block[]) {
+    if (o.attached >= 0) {
+      const q = this.state.players[o.attached]
+      if (!q.dead) o.p = center(q)
+      return
+    }
+    if (o.attached === -2) return
+    o.v.y -= 18 * dt
+    for (const a of ['x', 'z', 'y'] as const) {
+      const pos = { ...o.p, [a]: o.p[a] + o.v[a] * dt }
+      const blocked =
+        pos.y < floorHeight(blocks, pos.x, pos.z) + 0.18 ||
+        Math.abs(pos.x) > this.state.radius ||
+        Math.abs(pos.z) > this.state.depth ||
+        blocks.some(
+          (b) =>
+            (!b.bottom || pos.y > b.bottom - 0.16) &&
+            pos.y < b.h + 0.16 &&
+            Math.abs(pos.x - b.x) < b.w / 2 + 0.16 &&
+            Math.abs(pos.z - b.z) < b.d / 2 + 0.16,
+        )
+      if (!blocked) {
+        o.p = pos
+        continue
+      }
+      if (o.kind === 'jelly') {
+        o.attached = -2
+        return
+      }
+      o.v[a] *= -0.45
+      if (a === 'y') {
+        o.v.x *= 0.76
+        o.v.z *= 0.76
+      }
+    }
+    if (o.kind === 'jelly') {
+      const q = this.state.players.find(
+        (q) =>
+          q.id !== o.owner &&
+          !q.dead &&
+          !q.immune &&
+          len(sub(center(q), o.p)) < 1 &&
+          clear(o.p, center(q), blocks),
+      )
+      if (q) {
+        o.attached = q.id
+        o.time = Math.min(0.72, o.time)
+      }
+    }
+  }
+  private rocket(o: Orb, dt: number, blocks: Block[]) {
+    const dir = unit(o.v),
+      distance = dt * len(o.v)
+    const reach = trace(o.p, dir, blocks, distance, 0.11)
+    o.p = add(o.p, dir, reach)
+    if (
+      reach < distance ||
+      Math.abs(o.p.x) >= this.state.radius ||
+      Math.abs(o.p.z) >= this.state.depth ||
+      this.state.players.some(
+        (p) =>
+          p.id !== o.owner &&
+          !p.dead &&
+          !p.immune &&
+          len(sub(center(p), o.p)) < (p.species === 'titan' ? 1.65 : 0.92),
+      ) ||
+      this.state.vehicles.some((v) => !v.wait && len(sub(add(v.p, pt(0, 1)), o.p)) < 1.6)
+    )
+      o.time = 0
+  }
+  private burst(o: Orb, blocks: Block[]) {
+    const owner = this.state.players[o.owner]
+    const rocket = o.kind === 'rocket'
+    const event: Shot = {
+      kind: o.kind === 'rocket' ? 'pop' : o.kind,
+      start: o.p,
+      end: o.p,
+      id: o.owner,
+      hit: -1,
+      ko: false,
+    }
+    this.shots.push(event)
+    this.relayHit(o.p, 90, 3.8)
+    for (const q of this.state.players) {
+      if (q.dead || q.immune) continue
+      const d = len(sub(center(q), o.p))
+      if (d > (rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
+      const shot = { ...event, extra: true, end: center(q) }
+      this.damage(
+        owner,
+        q,
+        Math.round(clamp(rocket ? 235 - d * 35 : 209 - d * 37, 1, rocket ? 190 : 160)),
+        shot,
+      )
+      this.shots.push(shot)
+    }
+    for (const v of this.state.vehicles) {
+      const body = add(v.p, pt(0, 1)),
+        d = len(sub(body, o.p))
+      if (d < 6 && clear(o.p, body, blocks))
+        hurtVehicle(this.state, blocks, v, Math.round((rocket ? 315 : 148) * (1 - d / 6)))
+    }
+  }
+  tick(dt: number, blocks: Block[]) {
+    for (const pad of this.state.pads) pad.wait = Math.max(0, pad.wait - dt)
+    for (const o of this.state.orbs) {
+      if (o.kind === 'rocket') this.rocket(o, dt, blocks)
+      else this.bounce(o, dt, blocks)
+      o.time -= dt
+      if (o.time <= 0) this.burst(o, blocks)
+    }
+    this.state.orbs = this.state.orbs.filter((o) => o.time > 0)
+  }
+}

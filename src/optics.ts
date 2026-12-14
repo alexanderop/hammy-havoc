@@ -1,0 +1,149 @@
+import * as T from 'three'
+
+// Keep the HUD and Nova's separate camera outside the scene's exposure and glare.
+const vertexShader = `
+  varying vec2 coord;
+  void main() {
+    coord = uv;
+    gl_Position = vec4(position.xy, 0., 1.);
+  }`
+
+// Pre-filter highlights before generating the smaller, softer glow levels.
+// Threshold each tap separately so narrow lamps survive downsampling.
+const highlights = `
+  varying vec2 coord;
+  uniform sampler2D image;
+  uniform vec2 texel;
+  vec3 bright(vec2 offset) {
+    vec3 c = texture2D(image,coord + texel * offset).rgb;
+    float peak = max(c.r, max(c.g,c.b));
+    return c * smoothstep(.34,.88,peak);
+  }
+  void main(){
+    vec2 d=vec2(1.,1.);
+    vec3 light=bright(d)+bright(-d)+bright(vec2(1.,-1.))+bright(vec2(-1.,1.));
+    gl_FragColor=vec4(light*.25,1.);
+  }`
+
+const composite = `
+  varying vec2 coord;
+  uniform sampler2D image, lights, depthMap;
+  uniform vec2 texel, clip;
+  uniform float cabin, focus, lowRes;
+  float viewDepth(vec2 at) {
+    return clip.x/(1.-textureLod(depthMap,at,0.).x*(1.-clip.x/clip.y));
+  }
+  // Opposite pairs cancel the slope of a flat surface. Fade out at depth
+  // discontinuities to avoid outlines around the hands and distant scenery.
+  float horizon(vec2 offset,float z,float radius) {
+    float gap=(z-viewDepth(coord+offset))/radius;
+    return gap*inversesqrt(1.+gap*gap)*(1.-smoothstep(2.,6.,abs(gap)));
+  }
+  float cavity(vec2 axis, float z) {
+    float radius=length(axis)*z*focus;
+    vec2 stepUV=texel*axis;
+    return max(0.,horizon(stepUV,z,radius)+horizon(-stepUV,z,radius)-.065);
+  }
+  void main(){
+    vec3 base=texture2D(image,coord).rgb;
+    float z=viewDepth(coord);
+    float span=clamp(.15/(z*focus),3.,15.);
+    float shade=0.;
+    if(z<45.){
+      shade=cavity(vec2(2.,0.),z)+cavity(vec2(0.,2.),z);
+      if(lowRes<.3){
+        shade+=cavity(vec2(.49,.49)*span,z)+cavity(vec2(.49,-.49)*span,z)
+          +cavity(vec2(.38,1.08)*span,z)+cavity(vec2(1.08,-.38)*span,z);
+      }
+      shade*=1.-smoothstep(14.,45.,z);
+    }
+    vec3 glow=textureLod(lights,coord,.55).rgb*.42
+      +textureLod(lights,coord,1.8).rgb*.36+textureLod(lights,coord,3.3).rgb*.32;
+    vec3 c=base;
+    if(lowRes>.0){
+      vec2 d=texel*.85;
+      vec3 around=(texture2D(image,coord+d).rgb+texture2D(image,coord-d).rgb+
+        texture2D(image,coord+vec2(d.x,-d.y)).rgb+texture2D(image,coord+vec2(-d.x,d.y)).rgb)*.25;
+      c+=clamp((c-around)*lowRes,-.13*c,vec3(.065));
+    }
+    c*=1.-min(.6,shade*.145);
+    c*=mix(vec3(.89,.94,1.02),vec3(1.06,1.02,.985),smoothstep(.0,.52,dot(c,vec3(.25,.65,.1))));
+    c+=glow*mix(.115,.68,cabin)*(1.-c*.82);
+    vec2 d=coord-.5;
+    c*=1.04-dot(d,d)*.46;
+    gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+  }`
+
+export function optics(aboard: boolean) {
+  const full = new T.WebGLRenderTarget(1, 1, {
+    colorSpace: T.SRGBColorSpace,
+    depthTexture: new T.DepthTexture(1, 1),
+    samples: 2,
+  })
+  const halo = new T.WebGLRenderTarget(1, 1, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
+  const texel = new T.Vector2(),
+    clip = new T.Vector2()
+  const common = { image: { value: full.texture }, texel: { value: texel } }
+  const down = new T.ShaderMaterial({
+    vertexShader,
+    fragmentShader: highlights,
+    uniforms: common,
+    depthTest: false,
+    depthWrite: false,
+  })
+  const finish = new T.ShaderMaterial({
+    vertexShader,
+    fragmentShader: composite,
+    uniforms: {
+      ...common,
+      depthMap: { value: full.depthTexture },
+      lights: { value: halo.texture },
+      cabin: { value: Number(aboard) },
+      clip: { value: clip },
+      focus: { value: 1 },
+      lowRes: { value: 0 },
+    },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const screen = new T.Mesh(new T.PlaneGeometry(2, 2), down)
+  screen.frustumCulled = false
+  const camera = new T.OrthographicCamera()
+  return {
+    render(renderer: T.WebGLRenderer, scene: T.Scene, lens: T.PerspectiveCamera, scale: number) {
+      const { width, height } = renderer.domElement
+      // When dynamic resolution drops, reduce bandwidth on the scene pass too.
+      const samples = scale < 0.9 ? 0 : 2
+      if (full.samples !== samples) {
+        full.dispose()
+        full.samples = samples
+      }
+      full.setSize(width, height)
+      halo.setSize(Math.max(1, width >> 2), Math.max(1, height >> 2))
+      texel.set(1 / width, 1 / height)
+      clip.set(lens.near, lens.far)
+      finish.uniforms.focus.value = 2 / (height * lens.projectionMatrix.elements[5])
+      finish.uniforms.lowRes.value = (1 - scale) * 1.12
+      renderer.setRenderTarget(full)
+      renderer.render(scene, lens)
+      renderer.setRenderTarget(halo)
+      screen.material = down
+      renderer.render(screen, camera)
+      renderer.setRenderTarget(null)
+      screen.material = finish
+      renderer.render(screen, camera)
+    },
+    dispose() {
+      full.dispose()
+      halo.dispose()
+      down.dispose()
+      finish.dispose()
+      screen.geometry.dispose()
+    },
+  }
+}

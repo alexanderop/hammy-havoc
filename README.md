@@ -1,0 +1,129 @@
+# Hammy Havoc
+
+[Play now](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Campaign](https://alexanderop.github.io/hammy-havoc/?campaign) · [Orbital escape](https://alexanderop.github.io/hammy-havoc/?escape)
+
+Three.js and Vue arena game with six suits, five arenas, two competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
+
+## Play
+
+The GitHub Pages edition includes all five arenas with bots, the campaign and the Locker. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
+
+Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
+
+- Choose a suit with the arrows or open the Locker by clicking the portrait. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
+- Open **Locker → Gear** to inspect all six models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
+- Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Both modes have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
+- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, hold Space for the jetpack, tap Shift to dash. Release Space to refill fuel. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
+- Touch players use the left stick to move, swipe to aim, and use the crosshair, up arrow and chevrons to fire, fly and dash.
+
+## Alien campaign
+
+Choose **Campaign** to board the Starfall in first person and rescue Princess Nova from the aliens. The captain and Princess Nova speak over the radio, with subtitles even when sound is muted. The lobby's Announcer switch controls competitive callouts separately. If you enter directly at `/?campaign`, click the arena to enable audio and capture the mouse.
+
+Listen for the aliens between transmissions. Skitters warn one another and scatter when a leader falls. Wraiths bank into low passes. A Titan raises its arms before a shockwave. The voices follow the speaker in stereo and the captions stay on when you mute the game.
+
+Each compartment has a different way forward. The radio and the objective in the upper left tell you what to do. Passing through a blast door resupplies you and saves your progress.
+
+1. Clear the **Airlock**. Press Shift or tap Dash to crash into a scout or reflect incoming plasma. A successful hit shortens the cooldown, so you can chain dashes. Steer during a slide, push back to brake or dash in the air to stop a fall. Watch for Skitters crouching before a leap, especially while you reload.
+2. Choose a **Cryo Bay** passage. The left ring gives you Arc, which chains a dash hit to a nearby alien. The right ring gives you Guard, which restores shields on a hit or parry. Pass the next door to save the upgrade.
+3. Shoot both orange locks in **Engineering**. Time each overload to catch nearby aliens in the discharge.
+4. In **Hull Breach**, hold Space or the touch flight button while moving across the gap. Fly through the glowing ring to launch toward Security and refill your shields. Release to land. An emergency tether brings you back if you fall.
+5. Defeat the Titan in **Security**. Jump over its shockwave or dash into it to send it back.
+6. In the **Hangar**, defeat the guards and the squad dropped by the alien ship. Once a red circle locks onto your position, bait the Titan into it and dash clear before the countdown ends. Approach the front of Nova’s pod to free her.
+
+7. Launch the shuttle in **Orbital escape**. Steer with WASD, arrows or the mouse. Fly through blue rings for speed and shields. Missing an opening in a red field costs 40% of your shield. Hold Space or click to fire at interceptors, then break both shield drones and the carrier core. Shift rolls through incoming plasma. With touch, drag to steer and double tap to roll. The shuttle fires automatically on touch devices.
+
+The shuttle saves at the start of each of three sectors. You can try it separately at `/?escape` without changing the campaign save.
+
+The music changes with the action and drops under voices. Turn it off independently in Settings. Death restarts the current encounter. The pause menu lets you retry, restart or leave. Selecting **Campaign** again resumes your last compartment or flight sector in this browser. Finishing the rescue resets your next run to the airlock.
+
+Select **Outdoor missions** from the campaign menu or open `/?invasion` to play the original missions. They have a separate save. Clear each squad to advance automatically.
+
+- **Low Tide** starts on Tidebreak Cove. Green Skitters scatter when their squad takes a loss. Purple Wraiths strafe above the inlet.
+- **Dust Run** crosses Sunspire Basin. The Manta lets one pilot drive and fire. The first Titan guards the far outpost.
+- **Blackout** runs along the east side of Neon Heights to a final Titan encounter in the courtyard. Watch for the orange ring and use the jetpack to clear it.
+
+## Reef Ranger
+
+The default pilot wears sea-green armor, a mirrored visor and a jetpack with folding crab claws. Select Reef Ranger in the Locker if another suit is saved. Turn the model to see the backpack, or press V during a match to switch between the gloves and the full third-person view. Matches started with Reef Ranger use distinct armor colors for the bots. Crab Commando and the other original suits are still available.
+
+## Arena routes
+
+The player count sets the map size before each match. On the four square maps, duels use a 60 × 60 arena, the default four-player layout is 84 × 84, and eight players get 116 × 116. The game remembers your preferred count. Larger layouts add flanking routes, cover and pickup pads around the central arena. The host sets the online room size for the entire round, so the terrain stays put when friends join or leave.
+
+The radar shows opponents within 24 units. Nameplates also require a clear view. Flying above the cover can reveal opponents sooner.
+
+**Sunspire Basin** is a long sandstone valley. Pick it after Tidebreak Cove or open `/?map=sunspire` to preselect it. The field grows from 172 × 236 for a duel to 192 × 256 with four players and 232 × 296 with eight. Both Free for All and Zone Control use the same routes. The red and blue flags mark the ends of the valley.
+
+- Facing the valley from either end, take the right stairs to a glowing gate. Walk into the beam to reach the ridge above the side road. The left stairs lead to the Comet pickup.
+- Follow the cyan Kestrel sign past the right stairs to the [aircraft pad](Sunspire-Kestrel.jpg). The [view from above](Sunspire-Flight.jpg) shows the roads between the outposts.
+- Take the center road for the shortest run. Follow the orange reflectors for the outer loop through the cliff tunnels. The six turning turbines mark the flanks.
+- On the inner roads, drive or fly low under the steel bridges. Jet up from the sandstone shelves for a resupply on either deck.
+- The match starts in first person unless you have already saved a camera preference.
+
+**Tidebreak Cove** opens in first person unless you've already set a camera preference. Cross the shallow inlet on foot or fly above the rocks. In Zone Control the capture point sits in the middle of the water. The glowing offshore relay is a landmark you can use to get your bearings. It and the sea stacks sit outside the arena.
+
+The other three maps have four stairways each. Walk up the marked steps to reach raised cover while saving jetpack fuel. The low perimeter rail marks the edge of play. The scenery beyond it is decorative.
+
+- **Skyfall Isles** has rooftop landing marks, a suspended ring and wind turbines. The inner sniper pads sit on terraces.
+- **Ember Canyon** has stepped sandstone bluffs and a rock arch. Follow the tire tracks around the mesas to flank the center.
+- **Neon Heights** has illuminated stairs and elevated signs. The two tallest towers in the arena overlook opposite corners.
+
+## Reading a fight
+
+The reticle flashes orange when its center ray reaches a vulnerable opponent. A brief X confirms a hit. A red arc points toward incoming damage and turns as you look around. The equipment panel shows one segment per remaining charge and fills during reload. A fresh tap in the final 80 milliseconds of the firing cooldown queues one shot at the next legal instant. Holding fire keeps the same cadence.
+
+With sound enabled, incoming hits take priority over distant fights. Left and right follow your camera. You can hear footsteps change to splashes in the shallows, and the loudest sounds briefly push the ambient audio into the background. The lobby sound toggle controls all game audio.
+
+Open **Settings → Preview** beside **Announcer** to hear the six voice lines. Each KO gives you five seconds to earn the next call. The sequence goes from Kill to Double Kill, Multi Kill, Ultra Kill, Unstoppable and finally Total Havoc for six or more. Dying resets the count. Only your own KOs trigger the voice in solo and online matches. If you knock out multiple opponents at once, you hear the highest call. Switch **Announcer** off to keep the on-screen callouts and other sounds.
+
+## Vehicles
+
+Two parking areas on each map have an orange **Riptide** and a violet **Manta**. Look for their colored diamonds on the radar. Walk up to a vehicle and press **E** or tap the boarding prompt. Press **E** again to exit. If a pickup is within reach it takes priority.
+
+- **Riptide** seats two. One player drives with WASD and steers with the camera. A second player can board to aim and fire independently. Press **Q** to switch into an empty seat. A solo player can park and switch to the turret.
+- **Manta** seats one. Strafe with A and D while aiming and firing. Hold Shift while moving forward to boost. Boosting interrupts Manta fire. The Riptide gunner can keep firing through a boost.
+- **Kestrel** is a single-seat aircraft on Sunspire Basin. Follow the cyan arrows to the right of either outpost as you face the valley. Press **E** to board. Use **WASD** and the mouse to fly, **Space** to climb, **C** to descend and **Shift** to boost forward. Release the movement keys to hover. On touch screens use the up and down arrows.
+- All vehicles use a chase camera, have a hull meter and need to cool after sustained fire. A wreck ejects any surviving riders and returns to its parking spot after ten seconds once the spot is clear. On touch screens use the stick, drag to aim, and use the on-screen seat and exit buttons.
+
+For a quick ride together, create an online room and take the Riptide driver seat. Your friend can check **Join the host’s gunner seat if open** when entering the code. If that seat is taken, they start on foot. Only human players board vehicles. Riders share the vehicle while scoring individually under the existing match rules.
+
+## Arena equipment
+
+The red and gold **Firefly Launcher** appears on two red-orange pads along the central approach. Its rockets travel through the scene and burst on impact. Nearby pilots and vehicles take splash damage, including the player who fired. Cover blocks the blast.
+
+Press **V** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
+
+Each pilot starts with **90 shield and 60 health**. After five seconds without damage, your shield starts recharging. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
+
+Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit seven and knocks them out on hit eleven. The Pip Pistol breaks it on hit four. A precision hit can finish the duel on hit five, or seven body hits will do it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
+
+You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one sticky grenade. You can carry two weapons. Colored diamonds on the radar mark the shared equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The pink Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill reserves and grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
+
+| Key | Action |
+| --- | --- |
+| Q or scroll wheel | Switch slots |
+| R | Reload the active slot |
+| Right mouse or Z | Hold or toggle zoom, up to 4× on the sniper |
+| G | Throw the current grenade |
+| H | Switch between bounce and sticky |
+| C | Quick melee |
+| Left click or F | Fire, or lunge with the sword |
+
+On touch screens use the swap, reload, zoom, camera and grenade selector buttons. Tap a pickup prompt to collect it. The grenade and crossed swords buttons trigger a throw and quick melee.
+
+## Host an online game
+
+Run `pnpm build` then `pnpm start` from this folder. The Node process serves both the game and WebSockets on port 3000 or the PORT environment variable. Other devices on a trusted network can use the host machine's LAN address and port if local firewall settings allow.
+
+Choose **Online → Create room**. The round starts immediately. Share the five-character code and the game URL. Friends choose **Online → Join with room code** on the same server. Bot difficulty in rooms is Normal. An online menu leaves the match running. Rooms close when everyone leaves or the round ends.
+
+For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for /arena to that process. Static hosting alone supports only solo play. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
+
+## Verification
+
+- `pnpm test` exercises the shared simulation.
+- `pnpm build` checks TypeScript and creates the production site.
+- After building, `pnpm e2e` starts a test server on port 3912 and runs Playwright in Chromium. If needed, install Chromium with `pnpm exec playwright install chromium`.
+
+The art directory contains the WebP lobby assets and match skies. ART.md records the built-in generation prompts and which assets came from each sheet. The in-match models, terrain and particle systems are rendered in Three.js.

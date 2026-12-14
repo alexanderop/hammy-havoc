@@ -1,0 +1,159 @@
+import * as T from 'three'
+import { Plating } from './plating'
+import { Shapes } from './shapes'
+import { paint, texture } from './surface'
+import { gear, type Weapon } from './equipment'
+import { hardSurface } from './finish'
+
+export const black = '#0d1218',
+  rubber = '#22282e',
+  graphite = '#344252',
+  steel = '#677788',
+  alloy = '#a1b0b6',
+  ice = '#ced8d6',
+  copper = '#c78448',
+  orange = '#d65621'
+export const both = [-1, 1]
+type Station = [z: number, halfWidth: number, low: number, high: number]
+
+export class Prop extends Plating {
+  readonly group = new T.Group()
+  readonly light = new Shapes()
+  private display?: (ammo: number) => void
+  private animate?: (time: number, kick: number, reload: number, ammo: number) => void
+  constructor(
+    readonly kind: Weapon,
+    readonly hero: boolean,
+  ) {
+    super(hero ? 1 : 0.6)
+  }
+  // Loft an asymmetric, chamfered silhouette along the local forward axis.
+  shell(color: string, rows: Station[], x = 0, cut = 0.32) {
+    const part = this.plate(
+      x,
+      0,
+      0,
+      color,
+      rows.map(([z, w, lo, hi]) => [z, w, (hi - lo) / 2, -(lo + hi) / 2]),
+      cut,
+    )
+    part.rotation.x = Math.PI / 2
+    return part
+  }
+  band(
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    length: number,
+    back = r,
+    segments = this.hero ? 36 : 14,
+  ) {
+    const m = this.cylinder(x, y, z, back, length, color, r, segments)
+    m.rotation.x = Math.PI / 2
+    return m
+  }
+  stud(x: number, y: number, z: number, r = 0.014, axis: 'back' | 'side' | 'top' = 'side') {
+    if (!this.hero) return
+    for (const [color, d, h] of [
+      [black, 1.24, 0.004],
+      [steel, 1, 0.006],
+      [black, 0.51, 0.008],
+    ] as const) {
+      const m = this.cylinder(x, y, z, r * d, h, color, r * d, color === black ? 6 : 12)
+      if (axis === 'side') m.rotation.z = 1.571
+      if (axis === 'back') m.rotation.x = 1.571
+    }
+  }
+  // Printed enamel badges are small planes flush with the housing.
+  mark(
+    text: string,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    axis: 'side' | 'top' | 'back' = 'side',
+    ink = '#f2f1e2',
+  ) {
+    if (!this.hero) return
+    const c = paint(512, 128)
+    c.fillStyle = ink
+    c.fillRect(6, 15, 12, 98)
+    c.font = '900 83px sans-serif'
+    c.fillText(text, 36, 92, 452)
+    c.fillRect(35, 107, 446, 4)
+    for (let i = 0; i < 8; i++) c.fillRect(315 + i * 22, 7, 14, 9)
+    const m = new T.Mesh(
+      new T.PlaneGeometry(width, width * 0.25),
+      new T.MeshBasicMaterial({ map: texture(c), alphaTest: 0.32 }),
+    )
+    m.position.set(x, y, z)
+    if (axis === 'side') m.rotation.y = -Math.PI / 2
+    if (axis === 'top') {
+      m.rotation.x = -Math.PI / 2
+      m.rotation.z = -Math.PI / 2
+    }
+    this.group.add(m)
+  }
+  meter(x: number, y: number, z: number, w: number, h: number, angle = 0) {
+    const color = gear[this.kind].color
+    if (!this.hero) {
+      this.light.box(x, y, z, w * 0.63, h * 0.26, 0.008, color).rotation.x = angle
+      return
+    }
+    const c = paint(256, 256)
+    const face = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: texture(c) }))
+    face.position.set(x, y, z)
+    face.rotation.x = angle
+    this.group.add(face)
+    let last = -1
+    this.display = (ammo) => {
+      if (last === ammo) return
+      last = ammo
+      const capacity = gear[this.kind].size
+      const tint = ammo <= capacity * 0.24 ? '#ff733a' : color
+      c.shadowBlur = 0
+      const g = c.createLinearGradient(0, 0, 110, 256)
+      g.addColorStop(0, '#2c4151')
+      g.addColorStop(0.42, '#0a1a26')
+      g.addColorStop(0.44, '#04101a')
+      g.addColorStop(1, '#0b1922')
+      c.fillStyle = g
+      c.fillRect(0, 0, 256, 256)
+      c.fillStyle = c.shadowColor = tint
+      c.shadowBlur = 9
+      c.textAlign = 'center'
+      c.font = 'bold 158px monospace'
+      c.fillText(String(ammo).padStart(2, '0'), 128, 181)
+      c.fillRect(19, 31, 66, 4)
+      c.fillRect(171, 31, 66, 4)
+      c.beginPath()
+      c.moveTo(98, 22)
+      c.lineTo(128, 38)
+      c.lineTo(158, 22)
+      c.lineTo(128, 56)
+      c.fill()
+      for (let i = 0; i < capacity; i++) {
+        c.fillStyle = i < ammo ? tint : '#38454b'
+        c.fillRect(19 + (i * 218) / capacity, 209, 218 / capacity - 3, 18)
+      }
+      face.material.map!.needsUpdate = true
+    }
+  }
+  motion(fn: (time: number, kick: number, reload: number, ammo: number) => void) {
+    this.animate = fn
+  }
+  build() {
+    const body = this.finish(this.group, true)
+    if (this.hero) hardSurface(body)
+    if (this.light.pieces.length) this.light.lights(this.group)
+    return {
+      model: this.group,
+      update: (ammo: number, time: number, kick: number, reload: number) => {
+        this.display?.(ammo)
+        this.animate?.(time, kick, reload, ammo)
+      },
+    }
+  }
+}

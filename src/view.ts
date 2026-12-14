@@ -1,0 +1,632 @@
+import { optics } from './optics'
+import { ship, podZ, overGap } from './shipLayout'
+import { novaCamera } from './princess'
+import type { NovaSpeech } from './novaSpeech'
+import { CampaignView } from './campaignView'
+import { ridgeGates, type RidgeGate } from './basinLayout'
+import { vehicleModel, cometTrail } from './motors'
+import { rides, crew, boardingRange } from './vehicles'
+import { healthPercent, shieldPercent } from './vitals'
+import { arenaRadius, arenaDepth } from './roster'
+import { footfall } from './footfall'
+import { dispose } from './sculpt'
+import { animate, DeckMotion, Motion } from './motion'
+import * as T from 'three'
+import { colors, hamster } from './hamster'
+import { armory, padModel, paws, orbModel } from './models'
+import { gear, type Weapon } from './equipment'
+import { makePads } from './combat'
+import { world } from './world'
+import {
+  camera,
+  detectionRange,
+  terrain,
+  trace,
+  pt,
+  add,
+  type State,
+  type Shot,
+  type Point,
+  type Input,
+} from './game'
+import { shells } from './ranger'
+import { basin, coast, rangerSuit, type Options } from './catalog'
+import { sound, tone } from './audio'
+import { Effects } from './effects'
+import { inlet } from './cove'
+
+const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
+// Framing and support-hand contact are authored independently for each rig.
+interface Pose {
+  x: number
+  y: number
+  z: number
+  tilt: number
+  turn: number
+  roll: number
+  palm: [number, number, number]
+}
+const poses: Record<Weapon, Pose> = {
+  rocket: {
+    x: 0.199,
+    y: -0.182,
+    z: -0.534,
+    tilt: 0.097,
+    turn: 0.214,
+    roll: 0.062,
+    palm: [-0.26, -0.176, -0.565],
+  },
+  pulse: {
+    x: 0.168,
+    y: -0.142,
+    z: -0.411,
+    tilt: 0.097,
+    turn: 0.217,
+    roll: 0.066,
+    palm: [-0.131, -0.19, -0.462],
+  },
+  pistol: {
+    x: 0.124,
+    y: -0.116,
+    z: -0.335,
+    tilt: 0.087,
+    turn: 0.217,
+    roll: 0.093,
+    palm: [-0.101, -0.241, 0.047],
+  },
+  shotgun: {
+    x: 0.178,
+    y: -0.149,
+    z: -0.417,
+    tilt: 0.092,
+    turn: 0.232,
+    roll: 0.119,
+    palm: [-0.19, -0.168, -0.574],
+  },
+  sniper: {
+    x: 0.165,
+    y: -0.163,
+    z: -0.411,
+    tilt: 0.1,
+    turn: 0.205,
+    roll: 0.042,
+    palm: [-0.133, -0.173, -0.515],
+  },
+  sword: {
+    x: 0.172,
+    y: -0.129,
+    z: -0.423,
+    tilt: -0.614,
+    turn: 0.095,
+    roll: 0.343,
+    palm: [0, 0, 0],
+  },
+}
+export class View {
+  scene = new T.Scene()
+  lens = new T.PerspectiveCamera(67, 1, 0.05, 190)
+  renderer: T.WebGLRenderer
+  pilots = new Map<
+    number,
+    ReturnType<typeof hamster> & {
+      variant: number
+      skin: number
+      motion: Motion
+      contact: ReturnType<typeof footfall>
+    }
+  >()
+  gates: RidgeGate[] = []
+  arena: ReturnType<typeof world>
+  blocks
+  private readonly optics: ReturnType<typeof optics>
+  private effects: Effects
+  speaker?: number
+  private campaign?: CampaignView
+  private link?: ReturnType<typeof novaCamera>
+  private resolution = 1
+  private slowFrames = 0
+  private fastFrames = 0
+  private step = 0
+  private dash = 0
+  private jet = false
+  private timeSinceShot = 1
+  private roll = 0
+  private lastPitch = 0
+  private pitchLag = 0
+  private previousReload = 0
+  private readonly online: boolean
+  private readonly aboard: boolean
+  private readonly deck?: DeckMotion
+  private readonly coastal: boolean
+  recoil = 0
+  hands = armory(true)
+  private grip: T.Group
+  private support: T.Group
+  fleet: ReturnType<typeof vehicleModel>[] = []
+  pads: ReturnType<typeof padModel>[] = []
+  orbs = new Map<number, ReturnType<typeof orbModel>>()
+  padLabels: { name: string; x: number; y: number; color: string }[] = []
+  swing = 0
+  constructor(
+    public canvas: HTMLCanvasElement,
+    config: Options,
+    public id: number,
+  ) {
+    this.effects = new Effects(
+      this.scene,
+      id,
+      config.map === coast ? arenaRadius(config.players) : 0,
+    )
+    this.online = config.online
+    this.coastal = config.map === coast
+    this.aboard = config.map === ship
+    if (this.aboard) this.deck = new DeckMotion()
+    this.optics = optics(this.aboard)
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = T.PCFShadowMap
+    const radius = arenaRadius(config.players, config.map)
+    if (config.map === basin) {
+      this.lens.far = 520
+      this.gates = ridgeGates(radius)
+    }
+    this.blocks = terrain(config.map, radius)
+    this.arena = world(this.scene, config.map, this.blocks, config.mode, radius)
+    if (config.campaign)
+      this.campaign = new CampaignView(
+        this.scene,
+        config.map,
+        radius,
+        arenaDepth(radius, config.map),
+        this.blocks,
+        this.effects,
+      )
+    this.pads = makePads(this.blocks, config.map, radius).map(padModel)
+    for (const pad of this.pads) this.scene.add(pad.base)
+    this.scene.add(this.lens)
+    const gloves = paws(
+      config.skin === rangerSuit ? shells[0] : colors[config.skin],
+      this.coastal || config.skin === rangerSuit,
+      config.skin === rangerSuit,
+    )
+    this.hands.group.add(gloves.group)
+    this.grip = gloves.grip
+    this.support = gloves.support
+    this.lens.add(this.hands.group)
+    this.hands.group.traverse((child) => {
+      if (child instanceof T.Mesh) child.castShadow = false
+    })
+    this.resize()
+    window.addEventListener('resize', this.resize)
+  }
+  resize = () => {
+    const { clientWidth: w, clientHeight: h } = this.canvas
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2350000 / (w * h))) * this.resolution,
+    )
+    this.renderer.setSize(w, h, false)
+    this.lens.aspect = w / h
+    this.lens.fov = w < h ? 82 : 67
+    this.lens.updateProjectionMatrix()
+  }
+  shot(shot: Shot) {
+    this.effects.push(shot)
+    if (shot.id !== this.id || shot.extra || shot.kind === 'pop' || shot.kind === 'jelly') return
+    this.timeSinceShot = 0
+    this.roll = (Math.random() - 0.5) * 0.064
+    this.recoil = {
+      rocket: 1.75,
+      sniper: 1.55,
+      shotgun: 1.35,
+      pistol: 0.89,
+      pulse: 0.56,
+      sword: 0,
+      melee: 0,
+    }[shot.kind]
+    if (!this.recoil) this.swing = 0.32
+  }
+  draw(
+    state: State,
+    view: Input,
+    dt: number,
+    time: number,
+    speech?: NovaSpeech,
+    frame?: HTMLElement,
+  ) {
+    // Keep input responsive on slower devices. Allow much more time to
+    // recover than to step down so resolution doesn't oscillate during fights.
+    this.slowFrames = dt > 0.038 ? this.slowFrames + 1 : 0
+    this.fastFrames = dt > 0 && dt < 0.021 ? this.fastFrames + 1 : 0
+    if (
+      (this.slowFrames >= 7 && this.resolution > 0.7) ||
+      (this.fastFrames >= 120 && this.resolution < 1)
+    ) {
+      this.resolution = T.MathUtils.clamp(
+        this.resolution + (this.slowFrames ? -0.15 : 0.15),
+        0.7,
+        1,
+      )
+      this.slowFrames = this.fastFrames = 0
+      const fov = this.lens.fov
+      this.resize()
+      this.lens.fov = fov
+    }
+    const me = state.players[this.id]
+    const { eye, focus } = camera({ ...me, yaw: view.yaw, pitch: view.pitch }, this.blocks)
+    const ride = state.vehicles[me.ride]
+    const movement = this.pilots.get(me.id)?.motion
+    const deck = this.deck
+    deck?.advance(me, dt, view.yaw)
+    const impact =
+      deck?.impact ?? (movement ? Math.sin(movement.landing * Math.PI) * movement.landing : 0)
+    const sway = movement?.turn ?? 0
+    const phase = deck?.phase ?? movement?.phase ?? 0
+    const slide = deck?.slide ?? 0
+    const lean = deck?.lean ?? 0
+    const lift = deck?.lift ?? 0
+    this.lens.position.copy(vec(eye))
+    if (!me.zoom) this.lens.position.y += deck?.offset ?? -impact * 0.115
+    const active = me.slots[me.slot].kind
+    const rescueTime = state.campaign?.rescued ?? 0
+    const reveal = T.MathUtils.smoothstep(rescueTime, 0, 0.87)
+    const boost =
+      ride?.kind === 'plane' && ride.boost
+        ? 10
+        : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
+    const targetFov =
+      ((this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost) /
+      (me.zoom ? gear[active].zoom : 1)
+    this.lens.fov += (targetFov - this.lens.fov) * Math.min(1, dt * 10)
+    this.lens.updateProjectionMatrix()
+    // Place the main kick in the hand rig. Keep the camera close to the aim ray.
+    const age = this.timeSinceShot,
+      strength = this.recoil
+    const recoil = strength * Math.exp(-age * 17) * Math.cos(age * 24)
+    const settle = strength * Math.sin(age * 31) * Math.exp(-age * 12)
+    this.timeSinceShot += dt
+    this.pitchLag = T.MathUtils.clamp(
+      (this.pitchLag + view.pitch - this.lastPitch) * Math.exp(-dt * 13),
+      -0.07,
+      0.07,
+    )
+    this.lastPitch = view.pitch
+    this.lens.rotation.order = 'YXZ'
+    this.lens.rotation.set(
+      view.pitch + recoil * (me.zoom ? 0.002 : 0.007) - (deck ? 0 : impact * 0.015),
+      -view.yaw,
+      me.zoom ? 0 : -0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01),
+    )
+
+    // Keep the first-person perspective while lowering the hands to see Nova.
+    if (this.aboard && state.campaign?.stage === 3 && state.campaign.roomTime < 0.72) {
+      const t = state.campaign.roomTime
+      const jolt = Math.exp(-5 * t)
+      this.lens.rotation.z += Math.sin(t * 46) * 0.045 * jolt
+      this.lens.position.y += Math.sin(t * 33) * 0.15 * jolt
+    }
+    if (reveal) {
+      const offset = new T.Vector3(0, 1.96, podZ + 0.38).sub(this.lens.position)
+      const yaw = Math.atan2(offset.x, -offset.z) - me.yaw
+      const pitch = Math.atan2(offset.y, Math.hypot(offset.x, offset.z))
+      this.lens.rotation.set(
+        T.MathUtils.lerp(me.pitch, pitch, reveal),
+        -me.yaw - reveal * Math.atan2(Math.sin(yaw), Math.cos(yaw)),
+        0,
+      )
+    }
+    const fp = this.hands.group
+    this.swing = Math.max(0, this.swing - dt)
+    const kick = Math.sin((this.swing * Math.PI) / 0.32),
+      moving = Math.min(1, Math.hypot(me.v.x, me.v.z) / 6)
+    fp.visible = me.first && !me.zoom && !me.dead && reveal < 1
+    if (!me.dead && !ride) {
+      if (me.dash > this.dash || (me.jet && !this.jet)) sound('boost', 0.32)
+      if (deck) {
+        if (deck.landing) sound('impact', 0.28 * deck.landing, 0, 0.74)
+        if (deck.footstep)
+          sound('step', 0.14, phase < Math.PI ? 0.21 : -0.21, 0.93 + Math.random() * 0.1)
+      } else if (!me.jet && me.v.y === 0 && moving > 0.18) {
+        this.step -= dt * moving
+        if (this.step <= 0) {
+          this.step = 0.32
+          const wet = this.coastal && me.p.y < 0.15 && inlet(me.p.x, me.p.z, state.radius) > 0
+          sound(wet ? 'splash' : 'step', 0.135, Math.sin(phase) * 0.24, 0.91 + Math.random() * 0.15)
+        }
+      }
+      if (me.reload > this.previousReload) sound('latch', 0.32, -0.32, 0.68)
+      const snap = gear[active].reload * 0.31
+      if (this.previousReload > snap && me.reload <= snap && me.reload)
+        sound('latch', 0.45, -0.26, 0.83)
+    }
+    this.previousReload = me.reload
+    this.jet = me.jet
+    this.dash = me.dash
+    fp.scale.setScalar(0.24)
+    const reload = me.reload ? 1 - me.reload / gear[active].reload : 0
+    const cant = Math.sin(Math.PI * reload) ** 0.72
+    const lower =
+      0.33 * reveal + 0.048 * cant + 0.045 * Math.sin(reload * Math.PI * 2) + me.swapTime * 0.56
+    this.hands.show(active, me.slots[me.slot].ammo, time, kick, reload)
+    const pistol = active === 'pistol',
+      sword = active === 'sword'
+    const pose = poses[active],
+      portrait = Math.max(0, 1 - this.lens.aspect)
+    this.grip.rotation.set(sword ? 0.52 : -0.12, sword ? -0.61 : 0, sword ? 0.65 : 0.35)
+    this.grip.position.set(
+      sword ? 0.017 : pistol ? 0.061 : 0.115,
+      sword ? -0.15 : -0.22,
+      sword ? -0.007 : pistol ? 0.112 : 0.18,
+    )
+    this.support.visible = !sword
+    this.support.rotation.set(-0.29 - 0.62 * cant, 0.16, -0.55 - 0.22 * cant)
+    this.support.position.set(
+      pose.palm[0] - 0.24 * cant,
+      pose.palm[1] - 0.14 * Math.sin(Math.PI * reload * 2),
+      pose.palm[2] + (pistol ? 0.18 : 0.61) * cant,
+    )
+    const run = deck?.stride ?? (me.jet ? 0.25 : moving)
+    const breath = Math.sin(time * 2.15) * 0.0017
+    fp.position.set(
+      Math.min(pose.x, (sword ? 0.167 : 0.143) * this.lens.aspect) -
+        kick * 0.18 +
+        0.007 * run * Math.sin(phase) -
+        0.012 * lean -
+        0.018 * slide -
+        0.026 * sway -
+        0.047 * cant +
+        recoil * this.roll * 0.17,
+      pose.y -
+        0.054 * portrait -
+        lower +
+        0.004 * run * Math.cos(phase * 2) -
+        0.029 * slide -
+        0.012 * lift -
+        0.026 * impact +
+        breath -
+        0.17 * this.pitchLag +
+        0.005 * settle,
+      pose.z + recoil * 0.036 + settle * 0.01 + 0.035 * cant + 0.025 * slide,
+    )
+    fp.rotation.set(
+      pose.tilt +
+        recoil * 0.105 +
+        settle * 0.045 -
+        lower * 2.2 +
+        0.04 * lift -
+        0.06 * slide +
+        cant * 0.09 -
+        this.pitchLag * 0.59,
+      pose.turn - 0.15 * portrait + kick * 0.72 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
+      -kick * 0.98 -
+        pose.roll -
+        0.026 * run * Math.sin(phase) +
+        0.76 * cant +
+        0.19 * slide -
+        0.06 * lean +
+        recoil * this.roll * 1.6 -
+        0.23 * impact,
+    )
+    this.lens.updateMatrixWorld()
+    this.effects.update(dt, this.lens, fp, view.yaw)
+    this.padLabels = []
+    if (!ride && !me.dead && !me.zoom)
+      for (const { entry } of this.gates) {
+        const here = vec(me.p).distanceTo(vec(entry))
+        if (here > 26 || here < 2) continue
+        const screen = vec(add(entry, pt(0, 2.25))).project(this.lens)
+        if (Math.abs(screen.z) < 1 && Math.abs(screen.x) < 0.88 && Math.abs(screen.y) < 0.8)
+          this.padLabels.push({
+            name: 'Ridge gate',
+            color: '#94ffeb',
+            x: 50 + 50 * screen.x,
+            y: 50 - 50 * screen.y,
+          })
+      }
+    state.vehicles.forEach((v, index) => {
+      let model = this.fleet[index]
+      if (!model) {
+        model = vehicleModel(v.kind)
+        this.fleet[index] = model
+        this.scene.add(model.group)
+      }
+      if (v.wait && model.group.visible && v.wait > 9.6) {
+        const center = add(v.p, pt(0, 1.04))
+        this.effects.push({
+          kind: v.kind === 'skimmer' ? 'jelly' : 'pop',
+          start: center,
+          end: center,
+          id: -1,
+          hit: -1,
+          ko: false,
+        })
+      }
+      model.update(v, state, index, this.id, view, dt, time)
+      if (v.wait || me.dead || ride || me.zoom) return
+      const d = vec(v.p).distanceTo(vec(me.p))
+      if (d < boardingRange || d > (v.kind === 'plane' ? 50 : 22)) return
+      const point = add(v.p, pt(0, v.kind === 'buggy' ? 3.06 : 2.56))
+      const dir = vec(point).sub(this.lens.position)
+      if (trace(eye, dir.clone().normalize(), this.blocks, dir.length()) < dir.length() - 0.05)
+        return
+      const screen = vec(point).project(this.lens)
+      if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 0.88 || Math.abs(screen.y) > 0.82) return
+      const driver = crew(state, index, false),
+        gunner = crew(state, index, true)
+      const title =
+        v.kind === 'buggy'
+          ? driver
+            ? gunner
+              ? 'Crewed'
+              : 'Gunner'
+            : 'Drive'
+          : driver
+            ? 'Piloted'
+            : 'Pilot'
+      this.padLabels.push({
+        name: rides[v.kind].name + ' · ' + title,
+        color: rides[v.kind].color,
+        x: 50 + 50 * screen.x,
+        y: 50 - 50 * screen.y,
+      })
+    })
+    state.pads.forEach((pad, i) => {
+      const { model, halo } = this.pads[i]
+      model.visible = halo.visible = !pad.wait
+      if (pad.wait) return
+      model.rotation.y = time * 1.35 + i
+      model.position.y = 0.95 + 0.1 * Math.sin(time * 3 + i)
+      const dist = vec(pad.p).distanceTo(vec(me.p))
+      if (dist < 1.6 && me.first) model.visible = false
+      if (state.vehicles.some((v) => !v.wait && vec(v.p).distanceToSquared(vec(pad.p)) < 4.2))
+        model.visible = false
+      if (ride || dist > (this.coastal && pad.kind !== 'rocket' ? 5 : 15) || dist < 2.1 || me.zoom)
+        return
+      if (this.aboard) {
+        const delta = vec(add(pad.p, pt(0, 1))).sub(this.lens.position)
+        const distance = delta.length()
+        if (trace(eye, delta.normalize(), this.blocks, distance) < distance - 0.02) return
+      }
+      const screen = vec(add(pad.p, pt(0, pad.kind === 'sword' ? 3.2 : 1.75))).project(this.lens)
+      if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 0.93 || Math.abs(screen.y) > 0.83) return
+      const spec = pad.kind === 'refill' ? { name: 'Resupply', color: '#65ffbe' } : gear[pad.kind]
+      this.padLabels.push({
+        name: spec.name,
+        color: spec.color,
+        x: 50 + 50 * screen.x,
+        y: 50 - 50 * screen.y,
+      })
+    })
+    for (const orb of state.orbs) {
+      let mesh = this.orbs.get(orb.id)
+      if (!mesh) {
+        mesh = orb.kind === 'rocket' ? cometTrail(orb.v) : orbModel(orb.kind === 'jelly')
+        this.scene.add(mesh.group)
+        this.orbs.set(orb.id, mesh)
+        if (orb.owner === this.id && orb.kind !== 'rocket') tone(250, 0.19, 620)
+      }
+      mesh.group.position.copy(vec(orb.p))
+      mesh.update(orb.time, orb.attached !== -1)
+    }
+    for (const [id, mesh] of this.orbs)
+      if (!state.orbs.some((o) => o.id === id)) {
+        dispose(mesh.group)
+        this.scene.remove(mesh.group)
+        this.orbs.delete(id)
+      }
+    const labels: {
+      name: string
+      id: number
+      health: number
+      shield: number
+      x: number
+      y: number
+      immune: boolean
+    }[] = []
+    if (this.campaign)
+      labels.push(...this.campaign.draw(state, this.lens, dt, speech, this.speaker))
+    for (const p of state.players) {
+      if (p.species) continue
+      let model = this.pilots.get(p.id)
+      const local = p.id === me.id
+      const variant = p.skin === rangerSuit && p.bot ? p.id : 0
+      if (model?.skin !== p.skin || model.variant !== variant) {
+        if (model) {
+          dispose(model.group)
+          dispose(model.contact.mesh)
+          this.scene.remove(model.contact.mesh)
+          this.scene.remove(model.group)
+        }
+        model = {
+          ...hamster(p.skin, local ? 0.74 : 0.39, variant),
+          variant,
+          skin: p.skin,
+          motion: new Motion(),
+          contact: footfall(),
+        }
+        this.scene.add(model.group, model.contact.mesh)
+        this.pilots.set(p.id, model)
+      }
+
+      // Interpolate 30 Hz remote updates without adding latency to the local camera.
+      const pos = vec(p.p)
+      if (
+        this.online &&
+        !local &&
+        p.ride < 0 &&
+        !p.dead &&
+        !model.motion.previousDead &&
+        model.group.position.distanceToSquared(pos) < 6.25
+      )
+        model.group.position.lerp(pos, 1 - Math.exp(-dt * 38))
+      else model.group.position.copy(pos)
+      const mount = state.vehicles[p.ride]
+      const yaw = mount && !p.gunner ? mount.yaw : local ? view.yaw : p.yaw
+      animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
+      model.held.group.visible = !mount
+      if (mount) {
+        model.group.rotation.y = -yaw
+        model.group.scale.setScalar(p.gunner ? 0.82 : 0.74)
+        model.group.position.y += p.gunner ? 0 : 0.14
+        if (mount.kind === 'skimmer') model.group.position.y += 0.084 * Math.sin(3 * time)
+      }
+      model.contact.place(p, model.motion, this.blocks)
+      if (this.aboard && overGap(p.p.z)) model.contact.mesh.visible = false
+      if (mount) model.contact.mesh.visible = false
+      model.group.visible =
+        mount?.kind !== 'plane' &&
+        (!p.dead || p.dead > 2.28) &&
+        (!local || vec(focus).distanceTo(vec(eye)) > 2.65)
+      if (local || p.dead || (ride && me.ride === p.ride)) continue
+      const line = vec(add(model.group.position, pt(0, 1.3))).sub(this.lens.position)
+      const distance = line.length()
+      if (
+        distance > detectionRange ||
+        trace(eye, line.normalize(), this.blocks, distance) < distance - 0.1
+      )
+        continue
+      const screen = vec(add(model.group.position, pt(0, 2.85))).project(this.lens)
+      if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) continue
+      labels.push({
+        name: p.name,
+        id: p.id,
+        health: healthPercent(p),
+        shield: shieldPercent(p),
+        x: 50 + 50 * screen.x,
+        y: 50 - 50 * screen.y,
+        immune: p.immune > 0,
+      })
+    }
+    this.padLabels = this.padLabels.filter(
+      (pad) => !labels.some((l) => Math.abs(pad.x - l.x) < 8 && Math.abs(pad.y - l.y) < 5),
+    )
+    if (this.arena.field.visible) {
+      this.arena.boundary.material.color.set(
+        state.owner === me.id ? '#24f9ff' : state.owner === -1 ? '#ffe91c' : '#ff5166',
+      )
+      this.arena.field.material.color.copy(this.arena.boundary.material.color)
+      this.arena.field.material.opacity = 0.16 + Math.sin(time * 4) * 0.06
+    }
+    this.arena.update(time, this.lens, this.renderer)
+    this.campaign?.reflect(this.lens, this.renderer)
+    this.optics.render(this.renderer, this.scene, this.lens, this.resolution)
+    if (speech && frame) {
+      this.link ??= novaCamera()
+      this.link.draw(this.renderer, frame, speech)
+    }
+    return labels
+  }
+  destroy() {
+    window.removeEventListener('resize', this.resize)
+    this.arena.dispose?.()
+    this.campaign?.dispose()
+    this.optics.dispose()
+    this.effects.dispose()
+    this.link?.dispose()
+    dispose(this.scene)
+    this.renderer.dispose()
+  }
+}

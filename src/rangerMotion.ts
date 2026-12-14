@@ -1,0 +1,145 @@
+import * as T from 'three'
+import type { hamster } from './hamster'
+import type { Motion } from './motion'
+import type { Pilot } from './arena'
+
+type Rig = Extract<ReturnType<typeof hamster>, { armored: true }>
+const down = new T.Vector3(0, -1, 0)
+const { sin, cos, PI } = Math
+
+function align(node: T.Group, from: T.Vector3, to: T.Vector3, length: number) {
+  const axis = to.clone().sub(from)
+  node.position.copy(from)
+  node.scale.y = axis.length() / length
+  node.quaternion.setFromUnitVectors(down, axis.normalize())
+}
+// Two equal links fold toward a pole in the plane through the end points.
+// Solve hands in torso space and legs in root space to keep planted boots still.
+function bend(
+  first: T.Group,
+  second: T.Group,
+  start: T.Vector3,
+  end: T.Vector3,
+  pole: T.Vector3,
+  length: number,
+) {
+  const axis = end.clone().sub(start)
+  const half = axis.length() * 0.5
+  axis.normalize()
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+  const joint = start
+    .clone()
+    .lerp(end, 0.5)
+    .addScaledVector(pole, Math.sqrt(Math.max(0.001, length * length - half * half)))
+  align(first, start, joint, length)
+  align(second, joint, end, length)
+}
+
+export function animateRanger(
+  r: Rig,
+  m: Motion,
+  p: Pilot,
+  t: number,
+  showcase: boolean,
+  actions: { melee: number; toss: number; reload: number; recoil: number },
+) {
+  const { phase, air, stride, turn, dash, right, forward, bounce, landing } = m
+  const { body, head, held, pack } = r
+  const breath = sin(t * 2.52),
+    step = sin(phase),
+    impact = sin(PI * landing) * landing
+  const active = p.slots[p.slot].kind
+  const sword = active === 'sword'
+  const { melee: swing, toss, reload, recoil } = actions
+  const idle = (1 - m.speed) * (1 - air)
+  body.scale.set(1, 1, 1)
+  body.position.y =
+    0.514 +
+    0.012 * breath +
+    0.038 * stride * sin(2 * phase - 1.08) -
+    0.147 * impact -
+    0.085 * dash -
+    0.034 * bounce
+  // Lead with the support shoulder, keeping the equipment facing the reticle.
+  const brace = showcase ? 0 : 0.13 + 0.48 * m.twoHanded
+  body.rotation.y += (showcase ? 0.13 * idle : -brace) - 0.12 * stride * step
+  body.rotation.z *= 0.72
+  head.position.set(0, 1.966 - 0.017 * stride * sin(2 * phase) - 0.065 * bounce, -0.045)
+  head.rotation.set(
+    p.pitch * 0.49 - body.rotation.x * 0.64 + 0.015 * breath,
+    -body.rotation.y * 0.64 - 0.65 * turn + 0.13 * idle * sin(t * 1.04),
+    -body.rotation.z * 0.61,
+  )
+  pack.rotation.x = 0.021 * breath + 0.14 * bounce
+  held.show(active, p.slots[p.slot].ammo, t, swing)
+  const carry = showcase ? 0.98 : 0
+  held.group.scale.setScalar(0.78)
+  held.group.rotation.set(
+    0.66 * p.pitch -
+      0.13 +
+      0.18 * recoil -
+      0.55 * reload -
+      0.57 * Number(sword) -
+      p.swapTime * 2.5 +
+      0.24 * carry,
+    (showcase ? 0.22 : brace) + carry * 0.84 + swing + 0.22 * reload,
+    -0.11 - 0.48 * reload - 0.75 * swing,
+  )
+  held.group.position.set(
+    (showcase ? 0.352 - 0.136 * carry : 0.126) - 0.46 * swing,
+    1.22 - 0.054 * carry + 0.04 * step * stride + 0.067 * recoil - 0.09 * reload,
+    (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * swing,
+  )
+  r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
+    const k = i === 0 ? -1 : 1
+    const lift = Math.max(0, cos(phase) * k) * stride
+    const reach = step * k * (1 - air) * 0.337
+    // Keep the armored boots apart as the stance narrows on a side step.
+    const tuck = air * (i ? 0.46 : 0.24) + 0.24 * dash
+    foot.position.set(
+      k * (0.29 + 0.049 * impact) + reach * right * 0.34,
+      0.165 + 0.215 * lift + 0.235 * tuck,
+      0.055 * k - reach * forward + 0.49 * tuck,
+    )
+    foot.rotation.set(-0.35 * lift * forward - 0.85 * tuck, -k * 0.143, 0.063 * air * k)
+    if (p.ride >= 0 && !p.gunner) foot.position.set(0.32 * k, 0.4, -0.54)
+    const hipPoint = hip.position
+      .clone()
+      .add(r.torso.position)
+      .applyQuaternion(body.quaternion)
+      .add(body.position)
+    bend(thigh, shin, hipPoint, foot.position, new T.Vector3(0.36 * k, 0, -1), 0.369)
+    const { upper, lower, hand, shoulder } = r.sleeves[i]
+    const grip = new T.Vector3(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
+      .multiplyScalar(held.group.scale.x)
+      .applyQuaternion(held.group.quaternion)
+      .add(held.group.position)
+    if (!i) {
+      grip.lerp(new T.Vector3(-0.48, 0.842, -0.23 + 0.237 * step * stride), 1 - m.twoHanded)
+      grip.lerp(new T.Vector3(-0.571, 1.66, -0.43), toss)
+    }
+    if (p.ride >= 0) grip.set(0.4 * k, 1.26, -0.58)
+    const reachVector = grip.sub(shoulder.position)
+    if (reachVector.length() > 0.752) reachVector.setLength(0.752)
+    hand.position.copy(shoulder.position).add(reachVector)
+    hand.quaternion.copy(held.group.quaternion)
+    bend(upper, lower, shoulder.position, hand.position, new T.Vector3(k * 0.44, -1, 0.49), 0.335)
+    shoulder.rotation.z = k * (0.04 + air * 0.24 + 0.09 * stride * step * k)
+    const { arm, claw, jaw } = r.claws[i]
+    arm.rotation.z =
+      -k * (0.21 + 0.53 * air + 0.13 * stride + 0.043 * sin(t * 2 + i) + 0.26 * impact)
+    arm.rotation.x = 0.13 - 0.31 * bounce - 0.06 * k * step * stride
+    claw.rotation.z = k * (0.35 + 0.08 * sin(t * 2.73 + i) - 0.29 * air)
+    jaw.rotation.z = k * (0.04 + 0.18 * sin(t * 3.1 + i) + 0.21 * recoil + 0.23 * air)
+    r.ears[i].rotation.z = k * (0.035 * sin(t * 3.1 + i) + 0.17 * impact)
+    r.feelers[i].rotation.set(
+      0.08 * breath + 0.73 * bounce + 0.23 * forward,
+      0,
+      -0.55 * turn + k * 0.074 * sin(t * 3 + i),
+    )
+    const jet = r.jets[i]
+    jet.visible = m.ignition > 0.04
+    jet.scale.y = m.ignition * (1.07 + 0.13 * sin(t * 45 + i) + dash * 0.38)
+    jet.rotation.set(-0.49 * forward - 0.91 * dash * forward, 0, -0.58 * right)
+  })
+}

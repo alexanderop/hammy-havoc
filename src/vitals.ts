@@ -1,0 +1,58 @@
+import type { Pilot } from './arena.ts'
+
+export const maxShield = 90
+export const maxHealth = 60
+export const shieldDelay = 5
+export const healthDelay = 10
+export const shieldRate = 45
+export const healthRate = 12
+export const flashDuration = 0.32
+export const zoomLock = 0.38
+export const breakDuration = 0.65
+const ready = healthDelay + maxHealth / healthRate
+
+export const fullVitals = () => ({
+  life: maxHealth,
+  shield: maxShield,
+  sinceHit: ready,
+  broken: 0,
+})
+
+export const charging = (p: Pilot) => !p.dead && p.shield < maxShield && p.sinceHit >= shieldDelay
+export const healing = (p: Pilot) => !p.dead && p.life < maxHealth && p.sinceHit >= healthDelay
+export const shieldPercent = (p: Pilot) => (100 * p.shield) / maxShield
+export const healthPercent = (p: Pilot) => (100 * p.life) / maxHealth
+
+export function applyHit(p: Pilot, amount: number) {
+  const absorbed = Math.min(amount, p.shield)
+  p.shield -= absorbed
+  p.life = Math.max(0, p.life - (amount - absorbed))
+  p.sinceHit = 0
+  p.zoom = false
+  const cracked = absorbed > 0 && !p.shield
+  if (cracked) p.broken = breakDuration
+  return cracked
+}
+
+// Advance everyone before any attacks. Then settle recovery after all attacks,
+// so a hit on the first recharge tick cancels it regardless of player order.
+export function advanceVitals(p: Pilot, dt: number) {
+  if (p.dead) return
+  p.broken = Math.max(0, p.broken - dt)
+  const elapsed = Math.min(ready, p.sinceHit + dt)
+  // Snap at exact second boundaries despite accumulated 60 Hz rounding.
+  p.sinceHit = Math.abs(elapsed - Math.round(elapsed)) < 1e-9 ? Math.round(elapsed) : elapsed
+}
+
+// Keep fractional points during recovery, without floating-point residue
+// turning a hit for the exact remaining health into a near miss.
+function refill(current: number, max: number, rate: number, seconds: number) {
+  const next = Math.min(max, current + rate * seconds)
+  return Math.round(next * 1e8) / 1e8
+}
+export function recover(p: Pilot, dt: number) {
+  if (charging(p))
+    p.shield = refill(p.shield, maxShield, shieldRate, Math.min(dt, p.sinceHit - shieldDelay))
+  if (healing(p))
+    p.life = refill(p.life, maxHealth, healthRate, Math.min(dt, p.sinceHit - healthDelay))
+}

@@ -1,0 +1,105 @@
+# Art
+The built-in image generation tool used the supplied hamster as reference for the costume art. WebP exports live in public/art. File 0 is the crab. Files 1 to 4 are the four quadrants of the costume sheet. Maps 0 to 2 are the three strips of the arena illustration.
+
+## Reef Ranger
+
+The sixth portrait (5.webp) is a transparent render of the game rig. The helmet, armor, claws and visor are generated in src/ranger.ts and src/plating.ts. The pose uses the same joint solver as the locker and matches.
+
+## isles
+
+Wide landscape 16:9 edge-to-edge premium sunny anime game background illustration for a sky island arena. No characters, no text, no UI. Gorgeous saturated azure to light turquoise blue open sky, massive billowing creamy white cumulus clouds with blue shadows and thin wispy curving jet trails. Scenic distant floating green cliff islands with thin waterfalls evaporating into a sea of fluffy clouds below. At middle left edge (x=10% y=50%) a medium floating island with stylized white futuristic outpost with orange panels, satellite dish, orange wind flags, a few round vivid green trees. Another spectacular floating hill with sci-fi tower at far right. Tiny distant islands in center, small flock of birds, bright warm sunlight from upper left. Lower 20 percent of the picture is a very close lush bright chartreuse grassy ledge with little yellow & white daisy flowers and a few rocks, extending all across the bottom, horizon of grass at 80% height. Leave center left open with bright sky, clouds. Layered atmospheric perspective. High quality polished hand painted Japanese animation game splash background with clean crisp chunky shapes, delicious sunlit color, optimistic, vivid. No platforms in foreground. No border no logo.
+
+## crab
+
+An isolated full body playable character key art cutout, transparent. Reimagine this exact adorable golden and white round cheeked hamster in its lobster-red crab onesie from the provided reference as the star of an exceptionally polished high budget anime cartoon 3D action game. A gorgeous premium 3D cel shaded render with soft gradients, strong sculptural depth, warm soft ambient occlusion, thin dark reddish outline, sparkling highlights and warm sunlit top left rim. A ridiculously cute chubby chibi hero, standing upright in confident wide action stance facing viewer turned slightly to viewer's RIGHT, both tiny paws holding a chunky futuristic toy-like white and dark navy sci-fi blaster with luminous cyan energy highlights and orange trim diagonally across his lower belly, muzzle extending to the viewer's right slightly up. Keep entire sweet face visible above. Large round shiny brown-black eyes with white glints, small pink nose, pink rosy cheeks, happy open cat smile with tiny tongue, whiskers, fluffy cream cheeks. Bright scarlet glossy padded crab hood with two little black bead eyes, two thin bouncy red antennae tipped with red beads, big round tan mouse ears sticking out, red crab pincers on back pack each side, cream belly, two little red boot feet. Clear distinct silhouette. Charming, heroic and funny. Full view from antennae to toes, centered, fills square frame, no clipping. No ground or shadow, no pedestal, no letters, no watermark.
+
+## skins
+
+Transparent background square 2 by 2 sprite sheet of FOUR different costumes of this exact adorable hamster character, one complete separate character centered in each quadrant with clear margins, no crossing the center lines. Premium polished 3D cel shaded anime chibi game key art with smooth gradients, strong sculptural depth, warm ambient occlusion, thin dark outline, sparkling highlights and sunlight from top left. All four are the same cute golden and white chubby hamster, glossy dark eyes, pink cheeks, happy smiling mouth. Each wearing a different plush animal onesie hood. Each standing up facing viewer, slightly turned to viewer's RIGHT, posing heroically, both paws holding a chunky white and navy futuristic toy-like sci-fi blaster with glowing cyan accents across lower belly, muzzle pointing to viewer's right. Top left: mint green dinosaur hood with orange spines. Top right: purple ninja cat hood with pointy ears and yellow scarf. Bottom left: bubblegum pink bunny hood long ears. Bottom right: blue shark onesie hood with fin and little white teeth around face. Full body head to toe including ears, equally sized. No pedestal, no ground, no labels, no text.
+
+## maps
+
+Create a single square sheet of THREE panoramic anime arena environment illustrations, stacked vertically three equal-height horizontal strips each exactly one third of the image height. NO margins NO borders NO words NO characters. Each strip has a separate gorgeous landscape showing a different multiplayer map viewed from slightly above. Polished vibrant anime cel shaded 3D game environments, bold volumes, high contrast, sunshine and shadows, clean details. Top third: Floating grassy sky islands over clouds with beautiful futuristic white buildings with orange accent panels and antenna and orange flags, bridges, bright green trees, azure blue sky, waterfalls. Middle third: dramatic sunset orange layered mesa desert canyon with a futuristic industrial red base, huge stone arches and cacti, pink clouds and yellow sky. Bottom third: purple neon futuristic city at blue night with dazzling cyan pink lights, towering sci-fi glass skyscrapers, glowing floating circular arena. Keep each composition wide and dynamic. Three edge-to-edge panoramic landscapes only.
+
+## sky0, sky1 and sky2
+
+Create a single square texture atlas of three different horizontally tileable hand painted panoramic SKYBOX strips stacked vertically edge-to-edge. Each sky panorama fills exactly one third of the image height and full width with NO gaps, lines or dividers. High-end Japanese anime environment painting for a gorgeous cel shaded adventure game. Absolutely no foreground, no architecture in front, no ground, no characters, no icons, no words. All strips are soft atmospheric distant views from high in the sky, carefully composed wide panoramas extending to infinity, rich gradients. Make the left and right sides of each strip match very closely. No suns or moons.
+TOP THIRD: Incredible vivid cerulean blue summer sky, curling wispy clouds, massive billowing creamy white cumulus cloud banks with periwinkle blue shadows, more white clouds below, in the deep distance tucked among clouds a few tiny lush green floating islands levitating with thin waterfalls drifting into mist.
+MIDDLE THIRD: Western desert canyon sunset sky, high salmon pink and apricot ribbons of clouds high above distant golden atmospheric glow, in the lower half of this strip layers of monumental but very distant sandstone rock mesas and spires far below in dusty hazy lavender and peach and russet.
+BOTTOM THIRD: futuristic blue night sky with a few stars and delicate ribbons of cobalt cloud above a hazy layered distant cyberpunk city skyline of indigo towers with twinkling cyan windows and a magenta glow fading away to lavender mist far below. No foreground.
+Vibrant and light filled, premium anime film, very wide angle, views of the distant horizon from mid air only.
+
+## Tidebreak Cove sky, limestone and sand
+
+Create one square photorealistic video-game environment TEXTURE ATLAS. Exactly three sections covering entire canvas. No lines between sections. Top HALF of this square is one seamless panoramic photographic sky texture, twice as wide as tall. Bottom HALF is two side-by-side equal square seamless PBR albedo textures. No labels, diagrams, boxes, words, margins or gutters.
+UPPER 50 percent: A gorgeous ultra realistic photographic coastal tropical SKY ONLY. From deep marine blue at the zenith, subtly stormy backlit billowing white and grey clouds with silver edges and some blue openings, down to a bright misty near-white warm horizon at bottom of strip. Mostly blue with contrasting sunlit vapor. Soft sun glow left of center low down. No horizon line, no water, no land or buildings.
+BOTTOM LEFT QUARTER: photogrammetry dark weathered coastal limestone rock face. Full bleed flat 2-meter square rock surface perpendicular to camera, no perspective, irregular broken and craggy tan-grey rock with dark cracks, fissures, pitting, warm umber and pale veins, beautiful rugged relief. Uniform lighting, edge to edge tileable.
+BOTTOM RIGHT QUARTER: photogrammetry natural pale tan sandy tropical beach ground. Orthographic view straight down on a patch of beach sand 2 meters wide, realistically grainy and subtly uneven windblown, a few dark little pebbles, tiny broken seashells and scattered thin bits of brown organic debris. Mostly clean, light beige sand, natural irregularities. No footprints. Soft even natural lighting. Seamless tileable. High quality game asset.
+
+## Tidebreak Cove vegetation
+
+Create a photorealistic video game coastal VEGETATION TEXTURE ATLAS square with transparency. Four isolated natural cutouts in an exactly aligned 2x2 grid, no frames or borders, no labels. Each quarter has ONE fully visible plant centered and fills most of its own quadrant, generous margin between subjects. FRONT VIEW at eye level. No shadows under the plants, no dirt, no ground, no horizon, fully transparent background. High detail lifelike photographic realism, soft outdoor light.
+Top left: dense natural individual tuft of tall arching slender beach grass with both dry straw tan and sage-green thin blades.
+Top right: single tropical green leafy thicket, captured as a dense round clump of glossy small dark green broadleaves of seaside shrubs, many fine irregular protruding stems, leaves, lush green and olive highlights. No trunk.
+Bottom left: one beautiful irregular sprawling windswept coastal tree with fine branching dark weathered trunk, asymmetrical flat crown of dense small green leaves.
+Bottom right: one clump of spiky swordlike tropical pandanus foliage, bent long jade green and yellow green leaves sprouting from a common base.
+Natural colors, subtle contrast, as if cut from real landscape photography.
+
+The Tidebreak Cove map card and lobby background are captures of the original Three.js scene without a pilot or HUD. The offshore tide relay is built in [relay.ts](src/relay.ts).
+
+## Gear
+
+The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
+
+## Vehicles
+
+The orange Riptide and violet Manta are original models in [motors.ts](src/motors.ts). The Riptide has separate wheel, swivel and turret animations. The Manta banks during turns and stretches its exhaust plumes under boost. [Vehicles](src/vehicles.ts) supplies the seat positions, velocity, hull and heat values shared by the renderer and the online simulation.
+
+## Announcer
+
+The six [voice clips](public/announcer) were synthesized locally in a single performance with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) using a text description of an original arena announcer. The mix adds compression, a slight pitch shift and short echoes. The browser plays the finished MP3 files directly. [Listen to the sequence](Announcer.mp3).
+
+## Combat presentation
+
+The [Xbox multiplayer reveal](https://www.youtube.com/watch?v=W18OP8BZc6I) and a [technical preview sound comparison](https://www.youtube.com/watch?v=9Y3s-HqhaBg) were visual and timing references. The [studio audio interview](https://www.halowaypoint.com/en-us/news/inside-infinite-march-2021) informed the prioritization of incoming fire. All sounds in this game are synthesized locally. [Soundscape](src/soundscape.ts) builds the waveforms and stereo mix, and [audio](src/audio.ts) schedules them and limits peaks. No footage or audio from the reference videos ships with the game.
+
+## Sunspire Basin
+
+Sunspire Basin uses original procedural sandstone walls, arches, outposts, tunnel lighting, ridge gates and a ringed planet. The grass banks and road crests share a height function with the match simulation. The environment reuses the sky, stone, sand and vegetation credited under Tidebreak Cove. The map selector shows the expanded valley rendered with its sandstone crossings, steel bridges, turning turbines and outer circuit. The bridges, vegetation and turbine rotors are generated locally in Three.js. The [Kestrel on the pad](Sunspire-Kestrel.jpg) and [flight over the valley](Sunspire-Flight.jpg) are gameplay captures. The Kestrel shares the orbital shuttle mesh and adds retractable landing gear and atmospheric flight animation.
+
+[Halopedia’s overview](https://www.halopedia.org/CE%3ABlood_Gulch) and gameplay frames from [Big Team Battle](https://www.youtube.com/watch?v=sR-9oAo6nLA) and [XboxConnect](https://www.youtube.com/watch?v=z9HQ6my-arQ) informed the long sightlines, rolling grassland and vehicle routes. The arena layout and artwork were built for Hammy Havoc.
+
+
+## Alien campaign
+
+The Skitter, Wraith and Titan use original articulated Three.js rigs. Each species has its own armor, movement, charge display, plasma color and synthesized sound. The carrier, escorts and beacons use procedural geometry and animated materials. The three outdoor missions use existing Hammy Havoc landscapes with new encounter routes. The squad reactions take inspiration from the discussion of readable AI in [Bungie’s GDC presentation](https://halo.bungie.org/misc/gdc.2002.haloai/talk.html?page=12).
+
+## Starfall Rescue
+
+The ship, orbital sky, moving doors, cryo tanks, reactor, rescue pod and Princess Nova are original procedural models and textures. Nova uses the game's hamster face rig. The captain and princess deliver eight original English lines synthesized locally with Qwen3-TTS VoiceDesign. The clips have radio filtering and are bundled with the game. No live speech service is required.
+
+[Listen to the captain and Nova](Starfall-Radio.mp3).
+
+The mix of tight interior passages, elevated walkways and open combat bays draws on storyboard frames from Star Marshal’s [opening ship sequence](https://www.youtube.com/watch?v=KevvNtOuEFo&t=770s) and [alien ship sequence](https://www.youtube.com/watch?v=KevvNtOuEFo&t=4490s). The Starfall route, collapsing bridge, dropship, reactor locks and encounter objectives were created for this campaign.
+
+## Princess Nova
+
+The rescue pod and the live portrait share the animated model in src/princess.ts. A second camera draws her calls above the radar. The mouth follows the recorded speech using 25 Hz amplitude samples in src/novaSpeech.ts. If a voice clip changes, update its samples and timing in src/radio.ts. Muted calls follow the subtitle clock.
+
+[Watch the Cryo Bay transmission](Princess-Nova.mp4)
+
+## Alien squad
+
+The Skitter, Wraith and Titan have 26 original English lines voiced locally with Qwen3-TTS VoiceDesign. Each species uses a different voice direction and pitch layering. The game plays the bundled MP3s offline. [The movement preview](Alien-Squad.mp4) stages three encounters with the game renderer, with a separate sound mix using those voices and the game's effects.
+
+## Starfall score
+
+The three original 32-second stereo layers in `public/score` were synthesized locally. Orbital provides the chords and bass, Pursuit adds percussion and Crown carries the melody. The game starts them together and varies their levels as you play.
+
+[The Cryo Bay fork](Starfall-Cryo.jpg) · [The hangar strike](Starfall-Hangar.jpg)
+
+## Boarding and orbital escape
+
+[Boarding impact](Starfall-Boarding.jpg), [wreckage run](Starfall-Orbit.jpg) and [carrier blockade](Starfall-Blockade.jpg) are live gameplay captures.
+
+The ship windows and shuttle flight share two original textures created with the built-in image generator and encoded as WebP. `public/art/veil.webp` is the distant nebula. `public/art/tide.webp` wraps around the ocean world. The shaders in `src/orbitSky.ts` draw the atmosphere, night lights, ringed planet and sunrise. Three.js renders the shuttle, station wreckage, asteroids, fleet and energy fields in real time.

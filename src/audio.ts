@@ -1,0 +1,293 @@
+import { renderCue, type Cue } from './soundscape'
+
+let engine: AudioContext | undefined
+let output: DynamicsCompressorNode
+const bank = new Map<Cue, AudioBuffer>()
+function context() {
+  if (localStorage.silent === 'true' || !window.AudioContext) return
+  if (!engine) {
+    engine = new AudioContext({ latencyHint: 'interactive' })
+    output = engine.createDynamicsCompressor()
+    output.threshold.value = -14
+    output.ratio.value = 5
+    output.attack.value = 0.003
+    output.release.value = 0.15
+    output.connect(engine.destination)
+  }
+  if (engine.state === 'suspended') void engine.resume()
+  return engine
+}
+
+export function sound(cue: Cue, volume = 0.42, pan = 0, pitch = 1, delay = 0) {
+  const ctx = context()
+  if (!ctx || volume < 0.012) return
+  let buffer = bank.get(cue)
+  if (!buffer) {
+    const data = renderCue(cue, ctx.sampleRate)
+    buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
+    buffer.getChannelData(0).set(data)
+    bank.set(cue, buffer)
+  }
+  const voice = ctx.createBufferSource(),
+    gain = ctx.createGain(),
+    stereo = ctx.createStereoPanner()
+  voice.buffer = buffer
+  voice.playbackRate.value = pitch * (0.967 + Math.random() * 0.066)
+  gain.gain.value = volume
+  stereo.pan.value = pan
+  voice.connect(gain).connect(stereo).connect(output)
+  voice.start(ctx.currentTime + delay)
+}
+
+export function tone(
+  frequency = 580,
+  duration = 0.08,
+  end = 850,
+  level = 0.045,
+  type: OscillatorType = 'sine',
+) {
+  const ctx = context()
+  if (!ctx) return
+  const osc = ctx.createOscillator(),
+    gain = ctx.createGain(),
+    now = ctx.currentTime
+  osc.type = type
+  osc.frequency.setValueAtTime(frequency, now)
+  osc.frequency.exponentialRampToValueAtTime(end, now + duration)
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(level, now + 0.004)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+  osc.connect(gain).connect(output)
+  osc.start()
+  osc.stop(now + duration)
+}
+
+// A rolling stereo bed under the transient sounds. Route it through the same
+// compressor so a burst in the foreground naturally pushes the surf back.
+export function ambience(coastal: boolean, aboard = false) {
+  const ctx = context()
+  if (!ctx) return
+  const buffer = ctx.createBuffer(2, ctx.sampleRate * 8, ctx.sampleRate)
+  for (let ear = 0; ear < 2; ear++) {
+    const data = buffer.getChannelData(ear)
+    let low = 0,
+      mid = 0
+    for (let i = 0; i < data.length; i++) {
+      const n = Math.random() * 2 - 1
+      low += 0.009 * (n - low)
+      mid += 0.18 * (n - mid)
+      const phase = (i / data.length) * Math.PI * 2
+      const swell = 0.55 + 0.23 * Math.sin(phase * 2 + ear * 0.51) + 0.18 * Math.cos(phase * 3)
+      if (aboard) {
+        // Integer cycles over eight seconds keep the drive hum seamless.
+        data[i] =
+          low * 1.12 +
+          0.099 * Math.sin(phase * 440) +
+          0.045 * Math.sin(phase * 883 + ear * 0.6) +
+          0.042 * Math.sin(phase * 1320) * swell
+        continue
+      }
+      data[i] = (low * 1.1 + (mid - low) * (coastal ? 0.34 : 0.068) * swell) * swell
+    }
+  }
+  const waves = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  waves.buffer = buffer
+  waves.loop = true
+  gain.gain.value = 0
+  waves.connect(gain).connect(output)
+  waves.start()
+  const listen = (enabled: boolean) =>
+    gain.gain.setTargetAtTime(enabled ? (coastal ? 0.14 : 0.093) : 0, ctx.currentTime, 0.12)
+  listen(true)
+  return {
+    listen,
+    stop: () => {
+      waves.stop()
+      waves.disconnect()
+      gain.disconnect()
+    },
+  }
+}
+
+// Short, locally bundled voice clips share the effects limiter. Keep a single
+// voice channel so rapid awards can interrupt without stacking or queuing.
+export const calls = [
+  'Kill',
+  'Double Kill',
+  'Multi Kill',
+  'Ultra Kill',
+  'Unstoppable',
+  'Total Havoc',
+]
+const clips = new Map<string, Promise<AudioBuffer | undefined>>()
+let speaking:
+  | { source: AudioBufferSourceNode; gain: GainNode; start: number; stereo?: StereoPannerNode }
+  | undefined
+export function trackVoice({ pan, volume }: { pan: number; volume: number }) {
+  if (!speaking?.stereo || !engine) return
+  speaking.stereo.pan.setTargetAtTime(pan, engine.currentTime, 0.045)
+  speaking.gain.gain.setTargetAtTime(volume, engine.currentTime, 0.045)
+}
+export function voiceTime() {
+  if (speaking && engine?.state === 'running') return engine.currentTime - speaking.start
+}
+let request = 0
+
+function loadClip(ctx: AudioContext, name: string, directory = 'announcer') {
+  const file = directory + '/' + name.toLowerCase().replace(' ', '-')
+  let clip = clips.get(file)
+  if (!clip) {
+    clip = fetch(file + '.mp3')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(response.statusText)
+        return ctx.decodeAudioData(await response.arrayBuffer())
+      })
+      .catch(() => {
+        clips.delete(file)
+        return undefined
+      })
+    clips.set(file, clip)
+  }
+  return clip
+}
+
+export function prepareAnnouncer() {
+  if (localStorage.announcer === 'off') return
+  const ctx = context()
+  if (ctx) for (const name of calls) void loadClip(ctx, name)
+}
+
+export function stopAnnouncer() {
+  request++
+  if (!speaking || !engine) return
+  const now = engine.currentTime
+  speaking.gain.gain.setTargetAtTime(0, now, 0.008)
+  speaking.source.stop(now + 0.04)
+  speaking = undefined
+}
+
+export async function announce(
+  name: string,
+  finished?: () => void,
+  radio = false,
+  alien?: { pan: number; volume: number },
+) {
+  stopAnnouncer()
+  if (!radio && !alien && localStorage.announcer === 'off') return finished?.()
+  const ctx = context()
+  if (!ctx) return finished?.()
+  const token = request
+  const buffer = await loadClip(ctx, name, alien ? 'aliens' : 'announcer')
+  if (token !== request) return
+  if (!buffer) return finished?.()
+  const source = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  source.buffer = buffer
+  gain.gain.value = alien?.volume ?? (radio ? 1.12 : 0.76)
+  source.connect(gain)
+  const stereo = alien ? ctx.createStereoPanner() : undefined
+  if (alien && stereo) {
+    stereo.pan.value = alien.pan
+    gain.connect(stereo).connect(output)
+  } else gain.connect(output)
+  speaking = { source, gain, stereo, start: ctx.currentTime }
+  source.onended = () => {
+    if (speaking?.source !== source) return
+    speaking = undefined
+    finished?.()
+  }
+  source.start()
+}
+
+// A continuous pitch ramp follows velocity, even between network snapshots.
+export function motor() {
+  const ctx = context()
+  if (!ctx) return
+  const master = ctx.createGain(),
+    low = ctx.createOscillator(),
+    high = ctx.createOscillator()
+  master.gain.value = 0
+  master.connect(output)
+  low.type = 'triangle'
+  low.connect(master)
+  high.connect(master)
+  low.start()
+  high.start()
+  return {
+    drive(hover: boolean, speed: number, boost: boolean) {
+      const rate = (hover ? 79 : 39) + speed * (hover ? 4.7 : 2.9)
+      low.frequency.setTargetAtTime(rate, ctx.currentTime, 0.11)
+      high.frequency.setTargetAtTime(rate * (hover ? 2.018 : 1.51), ctx.currentTime, 0.12)
+      master.gain.setTargetAtTime(
+        0.016 + Math.min(1, speed / 16) * 0.023 + (boost ? 0.013 : 0),
+        ctx.currentTime,
+        0.09,
+      )
+    },
+    stop() {
+      master.gain.setTargetAtTime(0, ctx.currentTime, 0.022)
+      low.stop(ctx.currentTime + 0.12)
+      high.stop(ctx.currentTime + 0.12)
+    },
+  }
+}
+
+// All three stems share one transport. Fade layers as the encounter changes,
+// so opening a hatch never cuts a beat or restarts the phrase.
+export function starfallMusic() {
+  if (localStorage.starfallMusic === 'off') return
+  const ctx = context()
+  if (!ctx) return
+  const master = ctx.createGain()
+  master.gain.value = 0
+  master.connect(output)
+  const layers = ['orbital', 'pursuit', 'crown'].map((name) => {
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain()
+    gain.gain.value = 0
+    source.loop = true
+    source.connect(gain).connect(master)
+    return { name, source, gain }
+  })
+  let stopped = false,
+    started = false
+  void Promise.all(layers.map((l) => loadClip(ctx, l.name, 'score'))).then((buffers) => {
+    if (stopped || buffers.some((b) => !b)) return
+    const start = ctx.currentTime + 0.03
+    layers.forEach(({ source }, i) => {
+      source.buffer = buffers[i]!
+      source.start(start)
+    })
+    started = true
+  })
+  let prev = ''
+  return {
+    mix(stage: number, combat: boolean, talking: boolean) {
+      const key = [stage, combat, talking].join('/')
+      if (prev === key) return
+      prev = key
+      const now = ctx.currentTime
+      master.gain.setTargetAtTime(talking ? 0.071 : 0.16, now, talking ? 0.055 : 0.31)
+      const levels = [
+        0.78,
+        combat ? (stage === 3 ? 0.24 : stage >= 4 ? 1 : 0.68) : 0,
+        stage >= 3 ? 1 : stage === 1 ? 0.48 : 0.12,
+      ]
+      layers.forEach(({ gain }, i) => gain.gain.setTargetAtTime(levels[i], now, 0.28))
+    },
+    quiet() {
+      prev = ''
+      master.gain.setTargetAtTime(0, ctx.currentTime, 0.045)
+    },
+    stop() {
+      stopped = true
+      for (const { source, gain } of layers) {
+        if (started) source.stop()
+        source.disconnect()
+        gain.disconnect()
+      }
+      master.disconnect()
+    },
+  }
+}

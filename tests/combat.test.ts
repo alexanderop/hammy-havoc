@@ -1,0 +1,420 @@
+import { underSight } from '../src/combat'
+import { it, expect, describe } from 'vitest'
+import { Game, joinPlayer, pt, type Block } from '../src/game'
+import { charging, healing, applyHit } from '../src/vitals'
+import { equip, type Weapon } from '../src/equipment'
+
+const wall: Block = { x: 0, z: -2, w: 6, d: 0.6, h: 4 }
+function duel(kind: Weapon = 'pulse', distance = 4) {
+  const game = new Game({
+    players: 2,
+    map: 0,
+    mode: 0,
+    level: 1,
+    skin: 0,
+    name: 'Pip',
+    online: false,
+    room: '',
+  })
+  game.blocks = []
+  game.state.players.length = 2
+  joinPlayer(game.state, 1, 1, 'Bean')
+  const [a, b] = game.state.players
+  a.p = pt()
+  b.p = pt(0, 0, -distance)
+  a.immune = b.immune = 0
+  a.slots[0] = equip(kind)
+  const i = game.inputs[0]
+  i.first = true
+  i.pitch = 0
+  const tick = (frames = 1) => {
+    for (let n = 0; n < frames; n++) game.step(1 / 60)
+  }
+  return { game, a, b, i, tick }
+}
+describe('equipment', () => {
+  it('exchanges just the active slot and locks the shared pad until respawn', () => {
+    const { a, i, game, tick } = duel()
+    const pad = game.state.pads.find((p) => p.kind === 'sniper')!
+    a.p = { ...pad.p }
+    i.take = true
+    tick(30)
+    expect(a.slots.map((s) => s.kind)).toEqual(['sniper', 'pistol'])
+    expect(pad.wait).toBeGreaterThan(15)
+    i.swap = true
+    tick(90)
+    expect(a.slot).toBe(1)
+    tick(900)
+    expect(pad.wait).toBe(0)
+  })
+  it('keeps magazine and reserve through swaps, reloads without creating ammo', () => {
+    const { a, i, tick } = duel()
+    i.fire = true
+    tick()
+    i.fire = false
+    i.reload = true
+    tick()
+    expect(a.reload).toBeGreaterThan(0)
+    i.swap = true
+    tick(30)
+    expect(a.reload).toBe(0)
+    expect(a.slots[0].ammo).toBe(23)
+    i.swap = true
+    tick(30)
+    i.reload = true
+    tick(90)
+    expect(a.slots[0]).toEqual({ kind: 'pulse', ammo: 24, reserve: 95 })
+  })
+  it('lets shield damage overflow and restores health separately', () => {
+    const { b, game, a, tick } = duel()
+    a.first = true
+    a.pitch = 0
+    for (let n = 0; n < 7; n++) game.fire(a)
+    expect([b.shield, b.life]).toEqual([0, 52])
+    expect(game.shots.filter((s) => s.crack)).toHaveLength(1)
+    tick(299)
+    expect(charging(b)).toBe(false)
+    tick()
+    expect(charging(b)).toBe(true)
+    expect(b.shield).toBe(0)
+    tick(60)
+    expect(b.shield).toBeCloseTo(45)
+    tick(60)
+    expect([b.shield, b.life]).toEqual([90, 52])
+    tick(179)
+    expect(healing(b)).toBe(false)
+    tick()
+    expect(healing(b)).toBe(true)
+    tick(30)
+    expect(b.life).toBeCloseTo(58)
+    tick(10)
+    expect([b.shield, b.life]).toEqual([90, 60])
+    expect(healing(b)).toBe(false)
+  })
+  it('restarts both timers even for a shield-only hit during healing', () => {
+    const { b, tick } = duel()
+    applyHit(b, 140)
+    tick(660)
+    expect(b.life).toBeCloseTo(22)
+    applyHit(b, 14)
+    tick(299)
+    expect(b.shield).toBe(76)
+    tick(301)
+    expect(b.shield).toBe(90)
+    expect(b.life).toBeCloseTo(22)
+    tick(300)
+    expect(b.life).toBe(60)
+  })
+  it.each([0, 1])('cancels the first recharge tick when pilot %i is hit', (id) => {
+    const { game, tick } = duel()
+    const victim = game.state.players[id]
+    applyHit(victim, 90)
+    tick(300)
+    Object.assign(game.inputs[1 - id], { fire: true, pitch: 0, yaw: id ? 0 : Math.PI, first: true })
+    tick()
+    expect([victim.shield, victim.life, victim.sinceHit]).toEqual([0, 46, 0])
+    expect(game.shots.at(-1)?.crack).toBe(false)
+  })
+  it('interrupts a partially recharged shield and keeps the zoom lock short', () => {
+    const { b, game, tick } = duel()
+    const input = game.inputs[1]
+    input.zoom = true
+    applyHit(b, 98)
+    tick(22)
+    expect(b.zoom).toBe(false)
+    tick(2)
+    expect(b.zoom).toBe(true)
+    tick(336)
+    expect(b.shield).toBeCloseTo(45)
+    applyHit(b, 14)
+    tick(300)
+    expect(b.shield).toBeCloseTo(31)
+    expect(b.life).toBe(52)
+    tick(120)
+    expect(b.shield).toBe(90)
+  })
+  it('scopes, distinguishes a precision hit, and loses zoom when hit', () => {
+    const { i, a, b, game, tick } = duel('sniper', 14)
+    i.zoom = true
+    i.fire = true
+    tick()
+    expect(a.zoom).toBe(true)
+    expect(b.life).toBe(45)
+    i.fire = false
+    game.inputs[1].first = true
+    game.inputs[1].yaw = Math.PI
+    game.inputs[1].pitch = 0
+    game.inputs[1].fire = true
+    tick()
+    expect(a.zoom).toBe(false)
+    const other = duel('sniper', 14)
+    other.i.pitch = 0.026
+    other.i.fire = true
+    other.tick()
+    expect(other.b.dead).toBeGreaterThan(0)
+    expect(other.game.shots[0].critical).toBe(true)
+  })
+  it('produces a shotgun spread and cuts it off at range', () => {
+    for (const distance of [2, 18]) {
+      const { i, b, game, tick } = duel('shotgun', distance)
+      i.fire = true
+      tick()
+      expect(game.shots).toHaveLength(9)
+      expect(b.dead > 0).toBe(distance === 2)
+    }
+  })
+  it('lunges only toward a visible opponent and spends one charge per hit', () => {
+    const { a, b, i, game, tick } = duel('sword')
+    game.blocks = [wall]
+    i.fire = true
+    tick()
+    expect(a.p.z).toBe(0)
+    expect(a.slots[0].ammo).toBe(6)
+    game.blocks = []
+    tick(56)
+    expect(a.p.z).toBeLessThan(-2)
+    expect(a.slots[0].ammo).toBe(5)
+    expect(b.dead).toBeGreaterThan(0)
+    expect(a.kos).toBe(1)
+  })
+  it('quick melee interrupts a reload and respects cooldown', () => {
+    const { a, b, i, tick } = duel('pulse', 2)
+    a.reload = 1
+    i.melee = true
+    tick()
+    expect(a.reload).toBe(0)
+    expect([b.shield, b.life]).toEqual([12, 60])
+    i.melee = true
+    tick()
+    expect([b.shield, b.life]).toEqual([12, 60])
+    tick(50)
+    i.melee = true
+    tick()
+    expect(b.dead).toBeGreaterThan(0)
+  })
+  it('bounces off walls and blocks damage behind cover', () => {
+    const { i, game, b, tick } = duel()
+    game.blocks = [wall]
+    i.grenade = true
+    tick(10)
+    const o = game.state.orbs[0]
+    expect(o.v.z).toBeGreaterThan(0)
+    o.time = 0.01
+    tick()
+    expect(game.state.orbs).toHaveLength(0)
+    expect(b.shield).toBe(90)
+  })
+  it('sticks to a moving player, detonates once and attributes the KO', () => {
+    const { a, b, i, game, tick } = duel('pulse', 6)
+    i.changeBomb = true
+    i.grenade = true
+    i.pitch = -0.12
+    tick(25)
+    expect(a.bombs).toEqual({ pop: 2, jelly: 0 })
+    expect(game.state.orbs[0].attached).toBe(1)
+    b.p.x = 7
+    tick(60)
+    expect(game.state.orbs).toHaveLength(0)
+    expect(a.score).toBe(1)
+    expect(b.dead).toBeGreaterThan(0)
+  })
+})
+
+describe('60 Hz duels from full health and shields', () => {
+  it.each([
+    ['pulse', false, 7, 11, 1.5],
+    ['pistol', false, 4, 7, 1.8],
+    ['pistol', true, 4, 5, 1.2],
+    ['sniper', false, 1, 2, 68 / 60],
+    ['sniper', true, 1, 1, 0],
+  ] as const)('%s, high hit %s', (kind, high, crack, hits, seconds) => {
+    const { game, i, b, tick } = duel(kind, 10)
+    i.fire = true
+    i.pitch = high ? 0.05 : 0
+    let frame = 0
+    for (; frame < 180 && !b.dead; frame++) tick()
+    expect(b.dead).toBeGreaterThan(0)
+    expect(game.shots).toHaveLength(hits)
+    expect(game.shots.findIndex((s) => s.crack) + 1).toBe(crack)
+    expect(game.shots.filter((s) => s.critical)).toHaveLength(high ? 1 : 0)
+    expect((frame - 1) / 60).toBeCloseTo(seconds)
+  })
+  it.each([0, 1, 2])('uses the player carbine damage and cadence on bot level %i', (level) => {
+    const { game, i, a, b, tick } = duel('pulse', 10)
+    game.options.level = level
+    a.bot = true
+    // Isolate equipment from decisions by holding identical input for both.
+    i.fire = true
+    game.bot = () => i
+    tick()
+    expect(b.shield).toBe(76)
+    tick(53)
+    expect(b.shield).toBe(6)
+    tick()
+    expect(b.life).toBe(52)
+    tick(35)
+    expect(b.dead).toBe(0)
+    tick()
+    expect(b.dead).toBeGreaterThan(0)
+    expect(game.shots).toHaveLength(11)
+  })
+  it('responds sooner at higher difficulties but never fires on first sight', () => {
+    const reactions = [0, 1, 2].map((level) => {
+      const { game, a } = duel('pulse', 10)
+      game.options.level = level
+      a.bot = true
+      for (let f = 0; f < 60; f++) {
+        if (game.bot(a, 1 / 60).fire) return f
+        game.state.time -= 1 / 60
+      }
+      return 60
+    })
+    expect(reactions[0]).toBeLessThan(60)
+    expect(reactions[0]).toBeGreaterThan(reactions[1])
+    expect(reactions[1]).toBeGreaterThan(reactions[2])
+    expect(reactions[2]).toBeGreaterThan(0)
+  })
+  it('requires six carbine hits to set up a quick melee knockout', () => {
+    for (const count of [5, 6]) {
+      const { game, i, tick, b } = duel('pulse', 2)
+      i.fire = true
+      tick(1 + 9 * (count - 1))
+      i.fire = false
+      i.melee = true
+      tick()
+      expect(game.shots.at(-1)?.ko).toBe(count === 6)
+      if (count === 5) expect(b.life).toBe(2)
+    }
+  })
+})
+
+describe('shield break responses', () => {
+  it('lets a bot dash away and wait behind cover until it has partial protection', () => {
+    const { game, a, tick } = duel('pulse', 10)
+    a.bot = true
+    applyHit(a, 90)
+    tick()
+    expect(a.dash).toBeGreaterThan(2)
+    expect(a.v.z).toBeGreaterThan(0)
+    game.blocks = [wall]
+    tick(280)
+    expect(a.shield).toBe(0)
+    expect(Math.hypot(a.v.x, a.v.z)).toBeLessThan(0.01)
+    tick(105)
+    expect(a.shield).toBeGreaterThan(45)
+    expect(Math.hypot(a.v.x, a.v.z)).toBeGreaterThan(1)
+  })
+  it('handles a nonlethal blast, then a precision finish on a depleted shield', () => {
+    const { game, i, b, tick } = duel('pistol', 10)
+    game.state.orbs.push({
+      id: 0,
+      owner: 0,
+      kind: 'pop',
+      p: pt(0, 1.18, -7),
+      v: pt(),
+      time: 0.001,
+      attached: -2,
+    })
+    tick()
+    expect([b.shield, b.life]).toEqual([0, 52])
+    expect(game.shots.some((s) => s.crack)).toBe(true)
+    i.pitch = 0.05
+    i.fire = true
+    tick()
+    expect(game.shots.at(-1)?.critical).toBe(true)
+    expect(b.dead).toBeGreaterThan(0)
+  })
+})
+
+describe('aim feedback and trigger timing', () => {
+  it('lights the reticle only for a valid unobstructed opponent', () => {
+    const { game, a, b, i, tick } = duel()
+    tick()
+    const aimed = () =>
+      underSight({ ...a, yaw: i.yaw, pitch: i.pitch }, game.state.players, game.blocks)
+    expect(aimed()).toBe(true)
+    b.immune = 1
+    expect(aimed()).toBe(false)
+    b.immune = 0
+    game.blocks = [wall]
+    expect(aimed()).toBe(false)
+    game.blocks = []
+    i.yaw = Math.PI / 2
+    expect(aimed()).toBe(false)
+  })
+  it('holds a short tap made just before recovery and respects the firing rate', () => {
+    const { game, a, i, tick } = duel('pistol')
+    i.fire = true
+    tick()
+    i.fire = false
+    tick(14)
+    i.fire = true
+    tick()
+    i.fire = false
+    tick(2)
+    expect(game.shots).toHaveLength(1)
+    tick()
+    expect(game.shots).toHaveLength(2)
+    tick(40)
+    expect(a.slots[0].ammo).toBe(8)
+  })
+  it('never sends an extra shot when automatic fire is released', () => {
+    const { game, i, tick } = duel()
+    i.fire = true
+    tick(17)
+    i.fire = false
+    tick(20)
+    expect(game.shots).toHaveLength(2)
+  })
+})
+
+describe('announcer chains', () => {
+  function blast(game: Game, owner: number, x: number) {
+    game.state.orbs.push({
+      id: 0,
+      owner,
+      kind: 'pop',
+      p: pt(x, 1.18, 0),
+      v: pt(),
+      time: 0,
+      attached: -1,
+    })
+    game.combat.tick(1 / 60, [])
+    return game.shots
+      .splice(0)
+      .filter((s) => s.ko)
+      .map((s) => s.chain)
+  }
+  it('counts simultaneous KOs and renews the window after every KO', () => {
+    const { game, a, b } = duel()
+    a.p.x = -12
+    b.p = pt()
+    joinPlayer(game.state, 2, 0, 'Bean 2')
+    const c = game.state.players[2]
+    c.p = pt(0.5)
+    c.immune = 0
+    expect(blast(game, 0, 0)).toEqual([1, 2])
+    for (const [gap, expected] of [
+      [5, 3],
+      [4, 4],
+      [5.1, 1],
+    ]) {
+      game.state.time -= gap
+      joinPlayer(game.state, 1, 0, 'Bean')
+      game.state.players[1].p = pt()
+      game.state.players[1].immune = 0
+      expect(blast(game, 0, 0)).toEqual([expected])
+    }
+    expect(a.kos).toBe(5)
+  })
+  it('ignores self KOs and clears the chain when the pilot dies', () => {
+    const { game, a, b } = duel()
+    a.p.x = -12
+    b.p = pt()
+    expect(blast(game, 0, 0)).toEqual([1])
+    expect(blast(game, 0, -12)).toEqual([undefined])
+    expect(a.kos).toBe(1)
+    a.dead = b.dead = 0
+    expect(blast(game, 0, 0)).toEqual([1])
+  })
+})

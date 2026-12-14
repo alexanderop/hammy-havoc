@@ -1,0 +1,35 @@
+{
+  "name": "hammy-havoc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "build:pages": "vue-tsc --noEmit && vite build --mode pages --base=./",
+    "start": "tsx server.ts",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource/nunito-sans": "^5.3.1",
+    "@lucide/vue": "^1.91.0",
+    "three": "^0.187.0",
+    "tsx": "^4.23.15",
+    "vue": "^3.5.47",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "prettier": "^3.10.2",
+    "typescript": "5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  }
+}
