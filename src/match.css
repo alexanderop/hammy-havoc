@@ -1498,6 +1498,19 @@
   border-bottom: none;
   border-top-color: currentColor;
 }
+/* Reuse the pointer for off-screen objectives without loading a symbol font. */
+.visor .map-marker.west:after,
+.visor .map-marker.east:after {
+  bottom: calc(50% - 3px);
+}
+.visor .map-marker.west:after {
+  left: -9px;
+  transform: rotate(90deg);
+}
+.visor .map-marker.east:after {
+  left: calc(100% - 1px);
+  transform: rotate(-90deg);
+}
 .visor .team-result {
   font: 700 max(16px, 25rem) var(--bold);
   letter-spacing: 0.07em;

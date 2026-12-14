@@ -730,9 +730,10 @@ onUnmounted(() => {
         v-for="mark in markers"
         :key="mark.key"
         class="map-marker"
+        :class="{ west: mark.edge < 0, east: mark.edge > 0 }"
         :style="{ left: mark.x + '%', top: mark.y + '%', color: mark.color }"
       >
-        {{ mark.edge < 0 ? '◀ ' : '' }}{{ mark.text }}{{ mark.edge > 0 ? ' ▶' : '' }}
+        {{ mark.text }}
       </div>
       <button v-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd>Raise barrier · 10s
