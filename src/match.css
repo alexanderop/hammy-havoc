@@ -1466,3 +1466,40 @@
     right: calc(2% + 52px);
   }
 }
+
+.visor .enemy.friendly {
+  color: #8effec;
+}
+.visor .enemy.friendly:after {
+  border-top-color: #6bffe1;
+}
+.visor .radar i.friendly {
+  background: #70ffde;
+  box-shadow: 0 0 4px #72ffdd;
+}
+.visor .map-marker {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font: 700 clamp(11px, 1vw, 15px) var(--bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  padding: 2px 7px;
+  background: #081424da;
+  border-bottom: 2px solid currentColor;
+  text-shadow: 0 1px 2px #031426;
+}
+.visor .map-marker:after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: calc(50% - 5px);
+  border: 5px solid transparent;
+  border-bottom: none;
+  border-top-color: currentColor;
+}
+.visor .team-result {
+  font: 700 max(16px, 25rem) var(--bold);
+  letter-spacing: 0.07em;
+  color: white;
+}

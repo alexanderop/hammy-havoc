@@ -1,3 +1,4 @@
+import { allied } from './flags.ts'
 import { ship, relays } from './shipLayout.ts'
 import { basinDepth, type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, type Vehicle } from './vehicles.ts'
@@ -47,7 +48,8 @@ function cast(p: Pilot, players: Pilot[], blocks: Terrain, source: Point, focus:
   let hit: Pilot | undefined,
     critical = false
   for (const q of players) {
-    if (q.id === p.id || q.dead || q.immune || (p.ride >= 0 && q.ride === p.ride)) continue
+    if (q.id === p.id || allied(p, q) || q.dead || q.immune || (p.ride >= 0 && q.ride === p.ride))
+      continue
     const delta = sub(center(q), source),
       d = dot(delta, v)
     if (d < 0 || d > distance + 0.05) continue
@@ -140,9 +142,10 @@ export class Combat {
   constructor(
     public state: State,
     public shots: Shot[],
-    public zoneMode: boolean,
+    public objectiveMode: boolean,
   ) {}
   damage(p: Pilot, q: Pilot, damage: number, shot: Shot) {
+    if (p !== q && allied(p, q)) return
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     if (q.life > 0) return
@@ -160,7 +163,7 @@ export class Combat {
       shot.chain = last && last.remaining - remaining <= 5 + 1e-8 ? last.count + 1 : 1
       if (!p.dead) this.chains.set(p, { count: shot.chain, remaining })
       p.kos++
-      if (!this.zoneMode) p.score++
+      if (!this.objectiveMode) p.score++
     }
     this.state.feed = p === q ? q.name + ' popped!' : p.name + '  KO  ' + q.name
     this.state.feedTime = 2.6
@@ -249,7 +252,7 @@ export class Combat {
     let target: Pilot | undefined,
       range = sword ? 5.3 : 2.55
     for (const q of this.state.players) {
-      if (q === p || q.dead || q.immune) continue
+      if (q === p || allied(p, q) || q.dead || q.immune) continue
       const diff = sub(center(q), from)
       if (len(diff) > range || dot(diff, dir) < len(diff) * 0.45 || !clear(from, center(q), blocks))
         continue
@@ -278,10 +281,13 @@ export class Combat {
     }
     this.damage(p, target, sword ? 160 : 78, shot)
   }
+  private friendlyRide(p: Pilot, index: number) {
+    return p.team >= 0 && this.state.players.some((q) => q.ride === index && allied(p, q))
+  }
   private hullHit(p: Pilot, source: Point, dir: Point, distance: number, blocks: Block[]) {
     let target: Vehicle | undefined
     for (const [index, v] of this.state.vehicles.entries()) {
-      if (v.wait || p.ride === index) continue
+      if (v.wait || p.ride === index || this.friendlyRide(p, index)) continue
       const center = add(v.p, pt(0, 0.98))
       const delta = sub(center, source),
         along = dot(delta, dir)
@@ -460,6 +466,7 @@ export class Combat {
       const q = this.state.players.find(
         (q) =>
           q.id !== o.owner &&
+          !allied(q, this.state.players[o.owner]) &&
           !q.dead &&
           !q.immune &&
           len(sub(center(q), o.p)) < 1 &&
@@ -483,11 +490,17 @@ export class Combat {
       this.state.players.some(
         (p) =>
           p.id !== o.owner &&
+          !allied(p, this.state.players[o.owner]) &&
           !p.dead &&
           !p.immune &&
           len(sub(center(p), o.p)) < (p.species === 'titan' ? 1.65 : 0.92),
       ) ||
-      this.state.vehicles.some((v) => !v.wait && len(sub(add(v.p, pt(0, 1)), o.p)) < 1.6)
+      this.state.vehicles.some(
+        (v, index) =>
+          !v.wait &&
+          !this.friendlyRide(this.state.players[o.owner], index) &&
+          len(sub(add(v.p, pt(0, 1)), o.p)) < 1.6,
+      )
     )
       o.time = 0
   }
@@ -505,7 +518,7 @@ export class Combat {
     this.shots.push(event)
     this.relayHit(o.p, 90, 3.8)
     for (const q of this.state.players) {
-      if (q.dead || q.immune) continue
+      if (q.dead || q.immune || (owner !== q && allied(q, owner))) continue
       const d = len(sub(center(q), o.p))
       if (d > (rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
       const shot = { ...event, extra: true, end: center(q) }
@@ -517,7 +530,8 @@ export class Combat {
       )
       this.shots.push(shot)
     }
-    for (const v of this.state.vehicles) {
+    for (const [index, v] of this.state.vehicles.entries()) {
+      if (this.friendlyRide(owner, index)) continue
       const body = add(v.p, pt(0, 1)),
         d = len(sub(body, o.p))
       if (d < 6 && clear(o.p, body, blocks))

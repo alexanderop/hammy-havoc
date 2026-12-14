@@ -989,3 +989,21 @@ nav .campaign-launch small {
   border-radius: 4px;
   pointer-events: none;
 }
+
+.setup .modes {
+  gap: 7rem;
+}
+.setup .modes button {
+  font-size: 19rem;
+  letter-spacing: 0;
+  line-height: 1.03;
+  padding: 3rem;
+}
+.setup .modes button svg {
+  width: 28rem;
+  height: 28rem;
+}
+.setup .modes button b svg {
+  width: 15rem;
+  height: 15rem;
+}

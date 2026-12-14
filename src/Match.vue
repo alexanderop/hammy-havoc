@@ -19,6 +19,9 @@ import {
   Check,
   Trophy,
 } from '@lucide/vue'
+import FlagHud from './FlagHud.vue'
+import { teams, teamColors, won } from './flags'
+import { nearbyTerminal } from './basinSystems'
 import { simulationHz } from './performance'
 import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
@@ -123,6 +126,9 @@ let frame = 0,
 const shots: Shot[] = []
 const renderMotion = new RenderMotion()
 const tick = 1 / simulationHz
+const markers = shallowRef<View['objectives']>([])
+const terminal = computed(() => state.value && me.value && nearbyTerminal(me.value, state.value))
+let lastEvent = 0
 const padLabels = shallowRef<View['padLabels']>([])
 const ride = computed(() =>
   state.value && me.value ? state.value.vehicles[me.value.ride] : undefined,
@@ -557,6 +563,12 @@ function update(now: number) {
   record(now)
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
+  markers.value = view.objectives
+  if (snapshot.ctf && snapshot.ctf.event !== lastEvent) {
+    lastEvent = snapshot.ctf.event
+    const danger = snapshot.ctf.flags[player.team].carrier >= 0
+    tone(danger ? 690 : 540, 0.32, danger ? 310 : 1080, 0.055, 'triangle')
+  }
   state.value = {
     ...snapshot,
     campaign: current ? { ...current } : undefined,
@@ -577,8 +589,8 @@ function update(now: number) {
         mission: aboard.value ? rescueId : lastMission.value ? 0 : current.mission + 1,
         stage: 0,
       })
-    else emit('record', player.kos, snapshot.winner === id.value)
-    tone(300, 0.8, snapshot.winner === id.value ? 1200 : 140, 0.1)
+    else emit('record', player.kos, won(snapshot, id.value))
+    tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
     return
   }
   frame = requestAnimationFrame(update)
@@ -714,7 +726,18 @@ onUnmounted(() => {
         :kick="kick"
         :on-target="onTarget"
       />
-      <button v-if="pad" class="pickup" @click="tap('KeyE')">
+      <div
+        v-for="mark in markers"
+        :key="mark.key"
+        class="map-marker"
+        :style="{ left: mark.x + '%', top: mark.y + '%', color: mark.color }"
+      >
+        {{ mark.edge < 0 ? '◀ ' : '' }}{{ mark.text }}{{ mark.edge > 0 ? ' ▶' : '' }}
+      </div>
+      <button v-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
+        <kbd v-if="!touch">E</kbd>Raise barrier · 10s
+      </button>
+      <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd
         >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
       </button>
@@ -741,6 +764,7 @@ onUnmounted(() => {
         v-for="l in labels"
         :key="l.id"
         class="enemy"
+        :class="{ friendly: state.ctf && state.players[l.id]?.team === me.team }"
         :style="{ left: l.x + '%', top: l.y + '%' }"
       >
         {{ l.name }}
@@ -748,11 +772,12 @@ onUnmounted(() => {
         <div><i :style="{ width: l.health + '%', background: l.immune ? '#55eaff' : '' }"></i></div>
       </div>
       <CampaignHud v-if="run && !done" :state="state" :run="run" :me="me" />
-      <div v-if="!run" class="match-info">
+      <FlagHud v-if="state.ctf" :ctf="state.ctf" :me="me" :clock="clock" />
+      <div v-else-if="!run" class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
         ><span>{{ Math.floor(me.score) }} / {{ targets[options.mode] }}</span>
       </div>
-      <div class="objective" v-if="options.mode">{{ zoneText }}</div>
+      <div class="objective" v-if="options.mode === 1">{{ zoneText }}</div>
       <button class="pause" aria-label="Pause" @click="pause"><Pause fill="currentColor" /></button>
       <button class="room" v-if="room" @click="copyCode">
         Room {{ room }}<Check v-if="copied" /><Copy v-else />
@@ -800,7 +825,7 @@ onUnmounted(() => {
       <div v-if="!touch" class="radar" aria-label="Radar">
         <i class="you"></i>
         <div :style="{ transform: 'rotate(' + -me.yaw + 'rad)' }">
-          <i v-if="options.mode" class="center" :style="zonePin"></i>
+          <i v-if="options.mode === 1" class="center" :style="zonePin"></i>
           <template v-for="(drop, i) in state.pads" :key="'pad' + i"
             ><i
               v-if="!drop.wait"
@@ -831,6 +856,7 @@ onUnmounted(() => {
                 !p.dead &&
                 Math.hypot(p.p.x - me.p.x, p.p.z - me.p.z) <= detectionRange
               "
+              :class="{ friendly: state.ctf && p.team === me.team }"
               :style="{ left: 50 + p.p.x - me.p.x + '%', top: 50 + p.p.z - me.p.z + '%' }"
             ></i>
           </template>
@@ -975,7 +1001,7 @@ onUnmounted(() => {
         <strong v-if="intro">{{ maps[options.map] }} · {{ goals[options.mode] }}</strong>
         <span v-if="!touch">{{
           canyon
-            ? 'E board · Kestrel aircraft to the right of each outpost'
+            ? 'E board · Gold launch pads · E at bridge terminals for barriers'
             : 'Click to fire · Space fly · E board / pick up · C melee · V camera'
         }}</span>
         <span v-else>Drag to aim · Use the joystick to move</span>
@@ -1160,7 +1186,7 @@ onUnmounted(() => {
               done
                 ? state.winner === -2
                   ? 'Draw'
-                  : state.winner === id
+                  : won(state, id)
                     ? 'Victory!'
                     : 'Match over'
                 : paused
@@ -1175,14 +1201,22 @@ onUnmounted(() => {
             {{ maps[options.map] }} · {{ state.players.length }} players · {{ state.radius * 2 }} ×
             {{ state.depth * 2 }}
           </p>
-          <div class="rank"><strong>Player</strong><span>KOs</span><span>Score</span></div>
+          <p v-if="state.ctf" class="team-result">
+            Red {{ state.ctf.scores[0] }} &nbsp; / &nbsp; {{ state.ctf.scores[1] }} Blue
+          </p>
+          <div class="rank">
+            <strong>Player</strong><span>KOs</span><span>{{ state.ctf ? 'Flags' : 'Score' }}</span>
+          </div>
           <div
             class="rank"
             v-for="(player, i) in ranks"
             :key="player.id"
             :class="{ mine: player.id === id }"
           >
-            <Trophy v-if="i === 0" /><strong
+            <b v-if="state.ctf" :style="{ color: teamColors[player.team] }"
+              >{{ teams[player.team] }}&nbsp;</b
+            >
+            <Trophy v-else-if="i === 0" /><strong
               >{{ player.name }}
               {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
             ><span>{{ player.kos }}</span

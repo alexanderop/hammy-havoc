@@ -19,11 +19,16 @@ test.use({
   },
 })
 
-for (const scene of [...maps, 'Starfall', 'Shuttle']) {
+for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
   test(`${targetFps} FPS during combat in ${scene}`, async ({ page, browser }) => {
+    const ctf = scene === 'Sunspire 4v4 CTF'
     const flight = scene === 'Shuttle'
     const canvas = page.getByLabel(flight ? 'Shuttle flight' : 'Arena', { exact: true })
-    await page.goto(flight ? '/?escape&fps' : '/?fps')
+    await page.goto(flight ? '/?escape&fps' : ctf ? '/?mode=ctf&fps' : '/?fps')
+    if (ctf) {
+      await page.getByRole('button', { name: 'More players' }).click()
+      await page.getByRole('button', { name: 'More players' }).click()
+    }
     if (maps.includes(scene) && scene !== 'Tidebreak Cove') {
       await page.getByRole('button', { name: 'Tidebreak Cove', exact: true }).click()
       await page.getByRole('button', { name: scene, exact: true }).click()
@@ -31,6 +36,16 @@ for (const scene of [...maps, 'Starfall', 'Shuttle']) {
     const start = flight ? 'Launch shuttle' : scene === 'Starfall' ? 'Campaign' : 'Start Match'
     await page.getByRole('button', { name: start, exact: true }).click()
     await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15000 })
+    if (ctf) {
+      await expect(page.getByLabel('Capture the Flag')).toBeVisible()
+      await page.keyboard.down('w')
+      await expect(
+        page.getByRole('button', { name: /Drive · Riptide|Pilot · Manta/ }),
+      ).toBeVisible()
+      await page.keyboard.press('e')
+      await page.keyboard.up('w')
+      await expect(page.getByLabel('Vehicle', { exact: true })).toBeVisible()
+    }
     const info = await canvas.evaluate((node) => {
       const gl = (node as HTMLCanvasElement).getContext('webgl2')!
       const ext = gl.getExtension('WEBGL_debug_renderer_info')

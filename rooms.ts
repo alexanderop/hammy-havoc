@@ -1,3 +1,4 @@
+import { dropFlag } from './src/flags.ts'
 import { joinGunner, dismount } from './src/vehicles.ts'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Server } from 'node:http'
@@ -5,7 +6,7 @@ import { randomInt } from 'node:crypto'
 import { Game, input, joinPlayer, clamp } from './src/game.ts'
 import { playerCount } from './src/roster.ts'
 import { actions } from './src/equipment.ts'
-import { maps, suits, type Options } from './src/catalog.ts'
+import { maps, modes, suits, type Options } from './src/catalog.ts'
 type Room = { game: Game; clients: Map<WebSocket, number>; finished: number }
 function readOptions(raw: Partial<Options>): Options {
   const choice = (v: unknown, n: number) =>
@@ -16,7 +17,7 @@ function readOptions(raw: Partial<Options>): Options {
     map: choice(raw.map, maps.length),
     level: 1,
     skin: choice(raw.skin, suits.length),
-    mode: choice(raw.mode, 2),
+    mode: choice(raw.mode, modes.length),
     online: true,
     room: typeof raw.room === 'string' ? raw.room.slice(0, 5) : '',
   }
@@ -85,7 +86,13 @@ export function attach(server: Server) {
           return
         }
         const ids = [...target.clients.values()]
-        id = target.game.state.players.findIndex((p) => !ids.includes(p.id))
+        const open = target.game.state.players.filter((p) => !ids.includes(p.id))
+        if (target.game.state.ctf) {
+          const balance = ids.reduce((n, i) => n + (i % 2 ? -1 : 1), 0)
+          const preferred = msg.gunner === true ? 0 : balance > 0 ? 1 : 0
+          open.sort((a, b) => Number(b.team === preferred) - Number(a.team === preferred))
+        }
+        id = open[0]?.id ?? -1
         if (id === -1) {
           ws.close(4002, 'This room is full.')
           return
@@ -97,6 +104,8 @@ export function attach(server: Server) {
         const name = state.players.some((p) => p.id !== id && p.name === opts.name)
           ? opts.name + ' ' + (id + 1)
           : opts.name
+        dropFlag(state, state.players[id], room.game.blocks)
+        dismount(state.players[id], state, room.game.blocks)
         joinPlayer(state, id, opts.skin, name)
         if (msg.gunner === true && opts.room) joinGunner(state, id)
         room.game.inputs[id] = { ...input(), yaw: state.players[id].yaw }
@@ -110,6 +119,7 @@ export function attach(server: Server) {
       if (!room) return
       room.clients.delete(ws)
       const pilot = room.game.state.players[id]
+      dropFlag(room.game.state, pilot, room.game.blocks)
       dismount(pilot, room.game.state, room.game.blocks)
       pilot.bot = true
       pilot.name = 'Bot ' + (id + 1)

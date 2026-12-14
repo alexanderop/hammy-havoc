@@ -67,6 +67,12 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
     choice
   for (const [index, v] of state.vehicles.entries()) {
     if (v.wait) continue
+    if (
+      state.ctf &&
+      (state.players.some((q) => q.ride === index && q.team !== p.team) ||
+        (v.kind === 'plane' && state.ctf.flags.some((f) => f.carrier === p.id)))
+    )
+      continue
     const deck = v.kind === 'plane' ? v.p.y : floorHeight(blocks, p.p.x, p.p.z)
     if (Math.abs(p.p.y - deck) > 2.4) continue
     const delta = sub(v.p, p.p),
@@ -166,6 +172,7 @@ export function joinGunner(state: State, id: number) {
   if (
     !id ||
     host.bot ||
+    host.team !== pilot.team ||
     host.dead ||
     host.gunner ||
     vehicle?.kind !== 'buggy' ||
@@ -248,7 +255,11 @@ function changeAltitude(
 }
 export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: number) {
   for (const p of state.players) {
-    if (p.bot || p.dead) {
+    if (
+      p.species ||
+      (p.bot && p.ride >= 0 && !state.ctf && state.vehicles[p.ride]?.kind !== 'skimmer') ||
+      p.dead
+    ) {
       if (p.ride >= 0) dismount(p, state, blocks)
       continue
     }
@@ -265,7 +276,7 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
     } else if (i.take) {
       const next = boarding(p, state, blocks)
       const pad = state.pads.some((d) => !d.wait && len(sub(d.p, p.p)) < 2.1)
-      if (!next || pad) continue
+      if (!next || pad || (p.bot && !state.ctf && next.kind !== 'skimmer')) continue
       seat(p, next.index, next.gunner)
       i.take = false
     }

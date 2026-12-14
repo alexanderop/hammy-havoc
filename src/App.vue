@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crosshair,
+  Scan,
   Flag,
   UserRound,
   Users,
@@ -28,6 +29,7 @@ import {
   ArrowLeft,
 } from '@lucide/vue'
 import {
+  ctfMode,
   coast,
   basin,
   maps,
@@ -40,6 +42,7 @@ import {
   type Options,
   type Checkpoint,
 } from './catalog'
+import { teamRosterSize } from './flags'
 import { missions, rescueId } from './encounters'
 import { playerCount, minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
 import { tone, announce, calls, stopAnnouncer } from './audio'
@@ -62,16 +65,25 @@ const page = ref('Play'),
   preview = ref(''),
   sensitivity = ref(saved('sensitivity', 180, 85)),
   playing = ref(false)
+const flags = new URLSearchParams(location.search).get('mode') === 'ctf'
 const config = reactive<Options>({
-  map: new URLSearchParams(location.search).get('map') === 'sunspire' ? basin : coast,
+  map: flags || new URLSearchParams(location.search).get('map') === 'sunspire' ? basin : coast,
   players: playerCount(Number(localStorage.matchPlayers)),
-  mode: 0,
+  mode: flags ? ctfMode : 0,
   level: 1,
   skin: saved('suit', suits.length - 1, rangerSuit),
   name: (localStorage.nickname || 'Hammy').slice(0, 14),
   online: false,
   room: '',
 })
+const teams = computed(() => config.mode === ctfMode)
+watch(
+  teams,
+  (value) => {
+    if (value) config.players = teamRosterSize(config.players)
+  },
+  { immediate: true, flush: 'sync' },
+)
 const halfWidth = computed(() => arenaRadius(config.players, config.map))
 watch(
   () => config.players,
@@ -402,9 +414,11 @@ async function fullscreen() {
             :key="mode"
             :class="{ selected: config.mode === i }"
             @click="config.mode = i"
+            :aria-pressed="config.mode === i"
             :title="goals[i]"
           >
-            <Crosshair v-if="!i" /><Flag v-else fill="currentColor" />{{ mode
+            <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Flag v-else fill="currentColor" />{{
+              mode
             }}<b v-if="config.mode === i"><Check /></b>
           </button>
         </div>
@@ -412,16 +426,18 @@ async function fullscreen() {
           <section>
             <h3><Users />Players</h3>
             <span>{{
-              config.online
-                ? 'Bots fill open slots'
-                : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
+              teams
+                ? config.players / 2 + ' vs ' + config.players / 2 + ' · First to 3 flags'
+                : config.online
+                  ? 'Bots fill open slots'
+                  : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
             }}</span>
           </section>
           <div>
             <button
               aria-label="Fewer players"
-              :disabled="config.players === minPlayers"
-              @click="config.players--"
+              :disabled="config.players === (teams ? 4 : minPlayers)"
+              @click="config.players -= teams ? 2 : 1"
             >
               <ChevronLeft />
             </button>
@@ -429,7 +445,7 @@ async function fullscreen() {
             <button
               aria-label="More players"
               :disabled="config.players === maxPlayers"
-              @click="config.players++"
+              @click="config.players += teams ? 2 : 1"
             >
               <ChevronRight />
             </button>

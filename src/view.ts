@@ -1,3 +1,5 @@
+import { objectives, type Marker } from './objectiveView'
+import { syncWalls } from './basinSystems'
 import { RenderScale } from './performance'
 import { Zoom, sights } from './zoom'
 import { optics } from './optics'
@@ -32,7 +34,7 @@ import {
   type Input,
 } from './game'
 import { shells } from './ranger'
-import { basin, coast, rangerSuit, type Options } from './catalog'
+import { basin, coast, ctfMode, rangerSuit, type Options } from './catalog'
 import { sound, tone } from './audio'
 import { Effects } from './effects'
 import { inlet } from './cove'
@@ -125,6 +127,8 @@ export class View {
   private effects: Effects
   speaker?: number
   private campaign?: CampaignView
+  private markers?: ReturnType<typeof objectives>
+  objectives: Marker[] = []
   private link?: ReturnType<typeof novaCamera>
   private scale = new RenderScale()
   private lastShadow = -Infinity
@@ -140,6 +144,8 @@ export class View {
   private lastPitch = 0
   private pitchLag = 0
   private previousReload = 0
+  private readonly crowded: boolean
+  private readonly sceneryCount: number
   private readonly online: boolean
   private readonly aboard: boolean
   private readonly deck?: DeckMotion
@@ -163,6 +169,7 @@ export class View {
       id,
       config.map === coast ? arenaRadius(config.players) : 0,
     )
+    this.crowded = !config.campaign && config.map === basin && config.players >= 6
     this.online = config.online
     this.coastal = config.map === coast
     this.aboard = config.map === ship
@@ -185,6 +192,7 @@ export class View {
     }
     this.blocks = terrain(config.map, radius)
     this.arena = world(this.scene, config.map, this.blocks, config.mode, radius)
+    this.sceneryCount = this.scene.children.length
     if (config.campaign)
       this.campaign = new CampaignView(
         this.scene,
@@ -199,7 +207,9 @@ export class View {
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens)
     const gloves = paws(
-      config.skin === rangerSuit ? shells[0] : colors[config.skin],
+      config.skin === rangerSuit
+        ? shells[config.mode === ctfMode ? 1 + (id % 2) : 0]
+        : colors[config.skin],
       this.coastal || config.skin === rangerSuit,
       config.skin === rangerSuit,
     )
@@ -218,9 +228,9 @@ export class View {
   }
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
+    const pixels = this.crowded && this.highRefresh ? 1080000 : this.scale.pixelBudget
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(this.scale.pixelBudget / (w * h))) *
-        this.scale.value,
+      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(pixels / (w * h))) * this.scale.value,
     )
     this.renderer.setSize(w, h, false)
     this.lens.aspect = w / h
@@ -250,6 +260,7 @@ export class View {
     speech?: NovaSpeech,
     frame?: HTMLElement,
   ) {
+    if (state.systems) syncWalls(this.blocks, state.systems)
     if (this.scale.advance(dt)) this.resize()
     const me = state.players[this.id]
     const ride = state.vehicles[me.ride]
@@ -439,6 +450,10 @@ export class View {
       }
     }
     this.lens.updateMatrixWorld()
+    if (state.systems || state.ctf) {
+      this.markers ??= objectives(this.scene, state)
+      this.objectives = this.markers(state, this.id, this.lens, time)
+    }
     this.effects.update(dt, this.lens, fp, view.yaw)
     this.padLabels = []
     if (!ride && !me.dead && !me.zoom)
@@ -560,7 +575,7 @@ export class View {
       if (p.species) continue
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
-      const variant = p.skin === rangerSuit && p.bot ? p.id : 0
+      const variant = p.skin === rangerSuit ? (state.ctf ? 1 + p.team : p.bot ? p.id : 0) : 0
       if (model?.skin !== p.skin || model.variant !== variant) {
         if (model) {
           dispose(model.group)
@@ -595,7 +610,9 @@ export class View {
       const mount = state.vehicles[p.ride]
       const yaw = mount && !p.gunner ? mount.yaw : local ? view.yaw : p.yaw
       animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
-      model.held.group.visible = !mount
+      // Individual gear is a few pixels wide at the far end of the valley.
+      model.held.group.visible =
+        !mount && (local || pos.distanceToSquared(this.lens.position) < (46 * this.zoom.power) ** 2)
       if (mount) {
         model.group.rotation.y = -yaw
         model.group.scale.setScalar(p.gunner ? 0.82 : 0.74)
@@ -613,7 +630,7 @@ export class View {
       const line = vec(add(model.group.position, pt(0, 1.3))).sub(this.lens.position)
       const distance = line.length()
       if (
-        distance > detectionRange ||
+        distance > (state.ctf && p.team === me.team ? 65 : detectionRange) ||
         trace(eye, line.normalize(), this.blocks, distance) < distance - 0.1
       )
         continue
@@ -642,7 +659,15 @@ export class View {
     // Stagger the two secondary scene passes on high-refresh displays.
     // The camera, water ripples and animated geometry still run every frame.
     const interval = 1 / 60 - 0.0002
-    const shadows = !this.highRefresh || time - this.lastShadow >= interval
+    // The Basin sun and terrain never move. Bake the large static pass once
+    // for big matches. Pilots and vehicles keep their animated contact shadows.
+    const bake = this.crowded && this.lastShadow === -Infinity
+    if (bake)
+      for (const actor of this.scene.children.slice(this.sceneryCount))
+        actor.traverse((o) => {
+          o.castShadow = false
+        })
+    const shadows = this.crowded ? bake : !this.highRefresh || time - this.lastShadow >= interval
     const reflect =
       !this.highRefresh ||
       (!shadows && time - this.lastReflection >= interval) ||

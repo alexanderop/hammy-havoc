@@ -1,3 +1,4 @@
+import { placeTeammate, type FlagMatch } from './flags.ts'
 import type { Intent } from './squad.ts'
 import { ship, shipLayout } from './shipLayout.ts'
 import type { CampaignState } from './campaign.ts'
@@ -15,6 +16,7 @@ export type Block = {
   d: number
   h: number
   kind?:
+    | 'screen'
     | 'step'
     | 'rock'
     | 'base'
@@ -42,7 +44,7 @@ export const aim = (yaw: number, pitch: number) =>
 export const coreRadius = 24
 export const detectionRange = 24
 export const zone = 5.5
-export const targets = [10, 30]
+export const targets = [10, 30, 3]
 export const input = () => ({
   forward: 0,
   right: 0,
@@ -267,6 +269,7 @@ export function pilot(
     yaw: Math.atan2(-x, z),
     pitch: -0.14,
     ...fullVitals(),
+    team: -1,
     kos: 0,
     warp: 0,
     species: undefined as Species | undefined,
@@ -298,6 +301,8 @@ export function pilot(
 }
 export type Pilot = ReturnType<typeof pilot>
 export type State = {
+  systems?: import('./basinSystems.ts').BasinSystem[]
+  ctf?: FlagMatch
   campaign?: CampaignState
   radius: number
   depth: number
@@ -328,7 +333,8 @@ export function camera(p: Pilot, blocks: Block[]) {
 }
 export function joinPlayer(state: State, id: number, skin: number, name: string) {
   state.players[id] = pilot(id, skin, name, false, state.radius, state.depth)
+  if (state.ctf) placeTeammate(state.players[id], state.depth)
 }
 export function standings(s: State) {
-  return [...s.players].sort((a, b) => b.score - a.score || b.kos - a.kos)
+  return [...s.players].sort((a, b) => a.team - b.team || b.score - a.score || b.kos - a.kos)
 }

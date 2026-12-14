@@ -1,3 +1,13 @@
+import { ArenaBots } from './arenaBots.ts'
+import {
+  createFlags,
+  teamRosterSize,
+  placeTeammate,
+  updateFlags,
+  allied,
+  teamSpawn,
+} from './flags.ts'
+import { tickSystems, basinSystems, crossSystems } from './basinSystems.ts'
 import { ship, overGap, breach } from './shipLayout.ts'
 import { Campaign } from './campaign.ts'
 import { rushing } from './starfall.ts'
@@ -6,7 +16,7 @@ import { crossGate, ridgeGates, floorHeight, type RidgeGate } from './basinLayou
 import { fleet, moveFleet, separatePilot } from './vehicles.ts'
 import { advanceVitals, recover, maxShield } from './vitals.ts'
 import { arenaDepth, arenaRadius, playerCount } from './roster.ts'
-import { basin, rangerSuit, suits, type Options } from './catalog.ts'
+import { ctfMode, basin, rangerSuit, suits, type Options } from './catalog.ts'
 import {
   aim,
   add,
@@ -39,6 +49,7 @@ const botSkill = [
   { reaction: 0.13, tracking: 15, error: 0.05, strafe: 0.86 },
 ]
 export class Game {
+  private arenaBots?: ArenaBots
   private focus = new Map<number, { target: number; since: number }>()
   blocks: Block[]
   state: State
@@ -60,6 +71,9 @@ export class Game {
         map: missions[options.campaign.mission].map,
       }
     }
+    const ctf = options.mode === ctfMode
+    if (ctf)
+      options = this.options = { ...options, players: teamRosterSize(playerCount(options.players)) }
     const count = playerCount(options.players)
     const radius = arenaRadius(count, options.map)
     const depth = arenaDepth(radius, options.map)
@@ -78,11 +92,18 @@ export class Game {
         depth,
       ),
     )
+    if (ctf)
+      for (const p of players) {
+        placeTeammate(p, depth)
+        this.inputs[p.id].yaw = p.yaw
+      }
     this.state = {
+      systems: options.map === basin && !options.campaign ? basinSystems(depth, radius) : undefined,
+      ctf: ctf ? createFlags(depth, options.map === basin) : undefined,
       radius,
       depth,
       players,
-      time: 180,
+      time: ctf ? 360 : 180,
       winner: -1,
       owner: -1,
       feed: '',
@@ -91,6 +112,8 @@ export class Game {
       orbs: [],
       pads: makePads(this.blocks, options.map, radius),
     }
+    if (!options.campaign)
+      this.arenaBots = new ArenaBots(this.state, this.blocks, options.mode === 1)
     this.combat = new Combat(this.state, this.shots, !!options.mode)
     if (options.campaign && !options.online) {
       this.campaign = new Campaign(this.state, this.blocks, options, this.combat)
@@ -129,11 +152,11 @@ export class Game {
   }
   bot(p: Pilot, dt: number) {
     const skill = botSkill[this.options.level],
-      t = 180 - this.state.time + p.id * 4
+      t = (this.state.ctf ? 360 : 180) - this.state.time + p.id * 4
     const i = input(),
       eye = add(p.p, pt(0, 1.25))
     const foes = this.state.players
-      .filter((q) => q !== p && q.dead <= 0 && q.immune <= 0)
+      .filter((q) => q !== p && !allied(p, q) && q.dead <= 0 && q.immune <= 0)
       .map((q) => {
         const diff = sub(q.p, p.p),
           dist = len(diff)
@@ -167,7 +190,7 @@ export class Game {
     i.yaw = p.yaw + turn * follow
     i.pitch = p.pitch + (pitch - p.pitch) * follow
     i.fire = attack && Math.abs(turn) < 0.32 && Math.sin(t * 2.1) > -0.6 && p.immune <= 0
-    const capture = this.options.mode && (center > 3.7 || !attack)
+    const capture = this.options.mode === 1 && (center > 3.7 || !attack)
     if (capture) {
       const angle = Math.atan2(-p.p.x, p.p.z) - i.yaw
       i.forward = Math.cos(angle) * 0.85
@@ -356,7 +379,13 @@ export class Game {
       advanceVitals(p, dt)
       if (!p.bot || p.dead) this.focus.delete(p.id)
     }
+    tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
+    if (this.arenaBots)
+      for (const p of s.players) {
+        if (p.bot && !p.dead)
+          this.inputs[p.id] = this.arenaBots.drive(p, p.ride >= 0 ? input() : this.bot(p, dt), dt)
+      }
     moveFleet(s, this.inputs, this.blocks, dt)
     s.time -= dt
     s.feedTime -= dt
@@ -365,13 +394,18 @@ export class Game {
       if (p.dead > 0) {
         p.dead -= dt
         if (p.dead <= 0) {
-          const positions = this.spawns.slice()
+          const positions = s.ctf
+            ? [0, 2, 4, 6].map((slot) => teamSpawn(s.depth, slot + p.team))
+            : this.spawns.slice()
           const safety = (pos: Point) =>
             Math.min(
-              ...s.players.filter((q) => q !== p && q.dead <= 0).map((q) => len(sub(q.p, pos))),
+              ...s.players
+                .filter((q) => q !== p && !allied(p, q) && q.dead <= 0)
+                .map((q) => len(sub(q.p, pos))),
             )
           const spawn = positions.sort((a, b) => safety(b) - safety(a))[0]
           Object.assign(p, pilot(p.id, p.skin, p.name, p.bot, s.radius, s.depth), {
+            team: p.team,
             p: { ...spawn },
             yaw: Math.atan2(-spawn.x, spawn.z),
             kos: p.kos,
@@ -388,12 +422,13 @@ export class Game {
         }
         continue
       }
-      const i = p.bot ? this.bot(p, dt) : this.inputs[p.id]
+      const i = p.bot && !this.arenaBots ? this.bot(p, dt) : this.inputs[p.id]
       if (this.options.map === ship) i.first = true
       if (p.ride >= 0) this.combat.mounted(p, i, this.blocks)
       else {
         this.move(p, i, dt)
         separatePilot(p, s, this.blocks)
+        crossSystems(p, s, this.blocks)
         if (this.gates.length) crossGate(p, this.gates, s.players)
         this.combat.act(p, i, dt, this.blocks)
       }
@@ -410,7 +445,8 @@ export class Game {
       return
     }
     for (const p of s.players) recover(p, dt)
-    if (this.options.mode) {
+    if (s.ctf) return updateFlags(s, this.blocks, dt)
+    if (this.options.mode === 1) {
       const inZone = s.players.filter(
         (p) => p.dead <= 0 && p.p.y < 3 && Math.hypot(p.p.x, p.p.z) < zone,
       )

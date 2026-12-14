@@ -2,7 +2,7 @@
 
 [Play now](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Campaign](https://alexanderop.github.io/hammy-havoc/?campaign) · [Orbital escape](https://alexanderop.github.io/hammy-havoc/?escape)
 
-Three.js and Vue arena game with six suits, five arenas, two competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
+Three.js and Vue arena game with six suits, five arenas, three competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
 
 ## Play
 
@@ -12,9 +12,25 @@ Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local
 
 - Choose a suit with the arrows or open the Locker by clicking the portrait. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
 - Open **Locker → Gear** to inspect all six models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
-- Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Both modes have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
+- Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
 - Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, hold Space for the jetpack, tap Shift to dash. Release Space to refill fuel. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
 - Touch players use the left stick to move, swipe to aim, and use the crosshair, up arrow and chevrons to fire, fly and dash.
+
+## Capture the Flag
+
+[Start a Sunspire flag match](https://alexanderop.github.io/hammy-havoc/?mode=ctf) or select **Capture the Flag** on any arena. Choose 2v2, 3v3 or 4v4. Red and Blue each have a home stand. The first team to three captures wins. The team ahead at six minutes also wins. A tie starts one minute of sudden death, then a draw if nobody scores.
+
+- Touch the enemy flag to steal it. Follow the **Home** marker back to your stand. Your own flag must be home to score.
+- A knockout or disconnect drops the flag. A defender can touch it to return it, an attacker can pick it back up, and an unattended flag returns in 15 seconds.
+- Drive through a flag with a Riptide or Manta to collect it. Kestrels can escort carriers, but cannot transport flags. Friendly fire is disabled for teammates and their occupied vehicles.
+- The HUD marks teammates in mint and shows when to intercept or escort a carrier. Hold **Tab** for teams, captures and knockouts.
+- In online rooms, human players normally join the less populated team. The gunner option requests the host’s side when a slot is open. Bots fill vacant slots and can drive, operate a turret, switch seats and fly.
+
+### Sunspire shortcuts and barriers
+
+In all three competitive modes, run over the gold chevrons leaving either base to launch down the valley. On foot, enter a turquoise ring on the outer road to skip across midfield on that flank. If the exit is occupied, it waits until the path is clear.
+
+Approach the lit console near the inner end of either steel bridge. Press **E** or tap **Raise barrier** to close the middle road for ten seconds. The wall blocks vehicles, sight and shots. It needs a clear road to activate and takes 20 seconds to recharge. Jet over it or detour beneath the bridge.
 
 ## Alien campaign
 
@@ -53,7 +69,7 @@ The player count sets the map size before each match. On the four square maps, d
 
 The radar shows opponents within 24 units. Nameplates also require a clear view. Flying above the cover can reveal opponents sooner.
 
-**Sunspire Basin** is a long sandstone valley. Pick it after Tidebreak Cove or open `/?map=sunspire` to preselect it. The field grows from 172 × 236 for a duel to 192 × 256 with four players and 232 × 296 with eight. Both Free for All and Zone Control use the same routes. The red and blue flags mark the ends of the valley.
+**Sunspire Basin** is a long sandstone valley. Pick it after Tidebreak Cove or open `/?map=sunspire` to preselect it. The field grows from 172 × 236 for a duel to 192 × 256 with four players and 232 × 296 with eight. The red and blue outposts mark the ends of the valley.
 
 - Facing the valley from either end, take the right stairs to a glowing gate. Walk into the beam to reach the ridge above the side road. The left stairs lead to the Comet pickup.
 - Follow the cyan Kestrel sign past the right stairs to the [aircraft pad](Sunspire-Kestrel.jpg). The [view from above](Sunspire-Flight.jpg) shows the roads between the outposts.
@@ -86,7 +102,7 @@ Two parking areas on each map have an orange **Riptide** and a violet **Manta**.
 - **Kestrel** is a single-seat aircraft on Sunspire Basin. Follow the cyan arrows to the right of either outpost as you face the valley. Press **E** to board. Use **WASD** and the mouse to fly, **Space** to climb, **C** to descend and **Shift** to boost forward. Release the movement keys to hover. On touch screens use the up and down arrows.
 - All vehicles use a chase camera, have a hull meter and need to cool after sustained fire. A wreck ejects any surviving riders and returns to its parking spot after ten seconds once the spot is clear. On touch screens use the stick, drag to aim, and use the on-screen seat and exit buttons.
 
-For a quick ride together, create an online room and take the Riptide driver seat. Your friend can check **Join the host’s gunner seat if open** when entering the code. If that seat is taken, they start on foot. Only human players board vehicles. Riders share the vehicle while scoring individually under the existing match rules.
+For a quick ride together, create an online room and take the Riptide driver seat. Your friend can check **Join the host’s gunner seat if open** when entering the code. If that seat is taken, they start on foot. In Free for All and Zone Control, riders score individually and bots can pilot Mantas. In Capture the Flag, only teammates can share a vehicle.
 
 ## Arena equipment
 
@@ -128,14 +144,14 @@ Press **F3** during a match or shuttle flight to show FPS and the slowest frame 
 
 When the browser delivers high-refresh frames, the game automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
 
-At high refresh, matches cap the internal image at 1.28 megapixels, stagger shadows and reflections, and reduce contact shading and multisampling. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
+At high refresh, matches cap the internal image at 1.28 megapixels (1.08 in six- and eight-player Sunspire matches), stagger shadows and reflections, and reduce contact shading and multisampling. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
 
 ### Running the 120 FPS regression test
 
 Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the production game and runs the same performance cases included in `pnpm e2e`. Use `pnpm exec playwright install chromium` to install the test browser if needed.
 
 - Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
-- After warm-up, each of the five arenas, the Starfall opening and the shuttle gets six seconds of scripted play. The tests move, fire, zoom and swap in matches and steer through gates in flight.
+- After warm-up, each of the five arenas, the Starfall opening and the shuttle gets six seconds of scripted play. The tests move, fire, zoom and swap in matches and steer through gates in flight. A separate Sunspire 4v4 case boards a vehicle and drives with seven active bots.
 - The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Every rolling 120-frame window must finish in one second or less. At least 99% of frames must finish within 8.33 ms (1/120 s), and every measured frame must stay within the previous 16.67 ms budget (1/60 s). The test rejects software rendering. Other workloads and OS pauses can affect the result.
 - Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
 - The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.

@@ -17,8 +17,13 @@ export const suits = [
 ]
 export const rangerSuit = suits.indexOf('Reef Ranger')
 export const difficulty = ['Easy', 'Normal', 'Hard']
-export const modes = ['Free for All', 'Zone Control']
-export const goals = ['First to 10 knockouts wins.', 'Hold the center alone for 30 seconds.']
+export const ctfMode = 2
+export const modes = ['Free for All', 'Zone Control', 'Capture the Flag']
+export const goals = [
+  'First to 10 knockouts wins.',
+  'Hold the center alone for 30 seconds.',
+  'Steal their flag and bring it home. First to 3.',
+]
 export const tutorial = [
   ['W A S D', 'Move'],
   ['Mouse', 'Look & aim'],
