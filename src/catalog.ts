@@ -1,3 +1,5 @@
+import type { Core } from './starfall.ts'
+
 export const maps = [
   'Skyfall Isles',
   'Ember Canyon',
@@ -67,7 +69,7 @@ export type Checkpoint = {
   mission: number
   stage: number
   kos?: number
-  core?: import('./starfall.ts').Core
+  core?: Core | undefined
 }
 export interface Options {
   campaign?: Checkpoint

@@ -68,7 +68,7 @@ export const pulseSpeed = 14
 export type Pulse = { source: Point; age: number; passed: boolean }
 type Bolt = { owner: number; kind: Species; p: Point; v: Point; start: Point; life: number }
 export type CampaignState = {
-  core?: Core
+  core: Core | undefined
   launched?: boolean
   strike?: Strike
   reward?: { text: string; until: number }
@@ -167,11 +167,11 @@ export class Campaign {
     s.orbs = []
     s.feedTime = 0
     c.bolts = []
-    c.pulse = undefined
+    delete c.pulse
     if (this.data.map === ship) {
       if (c.stage <= 1) c.core = undefined
-      c.reward = undefined
-      c.strike = undefined
+      delete c.reward
+      delete c.strike
       c.launched = false
       this.shipActions = new Starfall(s, this.blocks, this.combat)
     }
@@ -271,7 +271,7 @@ export class Campaign {
       hero = s.players[0]
     const titan = s.players.find((p) => p.species === 'titan' && !p.dead)
     if (!titan || hero.dead) {
-      c.pulse = undefined
+      delete c.pulse
       return
     }
     if (
@@ -310,7 +310,7 @@ export class Campaign {
         this.combat.shots.push(shot)
       }
     }
-    if (radius >= 26) c.pulse = undefined
+    if (radius >= 26) delete c.pulse
   }
   private plasma(dt: number) {
     const s = this.s,
@@ -380,19 +380,23 @@ export class Campaign {
     if (this.data.map === ship) {
       switch (layouts[c.stage]) {
         case 'clear':
-        case 'rescue':
+        case 'rescue': {
           if (c.remaining) return
           break
-        case 'commander':
+        }
+        case 'commander': {
           if (living.some((p) => p.species === 'titan')) return
           break
-        case 'reactor':
+        }
+        case 'reactor': {
           if (c.relays.some((hp) => hp > 0)) return
           break
+        }
         case 'escape':
-        case 'cross':
+        case 'cross': {
           // These exits open under fire. The crew can leave enemies behind.
           break
+        }
       }
     } else if (c.remaining) return
     c.openTime += dt

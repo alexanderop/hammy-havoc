@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { gear, type Weapon } from '../src/equipment'
+import { gear, weapons } from '../src/equipment'
 import { sights, Zoom } from '../src/zoom'
 
 describe('zoom travel', () => {
-  for (const kind of Object.keys(gear) as Weapon[]) {
+  for (const kind of weapons) {
     if (kind === 'sword') continue
     it(`reaches the ${kind} magnification and reverses mid-transition`, () => {
       const zoom = new Zoom()

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { coreRadius, zone, type Block } from './arena'
 
 export function randomSequence(seed: number) {
-  return () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  return () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647
 }
 export function paint(width: number, height = width) {
   const c = document.createElement('canvas')
@@ -59,6 +59,7 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
     if (w) line(p, color, w, dash)
     else {
       c.fillStyle = color
+      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- CanvasRenderingContext2D.fill draws a Path2D.
       c.fill(p)
     }
   }
@@ -86,7 +87,7 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
   }
   if (!night) {
     // Brushy highlights break up the grass and the windblown sand.
-    for (let i = 0; i < 11500; i++) {
+    for (let i = 0; i < 11_500; i++) {
       const x = rand() * 50 - 25,
         z = rand() * 50 - 25
       c.fillStyle = i % 2 ? '#fff8903b' : desert ? '#c4533744' : '#296f472f'
@@ -182,7 +183,7 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
     }
   }
   const grain = paint(256)
-  for (let i = 0; i < 14000; i++) {
+  for (let i = 0; i < 14_000; i++) {
     grain.fillStyle = i % 2 ? '#05031111' : '#ffffff19'
     grain.fillRect(rand() * 256, rand() * 256, 1.4, 1.25)
   }

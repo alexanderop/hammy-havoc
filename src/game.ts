@@ -106,13 +106,13 @@ export class Game {
         this.inputs[p.id].yaw = p.yaw
       }
     this.state = {
-      valley:
-        options.map === basin && !options.campaign
-          ? newValley(radius, count, options.mode === invasionMode)
-          : undefined,
-      chomp: options.map === basin && !options.campaign ? majorChomp() : undefined,
-      systems: options.map === basin && !options.campaign ? basinSystems(depth, radius) : undefined,
-      ctf: ctf ? createFlags(depth, options.map === basin) : undefined,
+      ...(options.map === basin &&
+        !options.campaign && {
+          valley: newValley(radius, count, options.mode === invasionMode),
+          chomp: majorChomp(),
+          systems: basinSystems(depth, radius),
+        }),
+      ...(ctf && { ctf: createFlags(depth, options.map === basin) }),
       radius,
       depth,
       players,
@@ -184,7 +184,7 @@ export class Game {
         }
       })
       .sort((a, b) => Number(b.seen) - Number(a.seen) || a.dist - b.dist)
-    const foe = foes[0]
+    const foe = foes.at(0)
     const center = Math.hypot(p.p.x, p.p.z)
     // In a long valley, turning back at the edge of the center zone
     // can keep a searching bot out of contact for an entire duel.
@@ -195,7 +195,9 @@ export class Game {
     else if (lock?.target !== foe.id)
       this.focus.set(p.id, { target: foe.id, since: this.state.time })
     const attack =
-      foe?.seen && lock?.target === foe.id && lock.since - this.state.time >= skill.reaction
+      foe?.seen === true &&
+      lock?.target === foe.id &&
+      lock.since - this.state.time >= skill.reaction
     const yaw = Math.atan2(target.x, -target.z) + Math.sin(t * 3.1) * skill.error
     const pitch =
       Math.atan2(target.y, Math.hypot(target.x, target.z)) + Math.cos(t * 2.7) * skill.error * 0.7
@@ -256,22 +258,30 @@ export class Game {
         const score = (slot: typeof active) => {
           if (!slot.ammo && !slot.reserve) return 0
           switch (slot.kind) {
-            case 'rocket':
+            case 'rocket': {
               return foe.dist > 7 ? 5 : 0
-            case 'bloom':
+            }
+            case 'bloom': {
               return foe.dist < 24 ? 4 : 1
-            case 'flux':
+            }
+            case 'flux': {
               return foe.dist < 23 && this.state.players[foe.id].shield && !p.flux.vent ? 4 : 1
-            case 'sword':
+            }
+            case 'sword': {
               return foe.dist < 5 ? 6 : 1
-            case 'shotgun':
+            }
+            case 'shotgun': {
               return foe.dist < 8 ? 5 : 1
-            case 'sniper':
+            }
+            case 'sniper': {
               return foe.dist > 13 ? 5 : 2
-            case 'pistol':
+            }
+            case 'pistol': {
               return foe.dist > 19 ? 3 : 2
-            default:
+            }
+            case 'pulse': {
               return 3
+            }
           }
         }
         i.swap = score(other) > score(active)
@@ -474,7 +484,7 @@ export class Game {
         this.move(p, i, dt)
         separatePilot(p, s, this.blocks)
         crossSystems(p, s, this.blocks)
-        if (this.gates.length) crossGate(p, this.gates, s.players)
+        if (this.gates.length > 0) crossGate(p, this.gates, s.players)
         this.combat.act(p, i, dt, this.blocks)
       }
       for (const key of actions) i[key] = false
@@ -495,7 +505,7 @@ export class Game {
       const inZone = s.players.filter(
         (p) => p.dead <= 0 && p.p.y < 3 && Math.hypot(p.p.x, p.p.z) < zone,
       )
-      s.owner = inZone.length === 1 ? inZone[0].id : inZone.length ? -2 : -1
+      s.owner = inZone.length === 1 ? inZone[0].id : inZone.length > 0 ? -2 : -1
       if (s.owner >= 0) s.players[s.owner].score += dt
     }
     const [first, second] = standings(s)

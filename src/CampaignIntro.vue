@@ -35,7 +35,7 @@ function waitForVideo() {
   voices.value?.pause()
   // Keep the mission playable even when a connection hangs without a media error.
   window.clearTimeout(timeout)
-  timeout = window.setTimeout(finish, 12000)
+  timeout = window.setTimeout(finish, 12_000)
 }
 function update() {
   const video = movie.value

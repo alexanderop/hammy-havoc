@@ -382,9 +382,9 @@ function objective() {
     update(t: number, target: Point, cleared: boolean, stage: number) {
       group.position.set(target.x, target.y, target.z)
       const color = cleared ? safe : active
-      field.uniforms.clock.value = t
-      field.uniforms.secure.value = Number(cleared)
-      field.uniforms.tint.value = color
+      field.uniforms['clock'].value = t
+      field.uniforms['secure'].value = Number(cleared)
+      field.uniforms['tint'].value = color
       edge.material.color.copy(cleared ? safe : active).multiplyScalar(1.34 + 0.3 * cos(t * 3))
       glass.color.copy(color).multiplyScalar(1.34 + 0.4 * sin(t * 4.4))
       rotor.rotation.y = t * (cleared ? -0.43 : 0.21)

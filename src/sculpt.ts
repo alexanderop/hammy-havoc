@@ -1,3 +1,4 @@
+import { isMesh } from './mesh'
 import * as T from 'three'
 import { Shapes } from './shapes'
 
@@ -101,7 +102,7 @@ export class Sculpt extends Shapes {
   ) {
     segments = Math.max(9, Math.ceil(segments * this.detail))
     const g = new T.SphereGeometry(1, segments, Math.ceil(segments * 0.75))
-    const pos = g.attributes.position
+    const pos = g.attributes['position']
     for (let i = 0; i < pos.count; i++) {
       const k = 1 - taper * pos.getY(i)
       pos.setXYZ(i, pos.getX(i) * k * w, pos.getY(i) * h, pos.getZ(i) * d * k)
@@ -118,7 +119,7 @@ export class Sculpt extends Shapes {
     const sides = Math.max(5, Math.round(8 * this.detail))
     const g = new T.TubeGeometry(curve, steps, width, sides, closed)
     if (end !== width) {
-      const pos = g.attributes.position
+      const pos = g.attributes['position']
       for (let i = 0; i <= steps; i++) {
         const center = curve.getPointAt(i / steps)
         const k = 1 + ((end / width - 1) * i) / steps
@@ -153,14 +154,24 @@ export function pivot(parent: T.Object3D, x = 0, y = 0, z = 0) {
   return node
 }
 
+function disposeMaterial(material: T.Material) {
+  if ('map' in material && material.map instanceof T.Texture) material.map.dispose()
+  if (material instanceof T.ShaderMaterial) {
+    const paint: unknown = material.uniforms['paint']?.value
+    if (paint instanceof T.Texture) paint.dispose()
+  }
+  material.dispose()
+}
+
 export function dispose(obj: T.Object3D) {
   obj.traverse((child) => {
-    if (child instanceof T.Mesh) {
+    if (isMesh(child)) {
+      const { geometry, material } = child
       if (child instanceof T.InstancedMesh) child.dispose()
-      child.geometry.dispose()
-      child.material.map?.dispose()
-      child.material.uniforms?.paint?.value?.dispose()
-      child.material.dispose()
+      geometry.dispose()
+      if (Array.isArray(material)) {
+        for (const part of material) disposeMaterial(part)
+      } else disposeMaterial(material)
     }
     if (child instanceof T.DirectionalLight) child.shadow.dispose()
   })

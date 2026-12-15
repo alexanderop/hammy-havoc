@@ -1,3 +1,4 @@
+import { parseInput } from '../src/roomProtocol'
 import { test, expect, type Page } from '@playwright/test'
 import { Game, pt } from '../src/game'
 import { basin } from '../src/catalog'
@@ -16,7 +17,7 @@ test('Invasion is exclusive to Sunspire and can start with bots', async ({ page 
   await button(page, 'Previous map').click()
   await button(page, 'Invasion').click()
   await button(page, 'Start Match').click()
-  await expect(page.getByText('Invasion', { exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Invasion', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('0 / 6', { exact: true })).toBeVisible()
   await button(page, 'Pause').click()
   await page.getByRole('combobox', { name: 'Waypoint' }).selectOption({ label: 'Dust Mine' })
@@ -57,7 +58,7 @@ test('a late join sees the crossing, rides a sky port and collects a personal cr
         ws.send(JSON.stringify({ state, options, id: 0 }))
         return
       }
-      Object.assign(game.inputs[0], JSON.parse(data.toString()))
+      game.inputs[0] = parseInput(data.toString(), game.inputs[0])
       if (game.inputs[0].take) {
         game.step(1 / 60)
         send()
@@ -67,7 +68,7 @@ test('a late join sees the crossing, rides a sky port and collects a personal cr
   await page.goto('/?map=sunspire')
   await button(page, 'Online').click()
   await button(page, 'Create room').click()
-  await expect(page.getByText(/yield to prehistoric/)).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText(/yield to prehistoric/)).toBeVisible({ timeout: 15_000 })
   p.p = { ...sites.sky[0].foot }
   send!()
   await expect(page.getByRole('button', { name: /Launch to sky island/ })).toBeVisible()

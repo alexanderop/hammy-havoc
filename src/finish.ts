@@ -123,7 +123,7 @@ function cavities(g: T.BufferGeometry, scale: number) {
 // Only hard creases get edge wear. Match the two triangles on each edge
 // so invisible diagonals across flat panels never acquire a silver line.
 function creases(g: T.BufferGeometry, scale: number) {
-  const pos = g.attributes.position
+  const pos = g.attributes['position']
   const edges = new Map<number, number>()
   const seam = new Float32Array(pos.count * 3).fill(1)
   const a = new T.Vector3(),
@@ -135,8 +135,8 @@ function creases(g: T.BufferGeometry, scale: number) {
   for (let i = 0; i < pos.count; i++) {
     const id =
       Math.round(pos.getX(i) * 1e4) +
-      Math.round(pos.getY(i) * 1e4) * 65536 +
-      Math.round(pos.getZ(i) * 1e4) * 4294967296
+      Math.round(pos.getY(i) * 1e4) * 65_536 +
+      Math.round(pos.getZ(i) * 1e4) * 4_294_967_296
     if (!ids.has(id)) ids.set(id, ids.size)
     vertices[i] = ids.get(id)!
   }
@@ -183,9 +183,9 @@ export function hardSurface(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMateria
   const mat = mesh.material
 
   mat.map = microSurface()
-  const surface = mat.onBeforeCompile
+  const surface = mat.onBeforeCompile.bind(mat)
   mat.onBeforeCompile = (shader, renderer) => {
-    surface.call(mat, shader, renderer)
+    surface(shader, renderer)
     shader.vertexShader =
       'attribute float cavity;attribute vec3 crease;varying vec3 edgeDistance; varying float occlusion; varying vec3 objectN;\n' +
       shader.vertexShader.replace(
@@ -234,9 +234,9 @@ export function assetMaterial() {
   const mat = surfaceMaterial()
   sharedGrain ??= microSurface()
   mat.map = sharedGrain.clone()
-  const surface = mat.onBeforeCompile
+  const surface = mat.onBeforeCompile.bind(mat)
   mat.onBeforeCompile = (shader, renderer) => {
-    surface.call(mat, shader, renderer)
+    surface(shader, renderer)
     shader.vertexShader =
       'attribute vec3 glow; varying vec3 vGlow;\n' +
       shader.vertexShader.replace(

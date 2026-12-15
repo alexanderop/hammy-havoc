@@ -46,8 +46,8 @@ function sky(scene: T.Scene, map: number, scale: number) {
   scene.add(sky)
   const dome = new T.SphereGeometry(160, 48, 32)
   const rgb = []
-  for (let i = 0; i < dome.attributes.position.count; i++) {
-    const y = dome.attributes.position.getY(i)
+  for (let i = 0; i < dome.attributes['position'].count; i++) {
+    const y = dome.attributes['position'].getY(i)
     rgb.push(
       ...new T.Color(horizon).lerp(new T.Color(zenith), T.MathUtils.smoothstep(y, 0, 85)).toArray(),
     )
@@ -63,8 +63,8 @@ function sky(scene: T.Scene, map: number, scale: number) {
   texture.offset.x = 0.27
   const panorama = new T.CylinderGeometry(106, 106, 144, 128, 40, true)
   const shades = []
-  for (let i = 0; i < panorama.attributes.position.count; i++) {
-    const v = panorama.attributes.uv.getY(i)
+  for (let i = 0; i < panorama.attributes['position'].count; i++) {
+    const v = panorama.attributes['uv'].getY(i)
     shades.push(1, 1, 1, Math.min(1, v * 6, (1 - v) * 7))
   }
   panorama.setAttribute('color', new T.Float32BufferAttribute(shades, 4))

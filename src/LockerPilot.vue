@@ -21,7 +21,7 @@ import { fluxPreview, ventLift } from './fluxPistol'
 import { pipMotion, pipPreview } from './gearMotion'
 import { fireflyMotion, fireflyPreview } from './fireflyMotion'
 import { equipmentModel } from './arsenal'
-import { gear, type Weapon } from './equipment'
+import { gear, weapons } from './equipment'
 const props = defineProps<{ skin: number; name: string; idle?: boolean }>()
 const canvas = ref<HTMLCanvasElement>()
 const failed = ref(false)
@@ -33,13 +33,12 @@ const poses = [
 ]
 const pose = ref(0)
 const inspecting = computed(() => pose.value === 3)
-const catalog = Object.keys(gear) as Weapon[]
 const selection = ref(0)
-const current = computed(() => catalog[selection.value])
+const current = computed(() => weapons[selection.value])
 const preview = new T.Group()
 let equipment: ReturnType<typeof equipmentModel> | undefined
 function cycle(delta: number) {
-  selection.value = (selection.value + delta + catalog.length) % catalog.length
+  selection.value = (selection.value + delta + weapons.length) % weapons.length
 }
 function refreshPreview() {
   if (equipment) {

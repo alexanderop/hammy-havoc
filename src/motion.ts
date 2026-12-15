@@ -16,7 +16,7 @@ const { sin, cos, PI } = Math
 // On-foot camera movement uses the current simulation sample, independently of
 // the hidden third-person rig. Neither sway nor a footfall changes aim.
 export class DeckMotion {
-  private lastHeight = NaN
+  private lastHeight = Number.NaN
   private lastVertical = 0
   private stairs = 0
   private compression = 0
@@ -54,7 +54,7 @@ export class DeckMotion {
     this.landing = grounded && !fresh ? unit((-this.lastVertical - 3) / 13) : 0
     this.compression = Math.max(this.landing, this.compression * Math.exp(-dt * 12))
     this.impact = approach(this.impact, this.compression, 23, dt)
-    this.lastHeight = p.dead || p.ride >= 0 ? NaN : p.p.y
+    this.lastHeight = p.dead || p.ride >= 0 ? Number.NaN : p.p.y
     this.lastVertical = p.v.y
     const run = grounded && !sliding ? unit(speed / 8.7) : 0
     this.stride = approach(this.stride, run, 19, dt)
@@ -79,7 +79,7 @@ export class Motion {
   forward = 0
   right = 0
   lastY = 0
-  yaw = NaN
+  yaw = Number.NaN
   turn = 0
   landing = 0
   dash = 0
@@ -199,7 +199,7 @@ export function animate(
   const flare = p.shield > 0 ? unit(1 - p.sinceHit / flashDuration) : 0
   const fracture = p.broken / breakDuration
   bubble.visible = !p.dead && !!(p.immune || flare || fracture || restoring)
-  const uniforms = bubble.material.uniforms
+  const uniforms = rig.bubbleUniforms
   uniforms.tint.value.set(fracture ? '#ff8b38' : restoring ? '#49ffd8' : '#72faff')
   uniforms.strength.value = p.immune
     ? 0.41

@@ -255,7 +255,7 @@ export class Combat {
       for (const s of p.slots) s.reserve = gear[s.kind].reserve
     } else {
       const duplicate = p.slots.findIndex((s) => s.kind === pad.kind)
-      if (duplicate >= 0) p.slot = duplicate
+      if (duplicate !== -1) p.slot = duplicate
       if (pad.kind === 'flux') p.flux = coolFlux()
       p.slots[p.slot] = equip(pad.kind)
       p.swapTime = 0.28
@@ -478,7 +478,7 @@ export class Combat {
       id: this.nextId++,
       kind: 'rocket',
       owner: p.id,
-      launchRide: airborne ? p.ride : undefined,
+      ...(airborne && { launchRide: p.ride }),
       p: origin,
       v: add(pt(), unit(sub(goal, origin)), airborne ? 54 : 37),
       time: 3,
@@ -497,7 +497,12 @@ export class Combat {
       const delta = contact ? sub(contact.point, center(p)) : pt()
       const distance = Math.hypot(delta.x, delta.z)
       const travel = distance > 1.45 ? 1 - 1.45 / distance : 0
-      p.nova = { age: 0, x: delta.x * travel, z: delta.z * travel, opponent: contact?.target?.id }
+      p.nova = {
+        age: 0,
+        x: delta.x * travel,
+        z: delta.z * travel,
+        ...(contact?.target && { opponent: contact.target.id }),
+      }
       p.zoom = false
       return
     }
@@ -520,14 +525,15 @@ export class Combat {
       const origin = p.bot ? source : focus
       const goal = lock.hit ? center(lock.hit) : add(source, dir, lock.distance)
       const fan = kind === 'flux' || seek === undefined ? 0 : s.ammo % 2 ? 0.19 : -0.19
-      const flight = unit(add(add(unit(sub(goal, origin)), side, fan), up, Math.abs(fan) * 0.45))
+      const direction = unit(sub(goal, origin))
+      const flight = unit(add(add(direction, side, fan), up, Math.abs(fan) * 0.45))
       this.state.orbs.push({
         id: this.nextId++,
         kind,
         owner: p.id,
-        seek,
+        ...(seek !== undefined && { seek }),
         p: origin,
-        charged: charged || undefined,
+        ...(charged && { charged }),
         v: add(
           pt(),
           flight,
@@ -538,7 +544,7 @@ export class Combat {
       })
       this.shots.push({
         kind,
-        charged: charged || undefined,
+        ...(charged && { charged }),
         start,
         end: start,
         id: p.id,
@@ -708,7 +714,7 @@ export class Combat {
       if (target && toward && dot(dir, toward) > 0.45 && clear(o.p, target, blocks)) {
         dir = unit(add(dir, sub(toward, dir), Math.min(1, dt * (plasma ? 6 : 11))))
         o.v = add(pt(), dir, speed)
-      } else o.seek = undefined
+      } else delete o.seek
     }
     const distance = dt * speed
     const wall = trace(o.p, dir, blocks, distance, 0.035)
@@ -741,7 +747,7 @@ export class Combat {
     }
     const shot: Shot = {
       kind: plasma ? 'flux' : 'bloom',
-      charged: o.charged,
+      ...(o.charged !== undefined && { charged: o.charged }),
       id: o.owner,
       extra: true,
       hit: -1,

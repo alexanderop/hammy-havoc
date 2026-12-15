@@ -31,7 +31,7 @@ describe('combat audio', () => {
       'impact',
     ]
     const attacks = cues.map((c) => {
-      const pcm = renderCue(c, 48000)
+      const pcm = renderCue(c, 48_000)
       expect(Math.abs(pcm[0])).toBe(0)
       expect(Math.abs(pcm.at(-1)!)).toBeLessThan(0.001)
       expect(pcm.every((x) => Math.abs(x) <= 1)).toBe(true)

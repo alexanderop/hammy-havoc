@@ -103,7 +103,7 @@ describe('squad movement', () => {
       frames(1)
       const active = s.players.filter((p) => p.intent === 'swoop')
       expect(active.length).toBeLessThanOrEqual(1)
-      if (!active.length) continue
+      if (active.length === 0) continue
       divers.add(active[0].id)
       const high = s.players.filter((p) => p.intent === 'veer')
       for (const wing of high) split = Math.max(split, wing.p.y - active[0].p.y)

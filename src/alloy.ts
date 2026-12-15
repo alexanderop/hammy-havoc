@@ -23,6 +23,7 @@ export function alloy() {
     c.shadowBlur = 9
     c.shadowColor = '#080a1090'
     c.fillStyle = rng() > 0.5 ? '#919191' : '#7e7e7e'
+    // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- CanvasRenderingContext2D.fill draws a Path2D.
     c.fill(path)
     c.translate(0, 2)
     c.lineWidth = 3
@@ -90,8 +91,8 @@ export function cladBase(
 ) {
   const mat = mesh.material
   mat.map = metal
-  const p = mesh.geometry.attributes.position,
-    n = mesh.geometry.attributes.normal
+  const p = mesh.geometry.attributes['position'],
+    n = mesh.geometry.attributes['normal']
   const uv = new Float32Array(p.count * 2)
   for (let i = 0; i < p.count; i++) {
     const wall = Math.abs(n.getX(i)) > 0.65
@@ -99,10 +100,10 @@ export function cladBase(
     uv[2 * i + 1] = (Math.abs(n.getY(i)) > 0.65 ? p.getZ(i) : p.getY(i)) * 0.17
   }
   mesh.geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
-  const armor = mat.onBeforeCompile
+  const armor = mat.onBeforeCompile.bind(mat)
   mat.customProgramCacheKey = () => 'sunspire-cladding'
   mat.onBeforeCompile = (shader, renderer) => {
-    armor.call(mat, shader, renderer)
+    armor(shader, renderer)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 panel=texture2D(map,vMapUv).rgb;')
       .replace(

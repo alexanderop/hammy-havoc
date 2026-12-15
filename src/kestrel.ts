@@ -97,7 +97,7 @@ export function flyKestrel(
   const gap = command > 0 ? roof - v.p.y : clearance
   const limit = Math.sqrt(2 * (command > 0 ? 70 : 48) * Math.max(0, gap))
   const target = clamp(command, -limit, limit)
-  v.v.y += (target - v.v.y) * ease(!command ? 11 : 8, dt)
+  v.v.y += (target - v.v.y) * ease(command ? 8 : 11, dt)
   if (!command && Math.abs(v.v.y) < 0.02) v.v.y = 0
   // Bleed off the remaining speed over the last metres, even after a dive.
   const remaining = v.v.y > 0 ? roof - v.p.y : clearance

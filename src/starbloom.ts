@@ -1,14 +1,15 @@
 import * as T from 'three'
-import { both, Prop } from './prop'
+import { type Prop, both } from './prop'
 import { gear, bloom } from './equipment'
 import type { Orb } from './arena'
+
+const edge = (i: number) => [Math.cos((i * Math.PI) / 3), 0.29, Math.sin((i * Math.PI) / 3)]
 
 // Six faces meet at an off-centre tip. Paint the facets from within so they
 // keep their colour even in the dark sections of the ship.
 function petal() {
   const vertices: number[] = [],
     colors: number[] = []
-  const edge = (i: number) => [Math.cos((i * Math.PI) / 3), 0.29, Math.sin((i * Math.PI) / 3)]
   const shades = ['#ff4bb6', '#c0239c', '#ff76f2', '#fff0ff', '#ff94e7', '#f323ae']
   for (let i = 0; i < 6; i++) {
     vertices.push(...edge(i + 1), ...edge(i), 0, 1, 0.45, ...edge(i), ...edge(i + 1), 0, 0, 0)

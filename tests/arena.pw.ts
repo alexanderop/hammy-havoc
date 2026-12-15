@@ -1,3 +1,5 @@
+import { parseInput } from '../src/roomProtocol'
+import { roomCode } from './roomCode'
 import { applyHit, advanceVitals, recover } from '../src/vitals'
 import { chompHealth } from '../src/chomp'
 import { basin } from '../src/catalog'
@@ -59,10 +61,10 @@ test('online jetpack shows depletion, ground recharge and a fresh launch', async
   await button(page, 'Online').click()
   await button(page, 'Create room').click()
   const tank = page.getByRole('meter', { name: 'Jetpack fuel' })
-  await expect(tank).toHaveAttribute('aria-valuenow', '100', { timeout: 15000 })
+  await expect(tank).toHaveAttribute('aria-valuenow', '100', { timeout: 15_000 })
   await page.keyboard.down('Space')
   // Watch short-lived prompts every frame, even when the first GPU frame is slow.
-  await page.getByText('Land to refuel').waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByText('Land to refuel').waitFor({ state: 'visible', timeout: 15_000 })
   await page.getByText(/Charging · .*s/).waitFor({ state: 'visible' })
   const release = page.getByText('Release Space', { exact: true })
   await expect(release).toBeVisible()
@@ -88,9 +90,7 @@ test('the host sets room size, extra guests are rejected and bots fill empty slo
   await button(page, 'Fewer players').click()
   await button(page, 'Fewer players').click()
   await button(page, 'Create room').click()
-  const room = page.getByRole('button', { name: /Room [A-Z0-9]{5}/ })
-  await expect(room).toBeVisible()
-  const code = (await room.innerText()).slice(-5)
+  const code = await roomCode(page, 5000)
   await friend.goto('/')
   await button(friend, 'Locker').click()
   await button(friend, 'Graphite').click()
@@ -103,7 +103,7 @@ test('the host sets room size, extra guests are rejected and bots fill empty slo
   await button(friend, 'Join with room code').click()
   await friend.getByLabel('Room code', { exact: true }).fill(code)
   await button(friend, 'Join match').click()
-  await expect(button(friend, 'Pause')).toBeVisible({ timeout: 12000 })
+  await expect(button(friend, 'Pause')).toBeVisible({ timeout: 12_000 })
   await friend.keyboard.press('Escape')
   await expect(friend.getByText(/Tidebreak Cove · 2 players · 60 × 60/)).toBeVisible()
   await expect(friend.getByText('Pudding (You)')).toBeVisible()
@@ -232,7 +232,7 @@ test('the Locker previews the actual model, supports rotation and switches anima
     if (message.text().includes('Shader Error')) errors.push(message.text())
   })
   await page.addInitScript(() => {
-    localStorage.suit = '3'
+    localStorage.setItem('suit', '3')
   })
   await page.goto('/')
   await button(page, 'Preview animations in Locker').click()
@@ -366,6 +366,8 @@ async function traceVoicePlayback(page: Page) {
     // Trace actual voice playback separately from generated effects and preloading.
     const files = new WeakMap<ArrayBuffer, string>()
     const voices = new WeakMap<AudioBuffer, string>()
+    // Each wrapper invokes the original with its dynamic receiver via call/apply.
+    /* oxlint-disable typescript/unbound-method */
     const read = Response.prototype.arrayBuffer
     Response.prototype.arrayBuffer = async function () {
       const data = await read.call(this)
@@ -388,10 +390,12 @@ async function traceVoicePlayback(page: Page) {
     AudioBufferSourceNode.prototype.start = function (...args) {
       const file = this.buffer && voices.get(this.buffer)
       if (file && this.loop)
-        document.body.dataset.music = (document.body.dataset.music || '') + file
-      else if (file) document.body.dataset.speech = (document.body.dataset.speech || '') + file
+        document.body.dataset['music'] = (document.body.dataset['music'] || '') + file
+      else if (file)
+        document.body.dataset['speech'] = (document.body.dataset['speech'] || '') + file
       start.apply(this, args)
     }
+    /* oxlint-enable typescript/unbound-method */
   })
 }
 
@@ -451,7 +455,7 @@ test('two browsers share a Riptide online and can change seats when the driver l
   page,
   browser,
 }) => {
-  test.setTimeout(80000)
+  test.setTimeout(80_000)
   // A third player would attack the parked crew during the handover.
   await page.setViewportSize({ width: 720, height: 460 })
   const friend = await browser.newPage({ viewport: { width: 720, height: 460 } })
@@ -461,9 +465,7 @@ test('two browsers share a Riptide online and can change seats when the driver l
     await button(page, 'Fewer players').click()
     await button(page, 'Fewer players').click()
     await button(page, 'Create room').click()
-    const room = page.getByRole('button', { name: /Room [A-Z0-9]{5}/ })
-    await expect(room).toBeVisible({ timeout: 15000 })
-    const code = (await room.innerText()).slice(-5)
+    const code = await roomCode(page)
     await expect(page.getByRole('button', { name: /Drive · Riptide/ })).toBeVisible()
     await page.keyboard.press('e')
     await expect(page.getByLabel('Vehicle')).toContainText('Riptide · Driver')
@@ -473,7 +475,9 @@ test('two browsers share a Riptide online and can change seats when the driver l
     await friend.getByLabel('Room code', { exact: true }).fill(code)
     await friend.getByRole('checkbox', { name: /gunner seat/ }).check()
     await button(friend, 'Join match').click()
-    await expect(friend.getByLabel('Vehicle')).toContainText('Riptide · Gunner', { timeout: 15000 })
+    await expect(friend.getByLabel('Vehicle')).toContainText('Riptide · Gunner', {
+      timeout: 15_000,
+    })
     await expect(page.getByLabel('Vehicle')).toContainText('Gunner · Hammy 2', { timeout: 8000 })
     await friend.keyboard.down('f')
     await expect(friend.getByLabel('Vehicle')).toContainText('Cooling', { timeout: 9000 })
@@ -519,7 +523,7 @@ test('three friends ride together, brake and hand off the Riptide online', async
   page,
   browser,
 }) => {
-  test.setTimeout(80000)
+  test.setTimeout(80_000)
   const viewport = { width: 720, height: 460 }
   await page.setViewportSize(viewport)
   const rear = await browser.newPage({ viewport })
@@ -538,20 +542,18 @@ test('three friends ride together, brake and hand off the Riptide online', async
     await button(page, 'Online').click()
     await button(page, 'Fewer players').click()
     await button(page, 'Create room').click()
-    const room = page.getByRole('button', { name: /Room [A-Z0-9]{5}/ })
-    await expect(room).toBeVisible({ timeout: 15000 })
-    const code = (await room.innerText()).slice(-5)
+    const code = await roomCode(page)
     for (const guest of [rear, front])
       await guest.getByLabel('Room code', { exact: true }).fill(code)
     await page.keyboard.press('e')
     const car = page.getByLabel('Vehicle')
     await expect(car).toContainText('Riptide · Driver')
     await button(rear, 'Join match').click()
-    await expect(car).toContainText('Gunner · Hammy 2', { timeout: 10000 })
+    await expect(car).toContainText('Gunner · Hammy 2', { timeout: 10_000 })
     await button(front, 'Join match').click()
-    await expect(rear.getByLabel('Vehicle')).toContainText('Riptide · Gunner', { timeout: 20000 })
+    await expect(rear.getByLabel('Vehicle')).toContainText('Riptide · Gunner', { timeout: 20_000 })
     await expect(front.getByLabel('Vehicle')).toContainText('Riptide · Passenger', {
-      timeout: 20000,
+      timeout: 20_000,
     })
     await expect(car).toContainText('Passenger · Hammy 3')
     await expect(car).toContainText('Gunner · Hammy 2')
@@ -587,7 +589,7 @@ test('Sunspire Basin keeps its extended dimensions in an online room', async ({ 
   await button(page, 'Online').click()
   await button(page, 'Create room').click()
   await expect(page.getByRole('button', { name: /Room [A-Z0-9]{5}/ })).toBeVisible({
-    timeout: 15000,
+    timeout: 15_000,
   })
   await expect(page.locator('main.arena')).toHaveAttribute('data-view', 'first-person')
   await button(page, 'Pause').click()
@@ -596,7 +598,7 @@ test('Sunspire Basin keeps its extended dimensions in an online room', async ({ 
 })
 
 test('Campaign skips the intro and resumes the saved ship compartment', async ({ page }) => {
-  test.setTimeout(80000)
+  test.setTimeout(80_000)
   const errors = renderingErrors(page)
   await traceVoicePlayback(page)
   await page.goto('/')
@@ -604,12 +606,14 @@ test('Campaign skips the intro and resumes the saved ship compartment', async ({
   await button(page, 'Campaign').click()
   await expect(button(page, 'Skip intro')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.locator('body')).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18000 })
+  await expect(page.locator('body')).toHaveAttribute('data-speech', 'line0.mp3', {
+    timeout: 18_000,
+  })
   await expect(page.getByRole('img', { name: 'Princess Nova video feed' })).toBeHidden()
   await expect(page.getByText(/Ranger, rescue Princess Nova from the aliens!/)).toBeVisible()
   await page.keyboard.press('v')
   const objective = page.getByLabel('Campaign objective')
-  await expect(objective).toContainText('Airlock', { timeout: 18000 })
+  await expect(objective).toContainText('Airlock', { timeout: 18_000 })
   await expect(objective).toContainText('4 aliens left')
   await expect(page.locator('main.arena')).toHaveAttribute('data-view', 'first-person')
   await button(page, 'Pause').click()
@@ -621,15 +625,15 @@ test('Campaign skips the intro and resumes the saved ship compartment', async ({
   await page.evaluate(() => localStorage.setItem('starfallRoom', '4'))
   await page.reload()
   await button(page, 'Campaign').click()
-  await expect(objective).toContainText('Security', { timeout: 18000 })
+  await expect(objective).toContainText('Security', { timeout: 18_000 })
   await expect(page.getByText('Titan', { exact: true })).toBeVisible()
   await button(page, 'Pause').click()
   await button(page, 'Restart campaign').click()
-  await expect(objective).toContainText('Airlock', { timeout: 18000 })
+  await expect(objective).toContainText('Airlock', { timeout: 18_000 })
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
   await button(page, 'Pause').click()
   await button(page, 'Outdoor missions').click()
-  await expect(objective).toContainText('The Narrows', { timeout: 18000 })
+  await expect(objective).toContainText('The Narrows', { timeout: 18_000 })
   expect(errors).toEqual([])
 })
 
@@ -641,14 +645,16 @@ test('Nova video appears above the radar during her call and clears when it ends
   await page.goto('/')
   await button(page, 'Campaign').click()
   const feed = page.getByRole('img', { name: 'Princess Nova video feed' })
-  await expect(page.locator('body')).toHaveAttribute('data-speech', 'line1.mp3', { timeout: 18000 })
+  await expect(page.locator('body')).toHaveAttribute('data-speech', 'line1.mp3', {
+    timeout: 18_000,
+  })
   await expect(feed).toBeVisible()
   const video = await feed.boundingBox()
   const radar = page.getByLabel('Radar')
   const displaced = await radar.boundingBox()
   expect(video!.x).toBeGreaterThan(0.7 * page.viewportSize()!.width)
   expect(video!.y + video!.height).toBeLessThan(displaced!.y)
-  await expect(feed).toBeHidden({ timeout: 10000 })
+  await expect(feed).toBeHidden({ timeout: 10_000 })
   expect((await radar.boundingBox())!.y).toBeLessThan(displaced!.y)
 })
 
@@ -659,11 +665,11 @@ test('alien voices follow the captain and pause with the campaign', async ({ pag
   await button(page, 'Campaign').click()
   await button(page, 'Skip intro').click()
   const playback = page.locator('body')
-  await expect(playback).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18000 })
+  await expect(playback).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18_000 })
   const line = page.getByRole('status').filter({ hasText: /Skitter|Wraith/ })
   await expect(line).toBeHidden()
   await expect(playback).toHaveAttribute('data-speech', /^line0\.mp3[sw]\d+\.mp3/, {
-    timeout: 16000,
+    timeout: 16_000,
   })
   await expect(line).toBeVisible()
   await page.keyboard.press('Escape')
@@ -680,7 +686,7 @@ test('Starfall starts the score together and rewards an opening dash', async ({ 
   await expect(page.locator('body')).toHaveAttribute(
     'data-music',
     'orbital.mp3pursuit.mp3crown.mp3',
-    { timeout: 18000 },
+    { timeout: 18_000 },
   )
   const goal = page.getByLabel('Campaign objective')
   await expect(goal).toContainText('Dash into aliens')
@@ -708,7 +714,9 @@ test('campaign music can be muted without cutting off the captain', async ({ pag
     .poll(() => page.locator('audio').evaluate((audio: HTMLAudioElement) => audio.currentTime))
     .toBeGreaterThan(0)
   await button(page, 'Skip intro').click()
-  await expect(page.locator('body')).toHaveAttribute('data-speech', 'line0.mp3', { timeout: 18000 })
+  await expect(page.locator('body')).toHaveAttribute('data-speech', 'line0.mp3', {
+    timeout: 18_000,
+  })
   await expect(page.locator('body')).not.toHaveAttribute('data-music', /.+/)
 })
 
@@ -720,14 +728,17 @@ test('the shuttle can launch, pause and return without replacing a ship checkpoi
   await page.goto('/?escape')
   await button(page, 'Launch shuttle').click()
   await expect(page.getByText('Fly through the gates')).toBeVisible()
-  await expect(page.getByText('1 / 16', { exact: true })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText('1 / 16', { exact: true })).toBeVisible({ timeout: 10_000 })
   await page.keyboard.press('Escape')
   await button(page, 'Resume').click()
   await button(page, 'Pause').click()
   await button(page, 'Back to lobby').click()
   await expect(button(page, 'Campaign')).toBeVisible()
   expect(
-    await page.evaluate(() => [localStorage.starfallRoom, localStorage.getItem('starfallFlight')]),
+    await page.evaluate(() => [
+      localStorage.getItem('starfallRoom'),
+      localStorage.getItem('starfallFlight'),
+    ]),
   ).toEqual(['4', null])
   expect(errors).toEqual([])
 })
@@ -757,12 +768,15 @@ test('continuing the orbital checkpoint retains rings and defeating the carrier 
   await page.mouse.move(645, 175)
   await expect(page.getByText('Break the carrier core')).toBeVisible()
   await page.mouse.move(370, 230)
-  await expect(page.getByRole('heading', { name: 'Home free' })).toBeVisible({ timeout: 35000 })
+  await expect(page.getByRole('heading', { name: 'Home free' })).toBeVisible({ timeout: 35_000 })
   await page.keyboard.up('Space')
   await expect(page.getByText(/Nova is safe.*12 rings.*5 ships/)).toBeVisible()
   await button(page, 'Back to lobby').click()
   expect(
-    await page.evaluate(() => [localStorage.starfallRoom, localStorage.getItem('starfallFlight')]),
+    await page.evaluate(() => [
+      localStorage.getItem('starfallRoom'),
+      localStorage.getItem('starfallFlight'),
+    ]),
   ).toEqual(['0', null])
   expect(errors).toEqual([])
 })
@@ -793,7 +807,7 @@ async function boardKestrel(page: Page, altitude = 12) {
         ws.send(JSON.stringify({ options, state, id: 0 }))
         return
       }
-      Object.assign(match.inputs[0], JSON.parse(data.toString()))
+      match.inputs[0] = parseInput(data.toString(), match.inputs[0])
       match.step(1 / 60)
       ws.send(JSON.stringify({ state, shots: match.shots.splice(0) }))
     })
@@ -802,7 +816,7 @@ async function boardKestrel(page: Page, altitude = 12) {
   await button(page, 'Online').click()
   await button(page, 'Create room').click()
   const dashboard = page.getByLabel('Vehicle', { exact: true })
-  await expect(dashboard).toContainText('Rocket Ready', { timeout: 15000 })
+  await expect(dashboard).toContainText('Rocket Ready', { timeout: 15_000 })
   return { dashboard, state }
 }
 
@@ -820,7 +834,7 @@ test('the Kestrel climbs to 66 m and can descend again', async ({ page }) => {
   const { dashboard } = await boardKestrel(page, 65.9)
   await expect(dashboard).toContainText('Altitude 65 / 66 m')
   await page.keyboard.down('Space')
-  await expect(dashboard).toContainText('Altitude 66 / 66 m', { timeout: 12000 })
+  await expect(dashboard).toContainText('Altitude 66 / 66 m', { timeout: 12_000 })
   await page.keyboard.up('Space')
   await page.keyboard.down('c')
   await expect(dashboard).toContainText(/Altitude 6[0-5] \/ 66 m/)
@@ -831,7 +845,7 @@ test('a short right click launches one Kestrel rocket and shows the reload', asy
   const { dashboard, state } = await boardKestrel(page)
   await expect(dashboard).toContainText('Right click · Rocket Ready')
   await page.mouse.click(480, 310, { button: 'right' })
-  await expect(dashboard).toContainText(/Rocket\s*2\.\ds/, { timeout: 12000 })
+  await expect(dashboard).toContainText(/Rocket\s*2\.\ds/, { timeout: 12_000 })
   expect(state.orbs.map((o) => o.kind)).toEqual(['rocket'])
   expect(state.players[0].zoom).toBe(false)
 })
@@ -846,7 +860,7 @@ test('touch pilots can launch a Kestrel rocket and see it reloading', async ({ b
     const { dashboard, state } = await boardKestrel(page)
     const launch = button(page, 'Launch rocket')
     await launch.tap()
-    await expect(launch).toBeDisabled({ timeout: 12000 })
+    await expect(launch).toBeDisabled({ timeout: 12_000 })
     await expect(dashboard).toContainText(/Rocket\s*2\.\ds/)
     expect(state.orbs.map((o) => o.kind)).toEqual(['rocket'])
     const roll = button(page, 'Barrel roll')
@@ -921,7 +935,7 @@ test('Sunspire shows the egg warning, dodge, defeat and hatch from room snapshot
   await button(page, 'Online').click()
   await button(page, 'Create room').click()
   const meter = page.getByRole('meter', { name: 'Dinosaur health' })
-  await expect(page.getByRole('alert')).toContainText('Egg incoming', { timeout: 15000 })
+  await expect(page.getByRole('alert')).toContainText('Egg incoming', { timeout: 15_000 })
   await expect(meter).toHaveAttribute('aria-valuenow', String(chompHealth))
   c.mark = pt(-8, 0, -1)
   c.life = 144
@@ -972,7 +986,7 @@ test('shield warnings, recharge and local pilot speech follow damage in a room',
   await button(page, 'Create room').click()
   const shield = page.getByRole('meter', { name: 'Shield' })
   const speech = page.locator('body')
-  await expect(shield).toHaveAttribute('aria-valuenow', '90', { timeout: 15000 })
+  await expect(shield).toHaveAttribute('aria-valuenow', '90', { timeout: 15_000 })
   applyHit(p, 94)
   send()
   await expect(page.getByRole('status')).toHaveText('Shield broken')

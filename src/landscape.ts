@@ -414,10 +414,14 @@ export function landscape(scene: T.Scene, s: Shapes, map: number, blocks: Block[
       board.add(aura)
       const sign = panel(board, ad, 0, 0, 0.37, 13.4, 8.52, 0)
       const image = new Image()
-      image.onload = () => {
-        ad.drawImage(image, 315, 6, 472, 472)
-        sign.material.map!.needsUpdate = true
-      }
+      image.addEventListener(
+        'load',
+        () => {
+          ad.drawImage(image, 315, 6, 472, 472)
+          sign.material.map!.needsUpdate = true
+        },
+        { once: true },
+      )
       image.src = 'art/' + (x < 0 ? (z < 0 ? 3 : 1) : z < 0 ? 2 : 4) + '.webp'
       for (let i = 0; i < 2; i++)
         glow.piece(

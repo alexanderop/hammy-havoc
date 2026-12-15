@@ -49,7 +49,7 @@ export function animateRanger(
   showcase: boolean,
   actions: {
     punch: ReturnType<typeof bashMotion>
-    nova?: ReturnType<typeof novaMotion>
+    nova: ReturnType<typeof novaMotion> | undefined
     toss: number
     reload: number
     recoil: number

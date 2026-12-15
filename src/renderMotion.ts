@@ -13,10 +13,10 @@ type Moving = {
   wait?: number
 }
 type Pose = Point & {
-  swingAge?: number
+  swingAge: number | undefined
   airframe?: Vehicle['airframe']
   yaw: number
-  ride?: number
+  ride: number | undefined
   inactive: boolean
 }
 
@@ -26,7 +26,7 @@ export class RenderMotion {
   private remember(item: Moving, key = item) {
     let pose = this.previous.get(key)
     if (!pose) {
-      pose = { x: 0, y: 0, z: 0, yaw: 0, inactive: false }
+      pose = { x: 0, y: 0, z: 0, yaw: 0, ride: undefined, swingAge: undefined, inactive: false }
       this.previous.set(key, pose)
     }
     if (item.airframe) pose.airframe = { ...item.airframe }
@@ -102,14 +102,16 @@ export class RenderMotion {
     const campaign = state.campaign
     return {
       ...state,
-      chomp: state.chomp && this.blend(state.chomp, alpha),
+      ...(state.chomp && { chomp: this.blend(state.chomp, alpha) }),
       players: state.players.map((p) => this.blend(p, alpha)),
       vehicles: state.vehicles.map((v) => this.blend(v, alpha)),
       orbs: state.orbs.map((o) => this.blend(o, alpha)),
-      campaign: campaign && {
-        ...campaign,
-        bolts: campaign.bolts.map((b) => this.blend(b, alpha)),
-      },
+      ...(campaign && {
+        campaign: {
+          ...campaign,
+          bolts: campaign.bolts.map((b) => this.blend(b, alpha)),
+        },
+      }),
     }
   }
 }

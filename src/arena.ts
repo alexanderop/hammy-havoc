@@ -1,3 +1,8 @@
+import type { Ride, Seat, Vehicle } from './vehicles.ts'
+import type { NovaSwing } from './novaMotion.ts'
+import type { Valley } from './valley.ts'
+import type { Chomp } from './chomp.ts'
+import type { BasinSystem } from './basinSystems.ts'
 import { rangerFit } from './rangerFit.ts'
 import { addSites, passport } from './valleySites.ts'
 import { placeTeammate, type FlagMatch } from './flags.ts'
@@ -96,7 +101,7 @@ export type Shot = {
   hit: number
   ko: boolean
   chomp?: boolean
-  mount?: import('./vehicles.ts').Ride
+  mount?: Ride
   chain?: number
   plasma?: Species
 }
@@ -113,7 +118,7 @@ export function terrain(
   }
   const walls: Block[] = []
   function pair(x: number, z: number, w: number, d: number, h: number, kind?: Block['kind']) {
-    for (const s of [-1, 1]) walls.push({ x: x * s, z: z * s, w, d, h, kind })
+    for (const s of [-1, 1]) walls.push({ x: x * s, z: z * s, w, d, h, ...(kind && { kind }) })
   }
   // Stair treads participate in exactly the same collision and sight tests as cover.
   function stairs(x: number, edge: number, height: number, width: number) {
@@ -171,8 +176,8 @@ export function terrain(
   const rock = map === coast || map === 1 ? 'rock' : undefined
   const ridge = [5.4, 6.6, 6, 5.2][map]
   walls.push(
-    { x: 0.75, z: -24, w: 7.5, d: 4, h: ridge, kind: rock },
-    { x: -24, z: 0.75, w: 4, d: 7.5, h: ridge, kind: rock },
+    { x: 0.75, z: -24, w: 7.5, d: 4, h: ridge, ...(rock && { kind: rock }) },
+    { x: -24, z: 0.75, w: 4, d: 7.5, h: ridge, ...(rock && { kind: rock }) },
   )
   if (radius >= arenaRadius(3)) {
     const flank = 10
@@ -274,6 +279,22 @@ export function spawnPoints(radius: number, depth = radius) {
     [-edge, end],
   ]
 }
+
+type PilotDefaults = {
+  species: Species | undefined
+  intent: Intent | undefined
+  seat: Seat
+  nova: NovaSwing | undefined
+  bomb: Bomb
+}
+const pilotDefaults: PilotDefaults = {
+  species: undefined,
+  intent: undefined,
+  seat: 'driver',
+  nova: undefined,
+  bomb: 'pop',
+}
+
 export function pilot(
   id: number,
   skin: number,
@@ -283,7 +304,9 @@ export function pilot(
   depth = radius,
 ) {
   const [x, z] = spawnPoints(radius, depth)[id]
+  const slots: [Slot, Slot] = [equip('pulse'), equip('pistol')]
   return {
+    ...pilotDefaults,
     id,
     skin: Number.isInteger(skin) && skin >= 0 && skin < lookCount ? skin : 0,
     name,
@@ -296,12 +319,9 @@ export function pilot(
     team: -1,
     kos: 0,
     warp: 0,
-    species: undefined as Species | undefined,
     charge: 0,
-    intent: undefined as Intent | undefined,
     ride: -1,
     cockpit: false,
-    seat: 'driver' as import('./vehicles.ts').Seat,
     score: 0,
     dead: 0,
     immune: 1.5,
@@ -320,15 +340,13 @@ export function pilot(
     jet: false,
     first: false,
     zoom: false,
-    slots: [equip('pulse'), equip('pistol')] as [Slot, Slot],
+    slots,
     slot: 0,
     reload: 0,
     swapTime: 0,
     meleeTime: 0,
-    nova: undefined as import('./novaMotion.ts').NovaSwing | undefined,
     throwTime: 0,
     bombs: { pop: 2, jelly: 1 },
-    bomb: 'pop' as Bomb,
   }
 }
 export type Pilot = ReturnType<typeof pilot>
@@ -342,9 +360,9 @@ export function pilotCenterHeight(p: Pilot) {
 }
 
 export type State = {
-  valley?: import('./valley.ts').Valley
-  chomp?: import('./chomp.ts').Chomp
-  systems?: import('./basinSystems.ts').BasinSystem[]
+  valley?: Valley
+  chomp?: Chomp
+  systems?: BasinSystem[]
   ctf?: FlagMatch
   campaign?: CampaignState
   radius: number
@@ -352,7 +370,7 @@ export type State = {
   time: number
   players: Pilot[]
   pads: Pad[]
-  vehicles: import('./vehicles.ts').Vehicle[]
+  vehicles: Vehicle[]
   orbs: Orb[]
   winner: number
   owner: number

@@ -73,6 +73,8 @@ export const gear = {
   },
 }
 export type Weapon = keyof typeof gear
+// SAFETY: gear is a fresh object literal with only string keys. Capture its keys before consumers can mutate it.
+export const weapons = Object.keys(gear) as readonly Weapon[]
 export function equip(kind: Weapon) {
   const { size, reserve } = gear[kind]
   return { kind, ammo: size, reserve }

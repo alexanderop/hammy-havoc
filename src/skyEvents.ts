@@ -1,3 +1,4 @@
+import { isMesh } from './mesh'
 import * as T from 'three'
 import { clamp, type State } from './arena'
 import { valleySites } from './valleySites'
@@ -147,7 +148,7 @@ export function skyEvents(scene: T.Scene, r: number) {
     const dark = v.event === 'eclipse' ? clamp(Math.min(age, 15 - age) * 0.8, 0, 1) : 0
     scene.environmentIntensity = daylight * (1 - 0.82 * dark)
     for (const { light, intensity } of lamps) light.intensity = intensity * (1 - 0.82 * dark)
-    if (sky instanceof T.Mesh)
+    if (isMesh(sky, T.MeshBasicMaterial))
       sky.material.color.setRGB(1 - dark * 0.9, 1 - dark * 0.84, 1 - dark * 0.61)
     headlights.forEach((g, i) => {
       const car = state.vehicles[i]

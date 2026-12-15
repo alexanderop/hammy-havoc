@@ -10,7 +10,7 @@ export class ShieldFeedback {
   private nextPulse = 0
   private nextVoice = 0
   private exposed = false
-  private stopSweep?: () => void
+  private stopSweep: (() => void) | undefined
 
   reset() {
     this.stopSweep?.()

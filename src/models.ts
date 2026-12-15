@@ -111,11 +111,12 @@ export function paws(color: string) {
   group.add(support, grip)
   // The field follows the glove geometry through reloads and changes of grip.
   const overlays: T.Mesh[] = []
+  const uniforms = { power: { value: 0 }, tint: { value: new T.Color() }, sweep: { value: -1 } }
   const field = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    uniforms: { power: { value: 0 }, tint: { value: new T.Color() }, sweep: { value: -1 } },
+    uniforms,
     vertexShader: `
       varying vec3 local;
       varying float rim;
@@ -322,9 +323,9 @@ export function paws(color: string) {
   }
   function shield(power: number, broken: boolean, sweep: number) {
     for (const overlay of overlays) overlay.visible = power > 0.01
-    field.uniforms.power.value = power
-    field.uniforms.sweep.value = sweep
-    field.uniforms.tint.value.set(broken ? '#ff633d' : sweep >= 0 ? '#5dffda' : '#42cbff')
+    uniforms.power.value = power
+    uniforms.sweep.value = sweep
+    uniforms.tint.value.set(broken ? '#ff633d' : sweep >= 0 ? '#5dffda' : '#42cbff')
   }
   return { group, support, grip, shield }
 }

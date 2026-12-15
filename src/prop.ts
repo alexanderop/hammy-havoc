@@ -168,7 +168,7 @@ export class Prop extends Plating {
     if (typeof asset === 'string') {
       const body = this.pbr(this.casing, hardware)
       if (this.hero) hardSurface(body)
-      if (this.light.pieces.length) this.light.lights(this.casing)
+      if (this.light.pieces.length > 0) this.light.lights(this.casing)
       detail(this.group, asset, this.casing, { shadows: !this.hero })
     } else this.group.add(asset)
     return {

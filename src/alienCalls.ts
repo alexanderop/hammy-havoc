@@ -62,8 +62,8 @@ export class AlienCalls {
         distance = len(delta)
       if (distance > 32) continue
       const offer = (priority: number, ...choices: Line[]) => {
-        const keys = choices.filter((key) => (this.last.get(key) ?? -Infinity) + 11000 < now)
-        if (!keys.length) return
+        const keys = choices.filter((key) => (this.last.get(key) ?? -Infinity) + 11_000 < now)
+        if (keys.length === 0) return
         const score = priority - distance * 0.045 - (this.lastSpeaker === a ? 1.3 : 0)
         if (best && best.score >= score) return
         const key = keys[Math.floor(Math.random() * keys.length)]
@@ -71,7 +71,10 @@ export class AlienCalls {
       }
       const first = !this.seen.has(a) && a.intent !== 'search'
       if (kind === 'skitter') {
-        if (a.intent === 'panic') leaderLost ? offer(10, 's6', 's7', 's10') : offer(8, 's7', 's11')
+        if (a.intent === 'panic') {
+          if (leaderLost) offer(10, 's6', 's7', 's10')
+          else offer(8, 's7', 's11')
+        }
         if (
           a.intent === 'evade' &&
           s.orbs.some((o) => o.kind !== 'bloom' && o.kind !== 'flux' && len(sub(a.p, o.p)) < 6)

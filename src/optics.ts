@@ -89,10 +89,11 @@ export function optics(aboard: boolean, renderer: T.WebGLRenderer) {
   const hdr = supportsHDR(renderer)
   const gl = renderer.getContext()
   // Some devices allow a floating-point scene buffer only without MSAA.
-  const multisample =
-    !hdr ||
-    (gl instanceof WebGL2RenderingContext &&
-      gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES).length > 0)
+  const sampleCounts: unknown =
+    hdr && gl instanceof WebGL2RenderingContext
+      ? gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)
+      : null
+  const multisample = !hdr || (sampleCounts instanceof Int32Array && sampleCounts.length > 0)
   const full = new T.WebGLRenderTarget(1, 1, {
     type: hdr ? T.HalfFloatType : T.UnsignedByteType,
     colorSpace: hdr ? T.LinearSRGBColorSpace : T.SRGBColorSpace,
@@ -147,9 +148,9 @@ export function optics(aboard: boolean, renderer: T.WebGLRenderer) {
       halo.setSize(Math.max(1, width >> 2), Math.max(1, height >> 2))
       texel.set(1 / width, 1 / height)
       clip.set(lens.near, lens.far)
-      finish.uniforms.focus.value = 2 / (height * lens.projectionMatrix.elements[5])
-      finish.uniforms.highRefresh.value = highRefresh
-      finish.uniforms.lowRes.value = (1 - scale) * 1.12
+      finish.uniforms['focus'].value = 2 / (height * lens.projectionMatrix.elements[5])
+      finish.uniforms['highRefresh'].value = highRefresh
+      finish.uniforms['lowRes'].value = (1 - scale) * 1.12
       renderer.setRenderTarget(full)
       if (prepared !== scene.environment) {
         // Include hidden equipment and effect variants in the scene pass.

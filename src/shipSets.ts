@@ -240,6 +240,7 @@ export function shell(room: T.Group, s: Shapes, l: Shapes, n: number) {
       for (let i = 0; i < 6; i++) l.box(k * (6.8 + i * 1.54), 9.65, -89.42, 0.92, 0.19, 0.09, gold)
     }
   }
+  return undefined
 }
 
 // The two halves of the hull terminate in separate pressure frames. The space
@@ -467,5 +468,5 @@ export function setEvents(scene: T.Scene) {
     }
     damage.update(c, camera, light)
   }
-  return { update, dispose: damage.dispose }
+  return { update, dispose: () => damage.dispose() }
 }

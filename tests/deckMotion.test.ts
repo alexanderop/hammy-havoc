@@ -13,7 +13,7 @@ function player(aboard = true) {
     map: 0,
     room: '',
     online: false,
-    campaign: aboard ? { mission: rescueId, stage: 0 } : undefined,
+    ...(aboard && { campaign: { mission: rescueId, stage: 0 } }),
   })
   const hero = game.state.players[0],
     control = game.inputs[0]

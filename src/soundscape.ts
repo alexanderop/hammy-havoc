@@ -30,7 +30,8 @@ const profiles = {
   impact: [175, 740, 0.05, 0.26, 0.79],
 } as const
 export type Cue = keyof typeof profiles
-export const cues = Object.keys(profiles) as Cue[]
+// SAFETY: profiles is a private literal whose own enumerable keys are exactly the cue names.
+export const cues = Object.keys(profiles) as readonly Cue[]
 
 export function renderCue(cue: Cue, rate: number) {
   const [base, ring, decay, duration, grit] = profiles[cue]
@@ -53,8 +54,8 @@ export function renderCue(cue: Cue, rate: number) {
   const rad = 2 * Math.PI
   for (let i = 0; i < out.length; i++) {
     const t = i / rate
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    const noise = seed / 2147483648 - 1
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0
+    const noise = seed / 2_147_483_648 - 1
     low += 0.032 * (noise - low)
     mid += 0.36 * (noise - mid)
     const attack = Math.min(1, t / (sweep ? 0.043 : 0.0012))

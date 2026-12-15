@@ -1,3 +1,4 @@
+import { isMesh } from './mesh'
 import * as T from 'three'
 import { assetMaterial } from './finish'
 import { loadArt, rangerGeometry } from './rangerAssets'
@@ -116,7 +117,7 @@ export function detail(
   // Keep the original draw visible until both levels are ready. A locker
   // preview or a whole match may be disposed before its download finishes.
   const mesh = fallback.getObjectByProperty('isMesh', true)
-  if (!(mesh instanceof T.Mesh)) throw new Error('Empty fallback for ' + name)
+  if (!isMesh(mesh)) throw new Error('Empty fallback for ' + name)
   let disposed = false
   const stop = () => {
     disposed = true

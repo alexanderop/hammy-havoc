@@ -207,8 +207,8 @@ export function kestrel() {
       craft.rotation.z = wingAngle(f) + 0.017 * Math.sin(t * 1.91) * idle
       const retract = smoothstep(height, 0.32, 4.2)
       for (const move of legs) move(retract, compression)
-      shadow.material.uniforms.height.value = height * 0.19
-      shadow.material.uniforms.impact.value = landing
+      shadow.material.uniforms['height'].value = height * 0.19
+      shadow.material.uniforms['impact'].value = landing
       shadow.position.y = 0.073 - height
       shadow.visible = height < 5
       for (const move of wings) move(v, t, throttle, lift, power)

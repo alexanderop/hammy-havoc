@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { fluxPreview } from '../src/fluxPistol'
 import { equipmentModel } from '../src/arsenal'
-import { bash, gear, type Weapon } from '../src/equipment'
+import { bash, gear, weapons } from '../src/equipment'
 import { bashMotion, pipMotion, pipPreview, pipSeat } from '../src/gearMotion'
 import { dispose } from '../src/sculpt'
 
@@ -42,17 +42,14 @@ describe('Pip animations', () => {
 })
 
 describe('weapon strikes', () => {
-  it.each(Object.keys(gear) as Weapon[])(
-    'winds up, reaches contact and settles before %s is usable again',
-    (kind) => {
-      const pose = (elapsed: number) => bashMotion(kind, bash.duration - elapsed)
-      expect(pose(0).swing).toBe(0)
-      expect(pose(0.06).swing).toBeLessThan(0)
-      expect(pose(bash.contact).drive).toBeCloseTo(1)
-      expect(pose(0.235).follow).toBeCloseTo(1)
-      expect(pose(bash.recover).swing).toBe(0)
-    },
-  )
+  it.each(weapons)('winds up, reaches contact and settles before %s is usable again', (kind) => {
+    const pose = (elapsed: number) => bashMotion(kind, bash.duration - elapsed)
+    expect(pose(0).swing).toBe(0)
+    expect(pose(0.06).swing).toBeLessThan(0)
+    expect(pose(bash.contact).drive).toBeCloseTo(1)
+    expect(pose(0.235).follow).toBeCloseTo(1)
+    expect(pose(bash.recover).swing).toBe(0)
+  })
 })
 
 it('drains each Starbloom petal in thirds and grows the fan back in sequence', () => {

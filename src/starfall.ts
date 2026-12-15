@@ -128,7 +128,7 @@ export class Starfall {
     const c = this.c
     const boss = this.state.players.find((p) => p.species === 'titan' && !p.dead)
     if (!boss) {
-      c.strike = undefined
+      delete c.strike
       return
     }
     if (!c.strike && c.roomTime >= this.nextLock && hero.p.z < -60) {
@@ -137,7 +137,7 @@ export class Starfall {
     }
     if (!c.strike || c.roomTime < c.strike.until) return
     const at = c.strike.center
-    c.strike = undefined
+    delete c.strike
     const blast: Shot = {
       strike: true,
       kind: 'pop',

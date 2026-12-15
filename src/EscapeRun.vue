@@ -127,7 +127,7 @@ function draw(now: number) {
         x: axis('KeyD', 'ArrowRight') - axis('KeyA', 'ArrowLeft'),
         y: axis('KeyW', 'ArrowUp') - axis('KeyS', 'ArrowDown'),
         fire: fire || keys.has('Space') || keys.has('KeyF') || touch,
-        target: pointer,
+        ...(pointer && { target: pointer }),
         roll,
       }
       let dt = Math.min(0.1, (now - last) / 1000)
@@ -176,8 +176,8 @@ function resize() {
 onMounted(() => {
   try {
     view = escapeView(canvas.value!, resize)
-  } catch (e) {
-    console.error(e)
+  } catch (error) {
+    console.error(error)
     emit('exit', 'Could not start the shuttle. Check that WebGL 2 is enabled.')
     return
   }

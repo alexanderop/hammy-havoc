@@ -5,7 +5,7 @@ import type { Block } from './arena'
 import { basinHeight, basinDepth } from './basinLayout'
 import { paint, randomSequence, texture } from './surface'
 
-const { PI, sin, cos, abs, max, min, hypot } = Math
+const { PI, sin, cos, abs, min, hypot } = Math
 const smooth = T.MathUtils.smoothstep
 
 // Interleaved tufts, stalks and flattened straw. This small, repeating detail
@@ -55,8 +55,8 @@ function ground(scene: T.Scene, canvas: CanvasRenderingContext2D, size: number, 
     turf.dispose()
   })
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.turf = { value: turf }
-    shader.uniforms.basinWidth = { value: size }
+    shader.uniforms['turf'] = { value: turf }
+    shader.uniforms['basinWidth'] = { value: size }
     shader.fragmentShader =
       'uniform sampler2D turf; uniform float basinWidth;\n' +
       shader.fragmentShader
@@ -91,10 +91,10 @@ function ground(scene: T.Scene, canvas: CanvasRenderingContext2D, size: number, 
   const segments = Math.ceil(size * 1.15)
   const geometry = new T.PlaneGeometry(width, size, Math.ceil(width * 1.15), segments)
   geometry.rotateX(-PI / 2)
-  const pos = geometry.attributes.position
+  const pos = geometry.attributes['position']
   for (let i = 0; i < pos.count; i++) {
     pos.setY(i, basinHeight(pos.getX(i), pos.getZ(i), radius))
-    geometry.attributes.uv.setX(i, 0.5 + pos.getX(i) / size)
+    geometry.attributes['uv'].setX(i, 0.5 + pos.getX(i) / size)
   }
   geometry.computeVertexNormals()
   const mesh = new T.Mesh(geometry, material)
@@ -153,7 +153,7 @@ function foliage(scene: T.Scene, radius: number) {
     })
     const wind = { value: 0 }
     leaves.onBeforeCompile = (shader) => {
-      shader.uniforms.wind = wind
+      shader.uniforms['wind'] = wind
       shader.vertexShader =
         'uniform float wind;\n' +
         shader.vertexShader.replace(
@@ -262,8 +262,15 @@ export function basinFloor(scene: T.Scene, blocks: Block[], radius: number): voi
   const { inner, outer } = basinRoads(radius)
   for (const sign of [-1, 1]) {
     const mirror = ({ x, z }: RoadPoint) => ({ x: x * sign, z: z * sign })
-    track(outer.map(mirror), 0.96, true)
-    track(inner.map(mirror), 0.9)
+    track(
+      outer.map((point) => mirror(point)),
+      0.96,
+      true,
+    )
+    track(
+      inner.map((point) => mirror(point)),
+      0.9,
+    )
   }
   track(
     Array.from({ length: depth * 4 + 1 }, (_, i) => {
@@ -351,7 +358,7 @@ export function basinFloor(scene: T.Scene, blocks: Block[], radius: number): voi
       }
     }
   }
-  for (let i = 0; i < 12000; i++) {
+  for (let i = 0; i < 12_000; i++) {
     const x = rand() * size - side,
       z = rand() * size - side
     const w = rand() ** 3 * 0.22 + 0.04

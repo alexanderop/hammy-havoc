@@ -233,7 +233,8 @@ describe('alien campaign', () => {
           })
           .sort((a, b) => Number(b.visible) - Number(a.visible) || a.r - b.r)
         const bypass = ship && [1, 2, 3].includes(c.stage)
-        const lock = relays.filter((_, n) => c.relays[n]).at(-1)
+        let lock: (typeof relays)[number] | undefined
+        for (const [index, relay] of relays.entries()) if (c.relays[index]) lock = relay
         const best = lock
             ? { d: sub(lock, eye), r: 0, visible: true }
             : bypass

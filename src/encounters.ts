@@ -4,7 +4,8 @@ import { basinHeight } from './basinLayout.ts'
 import { basin, coast } from './catalog.ts'
 import { arenaDepth, arenaRadius } from './roster.ts'
 
-export type Species = 'skitter' | 'wraith' | 'titan'
+export const species = ['skitter', 'wraith', 'titan'] as const
+export type Species = (typeof species)[number]
 type Stage = {
   name: string
   target: Point

@@ -61,9 +61,9 @@ export class Plating extends Sculpt {
   // Baked vertex colours keep each articulated section to one draw call.
   armor(parent: T.Object3D) {
     const mesh = this.pbr(parent, this.palette)
-    const surface = mesh.material.onBeforeCompile
+    const surface = mesh.material.onBeforeCompile.bind(mesh.material)
     mesh.material.onBeforeCompile = (shader, renderer) => {
-      surface.call(mesh.material, shader, renderer)
+      surface(shader, renderer)
       shader.vertexShader =
         'varying vec3 local;\n' +
         shader.vertexShader.replace(
@@ -94,7 +94,7 @@ export class Plating extends Sculpt {
 // the visor with the viewer, even in the transparent locker scene.
 export function visor(parent: T.Group, sealed = false) {
   const shape = new T.PlaneGeometry(1, 1, 40, 14)
-  const pos = shape.attributes.position
+  const pos = shape.attributes['position']
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i) * 2,
       v = pos.getY(i) * 2
@@ -112,7 +112,7 @@ export function visor(parent: T.Group, sealed = false) {
     // Keep the reflection continuous across the angular jaw cutout.
     if (sealed) {
       const tilt = v * 0.315
-      shape.attributes.normal.setXYZ(
+      shape.attributes['normal'].setXYZ(
         i,
         Math.sin(a) * Math.cos(tilt),
         Math.sin(tilt),

@@ -42,7 +42,7 @@ export class Shapes {
       geo.applyMatrix4(mesh.matrix)
       const color = mesh.material.color
       if (palette) bakeFinish(geo, color, palette['#' + color.getHexString()] ?? fallback)
-      const colors = new Float32Array(geo.attributes.position.count * 3)
+      const colors = new Float32Array(geo.attributes['position'].count * 3)
       for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i)
       geo.setAttribute('color', new T.BufferAttribute(colors, 3))
       geo.deleteAttribute('uv')

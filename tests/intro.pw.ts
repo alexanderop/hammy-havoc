@@ -16,12 +16,12 @@ test('Starfall plays a captioned film before combat and only once per run', asyn
   await expect(objective).toHaveCount(0)
   await video.evaluate((el: HTMLVideoElement) => (el.currentTime = el.duration - 0.55))
   await page.getByRole('button', { name: 'Resume intro' }).click()
-  await expect(objective).toContainText('Airlock', { timeout: 18000 })
+  await expect(objective).toContainText('Airlock', { timeout: 18_000 })
   await expect(video).toHaveCount(0)
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('button', { name: 'Save and leave' }).click()
   await page.goto('/?campaign')
-  await expect(objective).toContainText('Airlock', { timeout: 18000 })
+  await expect(objective).toContainText('Airlock', { timeout: 18_000 })
   await expect(video).toHaveCount(0)
 })
 test('replaying the muted campaign intro preserves the saved mission', async ({ page }) => {
@@ -36,11 +36,14 @@ test('replaying the muted campaign intro preserves the saved mission', async ({ 
   await page.getByRole('button', { name: 'Skip intro' }).click()
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   expect(
-    await page.evaluate(() => [localStorage.starfallRoom, localStorage.starfallKills]),
+    await page.evaluate(() => [
+      localStorage.getItem('starfallRoom'),
+      localStorage.getItem('starfallKills'),
+    ]),
   ).toEqual(['3', '12'])
 })
 test('campaign still starts if the film cannot load', async ({ page }) => {
   await page.route('**/film/starfall.mp4', (route) => route.abort())
   await page.goto('/?campaign')
-  await expect(page.getByLabel('Campaign objective')).toContainText('Airlock', { timeout: 18000 })
+  await expect(page.getByLabel('Campaign objective')).toContainText('Airlock', { timeout: 18_000 })
 })

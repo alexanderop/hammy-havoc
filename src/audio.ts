@@ -4,7 +4,7 @@ let engine: AudioContext | undefined
 let output: DynamicsCompressorNode
 const bank = new Map<Cue, AudioBuffer>()
 function context() {
-  if (localStorage.silent === 'true' || !window.AudioContext) return
+  if (localStorage.getItem('silent') === 'true' || !window.AudioContext) return
   if (!engine) {
     engine = new AudioContext({ latencyHint: 'interactive' })
     output = engine.createDynamicsCompressor()
@@ -129,7 +129,12 @@ export const calls = [
 ]
 const clips = new Map<string, Promise<AudioBuffer | undefined>>()
 let speaking:
-  | { source: AudioBufferSourceNode; gain: GainNode; start: number; stereo?: StereoPannerNode }
+  | {
+      source: AudioBufferSourceNode
+      gain: GainNode
+      start: number
+      stereo: StereoPannerNode | undefined
+    }
   | undefined
 export function trackVoice({ pan, volume }: { pan: number; volume: number }) {
   if (!speaking?.stereo || !engine) return
@@ -138,6 +143,7 @@ export function trackVoice({ pan, volume }: { pan: number; volume: number }) {
 }
 export function voiceTime() {
   if (speaking && engine?.state === 'running') return engine.currentTime - speaking.start
+  return undefined
 }
 let request = 0
 
@@ -166,7 +172,7 @@ export function prepareRadio(id: number) {
 
 export function preparePilot() {
   const ctx = context()
-  if (ctx && localStorage.announcer !== 'off')
+  if (ctx && localStorage.getItem('announcer') !== 'off')
     for (const clip of ['breach', 'hurt', 'critical', 'safe']) void loadClip(ctx, 'pilot-' + clip)
 }
 
@@ -197,7 +203,7 @@ export function shieldSweep(fraction: number, duration: number) {
 }
 
 export function prepareAnnouncer() {
-  if (localStorage.announcer === 'off') return
+  if (localStorage.getItem('announcer') === 'off') return
   const ctx = context()
   if (ctx) for (const name of calls) void loadClip(ctx, name)
 }
@@ -218,7 +224,7 @@ export async function announce(
   alien?: { pan: number; volume: number },
 ) {
   stopAnnouncer()
-  if (!radio && !alien && localStorage.announcer === 'off') return finished?.()
+  if (!radio && !alien && localStorage.getItem('announcer') === 'off') return finished?.()
   const ctx = context()
   if (!ctx) return finished?.()
   const token = request
@@ -236,11 +242,15 @@ export async function announce(
     gain.connect(stereo).connect(output)
   } else gain.connect(output)
   speaking = { source, gain, stereo, start: ctx.currentTime }
-  source.onended = () => {
-    if (speaking?.source !== source) return
-    speaking = undefined
-    finished?.()
-  }
+  source.addEventListener(
+    'ended',
+    () => {
+      if (speaking?.source !== source) return
+      speaking = undefined
+      finished?.()
+    },
+    { once: true },
+  )
   source.start()
 }
 
@@ -323,7 +333,7 @@ export function motor(aircraft = false) {
 // All three stems share one transport. Fade layers as the encounter changes,
 // so opening a hatch never cuts a beat or restarts the phrase.
 export function starfallMusic() {
-  if (localStorage.starfallMusic === 'off') return
+  if (localStorage.getItem('starfallMusic') === 'off') return
   const ctx = context()
   if (!ctx) return
   const master = ctx.createGain()

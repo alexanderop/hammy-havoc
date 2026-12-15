@@ -9,8 +9,12 @@ import { wildlife, tickWildlife, tickTractor } from './wildlife.ts'
 
 type EventKind = 'gravity' | 'meteors' | 'eclipse' | 'sand' | 'tornado' | ''
 
+type ValleyEvents = { event: EventKind; supplies: { p: Point; until: number }[] }
+
 export function newValley(r: number, count: number, invasion = false) {
+  const events: ValleyEvents = { event: '', supplies: [] }
   return {
+    ...events,
     clock: 0,
     message: '',
     until: 0,
@@ -19,13 +23,11 @@ export function newValley(r: number, count: number, invasion = false) {
     wave: invasion ? newWave(r) : [],
     wild: wildlife(r),
     chompTaken: false,
-    event: '' as EventKind,
     start: -100,
     side: 1,
     passports: Array.from({ length: count }, passport),
     robot: { ...deliveryPath(r)[0], y: 0 },
-    supplies: [] as { p: Point; until: number }[],
-    broken: Array<number>(6).fill(0),
+    broken: Array.from({ length: 6 }, () => 0),
     vending: 0,
     wreck: 0,
     sky: [0, 0],
@@ -52,7 +54,7 @@ function startHerd(s: State, v: Valley) {
     const chase = s.vehicles.findIndex(
       (a) => a.kind === 'buggy' && !a.wait && near(a.p, center, 26),
     )
-    if (chase < 0 && !s.players.some((p) => !p.dead && near(p.p, center, 21))) continue
+    if (chase === -1 && !s.players.some((p) => !p.dead && near(p.p, center, 21))) continue
     v.herd = { start: v.clock, side, chase }
     broadcast(v, 'Please yield to prehistoric traffic!')
     break
@@ -63,7 +65,7 @@ export function tickValley(s: State, inputs: Input[], blocks: Block[], mode: num
   const v = s.valley
   if (!v) return
   v.clock += dt
-  if (v.wave.length) tickWave(s)
+  if (v.wave.length > 0) tickWave(s)
   weather(s, v, mode, dt)
   attractions(s, v, blocks, inputs, dt)
   startHerd(s, v)
@@ -177,7 +179,8 @@ export function attraction(s: State, p: State['players'][number]) {
   if (close(sites.gas) && v.clock >= v.vending)
     return { key: 'gas', label: 'Vending machine · Refill', i: 0 }
   const drop = v.supplies.findIndex((d) => close(d.p))
-  if (drop >= 0) return { key: 'supply', label: 'Claim supply crate', i: drop }
+  if (drop !== -1) return { key: 'supply', label: 'Claim supply crate', i: drop }
+  return undefined
 }
 function moveLift(s: State, v: Valley, blocks: Block[], dt: number) {
   const { mine } = valleySites(s.radius)
@@ -202,7 +205,7 @@ function attractions(s: State, v: Valley, blocks: Block[], inputs: Input[], dt: 
   const sites = valleySites(s.radius)
   moveLift(s, v, blocks, dt)
   delivery(s, v, dt)
-  while (v.supplies.length && v.supplies[0].until < v.clock) v.supplies.shift()
+  while (v.supplies.length > 0 && v.supplies[0].until < v.clock) v.supplies.shift()
   for (const [i, sign] of sites.signs.entries()) {
     if (
       v.broken[i] <= v.clock &&

@@ -13,7 +13,7 @@ describe('frame timing', () => {
     meter.reset()
     expect(meter.sample(9000)).toBeUndefined()
     for (let i = 1; i < targetFps; i++) meter.sample(9000 + i * frameBudget)
-    expect(meter.sample(10000)?.fps).toBe(120)
+    expect(meter.sample(10_000)?.fps).toBe(120)
   })
 
   it('catches a slow window even when the average exceeds 120 FPS', () => {

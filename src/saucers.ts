@@ -46,6 +46,7 @@ export function saucerRay(wave: Wave | undefined, origin: Point, dir: Point, lim
     limit = along
   }
   if (result) return { target: result, distance: limit }
+  return undefined
 }
 export function tagSaucer(s: State, p: Pilot, target: Wave[number], damage: number) {
   target.hp = Math.max(0, target.hp - damage)

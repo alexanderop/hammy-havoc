@@ -13,7 +13,7 @@ import { add, pt, trace, type State, type Point, type Block } from './arena'
 import { footfall } from './footfall'
 import { Motion } from './motion'
 import { paint, texture } from './surface'
-import { missions, type Species } from './encounters'
+import { missions, species, type Species } from './encounters'
 
 function plasma() {
   const group = new T.Group()
@@ -108,7 +108,7 @@ function pulseMesh(scene: T.Scene, blocks: Block[]) {
       warned = false
     }
     const radius = age < 0 ? 1.65 + 0.37 * Math.sin(21 * age) : age * pulseSpeed
-    const pos = geometry.attributes.position
+    const pos = geometry.attributes['position']
     for (let j = 0; j <= 1; j++)
       for (let n = 0; n <= segments; n++) {
         const angle = (n * 2 * Math.PI) / segments,
@@ -156,7 +156,7 @@ export class CampaignView {
   ) {
     // Allocate each species up to its largest simultaneous squad once.
     // Hidden reserves stay in the scene for disposal at match exit.
-    for (const kind of Object.keys(this.reserves) as Species[]) {
+    for (const kind of species) {
       const count = Math.max(
         ...missions[mission].stages.map(
           (stage) => stage.enemies.filter((enemy) => enemy.kind === kind).length,

@@ -1,3 +1,4 @@
+import { isMesh } from './mesh'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -54,7 +55,7 @@ export function rangerGeometry(part: T.Object3D, paint?: string) {
   const pieces: T.BufferGeometry[] = []
   part.updateWorldMatrix(true, true)
   part.traverse((node) => {
-    if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
+    if (!isMesh(node, T.MeshStandardMaterial)) return
     const mat = node.material
     const base = paint && mat.name === 'Suit paint' ? new T.Color(paint) : mat.color
     const light = mat.emissive.clone().multiplyScalar(mat.emissiveIntensity)
@@ -77,4 +78,5 @@ export function rangerGeometry(part: T.Object3D, paint?: string) {
 export function rangerPart(name: Part, paint?: string) {
   const part = source?.getObjectByName(name)
   if (part) return new T.Mesh(rangerGeometry(part, paint), assetMaterial())
+  return undefined
 }

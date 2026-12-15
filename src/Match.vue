@@ -26,6 +26,7 @@ import FlagHud from './FlagHud.vue'
 import { teams, teamColors, won } from './flags'
 import { nearbyTerminal } from './basinSystems'
 import { simulationHz } from './performance'
+import { parseRoomMessage } from './roomProtocol'
 import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
 import ZoomSight from './ZoomSight.vue'
@@ -199,7 +200,7 @@ function tap(code: string) {
   if (ride.value && (code === 'KeyV' || code === 'KeyZ')) return
   if (code === 'KeyV') {
     first.value = !first.value
-    localStorage.firstPerson = String(first.value)
+    localStorage.setItem('firstPerson', String(first.value))
   } else if (code === 'KeyZ') toggleZoom.value = !toggleZoom.value
   else pending.add(code)
 }
@@ -261,7 +262,7 @@ function radio(now: number) {
     // A cold shader compile can outlast the first subtitle. Keep the radio
     // channel until decode completes, with a fallback for a stalled fetch.
     lineStart = performance.now()
-    lineEnd = lineStart + 10000
+    lineEnd = lineStart + 10_000
     tone(1120, 0.1, 1570, 0.042)
     void announce('line' + next.id, undefined, true).then(() => {
       if (comms.value === next) {
@@ -277,7 +278,7 @@ const jetStatus = computed(() => {
   const pilot = me.value
   if (touch && pilot && pilot.v.y > 0 && !pilot.dead && !pilot.jetLocked && !pilot.jet)
     return 'Hold to fly'
-  if (!pilot?.jetLocked || pilot.dead) return
+  if (!pilot?.jetLocked || pilot.dead) return undefined
   if (pilot.fuel === 100) return touch ? 'Release Fly' : 'Release Space'
   if (pilot.fuel === 0 || pilot.v.y !== 0) return 'Land to refuel'
   const remaining = refillSeconds * (1 - pilot.fuel / 100)
@@ -286,7 +287,7 @@ const jetStatus = computed(() => {
 const chomp = computed(() => {
   const boss = state.value?.chomp,
     local = me.value
-  if (!boss || !local || local.dead || Math.hypot(local.p.x, local.p.z) > 40) return
+  if (!boss || !local || local.dead || Math.hypot(local.p.x, local.p.z) > 40) return undefined
   return boss
 })
 const eggDanger = computed(
@@ -402,7 +403,8 @@ function blur() {
 function down(e: PointerEvent) {
   if (!live()) return
   if (e.pointerType === 'touch') {
-    const target = e.currentTarget as HTMLElement
+    const target = e.currentTarget
+    if (!(target instanceof HTMLElement)) return
     target.setPointerCapture(e.pointerId)
     let x = e.clientX,
       y = e.clientY
@@ -428,7 +430,8 @@ function down(e: PointerEvent) {
   }
 }
 function moveStick(e: PointerEvent) {
-  const target = e.currentTarget as HTMLElement
+  const target = e.currentTarget
+  if (!(target instanceof HTMLElement)) return
   if (e.type === 'pointerdown') target.setPointerCapture(e.pointerId)
   if (!target.hasPointerCapture(e.pointerId)) return
   const b = target.getBoundingClientRect()
@@ -438,10 +441,11 @@ function moveStick(e: PointerEvent) {
   }
 }
 function touchKey(e: PointerEvent, key: string) {
-  const target = e.currentTarget as HTMLElement
+  const target = e.currentTarget
+  if (!(target instanceof HTMLElement)) return
   target.setPointerCapture(e.pointerId)
   press(key)
-  target.onlostpointercapture = () => keys.delete(key)
+  target.addEventListener('lostpointercapture', () => keys.delete(key), { once: true })
 }
 function up(e: PointerEvent) {
   if (e.pointerType !== 'touch') {
@@ -549,7 +553,8 @@ function update(now: number) {
   if (current) {
     const playing = enemyCall.value
     const busy =
-      !!comms.value || (!aboard.value && now < knockoutUntil && localStorage.announcer !== 'off')
+      !!comms.value ||
+      (!aboard.value && now < knockoutUntil && localStorage.getItem('announcer') !== 'off')
     if (
       playing &&
       (busy ||
@@ -661,12 +666,14 @@ function update(now: number) {
   }
   state.value = {
     ...snapshot,
-    campaign: current ? { ...current } : undefined,
-    valley: snapshot.valley && {
-      ...snapshot.valley,
-      passports: snapshot.valley.passports.map((p) => ({ ...p })),
-    },
-    chomp: snapshot.chomp && { ...snapshot.chomp },
+    ...(current && { campaign: { ...current } }),
+    ...(snapshot.valley && {
+      valley: {
+        ...snapshot.valley,
+        passports: snapshot.valley.passports.map((p) => ({ ...p })),
+      },
+    }),
+    ...(snapshot.chomp && { chomp: { ...snapshot.chomp } }),
     vehicles: snapshot.vehicles.map((v) => ({ ...v, airframe: v.airframe && { ...v.airframe } })),
     players: snapshot.players.map((p) => ({ ...p })),
   }
@@ -707,9 +714,9 @@ function begin(data: State) {
   control.yaw = data.players[id.value].yaw
   first.value = aboard.value
     ? true
-    : localStorage.firstPerson === undefined
+    : localStorage.getItem('firstPerson') === null
       ? !!data.campaign || coastal.value || canyon.value
-      : localStorage.firstPerson === 'true'
+      : localStorage.getItem('firstPerson') === 'true'
   control.pitch = data.campaign ? -0.06 : coastal.value && first.value ? -0.095 : -0.1
   environment = ambience(coastal.value, aboard.value)
   preparePilot()
@@ -729,7 +736,7 @@ async function copyCode() {
 }
 const timeout = setTimeout(() => {
   if (!view) emit('exit', 'Connection timed out. Check that the arena server is running.')
-}, 12000)
+}, 12_000)
 onMounted(() => {
   window.addEventListener('mousedown', buttons)
   window.addEventListener('mouseup', buttons)
@@ -748,10 +755,17 @@ onMounted(() => {
   socket = new WebSocket(
     (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena',
   )
-  socket.onopen = () => socket?.send(JSON.stringify(props.config))
-  socket.onmessage = (event) => {
-    const msg = JSON.parse(event.data)
-    if (msg.options) {
+  socket.addEventListener('open', () => socket?.send(JSON.stringify(props.config)), { once: true })
+  socket.addEventListener('message', (event) => {
+    const msg = parseRoomMessage(
+      event.data,
+      snapshot ? { id: id.value, options: options.value } : undefined,
+    )
+    if (!msg) {
+      socket?.close(4003, 'Invalid game message.')
+      return
+    }
+    if ('options' in msg) {
       options.value = msg.options
       id.value = msg.id
       begin(msg.state)
@@ -763,10 +777,10 @@ onMounted(() => {
       snapshot = msg.state
       if (!document.hidden) shots.push(...msg.shots)
     }
-  }
-  socket.onclose = (e) => {
+  })
+  socket.addEventListener('close', (e) => {
     if (!disposed && !done.value) emit('exit', e.reason || 'Disconnected from the arena server.')
-  }
+  })
 })
 onUnmounted(() => {
   disposed = true

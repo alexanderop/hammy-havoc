@@ -6,7 +6,7 @@ import { frameReport } from './frameReport'
 
 // Normal display mode reports the panel's cadence. The regression gate removes
 // vsync and waits for GPU completion to measure the game's actual headroom.
-const display = process.env.FPS_DISPLAY === '1'
+const display = process.env['FPS_DISPLAY'] === '1'
 test.use({
   viewport: { width: 1440, height: 900 },
   deviceScaleFactor: 2,
@@ -36,7 +36,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
     const start = flight ? 'Launch shuttle' : scene === 'Starfall' ? 'Campaign' : 'Start Match'
     await page.getByRole('button', { name: start, exact: true }).click()
     if (scene === 'Starfall') await page.getByRole('button', { name: 'Skip intro' }).click()
-    await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15000 })
+    await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15_000 })
     if (ctf) {
       await expect(page.getByLabel('Capture the Flag')).toBeVisible()
       await page.keyboard.down('w')
@@ -48,7 +48,9 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
       await expect(page.getByLabel('Vehicle', { exact: true })).toBeVisible()
     }
     const info = await canvas.evaluate((node) => {
-      const gl = (node as HTMLCanvasElement).getContext('webgl2')!
+      if (!(node instanceof HTMLCanvasElement)) throw new TypeError('Expected a canvas')
+      const gl = node.getContext('webgl2')
+      if (!gl) throw new Error('WebGL 2 is unavailable')
       const ext = gl.getExtension('WEBGL_debug_renderer_info')
       return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
     })
@@ -60,7 +62,9 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
     await page.waitForTimeout(2500)
     const result = await canvas.evaluate(
       async (node, { display, flight, course, sectorLength, frameBudget }) => {
-        const gl = (node as HTMLCanvasElement).getContext('webgl2')!
+        if (!(node instanceof HTMLCanvasElement)) throw new TypeError('Expected a canvas')
+        const gl = node.getContext('webgl2')
+        if (!gl) throw new Error('WebGL 2 is unavailable')
         const pixel = new Uint8Array(4)
         const times: number[] = []
         const slow: string[] = []
@@ -68,9 +72,9 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
         let rendered = false
         // Three clears before rendering each scene. A paused game or an
         // unrelated animation callback cannot count as a completed frame.
-        const clear = gl.clear
+        const clear = gl.clear.bind(gl)
         gl.clear = (mask) => {
-          clear.call(gl, mask)
+          clear(mask)
           rendered = true
         }
         const progress = document.querySelector<HTMLElement>('.flight .progress i')
@@ -93,11 +97,11 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
               [5000, 'ArrowLeft', false],
             ]
         try {
-          while (times.length === 0 || times[times.length - 1] - start < 6000) {
+          while ((times.at(-1) ?? start) - start < 6000) {
             const stamp = await new Promise<number>((resolve) => requestAnimationFrame(resolve))
             if (gl.isContextLost() || document.hidden || !node.isConnected)
               throw new Error('Match interrupted')
-            if (times.length && performance.now() - times.at(-1)! > 1000)
+            if (times.length > 0 && performance.now() - times.at(-1)! > 1000)
               throw new Error('No game frame for one second')
             if (rendered) {
               // Read only in the uncapped test. Queuing draws without waiting
@@ -116,7 +120,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
             }
             // Steer the shuttle through the rings using the visible progress bar.
             if (progress) {
-              const distance = (parseFloat(progress.style.width) * 3 * sectorLength) / 100
+              const distance = (Number.parseFloat(progress.style.width) * 3 * sectorLength) / 100
               const gate = course.find((g) => g.at > distance)
               if (gate && previousGate !== gate.at) {
                 previousGate = gate.at
@@ -129,7 +133,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
                 )
               }
             }
-            while (start && actions.length && actions[0][0] <= performance.now() - start) {
+            while (start && actions.length > 0 && actions[0][0] <= performance.now() - start) {
               const [, code, down] = actions.shift()!
               window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
             }

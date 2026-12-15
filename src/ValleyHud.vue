@@ -8,10 +8,10 @@ const props = defineProps<{
   state: State
   me: Pilot
   busy: boolean
-  waypoint?: { name: string; p: Point }
+  waypoint: { name: string; p: Point } | undefined
 }>()
 const bearing = computed(() => {
-  if (!props.waypoint) return
+  if (!props.waypoint) return undefined
   const { name, p } = props.waypoint,
     { p: here, yaw } = props.me
   const x = p.x - here.x,
@@ -38,7 +38,7 @@ watch(
 watch(
   () => valley.value.serial,
   () => {
-    if (!props.busy && caption.value && localStorage.announcer !== 'off')
+    if (!props.busy && caption.value && localStorage.getItem('announcer') !== 'off')
       tone(520, 0.27, 970, 0.052, 'triangle')
   },
 )

@@ -30,6 +30,9 @@ export const hull = 120
 export const carrierHP = 28
 export const aimRadius = (t: Target) => (t.slot === 0 ? 4.7 : 4)
 const dist = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y)
+const steer = (target: number | undefined, p: number, key: number) =>
+  target === undefined ? key : clamp((target - p) * 0.46, -1, 1)
+
 export class Escape {
   x = 0
   y = 0
@@ -52,8 +55,8 @@ export class Escape {
   retries = 0
   targets: Target[] = []
   shots: Incoming[] = []
-  beam?: XY & { distance: number; hit: boolean }
-  burst?: XY & { distance: number; time: number; boss: boolean }
+  beam: (XY & { distance: number; hit: boolean }) | undefined
+  burst: (XY & { distance: number; time: number; boss: boolean }) | undefined
   private checkpoint = { rings: 0, kills: 0 }
   private originTime = 0
   private nextGate = 0
@@ -153,7 +156,7 @@ export class Escape {
             distance: a.distance,
           })
         }
-        a.aim = undefined
+        delete a.aim
         a.cooldown = i ? 3.75 : a.hp > carrierHP / 2 ? 2.45 : 1.75
       }
     }
@@ -165,8 +168,6 @@ export class Escape {
       this.cleared += dt
       return
     }
-    const steer = (target: number | undefined, p: number, key: number) =>
-      target === undefined ? key : clamp((target - p) * 0.46, -1, 1)
     this.cooldownRoll = Math.max(0, this.cooldownRoll - dt)
     this.roll = Math.max(0, this.roll - dt)
     if (input.roll && !this.cooldownRoll) {
@@ -215,15 +216,13 @@ export class Escape {
       this.beam = t
         ? { x: t.x, y: t.y, distance: t.distance, hit: true }
         : { x: this.x, y: this.y, distance: 125, hit: false }
-      if (t) {
-        if (--t.hp === 0) {
-          this.kills++
-          this.burst = { x: t.x, y: t.y, distance: t.distance, time: this.time, boss: !t.slot }
-          if (!t.slot) {
-            this.cleared = dt
-            this.shots = []
-            this.beam = undefined
-          }
+      if (t && --t.hp === 0) {
+        this.kills++
+        this.burst = { x: t.x, y: t.y, distance: t.distance, time: this.time, boss: !t.slot }
+        if (!t.slot) {
+          this.cleared = dt
+          this.shots = []
+          this.beam = undefined
         }
       }
     }

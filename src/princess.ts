@@ -132,7 +132,7 @@ export function princess() {
     const urgent = speech?.id === 3 || speech?.id === 5
     const blink = (time + 0.36) % 2.94
     const shut = Math.max(0, 1 - Math.abs(blink - 1.42) / 0.114)
-    mask.material.uniforms.blink.value = 1 - 0.96 * Math.min(1, shut * 1.52)
+    mask.material.uniforms['blink'].value = 1 - 0.96 * Math.min(1, shut * 1.52)
     const nod = Math.sin(t * 5.4) * 0.033 + open * 0.057
     body.position.y = 0.019 * Math.sin(time * 3.4)
     head.rotation.set(

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { finishMaterial, ink, Sculpt, type XYZ } from './sculpt'
+import { type Sculpt, finishMaterial, ink, type XYZ } from './sculpt'
 
 // Paint directly in the curved cheek surface's coordinates. The unused corner
 // holds the eye artwork so blinking never stretches the fur or cheek markings.
@@ -10,6 +10,7 @@ function paintFace(detail: number, talking: boolean) {
   ctx.scale(canvas.width / 1000, canvas.height / 1000)
   function fill(path: string, color: string) {
     ctx.fillStyle = color
+    // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- CanvasRenderingContext2D.fill draws a Path2D.
     ctx.fill(new Path2D(path))
   }
   function oval(x: number, y: number, rx: number, ry: number, color: string | CanvasGradient) {
@@ -82,6 +83,13 @@ function paintFace(detail: number, talking: boolean) {
   return texture
 }
 
+const edge = (width: number, depth: number): XYZ[] =>
+  Array.from({ length: 44 }, (_, i) => {
+    const t = (i * Math.PI) / 22,
+      y = Math.sin(t)
+    return [Math.cos(t) * width * (1 - 0.2 * y), 0.495 * y - 0.063, depth]
+  })
+
 export function face(head: T.Group, s: Sculpt, color: string, lining: string, talking = false) {
   const paint = paintFace(s.detail, talking)
   const surface = new T.SphereGeometry(
@@ -91,13 +99,13 @@ export function face(head: T.Group, s: Sculpt, color: string, lining: string, ta
     0,
     Math.PI,
   )
-  const pos = surface.attributes.position
+  const pos = surface.attributes['position']
   // The round cap projects forward from the hood, with a wider lower cheek.
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
       y = pos.getY(i),
       z = pos.getZ(i)
-    surface.attributes.uv.setXY(i, 0.5 + x * 0.34, 0.376 + y * 0.352)
+    surface.attributes['uv'].setXY(i, 0.5 + x * 0.34, 0.376 + y * 0.352)
     pos.setXYZ(i, x * 0.646 * (1 - y * 0.2), y * 0.495 - 0.063, -0.493 - 0.326 * z)
   }
   // Reflection in Z flips winding.
@@ -110,12 +118,6 @@ export function face(head: T.Group, s: Sculpt, color: string, lining: string, ta
   surface.computeVertexNormals()
   const mesh = new T.Mesh(surface, finishMaterial(0, paint))
   head.add(mesh)
-  const edge = (width: number, depth: number): XYZ[] =>
-    Array.from({ length: 44 }, (_, i) => {
-      const t = (i * Math.PI) / 22,
-        y = Math.sin(t)
-      return [Math.cos(t) * width * (1 - 0.2 * y), 0.495 * y - 0.063, depth]
-    })
   s.stroke(edge(0.651, -0.475), 0.076, color, 0.076, true)
   s.stroke(edge(0.638, -0.478), 0.023, lining, 0.023, true)
   s.oval(0, -0.116, -0.826, 0.052, 0.034, 0.025, '#ed765e', -0.43, 16)

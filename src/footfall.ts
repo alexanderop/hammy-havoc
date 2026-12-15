@@ -42,8 +42,8 @@ export function footfall() {
         y = Math.max(y, b.h + 0.027)
     }
     mesh.position.set(p.p.x, y, p.p.z)
-    mesh.material.uniforms.height.value = Math.max(0, p.p.y - y + 0.109)
-    mesh.material.uniforms.impact.value = m.landing
+    mesh.material.uniforms['height'].value = Math.max(0, p.p.y - y + 0.109)
+    mesh.material.uniforms['impact'].value = m.landing
   }
   return { mesh, place }
 }

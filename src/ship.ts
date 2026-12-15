@@ -1,3 +1,4 @@
+import { isMesh } from './mesh'
 import { detail } from './detail'
 import { cabinSky } from './orbitSky'
 import { impactTime } from './hullDamage'
@@ -26,7 +27,6 @@ const sides = [-1, 1]
 const navy = '#101925',
   metal = '#38495e',
   rim = '#627b91',
-  white = '#c2dae8',
   gold = '#fd9c40',
   black = '#070e1c',
   cyan = '#70f7ff'
@@ -85,7 +85,7 @@ function plating(scene: T.Group, n: number, center: number, blocks: Block[]) {
         c.fillRect(x + 0.98 + j * 0.13, z + 0.16, 0.07, 0.27)
       }
     }
-  for (let i = 0; i < 42000; i++) {
+  for (let i = 0; i < 42_000; i++) {
     c.fillStyle = i % 2 ? '#acc1ce19' : '#050c2522'
     c.fillRect(rand() * 24 - 12, rand() * 30 - 15, 0.016 + rand() ** 5 * 0.21, 0.014)
   }
@@ -480,8 +480,7 @@ export function flightDeck(scene: T.Scene, blocks: Block[]) {
     for (const door of pair)
       door.traverse((mesh) => {
         mesh.layers.enable(2)
-        if (mesh instanceof T.Mesh && mesh.material instanceof T.MeshPhongMaterial)
-          hull.finish(mesh)
+        if (isMesh(mesh, T.MeshPhongMaterial)) hull.finish(mesh)
       })
   let last = -1,
     unlocked = false

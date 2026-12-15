@@ -172,7 +172,7 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
     const light = (0.7 + rand() * 0.38) * (tile === 1 ? 0.7 : 1)
     for (let i = 0; i < (tile === 2 ? 1 : 2); i++) {
       const g = new T.PlaneGeometry(w, h)
-      const uv = g.attributes.uv,
+      const uv = g.attributes['uv'],
         colors = []
       for (let j = 0; j < 4; j++) {
         uv.setXY(
@@ -217,7 +217,7 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
       colors.push(l * (moss ? 0.31 : 0.97), l * (moss ? 0.53 : 1), l * (moss ? 0.16 : 1.04))
     }
     g.computeVertexNormals()
-    const n = g.attributes.normal
+    const n = g.attributes['normal']
     const rounded = new T.Vector3(),
       face = new T.Vector3()
     for (let i = 0; i < p.count; i++) {

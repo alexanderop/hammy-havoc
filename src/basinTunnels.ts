@@ -37,7 +37,7 @@ const profile = [
 
 export function basinTunnels(scene: T.Scene, blocks: Block[]): void {
   const arches = blocks.filter((b) => b.kind === 'arch')
-  if (!arches.length) return
+  if (arches.length === 0) return
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = []

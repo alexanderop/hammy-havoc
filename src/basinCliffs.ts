@@ -103,7 +103,7 @@ class StoneBatch {
     }
   }
   place(scene: T.Scene, material: T.MeshPhongMaterial, cast: boolean) {
-    if (!this.indices.length) return
+    if (this.indices.length === 0) return
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
@@ -163,7 +163,7 @@ const rubble = [
 ]
 
 export function basinCliffs(scene: T.Scene, blocks: Block[], radius: number): void {
-  const rand = randomSequence(11957)
+  const rand = randomSequence(11_957)
   const material = sandstone()
   const scale = radius / 64,
     stretch = basinDepth(radius) / radius
@@ -188,7 +188,7 @@ export function basinCliffs(scene: T.Scene, blocks: Block[], radius: number): vo
     const rotation = cover ? 0 : phase
     const drift = cover ? 0 : rand() * 0.27 - 0.135
     const power = cover ? 3.66 + 1.48 * rand() : small ? 2.4 : 3.2
-    const relief = min(1.0, 7 / max(w, d))
+    const relief = min(1, 7 / max(w, d))
     for (const [t, r, ao] of profile) {
       for (let j = 0; j < n; j++) {
         const a = (j * tau) / n

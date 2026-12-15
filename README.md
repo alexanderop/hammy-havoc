@@ -8,7 +8,7 @@ Three.js and Vue arena game with one customizable Reef Ranger, five arenas, four
 
 The GitHub Pages edition includes all five arenas with bots, the campaign and the Locker. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
 
-Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
+Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScript rules. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
 - Cycle Ranger colors with the arrows or click the portrait to open the Locker. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
 - Open **Locker → Gear** to inspect all eight models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
@@ -195,6 +195,13 @@ Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the produc
 
 ## Verification
 
+Valibot checks multiplayer messages and saved settings at runtime. The server bounds movement and keeps quick button presses until the next simulation step. The client closes the connection if a room sends a malformed snapshot. Invalid saved values fall back individually so a broken preference leaves valid checkpoints intact.
+
+- `pnpm check` runs formatting checks, linting, type checking and the unit tests. The Pages workflow runs these checks before publishing.
+- `pnpm format:check` checks the source, tests and configuration with Prettier. Use `pnpm format` to apply the formatting.
+- `pnpm lint` runs type-aware Oxlint with strict Unicorn rules for array callbacks, event listeners, error handling and control flow. TypeScript filenames use camelCase and Vue components use PascalCase. Use `pnpm lint:fix` to apply safe fixes.
+- Oxlint also enforces 14 [anti-slop rules](https://github.com/dmmulroy/anti-slop/tree/63dbb09f73438e550a6991dc6d778f979ffbf183). Prefer narrowing or a typed initializer. If a cast is necessary, add a nearby `// SAFETY:` comment explaining the invariant. Chained assertions remain errors even with a comment.
+- `pnpm typecheck` checks the Vue components, simulation, server, configuration, vendored lint rules and tests with `vue-tsc`.
 - `pnpm test` exercises the shared simulation.
 - `pnpm build` checks TypeScript and creates the production site.
 - After building, `pnpm e2e` starts a test server on port 3912 and runs Playwright in Chromium. If needed, install Chromium with `pnpm exec playwright install chromium`.

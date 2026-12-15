@@ -56,7 +56,7 @@ function pennants(scene: T.Scene, flags: T.PlaneGeometry[], team: Team) {
   // Wave amplitude vanishes along the stitched edge. Both pennants at each end
   // share a single cloth mesh and sample a slightly different phase of the gust.
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.wind = {
+    shader.uniforms['wind'] = {
       get value() {
         return performance.now() * 0.0045
       },
@@ -330,9 +330,9 @@ function wing(
   s.cylinder(mastX, h + 5.33, mastZ, 0.081, 0.19, team.trim, 0.105, 8)
   light.ball(mastX, h + 5.46, mastZ, 0.084, 0.085, 0.084, team.beacon, 8)
   const flag = new T.PlaneGeometry(3.43, 2.07, 24, 6)
-  const points = flag.attributes.position
+  const points = flag.attributes['position']
   for (let i = 0; i < points.count; i++) {
-    const u = flag.attributes.uv.getX(i)
+    const u = flag.attributes['uv'].getX(i)
     points.setXYZ(i, points.getX(i) + 1.772, points.getY(i) - 0.51 * u * u, Math.sin(7 * u) * 0.221)
   }
   flag.computeVertexNormals()
@@ -359,7 +359,7 @@ export function basinBases(scene: T.Scene, blocks: Block[], radius: number): voi
       if (block.kind === 'step') stair(s, lights, block, team)
       if (block.kind === 'base') wing(s, lights, numbers, flags, block, team)
     }
-    if (!flags.length) continue
+    if (flags.length === 0) continue
     const center = side * (radius - 18)
     for (const k of [-1, 1]) {
       s.box(k * 3.86, 0.014, center, 0.114, 0.022, 10.65, ceramic)

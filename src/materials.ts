@@ -24,7 +24,7 @@ export function bakeFinish(geo: T.BufferGeometry, color: T.Color, finish: Finish
 }
 
 export function bakeSurface(geo: T.BufferGeometry, roughness: number, metalness: number) {
-  const data = new Uint8Array(geo.attributes.position.count * 2)
+  const data = new Uint8Array(geo.attributes['position'].count * 2)
   for (let i = 0; i < data.length; i += 2) {
     data[i] = Math.round(roughness * 255)
     data[i + 1] = Math.round(metalness * 255)

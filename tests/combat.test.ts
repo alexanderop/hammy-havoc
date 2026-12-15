@@ -4,7 +4,7 @@ import { underSight } from '../src/combat'
 import { it, expect, describe } from 'vitest'
 import { Game, joinPlayer, pt, type Block } from '../src/game'
 import { charging, healing, applyHit } from '../src/vitals'
-import { equip, gear, type Weapon } from '../src/equipment'
+import { equip, weapons, type Weapon } from '../src/equipment'
 
 const wall: Block = { x: 0, z: -2, w: 6, d: 0.6, h: 4 }
 function duel(kind: Weapon = 'pulse', distance = 4) {
@@ -269,26 +269,23 @@ describe('equipment', () => {
     expect(b.dead).toBeGreaterThan(0)
     expect(a.kos).toBe(1)
   })
-  it.each(Object.keys(gear) as Weapon[])(
-    'lands one timed strike with %s even when empty',
-    (kind) => {
-      const { game, a, b, i, tick } = duel(kind, 2)
-      a.slots[0].ammo = 0
-      i.melee = i.zoom = true
-      tick()
-      i.swap = i.grenade = i.fire = true
-      tick(8)
-      expect(a.zoom).toBe(false)
-      expect(a.reload).toBe(0)
-      expect(a.slot).toBe(0)
-      expect(b.shield).toBe(90)
-      tick()
-      expect(b.shield).toBe(12)
-      tick(16)
-      expect(game.shots.map((s) => s.kind)).toEqual(['melee'])
-      expect(a.slots[0].ammo).toBe(0)
-    },
-  )
+  it.each(weapons)('lands one timed strike with %s even when empty', (kind) => {
+    const { game, a, b, i, tick } = duel(kind, 2)
+    a.slots[0].ammo = 0
+    i.melee = i.zoom = true
+    tick()
+    i.swap = i.grenade = i.fire = true
+    tick(8)
+    expect(a.zoom).toBe(false)
+    expect(a.reload).toBe(0)
+    expect(a.slot).toBe(0)
+    expect(b.shield).toBe(90)
+    tick()
+    expect(b.shield).toBe(12)
+    tick(16)
+    expect(game.shots.map((s) => s.kind)).toEqual(['melee'])
+    expect(a.slots[0].ammo).toBe(0)
+  })
   it('checks reach, facing and cover at contact instead of locking a hit on press', () => {
     for (const obstacle of ['cover', 'distance', 'turn']) {
       const { game, b, i, tick } = duel('pistol', 2)

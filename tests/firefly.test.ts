@@ -75,10 +75,9 @@ describe('Firefly animation', () => {
     const first = 1.5
     expect(fireflyPreview(0).ammo).toBe(2)
     expect(fireflyPreview(first).ammo).toBe(1)
-    expect(fireflyPreview(first + delay + reload / 2)).toMatchObject({
-      ammo: 0,
-      reload: expect.closeTo(0.5),
-    })
+    const halfway = fireflyPreview(first + delay + reload / 2)
+    expect(halfway.ammo).toBe(0)
+    expect(halfway.reload).toBeCloseTo(0.5)
     expect(fireflyPreview(first + delay + reload + 0.01)).toEqual(fireflyPreview(0))
   })
 })

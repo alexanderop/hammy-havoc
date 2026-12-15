@@ -185,7 +185,8 @@ export function fluxBolt(charged: boolean) {
     },
   }
 }
-export function fluxPreview(t: number): { cell: FluxState; age: number; ammo: number } {
+type FluxPreview = { cell: FluxState; age: number; ammo: number }
+export function fluxPreview(t: number): FluxPreview {
   const phase = t % 5.8
   const charge = Math.min(1, Math.max(0, (phase - 1.6) / flux.chargeTime))
   const released = phase >= 3.3

@@ -143,7 +143,7 @@ function yard(seed: number) {
     const a = rand() * Math.PI * 2,
       d = 22 + rand() * 47
     const rock = new T.IcosahedronGeometry(1, i % 6 === 0 ? 2 : 1)
-    const p = rock.attributes.position
+    const p = rock.attributes['position']
     for (let j = 0; j < p.count; j++) {
       const x = p.getX(j),
         y = p.getY(j),

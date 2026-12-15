@@ -1,5 +1,5 @@
-import * as T from 'three'
-import { type State, clamp, pt } from './arena'
+import type * as T from 'three'
+import { type State, clamp } from './arena'
 import { valleySites } from './valleySites'
 import { pivot } from './sculpt'
 import { Shapes, ring } from './shapes'

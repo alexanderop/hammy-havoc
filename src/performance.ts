@@ -6,9 +6,9 @@ export const frameBudget = 1000 / targetFps
 // Count intervals between actual game frames, independently of the 60 Hz
 // simulation. Ignore the first timestamp after loading, pausing or hiding a tab.
 export class FrameMeter {
-  private start?: number
+  private start: number | undefined
   private frames = 0
-  private last?: number
+  private last: number | undefined
   private worst = 0
 
   reset() {
@@ -49,7 +49,7 @@ export class RenderScale {
   }
 
   get pixelBudget() {
-    return this.highRefresh ? 1280000 : 2350000
+    return this.highRefresh ? 1_280_000 : 2_350_000
   }
 
   advance(seconds: number) {

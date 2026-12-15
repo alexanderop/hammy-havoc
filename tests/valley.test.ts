@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { parseRoomMessage } from '../src/roomProtocol'
 import { Game, pt, joinPlayer } from '../src/game'
 import { basin } from '../src/catalog'
 import { valleySites } from '../src/valleySites'
@@ -27,13 +28,17 @@ describe('Sunspire wildlife', () => {
   it.each([1, -1])(
     'starts one synchronized crossing for approaching traffic on side %i',
     (side) => {
-      const { s, v, step, p } = match()
+      const { game, s, v, step, p } = match()
       s.vehicles[0].p = crossing(s, side)
       p.ride = 0
       step(10)
       expect(v.herd.side).toBe(side)
       expect(v.herd.chase).toBe(0)
-      expect(JSON.parse(JSON.stringify(s)).valley.herd).toEqual(v.herd)
+      const frame = parseRoomMessage(JSON.stringify({ state: s, shots: [] }), {
+        id: p.id,
+        options: game.options,
+      })
+      expect(frame?.state.valley?.herd).toEqual(v.herd)
       expect(v.serial).toBe(1)
       expect(p.ride).toBe(0)
     },

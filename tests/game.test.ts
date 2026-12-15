@@ -273,7 +273,7 @@ describe.each([0, 1, 2])('stairs on map %i', (map) => {
   })
 })
 
-it.each([0, 1, 2.1, 9, Infinity, NaN])(
+it.each([0, 1, 2.1, 9, Infinity, Number.NaN])(
   'falls back to a four player match for bad count %s',
   (count) => {
     expect(match(0, 0, count).state.players).toHaveLength(4)

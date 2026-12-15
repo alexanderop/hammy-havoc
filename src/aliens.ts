@@ -52,9 +52,9 @@ function cuticle() {
     pulse = { value: 0 },
     hit = { value: 0 }
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.dissolve = dissolve
-    shader.uniforms.bioPulse = pulse
-    shader.uniforms.shellHit = hit
+    shader.uniforms['dissolve'] = dissolve
+    shader.uniforms['bioPulse'] = pulse
+    shader.uniforms['shellHit'] = hit
     shader.fragmentShader =
       'uniform float bioPulse; uniform float shellHit; uniform float dissolve;\n' +
       shader.fragmentShader.replace(

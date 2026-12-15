@@ -45,17 +45,18 @@ export function hamster(skin: number, detail = 1, team = -1) {
   torso.add(held.group)
   held.group.position.set(0.535, 0.785, -0.741)
   held.group.scale.setScalar(0.85)
+  const bubbleUniforms = {
+    tint: { value: new T.Color('#63f4ff') },
+    strength: { value: 0 },
+    fracture: { value: 0 },
+    sweep: { value: -1 },
+  }
   const bubble = new T.Mesh(
     new T.SphereGeometry(1.34, 32, 20),
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: {
-        tint: { value: new T.Color('#63f4ff') },
-        strength: { value: 0 },
-        fracture: { value: 0 },
-        sweep: { value: -1 },
-      },
+      uniforms: bubbleUniforms,
       vertexShader: `
         varying vec3 n,v,local;
         void main(){
@@ -108,6 +109,7 @@ export function hamster(skin: number, detail = 1, team = -1) {
     jets,
     held,
     bubble,
+    bubbleUniforms,
     ...suit,
   }
 }

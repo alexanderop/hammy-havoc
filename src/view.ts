@@ -34,7 +34,7 @@ import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
 import { hamster, distantPilot } from './hamster'
 import { armory, padModel, paws, orbModel } from './models'
-import { gear, type Weapon } from './equipment'
+import { gear, weapons, type Weapon } from './equipment'
 import { makePads } from './combat'
 import { world } from './world'
 import {
@@ -151,7 +151,7 @@ export class View {
       skin: number
       motion: Motion
       contact: ReturnType<typeof footfall>
-      distant?: T.Group
+      distant: T.Group | undefined
     }
   >()
   gates: RidgeGate[] = []
@@ -159,7 +159,7 @@ export class View {
   blocks
   private readonly optics: ReturnType<typeof optics>
   private effects: Effects
-  speaker?: number
+  speaker: number | undefined
   private campaign?: CampaignView
   private details?: ReturnType<typeof details>
   private skyEvents?: ReturnType<typeof skyEvents>
@@ -249,7 +249,7 @@ export class View {
         this.effects,
         config.campaign.mission,
       )
-    this.pads = makePads(this.blocks, config.map, radius).map(padModel)
+    this.pads = makePads(this.blocks, config.map, radius).map((pad) => padModel(pad))
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens, this.crystals.mesh)
     const paint = armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1)
@@ -266,7 +266,7 @@ export class View {
     this.lens.add(this.hands.group)
     // Bake the detailed models before play. First swaps and pickups used to
     // build their geometry and vertex occlusion inside the frame callback.
-    for (const kind of Object.keys(gear) as Weapon[]) this.hands.prepare(kind)
+    for (const kind of weapons) this.hands.prepare(kind)
     this.hands.group.traverse((child) => {
       if (child instanceof T.Mesh) child.castShadow = false
     })
@@ -276,7 +276,7 @@ export class View {
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
     // Reserve headroom for the full team and valley scenery on high-refresh screens.
-    const pixels = this.crowded && this.highRefresh ? 940000 : this.scale.pixelBudget
+    const pixels = this.crowded && this.highRefresh ? 940_000 : this.scale.pixelBudget
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, 1.5, Math.sqrt(pixels / (w * h))) * this.scale.value,
     )
@@ -823,11 +823,11 @@ export class View {
       const seat = openSeat(state, index)
       const title =
         v.kind === 'buggy'
-          ? !seat
-            ? 'Full'
-            : seat === 'driver'
+          ? seat
+            ? seat === 'driver'
               ? 'Drive'
               : seatNames[seat]
+            : 'Full'
           : seat
             ? 'Pilot'
             : 'Piloted'

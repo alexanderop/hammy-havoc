@@ -58,8 +58,10 @@ export function fleet(depth: number, map?: number) {
     const base = duel && sign < 0 ? -16 : 0
     const offset = duel ? 2.38 : -2.38 * sign
     const yaw = sign === 1 ? 0 : Math.PI
-    vehicles.push(parked('buggy', pt(base + offset, 0, z), yaw))
-    vehicles.push(parked('skimmer', pt(base - offset, 0, z), yaw))
+    vehicles.push(
+      parked('buggy', pt(base + offset, 0, z), yaw),
+      parked('skimmer', pt(base - offset, 0, z), yaw),
+    )
   }
   if (map === basin)
     for (const pad of airstrips(depth)) vehicles.push(parked('plane', pt(pad.x, 0, pad.z), pad.yaw))
@@ -335,7 +337,8 @@ function driveRiptide(v: Vehicle, input: Input | undefined, dt: number) {
   const target = throttle * (reverse ? 10 : v.boost ? 28 : 18) * (brake ? 0.72 : 1)
   const opposing = target * rolling < 0
   v.braking = brake || opposing
-  const acceleration = opposing ? 55 : brake ? 34 : !input ? 24 : !throttle ? 11 : 40
+  const driveAcceleration = input ? (throttle ? 40 : 11) : 24
+  const acceleration = opposing ? 55 : brake ? 34 : driveAcceleration
   const forward = rolling + clamp(target - rolling, -acceleration * dt, acceleration * dt)
   // Rear lock lets the tail swing wide. Grip returns smoothly on release.
   const sideways = slip * Math.exp(-(brake && speed > 3 ? 1.8 : 9) * dt)

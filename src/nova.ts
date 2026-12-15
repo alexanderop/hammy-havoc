@@ -1,11 +1,10 @@
 import * as T from 'three'
 import { gear } from './equipment'
-import { Prop, both, black, graphite, steel, copper, ice } from './prop'
+import { type Prop, both, black, graphite, steel, copper, ice } from './prop'
 
 // The Nova guard carries a floating, split aurora with a hollow crest.
 export function nova(s: Prop) {
   const light = '#92f7ff'
-  const guardAngle = (side: number) => (side === 1 ? -0.57 : 0.69)
   s.cylinder(0, -0.17, 0, 0.074, 0.58, black, 0.069)
   for (let i = 0; i < 8; i++)
     s.cylinder(0, -0.409 + i * 0.062, 0, 0.078, 0.043, graphite, 0.081, 10)
@@ -17,7 +16,7 @@ export function nova(s: Prop) {
     [0.297, 0.113, 0.066],
   ])
   for (const k of both) {
-    const tilt = guardAngle(k)
+    const tilt = k === 1 ? -0.57 : 0.69
     s.plate(0.05 * k, 0.086, 0, black, [
       [0, 0.087, 0.087],
       [0.163, 0.098, 0.095],
@@ -88,7 +87,7 @@ export function nova(s: Prop) {
     const k = i % 2 ? 1 : -1
     const pip = new T.Mesh(jewel, lit)
     const t = 0.16 + Math.floor(i / 2) * 0.051
-    const tilt = guardAngle(k)
+    const tilt = k === 1 ? -0.57 : 0.69
     pip.position.set(k * 0.055 - t * Math.sin(tilt), 0.091 + t * Math.cos(tilt), 0.138)
     pip.rotation.z = tilt
     sockets.add(pip)

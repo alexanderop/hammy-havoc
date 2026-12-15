@@ -2,7 +2,7 @@ import { detail as modelDetail } from './detail'
 import { armorColor, helmets, helmetIndex } from './catalog'
 import { rangerFit, torsoBase, hipSocket } from './rangerFit'
 import { decorate } from './helmet'
-import * as T from 'three'
+import type * as T from 'three'
 import { Plating, visor } from './plating'
 import { pivot } from './sculpt'
 

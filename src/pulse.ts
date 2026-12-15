@@ -1,4 +1,4 @@
-import { Prop, both, black, rubber, graphite, steel, alloy, ice, orange } from './prop'
+import { type Prop, both, black, rubber, graphite, steel, alloy, ice, orange } from './prop'
 
 // A swept sea-green shell, inset ceramic cheek panels and raised instrument pod.
 export function pulse(s: Prop) {

@@ -28,7 +28,7 @@ describe('Reef Ranger', () => {
     game.step(1 / 60)
     expect(game.state.players[1].dead).toBe(0)
     expect(game.state.players[1].skin).toBe(guest)
-    for (const bad of [-1, lookCount, 1.5, NaN]) {
+    for (const bad of [-1, lookCount, 1.5, Number.NaN]) {
       joinPlayer(game.state, 1, bad, 'Guest')
       expect(game.state.players[1].skin).toBe(0)
     }

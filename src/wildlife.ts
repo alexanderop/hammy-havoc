@@ -167,7 +167,7 @@ export function tickTractor(s: State, blocks: Block[], dt: number, call: (text: 
         (wind || Math.abs(car.p.z) < s.depth * 0.76) &&
         openRoute(s, blocks, j, car.p, car.p),
     )
-    if (i < 0) return
+    if (i === -1) return
     a.index = i
     a.origin = { ...s.vehicles[i].p }
     a.start = t

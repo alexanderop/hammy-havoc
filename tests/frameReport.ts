@@ -3,7 +3,9 @@ import { targetFps } from '../src/performance'
 // Evaluate every overlapping one-second frame budget, so a dip crossing
 // a second boundary cannot disappear into the overall average.
 export function frameReport(timestamps: number[]) {
-  if (timestamps.length <= targetFps) throw new Error('Insufficient rendered frames')
+  const last = timestamps.at(-1)
+  if (last === undefined || timestamps.length <= targetFps)
+    throw new Error('Insufficient rendered frames')
   const gaps: number[] = []
   let slowest = 0
   for (let i = 1; i < timestamps.length; i++) {
@@ -15,9 +17,9 @@ export function frameReport(timestamps: number[]) {
   gaps.sort((a, b) => a - b)
   return {
     frames: gaps.length,
-    fps: (gaps.length * 1000) / (timestamps[timestamps.length - 1] - timestamps[0]),
+    fps: (gaps.length * 1000) / (last - timestamps[0]),
     minimumFps: (targetFps * 1000) / slowest,
     p99Ms: gaps[Math.ceil(gaps.length * 0.99) - 1],
-    worstMs: gaps[gaps.length - 1],
+    worstMs: gaps.at(-1) ?? 0,
   }
 }

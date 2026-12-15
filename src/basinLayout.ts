@@ -42,7 +42,8 @@ export function floorHeight(blocks: Terrain, x: number, z: number) {
 }
 
 export function basinLayout(r: number): Terrain {
-  const blocks: Terrain = Object.assign([] as Block[], { basinRadius: r })
+  const blocks: Terrain = []
+  blocks.basinRadius = r
   for (const sign of [-1, 1]) {
     const add = (
       x: number,

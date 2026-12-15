@@ -13,7 +13,7 @@ import {
   healthPercent,
 } from './vitals'
 
-const props = defineProps<{ pilot: Pilot; angle?: number }>()
+const props = defineProps<{ pilot: Pilot; angle: number | undefined }>()
 const p = computed(() => props.pilot)
 const charge = computed(() => charging(p.value))
 const heal = computed(() => healing(p.value))

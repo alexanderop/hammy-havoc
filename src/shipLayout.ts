@@ -42,7 +42,7 @@ export function shipLayout(): Block[] {
     kind: Block['kind'] = 'cargo',
     bottom?: number,
   ) {
-    b.push({ x, z, w, d, h, kind, bottom })
+    b.push({ x, z, w, d, h, kind, ...(bottom !== undefined && { bottom }) })
   }
   for (const side of [-1, 1]) box(0, (length + 1) * side, beam * 2, 2, deckHeight, 'hull')
   widths.forEach((width, n) => {

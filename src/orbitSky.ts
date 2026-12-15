@@ -80,7 +80,7 @@ function oceanWorld(onReady?: () => void) {
   )
   air.scale.setScalar(1.06)
   planet.add(air)
-  return planet
+  return { planet, map }
 }
 
 function gasGiant() {
@@ -178,7 +178,7 @@ export function cabinSky(scene: T.Scene) {
     new T.SphereGeometry(166, 96, 64),
     new T.MeshBasicMaterial({ map: veil, side: T.BackSide, fog: false }),
   )
-  const planet = oceanWorld(),
+  const { planet } = oceanWorld(),
     moon = gasGiant()
   planet.scale.setScalar(0.132)
   planet.position.set(65, -47, -66)
@@ -198,7 +198,7 @@ export function orbitalSky(scene: T.Scene, onReady: () => void) {
     new T.PlaneGeometry(16 / 9, 1),
     new T.MeshBasicMaterial({ map: veil, fog: false }),
   )
-  const planet = oceanWorld(onReady),
+  const { planet, map } = oceanWorld(onReady),
     moon = gasGiant()
   const sun = sunrise()
   const backdrop = new T.Group()
@@ -213,6 +213,6 @@ export function orbitalSky(scene: T.Scene, onReady: () => void) {
     planet.position.set(395 - 140 * travel, -475 - 56 * travel, -672 + 150 * travel)
     planet.rotation.set(0.3, 0.55 + 0.23 * travel + 0.001 * flight.time, -0.37, 'ZXY')
     moon.position.set(Math.min(604, camera.aspect * 435) - 95 * travel, 238 + 65 * travel, -1190)
-    if (veil.image && planet.material.uniforms.paint.value.image) return backdrop
+    return veil.image && map.image ? backdrop : undefined
   }
 }

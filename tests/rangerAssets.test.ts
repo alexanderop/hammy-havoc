@@ -1,5 +1,6 @@
+import { isMesh } from '../src/mesh'
 import { readFile } from 'node:fs/promises'
-import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
+import { Box3, MeshStandardMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { expect, it } from 'vitest'
 import { rangerGeometry } from '../src/rangerAssets'
@@ -14,8 +15,9 @@ it('loads the Blender export with independent wrist pivots, suit paint and baked
     expect(bounds.containsPoint(new Vector3())).toBe(true)
     const finishes = new Map<string, MeshStandardMaterial>()
     part.traverse((node) => {
-      if (!(node instanceof Mesh)) return
-      expect(node.material).toBeInstanceOf(MeshStandardMaterial)
+      if (!isMesh(node)) return
+      if (!(node.material instanceof MeshStandardMaterial))
+        throw new TypeError('Expected a standard material')
       const { color, normal, position } = node.geometry.attributes
       expect(normal.count).toBe(position.count)
       expect(color.count).toBe(position.count)
@@ -30,7 +32,7 @@ it('loads the Blender export with independent wrist pivots, suit paint and baked
     expect(finishes.get('Titanium')?.metalness).toBeGreaterThan(0.8)
     if (name !== 'Pulse') {
       expect(finishes.has('Suit paint')).toBe(true)
-      const blue = rangerGeometry(part, '#0000ff').attributes.color
+      const blue = rangerGeometry(part, '#0000ff').attributes['color']
       const changed = Array.from({ length: color.count }, (_, i) => i).find(
         (i) => color.getX(i) > blue.getX(i),
       )

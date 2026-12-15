@@ -15,24 +15,28 @@ const ready = computed(() => !!props.run.openTime && !['escape', 'cross'].includ
 const objective = computed(() => {
   const { run, me } = props
   switch (task.value) {
-    case 'escape':
+    case 'escape': {
       return run.core ? 'Get to Engineering' : 'Choose a dash upgrade'
-    case 'cross':
+    }
+    case 'cross': {
       if (me.p.z > breach.far) return 'Jetpack across the gap'
       return me.p.y > 3.5 ? 'Release jetpack to land' : 'Reach Security'
-    case 'commander':
+    }
+    case 'commander': {
       if (boss.value) return 'Defeat the Titan'
       break
+    }
     case 'reactor': {
       const live = run.relays.filter(Boolean).length
       if (live) return 'Shoot orange locks · ' + (2 - live) + '/2'
       break
     }
-    case 'rescue':
+    case 'rescue': {
       if (run.pending) return 'Dropship inbound'
       if (boss.value) return 'Lure the Titan into strikes'
       if (!run.remaining) return run.rescued ? 'Nova is safe' : 'Approach Nova'
       break
+    }
   }
   if (run.openTime && aboard.value)
     return run.openTime < doorDuration ? 'Opening door' : 'Door open'
@@ -42,7 +46,7 @@ const objective = computed(() => {
 })
 const tip = computed(() => {
   const { run, me } = props
-  if (!aboard.value || me.dead || run.rescued) return
+  if (!aboard.value || me.dead || run.rescued) return undefined
   if (run.reward && run.reward.until > run.elapsed) return run.reward.text
   if (task.value === 'clear' && run.remaining) return 'Dash into aliens or plasma'
   if (task.value === 'escape' && !run.core) return '← Arc     /     Guard →'
@@ -51,10 +55,11 @@ const tip = computed(() => {
   if (task.value === 'commander' && boss.value) return 'Dash through the pulse to parry'
   if (run.core)
     return run.core === 'guard' ? 'Guard · Dash hits heal shields' : 'Arc · Dash hits chain'
+  return undefined
 })
 const danger = computed(() => {
   const strike = props.run.strike
-  if (!strike) return
+  if (!strike) return undefined
   const p = props.me.p
   return {
     inside: Math.hypot(p.x - strike.center.x, p.z - strike.center.z) <= strikeRadius,
