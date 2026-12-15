@@ -15,6 +15,7 @@ import RangerBadge from './RangerBadge.vue'
 import { hamster } from './hamster'
 import { Motion, animate } from './motion'
 import { dispose } from './sculpt'
+import { pipMotion, pipPreview } from './gearMotion'
 import { fireflyMotion, fireflyPreview } from './fireflyMotion'
 import { equipmentModel } from './arsenal'
 import { gear, type Weapon } from './equipment'
@@ -130,6 +131,14 @@ function draw(now: number) {
       preview.rotation.z += 0.12 * recoil + 0.067 * snap
       preview.position.x += 0.119 * recoil
       preview.position.y += 0.18 * lift
+      equipment.update(ammo, t, 0, reload, age)
+    } else if (current.value === 'pistol') {
+      const { ammo, age, reload } = pipPreview(t)
+      const { kick, turn, flip, pull } = pipMotion(reload, age, ammo === 0)
+      preview.rotation.z += 0.19 * kick + 0.25 * turn
+      preview.rotation.x -= 0.46 * turn + 0.18 * flip
+      preview.position.x += 0.12 * kick
+      preview.position.y += 0.26 * pull
       equipment.update(ammo, t, 0, reload, age)
     } else equipment.update(gear[current.value].size, still ? 0 : t, 0, 0)
     renderer.render(scene, lens)

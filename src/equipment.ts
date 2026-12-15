@@ -13,8 +13,8 @@ export const gear = {
     color: '#ffdf4f',
     size: 10,
     reserve: 50,
-    delay: 0.29,
-    reload: 0.96,
+    delay: 0.195,
+    reload: 1.28,
     zoom: 1.9,
   },
   shotgun: {
@@ -60,7 +60,11 @@ export function equip(kind: Weapon) {
   return { kind, ammo: size, reserve }
 }
 export type Slot = ReturnType<typeof equip>
+// Seconds from the initial press. Contact is resolved on the simulation tick
+// that crosses this point, even when the renderer skips the wind-up.
+export const bash = { duration: 0.82, contact: 0.15, recover: 0.5 } as const
 export const actions = [
+  'fireTap',
   'jump',
   'swap',
   'reload',
@@ -71,6 +75,7 @@ export const actions = [
   'rocket',
 ] as const
 export const commands = () => ({
+  fireTap: false,
   jump: false,
   swap: false,
   reload: false,

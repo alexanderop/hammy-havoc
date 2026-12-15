@@ -12,18 +12,20 @@ These are Hammy Havoc tuning choices. The reference games below informed the rec
 
 ## Measured duels
 
-The [duel tests](tests/combat.test.ts) run the shared simulation at 60 Hz. Both pilots start at full strength without spawn protection. Times run from the first hit to the knockout with continuous fire and every hit landing. Movement, misses, latency and reaction time can lengthen real duels.
+The [duel tests](tests/combat.test.ts) run the shared simulation at 60 Hz. Both pilots start at full strength without spawn protection. Times run from the first hit to the knockout at the fastest supported cadence with every hit landing. Movement, misses, latency and reaction time can lengthen real duels.
 
 | Attack | Shield breaks on hit | Knockout on hit | Elapsed |
 | --- | ---: | ---: | ---: |
 | Pulse Carbine | 7 | 11 | 1.50 s |
-| Pip Pistol, body | 4 | 7 | 1.80 s |
-| Pip Pistol, precision finish | 4 | 5 | 1.20 s |
+| Pip Pistol, body | 4 | 7 | 1.20 s |
+| Pip Pistol, precision finish | 4 | 5 | 0.80 s |
 | Comet Sniper, body | 1 | 2 | 1.13 s |
 | Comet Sniper, head | 1 | 1 | First hit |
 | Popcorn Shotgun, close and centered | 1 | 1 | First blast |
 | Nova Sword, connected | 1 | 1 | First hit |
 | Quick melee | 2 | 2 | 0.83 s |
+
+At 60 Hz the Pip accepts a fresh tap every 12 ticks. A quick melee strike checks contact nine ticks after the press and recovers after half a second. Its 0.82-second repeat delay applies across weapon changes.
 
 The carbine deals 14 per hit. Six hits leave six shield. Hit seven breaks it at 0.90 seconds and leaves 52 health. The pistol deals 23 per body hit. Its precision bonus requires the shield to be down **before** the hit. Four hits leave 58 health, so a precision finish works on the next hit. The existing special equipment keeps its damage values. Five carbine hits followed by quick melee leave two health, and six plus melee give a knockout.
 

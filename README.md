@@ -152,8 +152,10 @@ You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one stic
 | Right mouse or Z | Hold or toggle zoom, up to 4× on the sniper |
 | G | Throw the current grenade |
 | H | Switch between bounce and sticky |
-| C | Quick melee |
+| C | Strike with the equipped weapon, even when empty |
 | Left click or F | Fire, or lunge with the sword |
+
+The **Pip Pistol** fires once per tap. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All six weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
 
 Each ranged weapon has its own sight. Try **Q** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the sniper has a graduated 4× scope. The sword stays unzoomed.
 

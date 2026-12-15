@@ -39,7 +39,7 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
             :d="outside + 'M0 -240a240 240 0 1 1 0 480a240 240 0 1 1 0 -480Z'"
             fill-rule="evenodd"
             fill="#020b18"
-            :opacity="kind === 'pistol' ? 0.68 : 0.9"
+            :opacity="kind === 'pistol' ? 0.36 : 0.9"
           />
           <circle r="240" fill="url(#glass)" />
           <circle r="244" stroke="#031225" stroke-width="8" />

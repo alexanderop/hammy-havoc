@@ -53,6 +53,12 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
 
+### Pip Pistol and quick melee
+
+The [Pip](src/pip.ts) has a spring-loaded outer shell, amber power cell and live counter. The [animation curves](src/gearMotion.ts) keep the first-person gloves, other Rangers and Locker preview in sync. Empty reloads have an extra wrist turn. Quick melee uses the same contact time across six distinct swings.
+
+References for movement and framing were the [Sidekick firing sequence](https://www.youtube.com/watch?v=hBXhaN1KrfI&t=24s), [reload close-up](https://www.youtube.com/watch?v=VwISf3OyoE4&t=1s) and [weapon swing](https://www.youtube.com/watch?v=8XbYTBNodwM&t=80s). The models, animation curves and sounds are original to Hammy Havoc.
+
 ### Firefly Launcher
 
 [Firefly](src/firefly.ts) has a rotating twin nose, a removable side pod and a live two-cell display. [Its animation](src/fireflyMotion.ts) drives the model and the Ranger's hands from shot age and reload progress. The Locker loops the sequence under **Gear → Firefly Launcher** and holds the loaded pose when reduced motion is enabled.

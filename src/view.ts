@@ -21,6 +21,7 @@ import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
 import { arenaRadius, arenaDepth } from './roster'
+import { bashMotion, pipMotion, pipSeat } from './gearMotion'
 import { fireflyMotion, sealAt } from './fireflyMotion'
 import { rangerFit } from './rangerFit'
 import { footfall } from './footfall'
@@ -80,9 +81,9 @@ const poses: Record<Weapon, Pose> = {
     palm: [-0.131, -0.19, -0.462],
   },
   pistol: {
-    x: 0.124,
-    y: -0.116,
-    z: -0.335,
+    x: 0.108,
+    y: -0.1,
+    z: -0.357,
     tilt: 0.087,
     turn: 0.217,
     roll: 0.093,
@@ -178,7 +179,8 @@ export class View {
   pads: ReturnType<typeof padModel>[] = []
   orbs = new Map<number, ReturnType<typeof orbModel>>()
   padLabels: { name: string; x: number; y: number; color: string }[] = []
-  swing = 0
+  private previousMelee = 0
+  private bashHit = false
   constructor(
     public canvas: HTMLCanvasElement,
     config: Options,
@@ -254,6 +256,7 @@ export class View {
   shot(shot: Shot) {
     this.effects.push(shot)
     if (shot.id !== this.id || shot.extra || shot.kind === 'pop' || shot.kind === 'jelly') return
+    this.bashHit = shot.kind === 'melee' && (shot.hit >= 0 || !!shot.chomp)
     this.lastShot = shot.kind
     this.timeSinceShot = 0
     this.roll = (Math.random() - 0.5) * 0.064
@@ -266,7 +269,6 @@ export class View {
       sword: 0,
       melee: 0,
     }[shot.kind]
-    if (!this.recoil) this.swing = 0.32
   }
   draw(
     state: State,
@@ -383,9 +385,14 @@ export class View {
       )
     }
     const fp = this.hands.group
-    this.swing = Math.max(0, this.swing - dt)
-    const kick = Math.sin((this.swing * Math.PI) / 0.32),
-      sprint = deck?.sprint ?? 0
+    const punch = bashMotion(active, me.meleeTime)
+    const cut =
+      this.lastShot === 'sword' && active === 'sword'
+        ? Math.sin(Math.PI * Math.min(1, age / 0.32))
+        : 0
+    const sprint = deck?.sprint ?? 0
+    if (me.meleeTime > this.previousMelee && !ride && !me.dead) sound('boost', 0.17, 0.22, 1.58)
+    this.previousMelee = me.meleeTime
     fp.visible = !ride && me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
     if (fp.visible) {
       const restore = charging(me)
@@ -417,7 +424,16 @@ export class View {
       }
       if (me.reload > this.previousReload) sound('latch', 0.32, -0.32, 0.68)
       const duration = gear[active].reload
-      const snap = duration * (active === 'rocket' ? 1 - sealAt : 0.31)
+      const snap =
+        duration * (active === 'rocket' ? 1 - sealAt : active === 'pistol' ? 1 - pipSeat : 0.31)
+      if (
+        active === 'pistol' &&
+        me.reload &&
+        this.previousReload > duration * 0.23 &&
+        me.reload <= duration * 0.23 &&
+        !me.slots[me.slot].ammo
+      )
+        sound('latch', 0.32, 0.18, 1.36)
       if (active === 'rocket' && me.reload) {
         if (this.previousReload > duration * 0.73 && me.reload <= duration * 0.73)
           sound('latch', 0.42, -0.47, 0.54)
@@ -436,13 +452,16 @@ export class View {
     const reload = me.reload ? 1 - me.reload / gear[active].reload : 0
     const shotAge = this.lastShot === active ? age : Infinity
     const launcher = active === 'rocket' ? fireflyMotion(reload, shotAge) : undefined
-    const cant = launcher ? 0 : Math.sin(Math.PI * reload) ** 0.72
+    const ammo = me.slots[me.slot].ammo
+    const pip =
+      active === 'pistol' ? pipMotion(reload, shotAge, ammo === 0, me.swapTime) : undefined
+    const cant = launcher || pip ? 0 : Math.sin(Math.PI * reload) ** 0.72
     const lower =
       0.33 * reveal +
       0.048 * cant +
-      (launcher ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
-      me.swapTime * 0.56
-    this.hands.show(active, me.slots[me.slot].ammo, time, kick, reload, shotAge)
+      (launcher || pip ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
+      (pip ? pip.draw * 0.178 : me.swapTime * 0.56)
+    this.hands.show(active, ammo, time, cut + punch.drive, reload, shotAge)
     const pistol = active === 'pistol',
       sword = active === 'sword'
     const pose = poses[active],
@@ -474,12 +493,30 @@ export class View {
         -0.55 - 0.025 * reach + twist * 0.52,
       )
     }
+    if (pip) {
+      const { reach, pull, flip, seat } = pip
+      this.support.position.set(
+        pose.palm[0] - 0.078 * pull - 0.09 * flip,
+        pose.palm[1] -
+          0.209 * reach -
+          0.64 * pull +
+          0.013 * seat +
+          0.269 * flip -
+          0.78 * punch.drive,
+        pose.palm[2] + 0.072 * reach + 0.11 * pull + 0.124 * flip,
+      )
+      this.support.rotation.set(
+        -0.29 - 0.15 * pull,
+        0.16 - 0.22 * reach,
+        -0.55 - 0.13 * pull + 0.34 * flip,
+      )
+    }
     const run = (deck?.stride ?? 0) * (1 - zoom)
     const breath = Math.sin(time * 2.15) * 0.0017
-    const handRecoil = launcher ? launcher.recoil : recoil
+    const handRecoil = launcher?.recoil ?? pip?.kick ?? recoil
     fp.position.set(
       Math.min(pose.x, (launcher ? 0.225 : sword ? 0.167 : 0.143) * this.lens.aspect) -
-        kick * 0.18 +
+        cut * 0.18 +
         (0.007 + 0.006 * sprint) * run * Math.sin(phase) -
         0.039 * sprint -
         0.012 * lean -
@@ -506,7 +543,7 @@ export class View {
     )
     fp.rotation.set(
       pose.tilt +
-        handRecoil * (launcher ? 0.113 : 0.105) +
+        handRecoil * (launcher ? 0.113 : pistol ? 0.213 : 0.105) +
         settle * 0.045 -
         lower * 2.2 +
         0.04 * lift -
@@ -514,8 +551,8 @@ export class View {
         0.12 * sprint +
         cant * 0.09 -
         this.pitchLag * 0.59,
-      pose.turn - 0.15 * portrait + kick * 0.72 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
-      -kick * 0.98 -
+      pose.turn - 0.15 * portrait + cut * 0.72 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
+      -cut * 0.98 -
         pose.roll -
         0.026 * run * Math.sin(phase) +
         0.76 * cant +
@@ -535,7 +572,39 @@ export class View {
       fp.position.y += 0.017 * push + 0.026 * brace - 0.02 * snap
       fp.position.z += 0.043 * brace
     }
-    if (zoom) {
+    if (pip) {
+      const { turn, kick, flip, seat, draw } = pip
+      fp.position.x += -0.007 * turn - 0.005 * flip + 0.009 * kick + 0.055 * draw
+      fp.position.y += 0.107 * turn + 0.014 * seat + 0.007 * kick
+      fp.position.z += -0.041 * turn - 0.015 * flip
+      fp.rotation.x += 0.49 * turn + 0.115 * flip - 0.095 * seat
+      fp.rotation.y += 0.39 * turn - 0.43 * flip
+      fp.rotation.z += -0.55 * turn + 0.69 * flip + 0.039 * kick - 0.54 * draw
+    }
+    if (me.meleeTime) {
+      const { wind, drive, follow, pitch, yaw, roll } = punch
+      fp.position.x +=
+        0.062 * wind - (pistol ? 0.153 : sword ? 0.068 : 0.102) * drive - 0.08 * follow
+      fp.position.y +=
+        -0.084 * wind + (pistol ? 0.12 : sword ? 0.073 : 0.097) * drive + 0.041 * follow
+      fp.position.z += 0.038 * wind - (pistol ? 0.16 : 0.106) * drive
+      // A hit checks the hands sharply. A miss completes the full sweep.
+      const stop = this.bashHit ? Math.exp(-age * 18) * Math.sin(38 * age) : 0
+      fp.position.z += 0.063 * stop
+      fp.rotation.x += pitch - 0.089 * stop
+      fp.rotation.y += yaw
+      fp.rotation.z += roll
+      // Counter-rotate the wrists so the forearms still lead off the bottom edge.
+      this.grip.rotation.x -= pitch * 0.77
+      this.grip.rotation.z -= roll * 0.65
+      this.support.rotation.z -= roll * 0.65
+    }
+    if (zoom && pistol) {
+      fp.position.x -= zoom * 0.041
+      fp.position.y += zoom * 0.027
+      fp.position.z -= zoom * 0.122
+      fp.rotation.y -= zoom * 0.072
+    } else if (zoom) {
       // Shoulder the carbine and shotgun. Lift the other rigs into the sight
       // line, then clear the glass as the visor takes over.
       const rise = Math.sin(zoom * Math.PI)

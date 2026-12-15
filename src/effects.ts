@@ -308,7 +308,11 @@ export class Effects {
       m.rotation.order = 'YXZ'
       m.rotation.set(-1.38, Math.atan2(from.x - to.x, from.z - to.z), 0.51)
       m.scale.z = 1.56
-      if (s.hit < 0) return
+      if (s.hit < 0 && !s.chomp) return
+      if (s.kind === 'melee') {
+        sound('impact', local || incoming ? 0.51 : mix.volume, local ? 0 : mix.pan, 0.71)
+        this.flash(this.ring, to, color, 0.14, 0.135, 0.86, 3.8).quaternion.copy(camera.quaternion)
+      }
     }
     if (incoming) return
     const power = burst && !s.extra ? 5 : s.ko ? 2.15 : s.crack ? 1.8 : s.hit >= 0 ? 1.1 : 0.65

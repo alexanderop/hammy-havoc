@@ -477,6 +477,7 @@ function update(now: number) {
   control.jump = !ride.value && pending.has('Space')
   control.fly = held('Space')
   control.fire = firing || held('KeyF')
+  control.fireTap = pending.has('KeyF')
   control.rocket = ride.value?.kind === 'plane' && pending.has('Rocket')
   control.dash = held('ShiftLeft') || held('ShiftRight')
   const aimStep = dt / view.zoom.power

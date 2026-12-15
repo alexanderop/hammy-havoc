@@ -193,6 +193,36 @@ test('equipment actions work through the online server', async ({ page }) => {
   await expect(page.getByText('Reloading…')).toBeVisible()
 })
 
+test('the online Pip fires once on hold and melee cancels the reload without spending ammo', async ({
+  page,
+}) => {
+  await page.goto('/?map=sunspire')
+  await button(page, 'Online').click()
+  await button(page, 'Create room').click()
+  const kit = page.getByLabel('Equipment')
+  const count = kit.getByRole('strong')
+  await expect(kit).toContainText('Pulse Carbine')
+  await page.keyboard.press('q')
+  await expect(kit).toContainText('Q · Pulse Carbine')
+  await page.keyboard.press('z')
+  await expect(page.getByRole('img', { name: 'Pip Pistol scope' })).toHaveCSS('opacity', '1')
+  await page.keyboard.down('f')
+  await expect(count).toContainText(/9\s*\/\s*50/)
+  // Keep the key down across more than two full recovery windows.
+  await page.waitForTimeout(460)
+  await page.keyboard.up('f')
+  await expect(count).toContainText(/9\s*\/\s*50/)
+  await page.keyboard.press('f')
+  await expect(count).toContainText(/8\s*\/\s*50/)
+  await page.keyboard.press('r')
+  const loading = page.getByText('Reloading…')
+  await expect(loading).toBeVisible()
+  await page.keyboard.press('c')
+  await expect(loading).toBeHidden({ timeout: 900 })
+  await expect(count).toContainText(/8\s*\/\s*50/)
+  await expect(page.getByRole('img', { name: 'Pip Pistol scope' })).toHaveCSS('opacity', '1')
+})
+
 test('the Locker previews the actual model, supports rotation and switches animations', async ({
   page,
 }) => {

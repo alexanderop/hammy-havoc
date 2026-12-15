@@ -143,7 +143,7 @@ describe('Major Chomp', () => {
     const { a, c, game, s, run } = arena()
     a.p = add(c.p, pt(0, 0, 2.4))
     game.inputs[a.id].melee = true
-    run()
+    run(10)
     expect(c.life).toBe(chompHealth - 78)
     const before = c.life
     s.orbs.push({

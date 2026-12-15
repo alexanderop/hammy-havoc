@@ -1,7 +1,8 @@
 import * as T from 'three'
 import type { hamster } from './hamster'
 import { rangerFit, torsoBase } from './rangerFit'
-import { gear } from './equipment'
+import { pipMotion, type bashMotion } from './gearMotion'
+import { bash, gear } from './equipment'
 import { fireflyMotion } from './fireflyMotion'
 import type { Motion } from './motion'
 import type { Pilot } from './arena'
@@ -45,7 +46,13 @@ export function animateRanger(
   p: Pilot,
   t: number,
   showcase: boolean,
-  actions: { melee: number; toss: number; reload: number; recoil: number },
+  actions: {
+    punch: ReturnType<typeof bashMotion>
+    cut: number
+    toss: number
+    reload: number
+    recoil: number
+  },
 ) {
   const { phase, air, stride, turn, dash, right, forward, bounce, landing } = m
   const { body, head, held, pack } = r
@@ -62,7 +69,9 @@ export function animateRanger(
   }
   const active = p.slots[p.slot].kind
   const sword = active === 'sword'
-  const { melee: swing, toss, reload, recoil } = actions
+  const { punch, cut, toss, recoil } = actions
+  const swing = cut + punch.swing
+  const reload = active === 'pistol' ? 0 : actions.reload
   const idle = (1 - m.speed) * (1 - air)
   const seated = p.ride >= 0 && p.seat !== 'gunner'
   body.position.y =
@@ -88,7 +97,12 @@ export function animateRanger(
   )
   pack.rotation.x = 0.021 * breath + 0.14 * bounce
   const progress = p.reload ? 1 - p.reload / gear[active].reload : 0
-  const age = Math.max(0, gear[active].delay - p.cool)
+  const age =
+    p.meleeTime > bash.duration - bash.recover ? Infinity : Math.max(0, gear[active].delay - p.cool)
+  const pip =
+    active === 'pistol'
+      ? pipMotion(progress, age, p.slots[p.slot].ammo === 0, p.swapTime)
+      : undefined
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
   held.show(active, p.slots[p.slot].ammo, t, swing, progress, age)
   const carry = showcase ? 0.98 : 0
@@ -96,24 +110,39 @@ export function animateRanger(
   held.group.rotation.set(
     0.66 * p.pitch -
       0.13 +
-      (launcher ? 0.13 * launcher.recoil : 0.18 * recoil) -
+      (launcher ? 0.13 * launcher.recoil : pip ? 0.24 * pip.kick : 0.18 * recoil) -
       (launcher ? 0.24 : 0.55) * reload -
       0.57 * Number(sword) -
-      p.swapTime * 2.5 +
+      (pip ? pip.draw * 0.68 : p.swapTime * 2.5) +
       0.24 * carry,
-    (showcase ? 0.22 : brace) + carry * 0.84 + swing + (launcher ? -0.07 : 0.22) * reload,
-    -0.11 - (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) - 0.75 * swing,
+    (showcase ? 0.22 : brace) + carry * 0.84 + cut + (launcher ? -0.07 : 0.22) * reload,
+    -0.11 - (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) - 0.75 * cut,
   )
   held.group.position.set(
-    (showcase ? 0.352 - 0.136 * carry : 0.126) - 0.46 * swing,
+    (showcase ? 0.352 - 0.136 * carry : 0.126) - 0.46 * cut,
     1.22 - 0.054 * carry + 0.04 * step * stride + 0.067 * recoil - 0.09 * reload,
-    (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * swing,
+    (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut,
   )
   if (launcher) {
     // Brace outside the helmet and roll the pod towards the off hand.
     held.group.position.x += 0.245 - 0.095 * launcher.lift
     held.group.position.y += 0.082 + 0.035 * launcher.recoil
     held.group.position.z += 0.115 + 0.08 * launcher.recoil - 0.19 * launcher.lift
+  }
+  if (pip) {
+    held.group.rotation.x += 0.54 * pip.turn + 0.12 * pip.flip
+    held.group.rotation.y += 0.33 * pip.turn - 0.41 * pip.flip
+    held.group.rotation.z += -0.55 * pip.turn + 0.69 * pip.flip
+    held.group.position.y += 0.16 * pip.turn + 0.032 * pip.seat
+    held.group.position.z += 0.07 * pip.turn
+  }
+  if (p.meleeTime) {
+    held.group.rotation.x += 0.74 * punch.pitch
+    held.group.rotation.y += 0.86 * punch.yaw
+    held.group.rotation.z += punch.roll * 0.68
+    held.group.position.x += 0.12 * punch.wind - 0.15 * punch.drive - 0.12 * punch.follow
+    held.group.position.y += 0.17 * punch.drive - 0.09 * punch.wind
+    held.group.position.z += 0.1 * punch.wind - 0.207 * punch.drive
   }
   r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
     const k = i === 0 ? -1 : 1
@@ -149,12 +178,21 @@ export function animateRanger(
       if (i) grip.set(0.046, -0.386, 0.12)
       else grip.set(-0.338 - 0.142 * reach + x, -0.23 + 0.29 * reach + y, -0.54 + 0.39 * reach + z)
     }
+    if (pip && !i)
+      grip.set(
+        -0.095 - 0.078 * pip.pull,
+        -0.421 - 0.64 * pip.pull + 0.34 * pip.flip,
+        0.12 + 0.11 * pip.pull,
+      )
     grip
       .multiplyScalar(held.group.scale.x)
       .applyQuaternion(held.group.quaternion)
       .add(held.group.position)
     if (!i) {
-      grip.lerp(new T.Vector3(-0.395, 0.74, -0.23 + 0.285 * step * stride), 1 - m.twoHanded)
+      grip.lerp(
+        new T.Vector3(-0.395, 0.74, -0.23 + 0.285 * step * stride),
+        (1 - m.twoHanded) * (1 - (pip?.reach ?? 0)),
+      )
       grip.lerp(new T.Vector3(-0.571, 1.66, -0.43), toss)
     }
     if (p.ride >= 0) grip.set(0.4 * k, 1.26, -0.58)

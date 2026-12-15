@@ -8,7 +8,7 @@ import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
 import { arenaRadius } from './roster.ts'
 import { coast, basin } from './catalog.ts'
-import { gear, equip, type Slot } from './equipment.ts'
+import { bash, gear, equip, type Slot } from './equipment.ts'
 import {
   aim,
   pilotCenterHeight,
@@ -216,6 +216,7 @@ export class Combat {
     pad.wait = pad.kind === 'sword' ? 25 : 16
   }
   act(p: Pilot, i: Input, dt: number, blocks: Block[]) {
+    const previousMelee = p.meleeTime
     for (const key of ['reload', 'swapTime', 'meleeTime', 'throwTime'] as const) {
       if (!p[key]) continue
       p[key] = Math.max(0, p[key] - dt)
@@ -229,11 +230,22 @@ export class Combat {
     // Accept a fresh tap during the final 80 ms of recovery. Releasing
     // continuous fire must never enqueue another shot.
     p.bufferedFire = Math.max(0, p.bufferedFire - dt)
-    if (!p.bot && i.fire && !p.triggerDown && p.cool > 0 && p.cool <= 0.08) p.bufferedFire = 0.1
-    p.triggerDown = i.fire
+    // A rapid release and re-press can fit entirely between two room snapshots.
+    const tapped = i.fireTap || (i.fire && !p.triggerDown)
+    if (!p.bot && tapped && p.cool > 0 && p.cool <= 0.08) p.bufferedFire = 0.1
+    // Keep an unspent press alive while a swap or throw finishes. A held
+    // Pip press is consumed only when the simulation accepts its shot.
+    if (!i.fire || i.fireTap) p.triggerDown = false
+    if (p.slots[p.slot].kind !== 'pistol') p.triggerDown = i.fire
     if (i.swap || i.take || i.reload || i.melee || i.grenade || p.reload || p.swapTime)
       p.bufferedFire = 0
     p.first = i.first
+    const contact = bash.duration - bash.contact
+    if (previousMelee > contact && p.meleeTime <= contact) this.slash(p, 'melee', blocks)
+    if (p.meleeTime > bash.duration - bash.recover) {
+      p.zoom = false
+      return
+    }
     if (i.changeBomb) p.bomb = p.bomb === 'pop' ? 'jelly' : 'pop'
     if (!p.swapTime) {
       if (i.take) this.take(p)
@@ -248,16 +260,18 @@ export class Combat {
     if (i.melee && !p.meleeTime && !p.swapTime) {
       p.reload = 0
       p.immune = 0
-      p.meleeTime = 0.82
-      p.cool = Math.max(0.5, p.cool)
-      this.slash(p, 'melee', blocks)
+      p.zoom = false
+      p.meleeTime = bash.duration
+      p.cool = Math.max(bash.recover, p.cool)
     } else if (i.grenade && !p.throwTime && p.bombs[p.bomb]) {
       this.toss(p)
     } else if (!p.swapTime && !p.reload) {
       if (i.reload || !s.ammo) reload(p, s)
       if (p.reload) p.zoom = false
-      if ((i.fire || p.bufferedFire) && !p.cool && !p.reload && s.ammo) {
+      const fire = s.kind === 'pistol' && !p.bot ? tapped : i.fire
+      if ((fire || p.bufferedFire) && !p.cool && !p.reload && s.ammo) {
         p.bufferedFire = 0
+        p.triggerDown = i.fire
         this.fire(p, blocks)
       }
     }

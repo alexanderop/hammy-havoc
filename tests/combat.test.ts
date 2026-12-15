@@ -3,7 +3,7 @@ import { underSight } from '../src/combat'
 import { it, expect, describe } from 'vitest'
 import { Game, joinPlayer, pt, type Block } from '../src/game'
 import { charging, healing, applyHit } from '../src/vitals'
-import { equip, type Weapon } from '../src/equipment'
+import { equip, gear, type Weapon } from '../src/equipment'
 
 const wall: Block = { x: 0, z: -2, w: 6, d: 0.6, h: 4 }
 function duel(kind: Weapon = 'pulse', distance = 4) {
@@ -205,19 +205,54 @@ describe('equipment', () => {
     expect(b.dead).toBeGreaterThan(0)
     expect(a.kos).toBe(1)
   })
+  it.each(Object.keys(gear) as Weapon[])(
+    'lands one timed strike with %s even when empty',
+    (kind) => {
+      const { game, a, b, i, tick } = duel(kind, 2)
+      a.slots[0].ammo = 0
+      i.melee = i.zoom = true
+      tick()
+      i.swap = i.grenade = i.fire = true
+      tick(8)
+      expect(a.zoom).toBe(false)
+      expect(a.reload).toBe(0)
+      expect(a.slot).toBe(0)
+      expect(b.shield).toBe(90)
+      tick()
+      expect(b.shield).toBe(12)
+      tick(16)
+      expect(game.shots.map((s) => s.kind)).toEqual(['melee'])
+      expect(a.slots[0].ammo).toBe(0)
+    },
+  )
+  it('checks reach, facing and cover at contact instead of locking a hit on press', () => {
+    for (const obstacle of ['cover', 'distance', 'turn']) {
+      const { game, b, i, tick } = duel('pistol', 2)
+      i.melee = true
+      tick(5)
+      if (obstacle === 'cover') game.blocks = [{ ...wall, z: -1 }]
+      if (obstacle === 'distance') b.p.z = -4
+      if (obstacle === 'turn') i.yaw = Math.PI
+      tick(10)
+      expect(game.shots[0]).toMatchObject({ kind: 'melee', hit: -1 })
+      expect(b.shield).toBe(90)
+    }
+  })
   it('quick melee interrupts a reload and respects cooldown', () => {
     const { a, b, i, tick } = duel('pulse', 2)
     a.reload = 1
     i.melee = true
     tick()
     expect(a.reload).toBe(0)
+    expect(b.shield).toBe(90)
+    tick(9)
     expect([b.shield, b.life]).toEqual([12, 60])
     i.melee = true
     tick()
     expect([b.shield, b.life]).toEqual([12, 60])
     tick(50)
     i.melee = true
-    tick()
+    tick(10)
     expect(b.dead).toBeGreaterThan(0)
   })
   it('bounces off walls and blocks damage behind cover', () => {
@@ -251,8 +286,8 @@ describe('equipment', () => {
 describe('60 Hz duels from full health and shields', () => {
   it.each([
     ['pulse', false, 7, 11, 1.5],
-    ['pistol', false, 4, 7, 1.8],
-    ['pistol', true, 4, 5, 1.2],
+    ['pistol', false, 4, 7, 1.2],
+    ['pistol', true, 4, 5, 0.8],
     ['sniper', false, 1, 2, 68 / 60],
     ['sniper', true, 1, 1, 0],
   ] as const)('%s, high hit %s', (kind, high, crack, hits, seconds) => {
@@ -260,7 +295,10 @@ describe('60 Hz duels from full health and shields', () => {
     i.fire = true
     i.pitch = high ? 0.05 : 0
     let frame = 0
-    for (; frame < 180 && !b.dead; frame++) tick()
+    for (; frame < 180 && !b.dead; frame++) {
+      if (kind === 'pistol') i.fire = frame % 12 === 0
+      tick()
+    }
     expect(b.dead).toBeGreaterThan(0)
     expect(game.shots).toHaveLength(hits)
     expect(game.shots.findIndex((s) => s.crack) + 1).toBe(crack)
@@ -309,7 +347,7 @@ describe('60 Hz duels from full health and shields', () => {
       tick(1 + 9 * (count - 1))
       i.fire = false
       i.melee = true
-      tick()
+      tick(10)
       expect(game.shots.at(-1)?.ko).toBe(count === 6)
       if (count === 5) expect(b.life).toBe(2)
     }
@@ -375,7 +413,7 @@ describe('aim feedback and trigger timing', () => {
     i.fire = true
     tick()
     i.fire = false
-    tick(14)
+    tick(8)
     i.fire = true
     tick()
     i.fire = false
@@ -385,6 +423,15 @@ describe('aim feedback and trigger timing', () => {
     expect(game.shots).toHaveLength(2)
     tick(40)
     expect(a.slots[0].ammo).toBe(8)
+  })
+  it('fires the Pip once per press and sees a second tap between room packets', () => {
+    const { game, i, tick } = duel('pistol')
+    i.fire = true
+    tick(30)
+    expect(game.shots).toHaveLength(1)
+    i.fireTap = true
+    tick(30)
+    expect(game.shots).toHaveLength(2)
   })
   it('never sends an extra shot when automatic fire is released', () => {
     const { game, i, tick } = duel()

@@ -2,7 +2,8 @@ import { breakDuration, charging, flashDuration, shieldPercent } from './vitals'
 import { animateRanger } from './rangerMotion'
 import { rushing } from './starfall'
 import { clamp, type Pilot } from './arena'
-import { gear } from './equipment'
+import { bashMotion } from './gearMotion'
+import { bash, gear } from './equipment'
 import type { hamster } from './hamster'
 
 const approach = (a: number, b: number, rate: number, dt: number) =>
@@ -165,10 +166,16 @@ export function animate(
   const dead = p.dead ? unit((2.7 - p.dead) / 0.42) : 0
   const active = p.slots[p.slot].kind
   const sword = active === 'sword'
-  const melee = sin(PI * unit(Math.max(p.meleeTime - 0.44, sword ? p.cool - 0.5 : 0) / 0.38))
+  const punch = bashMotion(active, p.meleeTime)
+  const cut =
+    sword && p.meleeTime <= bash.duration - bash.recover ? sin(PI * unit((p.cool - 0.5) / 0.38)) : 0
+  const melee = punch.swing + cut
   const toss = sin(PI * unit((p.throwTime - 0.58) / 0.47))
   const reload = p.reload ? sin((p.reload * PI) / gear[active].reload) : 0
-  const recoil = sword ? 0 : unit((p.cool - gear[active].delay + 0.135) / 0.135)
+  const recoil =
+    sword || p.meleeTime > bash.duration - bash.recover
+      ? 0
+      : unit((p.cool - gear[active].delay + 0.135) / 0.135)
   const idle = 1 - m.speed
   const sway = idle * (0.032 * sin(t * 1.63) + 0.014 * sin(t * 3.81))
   const tilt = 0.066 * step * stride
@@ -204,5 +211,5 @@ export function animate(
   uniforms.fracture.value = fracture
   uniforms.sweep.value = restoring ? shieldPercent(p) / 100 : -1
   bubble.scale.set(0.87, 1.115, 0.87).multiplyScalar(1 + fracture * (1 - fracture) * 0.74)
-  animateRanger(rig, m, p, t, showcase, { melee, toss, reload, recoil })
+  animateRanger(rig, m, p, t, showcase, { punch, cut, toss, reload, recoil })
 }
