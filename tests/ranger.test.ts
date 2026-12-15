@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pilot } from '../src/game'
 import { armorColor, helmets, lookCount, paints, rangerLook } from '../src/catalog'
-import { hamster } from '../src/hamster'
+import { Box3, Vector3 } from 'three'
+import { rangerFit } from '../src/rangerFit'
+import { distantPilot, hamster } from '../src/hamster'
 import { animate, Motion } from '../src/motion'
 import { dispose } from '../src/sculpt'
 
@@ -39,10 +41,22 @@ describe('Reef Ranger', () => {
       expect(armorColor(look, 1)).toBe(paints[2].hex)
       const rig = hamster(look, 0.39, 1)
       expect(rig.topper?.design ?? 'Classic').toBe(helmet)
+      expect(rig.head.getWorldPosition(new Vector3()).y).toBeCloseTo(rangerFit.helmet)
+      expect(rig.body.position.y / rangerFit.height).toBeCloseTo(0.5, 2)
+      for (const { shoulder } of rig.sleeves) {
+        expect(shoulder.getWorldPosition(new Vector3()).y).toBeCloseTo(rangerFit.shoulders)
+      }
       expect(rig.sleeves).toHaveLength(2)
       expect(rig.claws).toHaveLength(2)
       dispose(rig.group)
     }
+  })
+  it('keeps the same standing height when the distant model takes over', () => {
+    const far = distantPilot(0, -1)
+    const bounds = new Box3().setFromObject(far, true)
+    expect(bounds.min.y).toBeCloseTo(0)
+    expect(bounds.max.y).toBeCloseTo(rangerFit.height, 1)
+    dispose(far)
   })
   it('plants both boots, tucks them in flight, and returns to a grounded stance', () => {
     const rig = hamster(0, 0.4)

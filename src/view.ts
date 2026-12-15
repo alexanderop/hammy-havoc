@@ -22,6 +22,7 @@ import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
 import { arenaRadius, arenaDepth } from './roster'
 import { fireflyMotion, sealAt } from './fireflyMotion'
+import { rangerFit } from './rangerFit'
 import { footfall } from './footfall'
 import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
@@ -804,7 +805,9 @@ export class View {
         trace(eye, line.normalize(), this.blocks, distance) < distance - 0.1
       )
         continue
-      const screen = vec(add(model.group.position, pt(0, 2.85))).project(this.lens)
+      const screen = vec(
+        add(model.group.position, pt(0, (rangerFit.height + 0.34) * model.group.scale.y)),
+      ).project(this.lens)
       if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) continue
       labels.push({
         name: p.name,

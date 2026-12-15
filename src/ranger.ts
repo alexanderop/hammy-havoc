@@ -1,4 +1,5 @@
 import { armorColor, helmets, helmetIndex } from './catalog'
+import { rangerFit, torsoBase, hipSocket } from './rangerFit'
 import { decorate } from './helmet'
 import * as T from 'three'
 import { Plating, visor } from './plating'
@@ -316,8 +317,14 @@ function chest(torso: T.Group, s: Plating, paint: string) {
     [0.082, 0.054, 0.02],
   ])
   s.box(0, 1.379, -0.348, 0.046, 0.069, 0.012, light, 0.006)
-  s.armor(torso)
-  const pack = pivot(torso, 0, 1.25, 0.302)
+  // Articulated collar between the smaller helmet and the shoulder plates.
+  s.cylinder(0, 1.66, 0, 0.182, 0.19, rubber, 0.215, 12)
+  s.cylinder(0, 1.69, 0, 0.19, 0.032, steel, 0.196, 12)
+  const chestPlate = s.armor(torso)
+  chestPlate.scale.set(0.84, 1.11, 0.88)
+  chestPlate.position.y = hipSocket * (1 - chestPlate.scale.y)
+  const pack = pivot(torso, 0, 1.326, 0.273)
+  pack.scale.set(0.82, 0.93, 0.86)
   s.plate(0, 0, 0, gunmetal, [
     [-0.31, 0.242, 0.106],
     [-0.24, 0.311, 0.145],
@@ -439,7 +446,7 @@ export function ranger(
   const pack = chest(torso, s, paint)
   const claws = pincers(pack, s)
   const legs = sides.map((k) => {
-    const hip = pivot(torso, 0.183 * k, 0.822, 0)
+    const hip = pivot(torso, 0.16 * k, hipSocket, 0)
     const thigh = pivot(group),
       shin = pivot(group),
       foot = pivot(group)
@@ -507,10 +514,12 @@ export function ranger(
     s.box(0, -0.044, 0.17, 0.176, 0.041, 0.018, red)
     for (const i of [-1, 0, 1]) s.box(i * 0.092, -0.126, -0.278, 0.036, 0.066, 0.018, '#41474c')
     s.armor(foot)
+    foot.scale.set(0.87, 1, 0.92)
     return { hip, thigh, shin, foot }
   })
   const sleeves = sides.map((k) => {
-    const shoulder = pivot(torso, 0.419 * k, 1.411, 0)
+    const shoulder = pivot(torso, 0.355 * k, rangerFit.shoulders - torsoBase, 0)
+    shoulder.scale.setScalar(0.855)
     const upper = pivot(torso),
       lower = pivot(torso),
       hand = pivot(torso)

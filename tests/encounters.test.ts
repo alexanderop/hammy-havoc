@@ -1,3 +1,4 @@
+import { rangerFit } from '../src/rangerFit'
 import { describe, expect, it } from 'vitest'
 import { add, len, pt, sub, terrain, trace, type Point } from '../src/arena'
 import { floorHeight, ridgeGates } from '../src/basinLayout'
@@ -69,7 +70,7 @@ describe.each(missions)('$name', ({ map, start, stages }) => {
       expect(enemies.length).toBeGreaterThanOrEqual(3)
       expect(enemies.length).toBeLessThanOrEqual(7)
       const from = path[index],
-        eye = add(from, pt(0, 1.45))
+        eye = add(from, pt(0, rangerFit.camera))
       let visible = 0
       for (const [i, { kind, p }] of enemies.entries()) {
         const gap = distance(from, p)

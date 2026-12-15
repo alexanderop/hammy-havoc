@@ -1,3 +1,4 @@
+import { rangerFit } from '../src/rangerFit'
 import { describe, expect, it } from 'vitest'
 import { Game, add, sub, len, pt, trace } from '../src/game'
 import { relays, relayHealth, dropTime } from '../src/shipLayout'
@@ -113,7 +114,7 @@ describe('alien campaign', () => {
     frames(90)
     expect(c.openTime).toBe(0)
     const hero = s.players[0]
-    const direction = sub(relays[1], add(hero.p, pt(0, 1.45)))
+    const direction = sub(relays[1], add(hero.p, pt(0, rangerFit.camera)))
     i.yaw = Math.atan2(direction.x, -direction.z)
     i.pitch = Math.atan2(direction.y, Math.hypot(direction.x, direction.z))
     i.fire = true
@@ -218,7 +219,7 @@ describe('alien campaign', () => {
       const p = s.players[0]
       seen.add(c.stage)
       if (!p.dead && f % 8 === 0) {
-        const eye = add(p.p, pt(0, 1.45))
+        const eye = add(p.p, pt(0, rangerFit.camera))
         const list = s.players
           .slice(1)
           .filter((a) => !a.dead)

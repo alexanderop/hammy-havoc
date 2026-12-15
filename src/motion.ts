@@ -158,10 +158,8 @@ export function animate(
   m.advance(p, dt, yaw)
   const { body, bubble, group } = rig
   const t = clock + p.id * 1.71
-  const { phase, stride, air, landing, dash, bounce, forward, right, turn, flinch } = m
-  const breath = sin(t * 3.03)
-  const step = sin(phase),
-    lift = sin(phase * 2 - 1.08)
+  const { phase, stride, air, landing, dash, forward, right, turn, flinch } = m
+  const step = sin(phase)
   const impact = sin(PI * landing) * landing
   const hit = sin(flinch * PI)
   const dead = p.dead ? unit((2.7 - p.dead) / 0.42) : 0
@@ -178,16 +176,7 @@ export function animate(
   group.scale.setScalar(Math.max(0.001, size))
   group.rotation.set(-dead * 1.33, -m.yaw + dead * 3.4, dead * 0.56)
   group.position.y += 1.28 * sin(dead * PI)
-  body.position.set(
-    0.051 * stride * step + 0.019 * right,
-    0.518 +
-      breath * 0.017 +
-      stride * (0.049 * lift + 0.031) -
-      impact * 0.195 -
-      0.085 * dash -
-      0.032 * bounce,
-    0,
-  )
+  body.position.x = 0.051 * stride * step + 0.019 * right
   body.rotation.set(
     -0.139 * forward -
       0.14 * dash -
@@ -214,6 +203,6 @@ export function animate(
         : 0.86 * flare
   uniforms.fracture.value = fracture
   uniforms.sweep.value = restoring ? shieldPercent(p) / 100 : -1
-  bubble.scale.setScalar(1 + fracture * (1 - fracture) * 0.74)
+  bubble.scale.set(0.87, 1.115, 0.87).multiplyScalar(1 + fracture * (1 - fracture) * 0.74)
   animateRanger(rig, m, p, t, showcase, { melee, toss, reload, recoil })
 }

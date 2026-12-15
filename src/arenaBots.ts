@@ -1,5 +1,6 @@
 import {
   aim,
+  pilotCenterHeight,
   sub,
   len,
   add,
@@ -106,7 +107,7 @@ export class ArenaBots {
 
   private clearView(p: Pilot, q: Pilot) {
     const eye = add(p.p, pt(0, p.seat === 'gunner' ? 2.5 : 2.84))
-    const offset = sub(add(q.p, pt(0, 1.18)), eye)
+    const offset = sub(add(q.p, pt(0, pilotCenterHeight(q))), eye)
     const range = len(offset)
     return range > 0 && trace(eye, add(pt(), offset, 1 / range), this.blocks, range) >= range - 0.02
   }
@@ -171,7 +172,10 @@ export class ArenaBots {
     if (canShoot(p, ride) && enemy) {
       const d = gap(enemy.p, p.p)
       i.yaw = toward(p.p, enemy.p)
-      i.pitch = Math.atan2(enemy.p.y + 1.18 - p.p.y - (p.seat === 'gunner' ? 2.5 : 2.84), d)
+      i.pitch = Math.atan2(
+        enemy.p.y + pilotCenterHeight(enemy) - p.p.y - (p.seat === 'gunner' ? 2.5 : 2.84),
+        d,
+      )
       i.fire = true
     }
     if (p.seat !== 'driver') return i

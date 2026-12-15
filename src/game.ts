@@ -1,3 +1,4 @@
+import { rangerFit } from './rangerFit.ts'
 import { jetCeiling, jetThrust, jump, ledgeGrace, refuel } from './jetpack.ts'
 import { newValley, tickValley, sandBlocks } from './valley.ts'
 import { majorChomp } from './chomp.ts'
@@ -136,7 +137,7 @@ export class Game {
   // from the visible opponent, then the spot with the most separation.
   private dodge(p: Pilot, foe: Point, i: Input) {
     const origin = add(p.p, pt(0, 0.64))
-    const enemyEye = add(foe, pt(0, 1.45))
+    const enemyEye = add(foe, pt(0, rangerFit.camera))
     let best = -Infinity
     for (const angle of [2.2, -2.2, 1.4, -1.4, Math.PI, 0.7, -0.7]) {
       const direction = aim(i.yaw + angle, 0)
@@ -148,7 +149,7 @@ export class Game {
         Math.abs(landing.z) > this.state.depth - 0.55
       )
         continue
-      const line = sub(add(landing, pt(0, 1.45)), enemyEye)
+      const line = sub(add(landing, pt(0, rangerFit.camera)), enemyEye)
       const gap = len(line)
       if (gap < 1) continue
       const covered = trace(enemyEye, add(pt(), line, 1 / gap), this.blocks, gap) < gap
@@ -165,7 +166,7 @@ export class Game {
     const skill = botSkill[this.options.level],
       t = (this.state.ctf ? 360 : 180) - this.state.time + p.id * 4
     const i = input(),
-      eye = add(p.p, pt(0, 1.25))
+      eye = add(p.p, pt(0, rangerFit.camera))
     const foes = this.state.players
       .filter((q) => q !== p && !allied(p, q) && q.dead <= 0 && q.immune <= 0)
       .map((q) => {
@@ -302,6 +303,7 @@ export class Game {
     const outside = this.options.map === ship && overGap(p.p.z)
     const floor = floorHeight(this.blocks, p.p.x, p.p.z)
     const player = !p.bot && !p.species
+    const clearance = p.species ? 2.2 : rangerFit.height
     const magnitude = len(motion)
     let support = outside ? -12 : floor
     if (player && i.jump) {
@@ -363,7 +365,7 @@ export class Game {
         if (Math.abs(pos.x - b.x) >= b.w / 2 + padX || Math.abs(pos.z - b.z) >= b.d / 2 + padZ)
           continue
         const limit = (a === 'x' ? b.w : b.d) / 2 + 0.52
-        if ((!b.bottom || pos.y + 2.2 > b.bottom + 1e-6) && pos.y + stepHeight < b.h) {
+        if ((!b.bottom || pos.y + clearance > b.bottom + 1e-6) && pos.y + stepHeight < b.h) {
           pos[a] = b[a] + Math.sign(pos[a] - b[a] || 1) * limit
           p.v[a] = 0
         }
@@ -383,7 +385,7 @@ export class Game {
     for (const b of this.blocks) {
       if (Math.abs(pos.x - b.x) >= b.w / 2 + 0.519 || Math.abs(pos.z - b.z) >= b.d / 2 + 0.519)
         continue
-      if (b.bottom && pos.y < b.bottom) ceiling = Math.min(ceiling, b.bottom - 2.2)
+      if (b.bottom && pos.y < b.bottom) ceiling = Math.min(ceiling, b.bottom - clearance)
       else ground = Math.max(ground, b.h)
     }
     pos.y = clamp(pos.y + p.v.y * dt, ground, ceiling)

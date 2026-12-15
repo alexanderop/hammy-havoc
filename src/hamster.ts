@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { rangerFit, hipSocket, torsoBase } from './rangerFit'
 import { ranger } from './ranger'
 import { Shapes } from './shapes'
 import { armorColor } from './catalog'
@@ -10,14 +11,19 @@ export function distantPilot(skin: number, team: number) {
   const s = new Shapes(),
     root = new T.Group()
   const paint = armorColor(skin, team)
-  s.ball(0, 1.52, 0, 0.62, 0.56, 0.58, paint, 9)
-  s.ball(0, 1.51, -0.36, 0.51, 0.34, 0.31, navy, 8)
-  s.box(0, 0.84, 0, 0.8, 0.71, 0.64, paint)
-  s.box(0, 1, 0.36, 0.78, 0.62, 0.33, navy)
-  for (const side of [-1, 1]) {
-    s.ball(0.39 * side, 1.94, 0, 0.2, 0.21, 0.17, paint, 6)
-    s.box(0.53 * side, 0.88, 0, 0.27, 0.54, 0.33, paint)
-    s.box(0.23 * side, 0.28, 0, 0.33, 0.54, 0.44, navy)
+  const { helmet, shoulders, hips } = rangerFit
+  s.ball(0, helmet, 0, 0.28, 0.21, 0.256, paint, 9)
+  s.ball(0, helmet, -0.202, 0.242, 0.101, 0.092, '#eaa231', 8)
+  s.box(0, (shoulders + hips) / 2, 0, 0.524, 0.829, 0.397, paint)
+  s.box(0, shoulders, 0, 0.684, 0.334, 0.432, paint)
+  s.box(0, shoulders - 0.09, 0.231, 0.594, 0.55, 0.214, navy)
+  for (const k of [-1, 1]) {
+    s.ball(k * 0.23, helmet + 0.168, 0, 0.09, 0.09, 0.061, paint, 6)
+    s.box(k * 0.39, shoulders, 0, 0.281, 0.292, 0.339, paint)
+    s.box(k * 0.39, shoulders - 0.345, -0.095, 0.2, 0.481, 0.225, navy)
+    s.box(k * 0.18, hips - 0.302, 0, 0.221, 0.628, 0.245, paint)
+    s.box(k * 0.23, 0.409, 0, 0.226, 0.68, 0.242, paint)
+    s.box(k * 0.23, 0.104, -0.05, 0.248, 0.208, 0.393, navy)
   }
   s.finish(root).castShadow = false
   return root
@@ -25,9 +31,10 @@ export function distantPilot(skin: number, team: number) {
 
 export function hamster(skin: number, detail = 1, team = -1) {
   const group = new T.Group(),
-    body = pivot(group, 0, 0.5),
-    torso = pivot(body, 0, -0.5),
-    head = pivot(torso, 0, 1.568)
+    body = pivot(group, 0, rangerFit.hips),
+    torso = pivot(body, 0, -hipSocket),
+    head = pivot(torso, 0, rangerFit.helmet - torsoBase)
+  head.scale.setScalar(rangerFit.helmetScale)
   const suit = ranger(group, torso, head, detail, skin, team)
   const held = armory()
   torso.add(held.group)
@@ -69,7 +76,7 @@ export function hamster(skin: number, detail = 1, team = -1) {
         }`,
     }),
   )
-  bubble.position.y = 1.28
+  bubble.position.y = rangerFit.height / 2
   group.add(bubble)
   const jets = [-1, 1].map((k) => {
     const node = pivot(suit.pack, k * 0.287, -0.297, 0.047)

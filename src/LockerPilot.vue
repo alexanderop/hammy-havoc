@@ -146,7 +146,7 @@ function draw(now: number) {
   const air = land * (0.5 + 0.054 * Math.sin(t * 4.25))
   model.group.position.set(0, 0.288 + jump * 0.246 + air, 0)
   animate(model, motion, sample, dt, t, angle, true)
-  const scale = (model.topper ? 0.92 : 1) - land * 0.19
+  const scale = 0.907 - land * 0.176 - jump * 0.066
   model.group.scale.setScalar(scale)
   renderer.render(scene, lens)
   frame = requestAnimationFrame(draw)

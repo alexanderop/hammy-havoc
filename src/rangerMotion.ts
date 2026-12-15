@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { hamster } from './hamster'
+import { rangerFit, torsoBase } from './rangerFit'
 import { gear } from './equipment'
 import { fireflyMotion } from './fireflyMotion'
 import type { Motion } from './motion'
@@ -24,6 +25,7 @@ function bend(
   end: T.Vector3,
   pole: T.Vector3,
   length: number,
+  meshLength: number,
 ) {
   const axis = end.clone().sub(start)
   const half = axis.length() * 0.5
@@ -33,8 +35,8 @@ function bend(
     .clone()
     .lerp(end, 0.5)
     .addScaledVector(pole, Math.sqrt(Math.max(0.001, length * length - half * half)))
-  align(first, start, joint, length)
-  align(second, joint, end, length)
+  align(first, start, joint, meshLength)
+  align(second, joint, end, meshLength)
 }
 
 export function animateRanger(
@@ -62,9 +64,9 @@ export function animateRanger(
   const sword = active === 'sword'
   const { melee: swing, toss, reload, recoil } = actions
   const idle = (1 - m.speed) * (1 - air)
-  body.scale.set(1, 1, 1)
+  const seated = p.ride >= 0 && p.seat !== 'gunner'
   body.position.y =
-    0.514 +
+    (seated ? 0.91 : rangerFit.hips) +
     0.012 * breath +
     0.038 * stride * sin(2 * phase - 1.08) -
     0.147 * impact -
@@ -74,7 +76,11 @@ export function animateRanger(
   const brace = showcase ? 0 : 0.13 + 0.48 * m.twoHanded
   body.rotation.y += (showcase ? 0.13 * idle : -brace) - 0.12 * stride * step
   body.rotation.z *= 0.72
-  head.position.set(0, 1.966 - 0.017 * stride * sin(2 * phase) - 0.065 * bounce, -0.045)
+  head.position.set(
+    0,
+    rangerFit.helmet - torsoBase - 0.017 * stride * sin(2 * phase) - 0.065 * bounce,
+    -0.045,
+  )
   head.rotation.set(
     p.pitch * 0.49 - body.rotation.x * 0.64 + 0.015 * breath,
     -body.rotation.y * 0.64 - 0.65 * turn + 0.13 * idle * sin(t * 1.04),
@@ -112,22 +118,30 @@ export function animateRanger(
   r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
     const k = i === 0 ? -1 : 1
     const lift = Math.max(0, cos(phase) * k) * stride
-    const reach = step * k * (1 - air) * (0.337 + 0.074 * m.sprint)
+    const reach = step * k * (1 - air) * (0.436 + 0.094 * m.sprint)
     // Keep the armored boots apart as the stance narrows on a side step.
     const tuck = air * (i ? 0.46 : 0.24) * (0.89 + 0.41 * Math.tanh(p.v.y / 5)) + 0.24 * dash
     foot.position.set(
-      k * (0.29 + 0.049 * impact) + reach * right * 0.34,
-      0.165 + 0.215 * lift + 0.235 * tuck,
+      k * (0.256 + 0.05 * impact) + reach * right * 0.16,
+      rangerFit.ankle + 0.281 * lift + 0.34 * tuck,
       0.055 * k - reach * forward + 0.49 * tuck,
     )
     foot.rotation.set(-0.35 * lift * forward - 0.85 * tuck, -k * 0.143, 0.063 * air * k)
-    if (p.ride >= 0 && p.seat !== 'gunner') foot.position.set(0.32 * k, 0.4, -0.54)
+    if (seated) foot.position.set(0.265 * k, 0.32, -0.65)
     const hipPoint = hip.position
       .clone()
       .add(r.torso.position)
       .applyQuaternion(body.quaternion)
       .add(body.position)
-    bend(thigh, shin, hipPoint, foot.position, new T.Vector3(0.36 * k, 0, -1), 0.369)
+    bend(
+      thigh,
+      shin,
+      hipPoint,
+      foot.position,
+      new T.Vector3(0.255 * k, 0, -1),
+      rangerFit.legLink,
+      0.369,
+    )
     const { upper, lower, hand, shoulder } = r.sleeves[i]
     const grip = new T.Vector3(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
     if (launcher) {
@@ -140,15 +154,23 @@ export function animateRanger(
       .applyQuaternion(held.group.quaternion)
       .add(held.group.position)
     if (!i) {
-      grip.lerp(new T.Vector3(-0.48, 0.842, -0.23 + 0.237 * step * stride), 1 - m.twoHanded)
+      grip.lerp(new T.Vector3(-0.395, 0.74, -0.23 + 0.285 * step * stride), 1 - m.twoHanded)
       grip.lerp(new T.Vector3(-0.571, 1.66, -0.43), toss)
     }
     if (p.ride >= 0) grip.set(0.4 * k, 1.26, -0.58)
     const reachVector = grip.sub(shoulder.position)
-    if (reachVector.length() > 0.752) reachVector.setLength(0.752)
+    reachVector.clampLength(0, 2 * rangerFit.armLink + 0.032)
     hand.position.copy(shoulder.position).add(reachVector)
     hand.quaternion.copy(held.group.quaternion)
-    bend(upper, lower, shoulder.position, hand.position, new T.Vector3(k * 0.44, -1, 0.49), 0.335)
+    bend(
+      upper,
+      lower,
+      shoulder.position,
+      hand.position,
+      new T.Vector3(k * 0.44, -1, 0.49),
+      rangerFit.armLink,
+      0.335,
+    )
     shoulder.rotation.z = k * (0.04 + air * 0.24 + 0.09 * stride * step * k)
     const { arm, claw, jaw } = r.claws[i]
     arm.rotation.z =

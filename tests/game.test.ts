@@ -1,3 +1,4 @@
+import { rangerFit } from '../src/rangerFit'
 import { describe, it, expect } from 'vitest'
 import {
   Game,
@@ -86,7 +87,7 @@ describe('jetpack', () => {
     ]
     hero.p.y = 2
     fly(true, 90)
-    expect(hero.p.y).toBeCloseTo(3.8)
+    expect(hero.p.y + rangerFit.height).toBeCloseTo(6)
     expect(hero.fuel).toBe(0)
     fly(false, 10)
     expect(hero.fuel).toBe(0)
@@ -170,7 +171,7 @@ describe('arena rules', () => {
 function sightline(game: Game, p: Pilot, q: Pilot) {
   const delta = sub(q.p, p.p)
   const distance = len(delta)
-  const eye = add(p.p, pt(0, 1.45))
+  const eye = add(p.p, pt(0, rangerFit.camera))
   return trace(eye, add(pt(), delta, 1 / distance), game.blocks, distance) >= distance
 }
 

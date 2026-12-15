@@ -1,3 +1,4 @@
+import { rangerFit } from './rangerFit.ts'
 import { addSites, passport } from './valleySites.ts'
 import { placeTeammate, type FlagMatch } from './flags.ts'
 import type { Intent } from './squad.ts'
@@ -121,7 +122,8 @@ export function terrain(
     pair(-13.8, 13.2, 4.7, 4.3, 4.8, 'rock')
     pair(-10.2, 9.3, 4.2, 3.8, 1.24, 'rock')
     pair(6.5, 12.7, 3.6, 3.3, 1.1, 'rock')
-    pair(9.7, 14, 3.5, 3.5, 1.74, 'rock')
+    // Screen the offset duel spawns from each other at standing height.
+    pair(9.7, 14, 3.5, 3.5, radius === arenaRadius(2) ? 2.8 : 1.74, 'rock')
     pair(17, 7.3, 3.3, 4.6, 2.25, 'rock')
     pair(15, -0.7, 4.6, 4.3, 1.18, 'rock')
     pair(-6, 4.8, 3.2, 3.5, 0.84, 'rock')
@@ -323,6 +325,15 @@ export function pilot(
   }
 }
 export type Pilot = ReturnType<typeof pilot>
+export function standingRanger(p: Pilot) {
+  return !p.species && p.ride < 0
+}
+
+export function pilotCenterHeight(p: Pilot) {
+  if (standingRanger(p)) return rangerFit.height / 2
+  return p.species === 'titan' ? 2.05 : 1.18
+}
+
 export type State = {
   valley?: import('./valley.ts').Valley
   chomp?: import('./chomp.ts').Chomp
@@ -343,7 +354,7 @@ export type State = {
 }
 export function camera(p: Pilot, blocks: Block[], chassis?: Point, boom = 7.3) {
   const dir = aim(p.yaw, p.pitch)
-  const focus = add(p.p, pt(0, 1.45, 0))
+  const focus = add(p.p, pt(0, standingRanger(p) ? rangerFit.camera : 1.45, 0))
   if (p.ride >= 0) {
     let pivot = chassis
       ? add(chassis, pt(0, 3.48))
@@ -365,7 +376,7 @@ export function camera(p: Pilot, blocks: Block[], chassis?: Point, boom = 7.3) {
     }
   }
   if (p.first || p.zoom) return { eye: focus, focus, dir }
-  const away = add(add(pt(0, 0.82, 0), aim(p.yaw + Math.PI / 2, 0), 0.96), dir, -4.3)
+  const away = add(add(pt(0, 0.58, 0), aim(p.yaw + Math.PI / 2, 0), 1.01), dir, -4.67)
   const distance = len(away),
     back = add(pt(), away, 1 / distance)
   const eye = add(focus, back, trace(focus, back, blocks, distance, 0.25))

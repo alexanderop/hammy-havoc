@@ -1,3 +1,4 @@
+import { rangerFit } from '../src/rangerFit'
 import { underSight } from '../src/combat'
 import { it, expect, describe } from 'vitest'
 import { Game, joinPlayer, pt, type Block } from '../src/game'
@@ -33,6 +34,16 @@ function duel(kind: Weapon = 'pulse', distance = 4) {
   return { game, a, b, i, tick }
 }
 describe('equipment', () => {
+  it('tracks a standing helmet but ignores the space above it even at range', () => {
+    for (const distance of [10, 40]) {
+      const { a, b } = duel('pulse', distance)
+      a.first = true
+      a.pitch = Math.atan2(rangerFit.helmet - rangerFit.camera, distance)
+      expect(underSight(a, [a, b], [])).toBe(true)
+      a.pitch = Math.atan2(rangerFit.height + 0.12 - rangerFit.camera, distance)
+      expect(underSight(a, [a, b], [])).toBe(false)
+    }
+  })
   it('exchanges just the active slot and locks the shared pad until respawn', () => {
     const { a, i, game, tick } = duel()
     const pad = game.state.pads.find((p) => p.kind === 'sniper')!

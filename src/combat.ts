@@ -1,3 +1,4 @@
+import { rangerFit } from './rangerFit.ts'
 import { saucerRay, tagSaucer } from './saucers.ts'
 import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp.ts'
 import { allied } from './flags.ts'
@@ -10,6 +11,8 @@ import { coast, basin } from './catalog.ts'
 import { gear, equip, type Slot } from './equipment.ts'
 import {
   aim,
+  pilotCenterHeight,
+  standingRanger,
   pt,
   trace,
   camera,
@@ -27,7 +30,7 @@ import {
   type Pad,
 } from './arena.ts'
 
-const center = (p: Pilot) => add(p.p, pt(0, p.species === 'titan' ? 2.05 : 1.18))
+const center = (p: Pilot) => add(p.p, pt(0, pilotCenterHeight(p)))
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z
 const unit = (v: Point) => add(pt(), v, 1 / (len(v) || 1))
 function clear(from: Point, to: Point, blocks: Block[]) {
@@ -70,10 +73,15 @@ function cast(
         : (p.ride >= 0 || kind === 'pulse') && !p.bot
           ? 0.88 + d * 0.009
           : 0.77
-    if (Math.hypot(off.x, off.y * 0.77, off.z) > width || !clear(focus, center(q), blocks)) continue
+    const ranger = standingRanger(q)
+    // Horizontal aim assistance must not extend the hit volume above the helmet.
+    const vertical = ranger ? (off.y * width) / (rangerFit.height / 2) : off.y * 0.77
+    if (Math.hypot(off.x, vertical, off.z) > width || !clear(focus, center(q), blocks)) continue
     hit = q
     distance = d
-    critical = off.y > (q.species === 'titan' ? 0.65 : 0.32)
+    critical =
+      off.y >
+      (ranger ? rangerFit.collar - rangerFit.height / 2 : q.species === 'titan' ? 0.65 : 0.32)
   }
   if (chomp && !chomp.wait) {
     const near = chompRay(chomp, source, v, distance)

@@ -1,3 +1,4 @@
+import { rangerFit } from '../src/rangerFit'
 import { describe, expect, it } from 'vitest'
 import { RenderMotion } from '../src/renderMotion'
 import { Game, joinPlayer, pt, trace, camera, aim, sub } from '../src/game'
@@ -112,7 +113,7 @@ describe.each([2, 3, 4, 5, 6, 7, 8])('Sunspire Basin with %i players', (players)
     p.p = pt(x, 0, z)
     input.fly = true
     step(90)
-    expect(p.p.y).toBeCloseTo(5.4)
+    expect(p.p.y + rangerFit.height).toBeCloseTo(7.6)
     p.p.y = 13
     input.fly = false
     step(45)
