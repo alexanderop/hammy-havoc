@@ -1,9 +1,17 @@
 import * as T from 'three'
+import type { Palette } from './materials'
 import { Sculpt } from './sculpt'
 
 // Horizontal sections of a chamfered plate. Width and depth are half-extents.
 type Section = [y: number, width: number, depth: number, centerZ?: number]
 export class Plating extends Sculpt {
+  constructor(
+    detail: number,
+    readonly palette: Palette = {},
+  ) {
+    super(detail)
+  }
+
   plate(x: number, y: number, z: number, color: string, rows: Section[], cut = 0.31) {
     const verts: number[] = [],
       indices: number[] = []
@@ -52,12 +60,10 @@ export class Plating extends Sculpt {
 
   // Baked vertex colours keep each articulated section to one draw call.
   armor(parent: T.Object3D) {
-    const mesh = this.finish(parent, true)
-    // Keep arena lights, shadows and fog. Add brushed paint and a small rim
-    // contribution so the silhouette reads against dark stone and water.
-    mesh.material.shininess = 28
-    mesh.material.specular.set('#555c62')
-    mesh.material.onBeforeCompile = (shader) => {
+    const mesh = this.pbr(parent, this.palette)
+    const surface = mesh.material.onBeforeCompile
+    mesh.material.onBeforeCompile = (shader, renderer) => {
+      surface.call(mesh.material, shader, renderer)
       shader.vertexShader =
         'varying vec3 local;\n' +
         shader.vertexShader.replace(
@@ -67,22 +73,16 @@ export class Plating extends Sculpt {
       shader.fragmentShader =
         'varying vec3 local;\n' +
         shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
+          '#include <lights_physical_fragment>',
           `
-        vec3 N=normal,V=normalize(vViewPosition);
         vec3 q=fract(floor(local*vec3(248.,550.,248.))*.1031);
         q+=dot(q,q.yzx+33.33);
-        float rough=fract((q.x+q.y)*q.z)-.5;
-        float edge=pow(1.-clamp(dot(N,V),0.,1.),3.);
-        vec3 R=reflect(-V,N);
+        float grain=fract((q.x+q.y)*q.z)-.5;
+        roughnessFactor+=grain*.10;
         vec3 base=diffuseColor.rgb;
-        outgoingLight*=1.+rough*.2;
-        outgoingLight+=base*(.14+.09*max(0.,N.y));
-        outgoingLight+=vec3(.11,.18,.23)*smoothstep(.42,.93,R.y)*(.24+edge);
-        outgoingLight+=pow(max(0.,dot(N,normalize(vec3(-.63,.67,-.39)))),5.)*vec3(.71,.56,.27);
-        outgoingLight+=edge*(.04+max(0.,N.x)*.42)*vec3(.48,.8,1.);
-        if(base.b>.78&&base.g>.8&&base.r<.38)outgoingLight=base*1.7;
-        #include <opaque_fragment>
+        diffuseColor.rgb*=1.+grain*.13;
+        if(base.b>.78&&base.g>.8&&base.r<.38)totalEmissiveRadiance+=base;
+        #include <lights_physical_fragment>
       `,
         )
     }
@@ -92,21 +92,33 @@ export class Plating extends Sculpt {
 
 // A curved wraparound lens. The reflected skyline and light cards move across
 // the visor with the viewer, even in the transparent locker scene.
-export function visor(parent: T.Group) {
+export function visor(parent: T.Group, sealed = false) {
   const shape = new T.PlaneGeometry(1, 1, 40, 14)
   const pos = shape.attributes.position
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i) * 2,
       v = pos.getY(i) * 2
     const a = 1.22 * u * (1 - 0.09 * v * v)
-    const bottom = -0.104 + 0.082 * Math.pow(u, 4) + 0.04 * Math.exp(-u * u * 50)
-    const top = 0.184 - 0.064 * u * u
+    const bottom = sealed
+      ? -0.158 + 0.14 * u * u + 0.032 * Math.exp(-u * u * 60)
+      : -0.104 + 0.082 * Math.pow(u, 4) + 0.04 * Math.exp(-u * u * 50)
+    const top = sealed ? 0.187 - 0.043 * u * u : 0.184 - 0.064 * u * u
     pos.setXYZ(
       i,
-      0.532 * Math.sin(a),
+      (sealed ? 0.511 : 0.532) * Math.sin(a),
       bottom + (top - bottom) * (0.5 + 0.5 * v),
-      -0.074 - 0.509 * Math.cos(a) + 0.045 * v * v,
+      -0.074 - 0.509 * Math.cos(a) + (sealed ? 0.023 : 0.045) * v * v,
     )
+    // Keep the reflection continuous across the angular jaw cutout.
+    if (sealed) {
+      const tilt = v * 0.315
+      shape.attributes.normal.setXYZ(
+        i,
+        Math.sin(a) * Math.cos(tilt),
+        Math.sin(tilt),
+        -Math.cos(a) * Math.cos(tilt),
+      )
+    }
   }
   // Facing the pilot's local forward direction (-Z).
   const idx = shape.index!
@@ -115,7 +127,7 @@ export function visor(parent: T.Group) {
     idx.setX(i, idx.getX(i + 1))
     idx.setX(i + 1, a)
   }
-  shape.computeVertexNormals()
+  if (!sealed) shape.computeVertexNormals()
   const glass = new T.Mesh(
     shape,
     new T.ShaderMaterial({

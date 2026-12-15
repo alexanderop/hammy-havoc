@@ -1,3 +1,4 @@
+import { detail } from './detail'
 import * as T from 'three'
 import { valleySites, liftHeight } from './valleySites'
 import { type Point, type State, clamp } from './arena'
@@ -165,10 +166,16 @@ export function landmarks(scene: T.Scene, r: number) {
   title(wreck, 6.1, 'S.S. CRUMBLE', orange)
   const neon = title(gas, 6.36, 'ORBITAL GAS', gold)
   const console = (p: Point, color: string) => {
-    metal.box(p.x, p.y + 1.12, p.z + 1, 1.64, 2.24, 1, ink, 0.16)
-    light.box(p.x, p.y + 1.45, p.z + 0.49, 1.28, 1.13, 0.052, color)
-    for (let i = 0; i < 3; i++)
-      metal.box(p.x, p.y + 1.1 + 0.36 * i, p.z + 0.43, 1.13, 0.066, 0.094, ink)
+    const kiosk = new T.Group(),
+      shell = new Shapes(),
+      lights = new Shapes()
+    shell.box(0, 1.12, 0, 1.64, 2.24, 1, ink, 0.16)
+    lights.box(0, 1.45, -0.51, 1.28, 1.13, 0.052, color)
+    for (let i = 0; i < 3; i++) shell.box(0, 1.1 + 0.36 * i, -0.57, 1.13, 0.066, 0.094, ink)
+    shell.finish(kiosk)
+    lights.lights(kiosk)
+    detail(scene, 'Terminal', kiosk).position.set(p.x, p.y, p.z + 1)
+    light.box(p.x, p.y + 2.18, p.z + 1, 0.89, 0.074, 0.31, color)
   }
   console(gas, orange)
   console(lab, cyan)
@@ -256,7 +263,7 @@ export function landmarks(scene: T.Scene, r: number) {
       parts.box(0, 0, k * 0.68, 0.55, 0.13, 0.04, cream)
       parts.box(0, 0, k * 0.68, 0.13, 0.55, 0.04, cream)
     }
-    parts.finish(crate)
+    detail(crate, 'Supply', parts.finish(crate))
     ring(crate, 1.24, 0.13, -0.57, mint)
     return crate
   })

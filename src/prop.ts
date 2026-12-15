@@ -1,3 +1,4 @@
+import { detail, type GearPart } from './detail'
 import * as T from 'three'
 import { Plating } from './plating'
 import { Shapes } from './shapes'
@@ -13,6 +14,14 @@ export const black = '#0d1218',
   ice = '#ced8d6',
   copper = '#c78448',
   orange = '#d65621'
+export const hardware = {
+  [rubber]: 'rubber',
+  [black]: 'fabric',
+  [graphite]: 'graphite',
+  [steel]: 'brushed',
+  [alloy]: 'polished',
+  [copper]: 'polished',
+} as const
 export const both = [-1, 1]
 type Station = [z: number, halfWidth: number, low: number, high: number]
 
@@ -28,6 +37,7 @@ type PropMotion = (
 
 export class Prop extends Plating {
   readonly group = new T.Group()
+  private readonly casing = new T.Group()
   readonly light = new Shapes()
   private display?: (ammo: number) => void
   private animate?: PropMotion
@@ -104,7 +114,7 @@ export class Prop extends Plating {
       m.rotation.x = -Math.PI / 2
       m.rotation.z = -Math.PI / 2
     }
-    this.group.add(m)
+    this.casing.add(m)
   }
   meter(x: number, y: number, z: number, w: number, h: number, angle = 0) {
     const color = gear[this.kind].color
@@ -154,10 +164,13 @@ export class Prop extends Plating {
   motion(fn: PropMotion) {
     this.animate = fn
   }
-  build() {
-    const body = this.finish(this.group, true)
-    if (this.hero) hardSurface(body)
-    if (this.light.pieces.length) this.light.lights(this.group)
+  build(asset: GearPart | T.Object3D) {
+    if (typeof asset === 'string') {
+      const body = this.pbr(this.casing, hardware)
+      if (this.hero) hardSurface(body)
+      if (this.light.pieces.length) this.light.lights(this.casing)
+      detail(this.group, asset, this.casing, { shadows: !this.hero })
+    } else this.group.add(asset)
     return {
       model: this.group,
       update: (

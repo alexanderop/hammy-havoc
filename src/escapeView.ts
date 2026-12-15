@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RenderScale } from './performance'
+import { skyLight, supportsHDR } from './lighting'
 import { orbitalSky } from './orbitSky'
 import { escort, mothership } from './invasion'
 import { Shapes } from './shapes'
@@ -178,6 +179,8 @@ function line(radius: number, color: string) {
 export function escapeView(canvas: HTMLCanvasElement, onReady: () => void) {
   const scale = new RenderScale()
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
+  renderer.toneMapping = T.NeutralToneMapping
+  let probe: T.WebGLCubeRenderTarget | undefined
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(61, 1, 0.08, 2800)
   const sun = new T.DirectionalLight('#ffe4bd', 3.95)
@@ -307,6 +310,7 @@ export function escapeView(canvas: HTMLCanvasElement, onReady: () => void) {
     plasma = 0
   return {
     destroy() {
+      probe?.dispose()
       dispose(scene)
       renderer.dispose()
     },
@@ -328,7 +332,12 @@ export function escapeView(canvas: HTMLCanvasElement, onReady: () => void) {
       camera.rotation.set(-0.035, 0, -roll * 0.035)
       camera.fov = (61 + Math.max(0, f.speed - 35) * 0.45) * zoom
       camera.updateProjectionMatrix()
-      sky(f, camera)
+      const backdrop = sky(f, camera)
+      if (!probe && backdrop && supportsHDR(renderer)) {
+        probe = skyLight(renderer, scene, backdrop)
+        // Prepare hidden effects with the same lighting as the flight.
+        renderer.compile(scene, camera)
+      }
       craft.position.set(f.x, f.y + 0.05 * Math.sin(f.time * 4), -f.cleared * f.cleared * 32)
       if (f.roll > barrel) sound('boost', 0.47, f.rollDir * 0.6, 1.35)
       barrel = f.roll

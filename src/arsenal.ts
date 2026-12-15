@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Prop, both, black, rubber, graphite, steel, alloy, ice, copper, orange } from './prop'
 import { pip } from './pip'
+import { rangerPart } from './rangerAssets'
 import { pulse } from './pulse'
 import { firefly } from './firefly'
 import { fluxPistol } from './fluxPistol'
@@ -366,19 +367,29 @@ function comet(s: Prop) {
   }
 }
 
+// The rig owns the animated parts and the fallback. The Blender shell
+// replaces only its static casing when the appropriate pack is ready.
 const art = {
-  flux: fluxPistol,
-  bloom: starbloom,
-  rocket: firefly,
-  pulse,
-  pistol: pip,
-  shotgun: popcorn,
-  sniper: comet,
-  sword: nova,
-}
+  pulse: [pulse, 'Pulse'],
+  pistol: [pip, 'Pip'],
+  shotgun: [popcorn, 'Popcorn'],
+  sniper: [comet, 'Comet'],
+  rocket: [firefly, 'Firefly'],
+  bloom: [starbloom, 'Bloom'],
+  flux: [fluxPistol, 'Flux'],
+  sword: [nova, 'Nova'],
+} as const
 export function equipmentModel(kind: Weapon, hero = false) {
   const prop = new Prop(kind, hero)
-  art[kind](prop)
+  if (hero && kind === 'pulse') {
+    const body = rangerPart('Pulse')
+    if (body) {
+      prop.meter(0, 0.231, 0.022, 0.184, 0.161)
+      return prop.build(body)
+    }
+  }
+  const [rig, shell] = art[kind]
+  rig(prop)
   if (
     kind !== 'flux' &&
     kind !== 'bloom' &&
@@ -387,7 +398,7 @@ export function equipmentModel(kind: Weapon, hero = false) {
     kind !== 'rocket'
   )
     cradle(prop)
-  return prop.build()
+  return prop.build(shell)
 }
 
 // Continue the lower silhouette around to the far side, visible when

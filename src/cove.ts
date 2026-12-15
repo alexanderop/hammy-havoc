@@ -21,7 +21,7 @@ export function inlet(x: number, z: number, radius: number) {
 }
 
 function daylight(scene: T.Scene, loaded: () => void, scale: number) {
-  const ambient = new T.HemisphereLight(0xc0e2ff, 0xe9c9a0, 1.47)
+  const ambient = new T.HemisphereLight(0xc0e2ff, 0xe9c9a0, 0.96)
   const sun = new T.DirectionalLight(0xffedcd, 3.08)
   sun.position.set(-31, 35, -11).multiplyScalar(scale)
   sun.castShadow = true
@@ -347,6 +347,7 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
   }
   batch(true)
   return {
+    sky: { dome: sky, texture: sky.material.map!, ground: '#817859' },
     update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer, reflect: boolean) {
       rotateRelay(time)
       sky.position.copy(camera.position)

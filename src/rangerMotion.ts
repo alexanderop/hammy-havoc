@@ -218,18 +218,16 @@ export function animateRanger(
       0.335,
     )
     shoulder.rotation.z = k * (0.04 + air * 0.24 + 0.09 * stride * step * k)
-    const { arm, claw, jaw } = r.claws[i]
-    arm.rotation.z =
-      -k * (0.21 + 0.53 * air + 0.13 * stride + 0.043 * sin(t * 2 + i) + 0.26 * impact)
-    arm.rotation.x = 0.13 - 0.31 * bounce - 0.06 * k * step * stride
-    claw.rotation.z = k * (0.35 + 0.08 * sin(t * 2.73 + i) - 0.29 * air)
-    jaw.rotation.z = k * (0.04 + 0.18 * sin(t * 3.1 + i) + 0.21 * recoil + 0.23 * air)
-    r.ears[i].rotation.z = k * (0.035 * sin(t * 3.1 + i) + 0.17 * impact)
-    r.feelers[i]?.rotation.set(
-      0.08 * breath + 0.73 * bounce + 0.23 * forward,
-      0,
-      -0.55 * turn + k * 0.074 * sin(t * 3 + i),
-    )
+    if (r.claws[i]) {
+      const { arm, claw, jaw } = r.claws[i]
+      arm.rotation.z =
+        -k * (0.21 + 0.53 * air + 0.13 * stride + 0.043 * sin(t * 2 + i) + 0.26 * impact)
+      arm.rotation.x = 0.13 - 0.31 * bounce - 0.06 * k * step * stride
+      claw.rotation.z = k * (0.35 + 0.08 * sin(t * 2.73 + i) - 0.29 * air)
+      jaw.rotation.z = k * (0.04 + 0.18 * sin(t * 3.1 + i) + 0.21 * recoil + 0.23 * air)
+    }
+    const ear = r.ears[i]
+    if (ear) ear.rotation.z = k * (0.035 * sin(t * 3.1 + i) + 0.17 * impact)
     const jet = r.jets[i]
     jet.visible = m.ignition > 0.04
     jet.scale.y = m.ignition * (1.07 + 0.13 * sin(t * 45 + i) + dash * 0.38)

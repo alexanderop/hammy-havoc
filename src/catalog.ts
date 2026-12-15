@@ -10,7 +10,7 @@ export const basin = 4
 // Keep room snapshots compact. The low digit is the paint, the high digit the helmet.
 // Append new helmets in order to preserve saved looks.
 export const paints = [
-  { name: 'Reef', hex: '#26746e' },
+  { name: 'Reef', hex: '#596d46' },
   { name: 'Coral', hex: '#cc5036' },
   { name: 'Cobalt', hex: '#446bc4' },
   { name: 'Orchid', hex: '#9467b7' },

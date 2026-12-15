@@ -85,7 +85,7 @@ export function alloy() {
 
 // Box projection keeps a consistent texel size on both flat sides and treads.
 export function cladBase(
-  mesh: T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>,
+  mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>,
   metal: T.CanvasTexture,
 ) {
   const mat = mesh.material
@@ -103,14 +103,18 @@ export function cladBase(
   mat.customProgramCacheKey = () => 'sunspire-cladding'
   mat.onBeforeCompile = (shader, renderer) => {
     armor.call(mat, shader, renderer)
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
-      vec3 panel=texture2D(map,vMapUv).rgb;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', 'vec3 panel=texture2D(map,vMapUv).rgb;')
+      .replace(
+        '#include <lights_physical_fragment>',
+        `
       float dust=1.-smoothstep(.0,1.1,local.y);
       diffuseColor.rgb*=clamp(.17+panel.r*1.52,.26,1.34);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.145,.07),dust*(.23+.36*panel.g));
+      roughnessFactor=mix(roughnessFactor+(panel.g-.5)*.16,.85,dust*.72);
+      metalnessFactor*=1.-dust*.7;
+      #include <lights_physical_fragment>
     `,
-    )
+      )
   }
 }

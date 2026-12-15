@@ -95,6 +95,7 @@ function wingVapor(group: T.Group, craft: T.Group, side: number) {
   }
 }
 
+const finishes = { [steel]: 'brushed', [ink]: 'graphite' } as const
 function landingGear(craft: T.Group, x: number, z: number) {
   const joint = pivot(craft, x, -0.21, z),
     s = new Shapes()
@@ -102,7 +103,7 @@ function landingGear(craft: T.Group, x: number, z: number) {
   s.cylinder(0, -0.21, 0, 0.113, 0.39, ink)
   s.box(0, -0.69, 0, 0.32, 0.13, 0.61, ink, 0.055)
   s.box(0, -0.62, 0, 0.28, 0.05, 0.38, orange)
-  s.finish(joint, true)
+  s.pbr(joint, finishes)
   return (retract: number, compression: number) => {
     joint.rotation.x = (x ? 1 : -1) * retract * 1.52
     joint.position.y = -0.21 + 0.21 * retract + compression
@@ -118,11 +119,11 @@ function wing(group: T.Group, craft: T.Group, k: number, wind: { value: number }
   s.box(0, 0, 0.164, 0.77, 0.068, 0.36, steel, 0.025)
   s.box(0, 0.034, 0.22, 0.71, 0.023, 0.12, orange)
   for (const side of [-1, 1]) s.box(side * 0.22, 0.025, 0.02, 0.08, 0.08, 0.18, ink)
-  s.finish(flap, true)
+  s.pbr(flap, finishes)
   const pod = pivot(craft, k * 1.62, -0.13, 0.37)
   s.cylinder(0, -0.02, 0, 0.23, 0.27, steel, 0.19, 12)
   s.cylinder(0, -0.16, 0, 0.204, 0.085, ink, 0.214, 12)
-  s.finish(pod, true)
+  s.pbr(pod, finishes)
   s.cylinder(0, -0.21, 0, 0.16, 0.03, ice, 0.16, 12)
   s.lights(pod)
   const wash = plume(1.48, 0.154, ice, wind)

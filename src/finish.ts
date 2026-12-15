@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { surfaceMaterial } from './materials'
 import { paint, randomSequence } from './surface'
 
 // A tile of fine grain, chipped paint and longer scuffs. The three channels
@@ -175,20 +176,16 @@ function creases(g: T.BufferGeometry, scale: number) {
 }
 // The third-person vehicle bodies use a coarser wear scale and cast shadows.
 // Camera-mounted models never participate in the world shadow pass.
-export function hardSurface(
-  mesh: T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>,
-  fabric = false,
-  scale = 1,
-) {
+export function hardSurface(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>, scale = 1) {
   mesh.receiveShadow = mesh.castShadow = scale > 1
   cavities(mesh.geometry, scale)
   creases(mesh.geometry, scale)
   const mat = mesh.material
 
   mat.map = microSurface()
-  mat.shininess = fabric ? 14 : 48
-  mat.specular.set(fabric ? '#252930' : '#646b71')
-  mat.onBeforeCompile = (shader) => {
+  const surface = mat.onBeforeCompile
+  mat.onBeforeCompile = (shader, renderer) => {
+    surface.call(mat, shader, renderer)
     shader.vertexShader =
       'attribute float cavity;attribute vec3 crease;varying vec3 edgeDistance; varying float occlusion; varying vec3 objectN;\n' +
       shader.vertexShader.replace(
@@ -202,40 +199,70 @@ export function hardSurface(
     shader.fragmentShader =
       'varying vec3 edgeDistance;varying float occlusion; varying vec3 objectN;\n' +
       shader.fragmentShader
+        .replace('#include <map_fragment>', 'vec3 mask=texture2D(map,vMapUv).rgb;')
         .replace(
-          '#include <map_fragment>',
+          '#include <lights_physical_fragment>',
           `
-       vec3 mask=texture2D(map,vMapUv).rgb;
        vec3 axis=abs(normalize(objectN));
        float bevel=smoothstep(.04,.25,1.-max(axis.x,max(axis.y,axis.z)));
        float dist=min(edgeDistance.x,min(edgeDistance.y,edgeDistance.z));
        float edge=1.-smoothstep(.00024,.0017+mask.g*.0014,dist);
        float chips=(1.-smoothstep(.0006,.009,dist))*smoothstep(.33,.86,mask.r+mask.g*.61);
-       float wear=smoothstep(.32,.68,mask.r+.13*bevel)+chips;
-       float grain=(mask.g-.5);
-       float polish=smoothstep(.015,.18,max(diffuseColor.r,diffuseColor.g));
+       // Abrasion exposes shiny metal only on hard parts.
+       float wear=clamp(smoothstep(.32,.68,mask.r+.13*bevel)*.58+chips+edge*.68,0.,1.)
+         *smoothstep(.01,.08,metalnessFactor);
+       float grain=mask.g-.5;
        diffuseColor.rgb*=.69+grain*.36+mask.b*.49;
        diffuseColor.rgb*=1.-.24*(1.-smoothstep(.002,.021,dist));
-       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.38,.4,.42),min(1.,wear*(.52+.37*bevel)));
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.49,.52),wear);
+       roughnessFactor=mix(roughnessFactor,.24,wear)+grain*.12;
+       metalnessFactor=mix(metalnessFactor,.91,wear);
+       #include <lights_physical_fragment>
      `,
         )
         .replace(
           '#include <opaque_fragment>',
-          `
-       vec3 viewDir=normalize(vViewPosition);
-       vec3 reflection=reflect(-viewDir,normal);
-       float rim=pow(1.-clamp(dot(viewDir,normal),0.,1.),3.);
-       float sky=smoothstep(.1,.77,reflection.y+grain*.08);
-       float band=pow(max(0.,dot(reflection,normalize(vec3(-.84,.5,-.31)))),12.);
-       float streak=pow(max(0.,dot(reflection,normalize(vec3(.4,.91,.12)))),35.);
-       float grazing=.06+rim*.65+bevel*.11+wear*.15;
-       vec3 bounce=mix(vec3(.055,.042,.035),vec3(.38,.62,.86),sky);
-       bounce+=vec3(.85,.96,1.)*band*1.35+vec3(1.,.82,.58)*streak*1.6;
-       outgoingLight=outgoingLight*(.86+grain*.13)+bounce*grazing*(.5+.45*polish+grain*.26);
-       outgoingLight+=vec3(.3,.34,.39)*(edge*.76+chips)*(.17+.46*max(normal.y,0.)+mask.g*.35);
-       outgoingLight*=occlusion;
-       #include <opaque_fragment>
-     `,
+          'outgoingLight*=occlusion;\n#include <opaque_fragment>',
         )
   }
+}
+
+// Blender supplies contact shading and individual PBR finishes. Project the
+// same wear tile across material boundaries without needing a UV atlas.
+let sharedGrain: T.CanvasTexture | undefined
+export function assetMaterial() {
+  const mat = surfaceMaterial()
+  sharedGrain ??= microSurface()
+  mat.map = sharedGrain.clone()
+  const surface = mat.onBeforeCompile
+  mat.onBeforeCompile = (shader, renderer) => {
+    surface.call(mat, shader, renderer)
+    shader.vertexShader =
+      'attribute vec3 glow; varying vec3 vGlow;\n' +
+      shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+         vGlow = glow;
+         vMapUv = position.zy + position.x * vec2(.57,.84);`,
+      )
+    shader.fragmentShader =
+      'varying vec3 vGlow;\n' +
+      shader.fragmentShader
+        .replace('#include <map_fragment>', 'vec3 mask = texture2D(map, vMapUv).rgb;')
+        .replace(
+          '#include <lights_physical_fragment>',
+          `
+          totalEmissiveRadiance += vGlow;
+          if (dot(vGlow,vGlow) == 0.) {
+            float grain = mask.g - .5;
+            float wear = smoothstep(.39,.85,mask.r) * smoothstep(.01,.08,metalnessFactor);
+            diffuseColor.rgb *= .82 + grain * .26 + mask.b * .31;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46,.49,.52), wear * .5);
+            roughnessFactor = clamp(mix(roughnessFactor, .24, wear) + grain * .13, .1, 1.);
+            metalnessFactor = mix(metalnessFactor, .91, wear);
+          }
+          #include <lights_physical_fragment>`,
+        )
+  }
+  return mat
 }

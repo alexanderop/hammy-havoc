@@ -3,9 +3,9 @@ The built-in image generation tool used the supplied hamster as reference for th
 
 ## Reef Ranger
 
-The sixth portrait (5.webp) is a transparent render of the game rig. The helmet, armor, claws and visor are generated in src/ranger.ts and src/plating.ts. The pose uses the same joint solver as the locker and matches.
+[Suit.blend](art/Suit.blend) contains the armor and two helmet shells. Classic uses the sealed Sentinel shell with a mirrored amber visor and olive Reef paint by default. The other five helmets use the open shell, animated ears and backpack claws. [ranger.ts](src/ranger.ts) attaches the armor to the same joints for the Locker and matches. [plating.ts](src/plating.ts) shapes the reflective glass over each shell.
 
-The [Live Fire lineup](https://www.youtube.com/watch?v=WO-rW2pdaiA&t=19s) and [third-person multiplayer footage](https://www.youtube.com/watch?v=XbLJ9eHW61Y&t=10s) informed the Ranger’s longer stride, shoulder width and camera framing. The hips sit halfway up the 2.74-unit standing body. The helmet takes up roughly one sixth of its height. Ears, antennae and hats are cosmetic. All paints and helmet designs share the dimensions in `src/rangerFit.ts`.
+The [Live Fire lineup](https://www.youtube.com/watch?v=WO-rW2pdaiA&t=19s) and [third-person multiplayer footage](https://www.youtube.com/watch?v=XbLJ9eHW61Y&t=10s) informed the Ranger’s longer stride, shoulder width and camera framing. The hips sit halfway up the 2.74-unit standing body. The helmet takes up roughly one sixth of its height. Ears and hats are cosmetic. All paints and helmet designs share the dimensions in `src/rangerFit.ts`.
 
 ## isles
 
@@ -49,9 +49,34 @@ Natural colors, subtle contrast, as if cut from real landscape photography.
 
 The Tidebreak Cove map card and lobby background are captures of the original Three.js scene without a pilot or HUD. The offshore tide relay is built in [relay.ts](src/relay.ts).
 
+## Blender models
+
+The editable files keep each moving part under a named empty at its game pivot. The game downloads the exported GLBs as the corresponding rigs appear. [The loader](src/detail.ts) keeps the procedural fallback visible during loading or if a download fails.
+
+| Editable scene | Runtime asset | Contents |
+| --- | --- | --- |
+| [Ranger](art/Ranger.blend) | [ranger.glb](src/assets/ranger.glb) | Pulse Carbine and both first-person gloves |
+| [Gear](art/Gear.blend) | [gear.glb](src/assets/gear.glb) | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova |
+| [Suit](art/Suit.blend) | [suit.glb](src/assets/suit.glb) | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack |
+| [Fleet](art/Fleet.blend) | [fleet.glb](src/assets/fleet.glb) | Riptide chassis, wheel and pod, plus the Manta |
+| [Creatures](art/Creatures.blend) | [creatures.glb](src/assets/creatures.glb) | Skitter, Wraith and Titan body parts, including the Wraith wings |
+| [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor |
+
+### Editing and exporting
+
+Keep root names aligned with [the model list](src/detail.ts). The gloves use the roots `Grip` and `Support`. Keep the material named `Suit paint` on surfaces that take the pilot's color. Each object can be edited separately. Save the Blender file and run the exporter from the project root using Blender 5.2, substituting the name of the edited scene.
+
+```sh
+blender -b art/Fleet.blend --python-exit-code 1 -P art/export.py
+```
+
+[The exporter](art/export.py) applies modifiers, recenters each part and bakes contact shadows into vertex colors in a temporary session. It generates reduced meshes for distant views. A second root with the suffix `Far` supplies a hand-built version where small details need to stay readable, such as the supply cross and terminal arrows. The gloves stay close to the camera and only need one mesh each. Include the updated GLB with the source. Normal builds use the exported assets directly.
+
+The game switches levels using camera distance and zoom. A 12% overlap prevents flickering near the threshold. In wide outdoor matches, distant pilots and vehicles can switch again to a single silhouette. [The asset tests](tests/detail.test.ts) check both levels, their pivots, geometry and shading attributes.
+
 ## Gear
 
-The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
+First-person gear, the Locker, pickups and other pilots use the same Blender designs. [prop.ts](src/prop.ts) draws the live ammo displays and [finish.ts](src/finish.ts) adds wear. The original game rigs still drive moving parts, charge effects and the energy blade. The gloves follow wrist animations and use the selected armor color.
 
 ### Flux Pistol
 
@@ -85,7 +110,7 @@ I used the [inspection at 1:10](https://www.youtube.com/watch?v=E1_CBO6lX40&t=70
 
 ## Vehicles
 
-The orange Riptide and violet Manta are original models in [motors.ts](src/motors.ts). The Riptide has separate wheel, swivel and turret animations. The Manta banks during turns and stretches its exhaust plumes under boost. [Vehicles](src/vehicles.ts) supplies the seat positions, velocity, hull and heat values shared by the renderer and the online simulation.
+[motors.ts](src/motors.ts) animates the orange Riptide and violet Manta from [Fleet.blend](art/Fleet.blend). The Riptide has separate wheel, swivel and turret animations. The Manta banks during turns and stretches its exhaust plumes under boost. [Vehicles](src/vehicles.ts) supplies the seat positions, velocity, hull and heat values shared by the renderer and the online simulation.
 
 The [Halo Infinite driving demonstration](https://www.youtube.com/watch?v=OOJuGFCkApw&t=65s) informed camera steering and rear braking. The [Halo 3 run](https://www.youtube.com/watch?v=3ZNJmOVsoNg) was a visual reference for the chase view and wide turns. The handling values are tuned for Hammy Havoc’s arenas.
 
@@ -108,7 +133,7 @@ Sunspire Basin uses original procedural sandstone walls, arches, outposts, tunne
 
 ## Alien campaign
 
-The Skitter, Wraith and Titan use original articulated Three.js rigs. Each species has its own armor, movement, charge display, plasma color and synthesized sound. The carrier, escorts and beacons use procedural geometry and animated materials. The three outdoor missions use existing Hammy Havoc landscapes with new encounter routes. The squad reactions take inspiration from the discussion of readable AI in [Bungie’s GDC presentation](https://halo.bungie.org/misc/gdc.2002.haloai/talk.html?page=12).
+The Skitter, Wraith and Titan attach [Blender meshes](art/Creatures.blend) to their [articulated Three.js rigs](src/aliens.ts). Each species has its own armor, movement, charge display, plasma color and synthesized sound. The carrier, escorts and beacons use procedural geometry and animated materials. The three outdoor missions use existing Hammy Havoc landscapes with new encounter routes. The squad reactions take inspiration from the discussion of readable AI in [Bungie’s GDC presentation](https://halo.bungie.org/misc/gdc.2002.haloai/talk.html?page=12).
 
 ## Starfall Rescue
 

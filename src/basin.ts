@@ -81,8 +81,8 @@ function basinSky(scene: T.Scene, r: number) {
   sun.shadow.bias = -0.00015
   scene.background = new T.Color('#95cdee')
   scene.fog = new T.FogExp2('#c8d6e0', 0.41 / r)
-  scene.add(sky, sun, new T.HemisphereLight('#ceedff', '#edba91', 1.45))
-  return sky
+  scene.add(sky, sun, new T.HemisphereLight('#ceedff', '#edba91', 0.92))
+  return { dome: sky, texture: clouds, ground: '#916444' }
 }
 
 function gates(scene: T.Scene, r: number) {
@@ -222,8 +222,9 @@ export function sunspire(scene: T.Scene, blocks: Block[], radius: number) {
   const rotors = gates(scene, radius)
   const windFarm = basinWorks(scene, blocks)
   return {
+    sky,
     update(time: number, camera: T.Camera) {
-      sky.position.copy(camera.position)
+      sky.dome.position.copy(camera.position)
       windFarm(time)
       for (const rotor of rotors) rotor.rotation.y = time * 1.35
     },

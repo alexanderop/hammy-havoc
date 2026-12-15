@@ -1,3 +1,4 @@
+import { detail, type ModelName } from './detail'
 import { AlienGait } from './alienGait'
 import * as T from 'three'
 import { Plating } from './plating'
@@ -565,14 +566,17 @@ export function alienModel(kind: Species) {
     bug = kind === 'skitter',
     ghost = kind === 'wraith',
     heavy = kind === 'titan'
-  const part = (parent: T.Group, id: string, draw: Sculpt) =>
-    bodyPart(parent, material, kind + id, draw)
+  const species = bug ? 'Skitter' : ghost ? 'Wraith' : 'Titan'
+  function part(parent: T.Group, id: string, draw: Sculpt, name?: ModelName, mirror = false) {
+    const mesh = bodyPart(parent, material, kind + id, draw)
+    return name ? detail(parent, name, mesh, { material, mirror, distance: heavy ? 34 : 22 }) : mesh
+  }
   const y = ghost ? 1.18 : bug ? 1.13 : 1.168
   root.scale.setScalar(heavy ? 1.77 : 1)
   const body = pivot(root, 0, y),
     head = pivot(body, 0, bug ? 0.47 : 0.486, bug ? -0.221 : -0.14)
-  part(body, 'body', (s) => torso(s, kind, c))
-  part(head, 'face', (s) => face(s, kind, c))
+  part(body, 'body', (s) => torso(s, kind, c), `${species}Body`)
+  part(head, 'face', (s) => face(s, kind, c), `${species}Head`)
   if (ghost)
     part(body, 'skirt', (s) => {
       s.plate(0, -0.54, 0.063, c.outer, [
@@ -595,17 +599,27 @@ export function alienModel(kind: Species) {
   const arms = sides.map((k) => {
     const shoulderJoint = pivot(body, k * (heavy ? 0.54 : bug ? 0.342 : 0.335), 0.142)
     const elbow = pivot(shoulderJoint, 0, -0.356, 0)
-    part(shoulderJoint, 'arm' + k, (s) => shoulder(s, kind, c, k))
-    part(elbow, 'claw' + k, (s) => claw(s, kind, c, k))
+    part(shoulderJoint, 'arm' + k, (s) => shoulder(s, kind, c, k), `${species}Upper`, k < 0)
+    part(elbow, 'claw' + k, (s) => claw(s, kind, c, k), `${species}Claw`, k < 0)
     const wing = ghost ? pivot(body, k * 0.208, 0.1, 0.23) : undefined
-    if (wing) part(wing, 'wing' + k, (s) => sail(s, c, k))
+    if (wing) part(wing, 'wing' + k, (s) => sail(s, c, k), 'WraithWing', k < 0)
     return { k, shoulderJoint, elbow, wing }
   })
   const legs = Array.from({ length: ghost ? 0 : bug ? 4 : 2 }, (_, i) => {
     const k = i % 2 ? 1 : -1,
       z = bug ? (i < 2 ? -0.31 : 0.41) : 0
-    const thigh = part(root, 'thigh', (s) => legPart(s, c, bug, true))
-    const shin = part(root, 'shin', (s) => legPart(s, c, bug, false))
+    const thigh = part(
+      root,
+      'thigh',
+      (s) => legPart(s, c, bug, true),
+      bug ? 'SkitterThigh' : 'TitanThigh',
+    )
+    const shin = part(
+      root,
+      'shin',
+      (s) => legPart(s, c, bug, false),
+      bug ? 'SkitterShin' : 'TitanShin',
+    )
     const foot = heavy
       ? part(root, 'foot', (s) => {
           s.plate(0, 0, 0, c.inner, [
@@ -631,7 +645,7 @@ export function alienModel(kind: Species) {
     end = new T.Vector3(),
     axis = new T.Vector3(),
     pole = new T.Vector3()
-  function align(mesh: T.Mesh, from: T.Vector3, to: T.Vector3) {
+  function align(mesh: T.Object3D, from: T.Vector3, to: T.Vector3) {
     axis.subVectors(to, from)
     mesh.scale.y = axis.length() / 0.52
     mesh.position.copy(from)
@@ -692,8 +706,9 @@ export function alienModel(kind: Species) {
     pulse.value =
       coil * 1.1 + 0.12 + 0.1 * sin(t * 4.8) + charge * (0.82 + 0.24 * sin(t * 34)) + recoil * 0.57
     const stepWave = sin(phase) * stride
+    const wingBeat = ghost ? sin(t * 3.1) : 0
     const hover = ghost
-      ? 0.087 * sin(t * 3.1) + 0.031 * sin(t * 5.36)
+      ? 0.087 * wingBeat + 0.031 * sin(t * 5.36)
       : -(heavy ? 0.055 : 0.061) * stride * cos(2 * phase)
     const settle = drop * 0.22 + (heavy ? 0.19 : 0.084) * recovery
     const crouch = 0.21 * coil + 0.082 * brace + 0.11 * dodge + 0.071 * charge + settle
@@ -722,6 +737,8 @@ export function alienModel(kind: Species) {
         0.19 * dodge * lateral +
         0.09 * flutter,
     )
+    // Skitters dart between glances, then hold their gaze before springing.
+    const glance = bug ? Math.tanh(3 * sin(t * 3.1)) * (1 - coil) : sin(t * 3.1)
     head.rotation.set(
       0.77 * p.pitch -
         0.7 * body.rotation.x +
@@ -731,11 +748,13 @@ export function alienModel(kind: Species) {
         0.115 * speech,
       -0.76 * body.rotation.y -
         0.22 * turn +
-        (p.intent === 'search' ? 0.28 : 0.045) * sin(t * 3.1) +
+        (p.intent === 'search' ? 0.28 : 0.045) * glance +
         0.26 * flee * sin(t * 9),
       -0.52 * body.rotation.z + 0.054 * sin(t * 2.58) + 0.08 * speech,
     )
     for (const { k, shoulderJoint, elbow, wing } of arms) {
+      // The Titan draws both shoulders up, then lets the weight drop on recovery.
+      if (heavy) shoulderJoint.position.y = 0.142 + 0.056 * (brace + charge) - 0.048 * recovery
       shoulderJoint.rotation.set(
         (bug ? 0.61 : ghost ? 0.38 : 0.061) +
           k * stepWave * (bug ? 0.28 : 0.49) +
@@ -775,7 +794,7 @@ export function alienModel(kind: Species) {
             0.19 * charge +
             0.48 * dive -
             T.MathUtils.clamp(0.13 * p.v.y, -0.6, 0.6),
-          k * (0.229 + 0.091 * cos(t * 4.6) + 0.21 * dive) + 0.24 * bank,
+          k * (0.229 + 0.091 * cos(t * 4.6) + 0.21 * dive + 0.14 * wingBeat) + 0.24 * bank,
           k *
             (-0.27 -
               0.13 * sin(t * 4.3) -

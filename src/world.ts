@@ -1,3 +1,4 @@
+import { roomLight, skyLight, supportsHDR } from './lighting'
 import { ship } from './shipLayout'
 import { sunspire } from './basin'
 import * as T from 'three'
@@ -19,7 +20,7 @@ function sky(scene: T.Scene, map: number, scale: number) {
   const ambient = new T.HemisphereLight(
     night ? 0xcbdfff : 0xfffaff,
     night ? 0x9588e5 : 0xbeb9f2,
-    night ? 2.06 : 1.75,
+    night ? 1.86 : 1.12,
   )
   const sun = new T.DirectionalLight(
     night ? 0xc1faff : desert ? 0xffdda2 : 0xfff5dc,
@@ -116,7 +117,7 @@ function sky(scene: T.Scene, map: number, scale: number) {
     halo.renderOrder = -3
     sky.add(halo)
   }
-  return sky
+  return { dome: sky, texture, ground: ['#648354', '#955437', '#373061'][map] }
 }
 
 export function world(scene: T.Scene, map: number, blocks: Block[], mode: number, radius: number) {
@@ -124,7 +125,7 @@ export function world(scene: T.Scene, map: number, blocks: Block[], mode: number
   const environment =
     inlet ??
     (map === ship
-      ? { update: () => {} }
+      ? { sky: undefined, update: () => {} }
       : map === basin
         ? sunspire(scene, blocks, radius)
         : classic(scene, map, blocks, radius))
@@ -149,18 +150,37 @@ export function world(scene: T.Scene, map: number, blocks: Block[], mode: number
   field.visible = mode === 1
   if (mode === ctfMode || mode === invasionMode) boundary.visible = false
   scene.add(field)
-  return { field, boundary, update: environment.update, dispose: inlet?.dispose }
+  scene.environmentIntensity = map === 2 ? 1.1 : 0.8
+  let probe: T.WebGLCubeRenderTarget | undefined
+  return {
+    field,
+    boundary,
+    update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer, reflect: boolean) {
+      // Wait for the panorama, then reuse the roughness mip levels for the whole match.
+      if (!probe && supportsHDR(renderer)) {
+        const { sky } = environment
+        if (!sky) probe = roomLight(renderer, scene, 0.28)
+        else if (sky.texture.image) probe = skyLight(renderer, scene, sky.dome, sky.ground)
+      }
+      environment.update(time, camera, renderer, reflect)
+    },
+    dispose() {
+      inlet?.dispose()
+      scene.environment = null
+      probe?.dispose()
+    },
+  }
 }
 function classic(scene: T.Scene, map: number, blocks: Block[], radius: number) {
-  const dome = sky(scene, map, radius / coreRadius)
+  const backdrop = sky(scene, map, radius / coreRadius)
   const s = new Shapes()
   surface(scene, map, blocks, radius)
   buildings(scene, s, map, blocks)
   const updateScenery = landscape(scene, s, map, blocks, radius)
   s.finish(scene)
   function update(time: number, camera: T.Camera) {
-    dome.position.copy(camera.position)
+    backdrop.dome.position.copy(camera.position)
     updateScenery(time)
   }
-  return { update }
+  return { sky: backdrop, update }
 }

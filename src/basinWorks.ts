@@ -1,3 +1,4 @@
+import { detail } from './detail'
 import * as T from 'three'
 import type { Block } from './arena'
 import { turbineAngle as angle, turbineHubOffset } from './basinLayout'
@@ -110,7 +111,7 @@ function rotor() {
 export function basinWorks(scene: T.Scene, blocks: Block[]) {
   const s = new Shapes(),
     lights = new Shapes()
-  const spinning: T.Mesh[] = []
+  const spinning: T.LOD[] = []
   const fan = rotor()
   for (const b of blocks) {
     if (b.kind === 'bridge') viaduct(b, s, lights)
@@ -132,7 +133,9 @@ export function basinWorks(scene: T.Scene, blocks: Block[]) {
     s.box(x, h, z, 2.23, 2.15, 5.2, white, 0.38).rotation.y = angle
     s.box(x, h, z, 2.28, 0.53, 5.23, orange, 0.14).rotation.y = angle
     lights.ball(x, h + 1.23, z, 0.18, 0.22, 0.18, '#ff4323', 8)
-    const hub = fan.clone()
+    const hub = detail(scene, 'Turbine', new T.Mesh(fan.geometry.clone(), fan.material.clone()), {
+      distance: 75,
+    })
     hub.position.set(
       x + Math.sin(angle) * turbineHubOffset,
       h,
@@ -140,10 +143,9 @@ export function basinWorks(scene: T.Scene, blocks: Block[]) {
     )
     hub.rotation.order = 'YXZ'
     hub.rotation.y = angle
-    scene.add(hub)
     spinning.push(hub)
   }
-  s.finish(scene, true)
+  s.pbr(scene, { [steel]: 'brushed', [dark]: 'graphite' })
   lights.lights(scene)
   return (time: number) => {
     for (let i = 0; i < spinning.length; i++)

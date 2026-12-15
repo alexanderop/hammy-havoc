@@ -344,7 +344,12 @@ function wing(
 export function basinBases(scene: T.Scene, blocks: Block[], radius: number): void {
   const metal = alloy()
   for (const side of [-1, 1]) {
-    const s = new Plating(1),
+    const s = new Plating(1, {
+        [frame]: 'graphite',
+        [gasket]: 'rubber',
+        [titanium]: 'brushed',
+        [deck]: 'brushed',
+      }),
       lights = new Shapes()
     const team = side > 0 ? south : north
     const numbers: T.PlaneGeometry[] = [],

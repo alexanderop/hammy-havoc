@@ -1,5 +1,8 @@
+import { detail } from './detail'
 import { Plating } from './plating'
 import { equipmentModel } from './arsenal'
+import { dispose } from './sculpt'
+import { rangerPart } from './rangerAssets'
 import { hardSurface } from './finish'
 import * as T from 'three'
 import { ring } from './shapes'
@@ -12,10 +15,10 @@ function item(kind: Pad['kind']) {
   if (kind !== 'refill') return equipmentModel(kind).model
   const group = new T.Group(),
     s = new Plating(1)
-  s.box(0, 0, 0, 1.08, 0.64, 0.65, navy, 0.1)
-  s.box(0, 0, 0, 1.14, 0.28, 0.7, '#35e1ab', 0.05)
-  for (const k of [-1, 1]) s.box(k * 0.35, 0, 0, 0.13, 0.68, 0.74, white, 0.035)
-  s.armor(group)
+  s.box(0, 0, 0, 1.38, 1.22, 1.32, navy, 0.1)
+  s.box(0, 0, 0, 1.45, 0.53, 1.43, '#35e1ab', 0.05)
+  for (const k of [-1, 1]) s.box(k * 0.45, 0, 0, 0.17, 1.28, 1.51, white, 0.035)
+  detail(group, 'Supply', s.armor(group)).scale.set(0.78, 0.53, 0.49)
   return group
 }
 
@@ -70,6 +73,15 @@ export function armory(firstPerson = false) {
   return {
     group,
     prepare,
+    refreshPulse() {
+      const old = models.get('pulse')
+      if (!old) return
+      group.remove(old.model)
+      dispose(old.model)
+      models.delete('pulse')
+      if (previous === 'pulse') previous = undefined
+      prepare('pulse')
+    },
     show: (
       kind: Weapon,
       ammo = 0,
@@ -130,7 +142,20 @@ export function paws(color: string) {
         #include <colorspace_fragment>
       }`,
   })
+  function protect(glove: T.Mesh) {
+    const overlay = new T.Mesh(glove.geometry, field)
+    overlay.visible = false
+    glove.add(overlay)
+    overlays.push(overlay)
+  }
   for (const k of [-1, 1]) {
+    const pivot = k < 0 ? support : grip
+    const hand = rangerPart(k < 0 ? 'Support' : 'Grip', color)
+    if (hand) {
+      protect(hand)
+      pivot.add(hand)
+      continue
+    }
     const x = k * 0.144,
       z = k === 1 ? 0.26 : -0.43
     s.box(x, -0.182, z, 0.304, 0.256, 0.318, '#21272c', 0.098).rotation.x = 0.26
@@ -278,14 +303,21 @@ export function paws(color: string) {
         j === 0 ? '#62f6ff' : '#101d25',
         0.004,
       ).rotation.x = -0.48
-    const pivot = k < 0 ? support : grip
-    const glove = s.finish(pivot)
+    const glove = s.pbr(
+      pivot,
+      {
+        [color]: 'paint',
+        '#657585': 'brushed',
+        '#627880': 'brushed',
+        '#dfaa70': 'polished',
+        '#ec603e': 'paint',
+      },
+      'fabric',
+    )
     glove.castShadow = glove.receiveShadow = false
-    hardSurface(glove, true)
+    hardSurface(glove)
     glove.position.set(-x, 0.18, -z)
-    const overlay = new T.Mesh(glove.geometry, field)
-    glove.add(overlay)
-    overlays.push(overlay)
+    protect(glove)
     pivot.position.set(x, -0.18, z)
   }
   function shield(power: number, broken: boolean, sweep: number) {

@@ -59,6 +59,7 @@ export function skyEvents(scene: T.Scene, r: number) {
   const sun = scene.children.find((o) => o instanceof T.DirectionalLight)
   const fill = scene.children.find((o) => o instanceof T.HemisphereLight)
   const sky = scene.children.find((o) => o.renderOrder === -15)
+  const daylight = scene.environmentIntensity
   const lamps = [sun, fill].flatMap((o) =>
     o instanceof T.Light ? [{ light: o, intensity: o.intensity }] : [],
   )
@@ -144,6 +145,7 @@ export function skyEvents(scene: T.Scene, r: number) {
       t = v.clock,
       age = t - v.start
     const dark = v.event === 'eclipse' ? clamp(Math.min(age, 15 - age) * 0.8, 0, 1) : 0
+    scene.environmentIntensity = daylight * (1 - 0.82 * dark)
     for (const { light, intensity } of lamps) light.intensity = intensity * (1 - 0.82 * dark)
     if (sky instanceof T.Mesh)
       sky.material.color.setRGB(1 - dark * 0.9, 1 - dark * 0.84, 1 - dark * 0.61)

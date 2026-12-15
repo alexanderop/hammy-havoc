@@ -201,7 +201,9 @@ export function orbitalSky(scene: T.Scene, onReady: () => void) {
   const planet = oceanWorld(onReady),
     moon = gasGiant()
   const sun = sunrise()
-  scene.add(sky, planet, moon, sun)
+  const backdrop = new T.Group()
+  backdrop.add(sky, planet, moon, sun)
+  scene.add(backdrop)
   return (flight: Escape, camera: T.PerspectiveCamera) => {
     const travel = Math.min(1, flight.distance / 1200)
     const span = Math.tan((camera.fov * Math.PI) / 360)
@@ -211,5 +213,6 @@ export function orbitalSky(scene: T.Scene, onReady: () => void) {
     planet.position.set(395 - 140 * travel, -475 - 56 * travel, -672 + 150 * travel)
     planet.rotation.set(0.3, 0.55 + 0.23 * travel + 0.001 * flight.time, -0.37, 'ZXY')
     moon.position.set(Math.min(604, camera.aspect * 435) - 95 * travel, 238 + 65 * travel, -1190)
+    if (veil.image && planet.material.uniforms.paint.value.image) return backdrop
   }
 }

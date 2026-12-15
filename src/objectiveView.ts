@@ -1,3 +1,4 @@
+import { detail } from './detail'
 import * as T from 'three'
 import { add, pt, type Point, type State } from './arena'
 import { teamColors, teams } from './flags'
@@ -101,25 +102,23 @@ function infrastructure(scene: T.Scene, system: BasinSystem) {
   const { sign, wall, terminal, launch, portal } = system
   const hard = new Shapes(),
     light = new Shapes()
-  const { x, z } = terminal
-  hard.cylinder(x, 0.18, z, 0.77, 0.36, alloy, 1, 8)
-  hard.box(x, 0.95, z, 0.82, 1.6, 0.65, alloy, 0.09)
-  hard.box(x, 1.67, z, 1.27, 0.8, 0.42, rim, 0.07)
+  const kiosk = new T.Group(),
+    housing = new Shapes(),
+    arrows = new Shapes()
+  housing.cylinder(0, 0.18, 0, 0.77, 0.36, alloy, 1, 8)
+  housing.box(0, 0.95, 0, 0.82, 1.6, 0.65, alloy, 0.09)
+  housing.box(0, 1.67, 0, 1.27, 0.8, 0.42, rim, 0.07)
   for (const k of [-1, 1]) {
     hard.box(k * 6.53, 2.97, wall.z, 0.54, 6.1, 1.23, alloy, 0.12)
     light.box(k * 6.24, 2.98, wall.z, 0.12, 5.86, 0.75, gold)
     for (const y of [0.48, 5.55]) hard.box(k * 6.54, y, wall.z, 0.84, 0.83, 1.43, rim, 0.1)
     for (let n = 0; n < 3; n++)
-      light.box(
-        x + k * 0.235,
-        1.68,
-        z + 0.23 * (n % 2 ? 1 : -1),
-        0.43,
-        0.11,
-        0.07,
-        aqua,
-      ).rotation.z = k * 0.59
+      arrows.box(k * 0.235, 1.68, 0.23 * (n % 2 ? 1 : -1), 0.43, 0.11, 0.07, aqua).rotation.z =
+        k * 0.59
   }
+  housing.finish(kiosk)
+  arrows.lights(kiosk)
+  detail(scene, 'Terminal', kiosk).position.copy(terminal)
   const screen = paint(512, 256)
   screen.fillStyle = '#ffaf3377'
   screen.fillRect(0, 0, 512, 256)

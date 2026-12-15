@@ -2,7 +2,7 @@ import * as T from 'three'
 import { rangerFit, hipSocket, torsoBase } from './rangerFit'
 import { ranger } from './ranger'
 import { Shapes } from './shapes'
-import { armorColor } from './catalog'
+import { armorColor, helmets, helmetIndex } from './catalog'
 import { armory } from './models'
 import { pivot, navy } from './sculpt'
 
@@ -12,13 +12,18 @@ export function distantPilot(skin: number, team: number) {
     root = new T.Group()
   const paint = armorColor(skin, team)
   const { helmet, shoulders, hips } = rangerFit
+  const sealed = helmets[helmetIndex(skin)] === 'Classic'
+  if (sealed) {
+    s.box(0, helmet + 0.117, 0, 0.39, 0.22, 0.42, paint)
+    s.box(0, helmet - 0.134, -0.143, 0.33, 0.137, 0.249, paint)
+  }
   s.ball(0, helmet, 0, 0.28, 0.21, 0.256, paint, 9)
   s.ball(0, helmet, -0.202, 0.242, 0.101, 0.092, '#eaa231', 8)
   s.box(0, (shoulders + hips) / 2, 0, 0.524, 0.829, 0.397, paint)
   s.box(0, shoulders, 0, 0.684, 0.334, 0.432, paint)
   s.box(0, shoulders - 0.09, 0.231, 0.594, 0.55, 0.214, navy)
   for (const k of [-1, 1]) {
-    s.ball(k * 0.23, helmet + 0.168, 0, 0.09, 0.09, 0.061, paint, 6)
+    if (!sealed) s.ball(k * 0.23, helmet + 0.168, 0, 0.09, 0.09, 0.061, paint, 6)
     s.box(k * 0.39, shoulders, 0, 0.281, 0.292, 0.339, paint)
     s.box(k * 0.39, shoulders - 0.345, -0.095, 0.2, 0.481, 0.225, navy)
     s.box(k * 0.18, hips - 0.302, 0, 0.221, 0.628, 0.245, paint)

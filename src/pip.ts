@@ -139,7 +139,7 @@ export function pip(base: Prop) {
     [0.25, 0.088, -0.11, -0.018],
   ])
   base.box(0, 0.048, -0.505, 0.135, 0.139, 0.249, steel, 0.024)
-  const hood = s.build()
+  const hood = s.build('PipCap')
   hood.model.name = 'Pip hood'
   const cartridge = new Prop('pistol', base.hero)
   cartridge.box(0, 0.123, 0, 0.124, 0.292, 0.169, graphite, 0.015)
@@ -150,7 +150,7 @@ export function pip(base: Prop) {
     cartridge.light.box(k * 0.091, 0, 0, 0.009, 0.021, 0.13, gold)
   }
   cartridge.light.box(0, 0, 0.12, 0.111, 0.021, 0.004, gold)
-  const cell = cartridge.build().model
+  const cell = cartridge.build('PipCell').model
   cell.name = 'Pip cell'
   base.group.add(hood.model, cell)
   const animate = (time: number, kick: number, reload: number, ammo: number, age: number) => {

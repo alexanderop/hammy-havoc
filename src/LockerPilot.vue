@@ -14,6 +14,8 @@ import { pilot, aim, add, pt } from './arena'
 import RangerBadge from './RangerBadge.vue'
 import { hamster } from './hamster'
 import { Motion, animate } from './motion'
+import { prepareRanger } from './rangerAssets'
+import { roomLight } from './lighting'
 import { dispose } from './sculpt'
 import { fluxPreview, ventLift } from './fluxPistol'
 import { pipMotion, pipPreview } from './gearMotion'
@@ -63,6 +65,7 @@ watch(inspecting, () => {
 })
 const scene = new T.Scene(),
   lens = new T.OrthographicCamera(-1.6, 1.6, 1.6, -1.6, 0.01, 20)
+let probe: ReturnType<typeof roomLight>
 let renderer: T.WebGLRenderer | undefined, model: ReturnType<typeof hamster> | undefined
 const sample = pilot(0, 0, '', false)
 sample.immune = 0
@@ -214,10 +217,15 @@ onMounted(() => {
     failed.value = true
     return
   }
+  prepareRanger(() => {
+    if (renderer && inspecting.value && current.value === 'pulse') refreshPreview()
+  })
+  renderer.toneMapping = T.NeutralToneMapping
+  probe = roomLight(renderer, scene, 0.54)
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
   const key = new T.DirectionalLight(0xffefce, 2.1)
   key.position.set(-4, 6, 3)
-  scene.add(preview, key, new T.HemisphereLight(0xfffcf4, 0xb7d8ff, 1.9))
+  scene.add(preview, key, new T.HemisphereLight(0xfffcf4, 0xb7d8ff, 1.33))
   lens.position.set(0, 1.89, 9)
   lens.lookAt(0, 1.58, 0)
   resize()
@@ -235,8 +243,10 @@ watch(
 onUnmounted(() => {
   cancelAnimationFrame(frame)
   window.removeEventListener('resize', resize)
+  probe?.dispose()
   dispose(scene)
   renderer?.dispose()
+  renderer = undefined
 })
 </script>
 <template>

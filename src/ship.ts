@@ -1,3 +1,4 @@
+import { detail } from './detail'
 import { cabinSky } from './orbitSky'
 import { impactTime } from './hullDamage'
 import { hullFinish } from './hullFinish'
@@ -401,7 +402,18 @@ export function flightDeck(scene: T.Scene, blocks: Block[]) {
     }
     for (const b of blocks.filter((b) => Math.abs(b.z - z) < 15)) {
       equipment(s, l, b, n)
-      if (b.kind === 'cargo') crate(s, l, b)
+      if (b.kind === 'cargo') {
+        const cargo = new T.Group(),
+          shell = new Shapes(),
+          lamps = new Shapes()
+        crate(shell, lamps, { ...b, x: 0, z: 0, w: 1.38, d: 1.38, h: 1.22 })
+        cargo.position.y = -0.61
+        shell.finish(cargo)
+        lamps.lights(cargo)
+        const slot = detail(room, 'Cargo', cargo)
+        slot.position.set(b.x, b.h / 2, b.z)
+        slot.scale.set(b.w / 1.38, b.h / 1.22, b.d / 1.38)
+      }
       if (b.kind === 'stasis') {
         for (let j = -1; j < 2; j++) {
           const at = z + j * 4.6 + 1

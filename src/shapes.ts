@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { bakeFinish, surfaceMaterial, type Finish, type Palette } from './materials'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -34,13 +35,15 @@ export class Shapes {
     parent.add(mesh)
     return mesh
   }
-  private mergePieces() {
+  private mergePieces(palette?: Palette, fallback: Finish = 'paint') {
     const list = this.pieces.map((mesh) => {
       mesh.updateMatrix()
       const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
       geo.applyMatrix4(mesh.matrix)
+      const color = mesh.material.color
+      if (palette) bakeFinish(geo, color, palette['#' + color.getHexString()] ?? fallback)
       const colors = new Float32Array(geo.attributes.position.count * 3)
-      for (let i = 0; i < colors.length; i += 3) mesh.material.color.toArray(colors, i)
+      for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i)
       geo.setAttribute('color', new T.BufferAttribute(colors, 3))
       geo.deleteAttribute('uv')
       mesh.material.dispose()
@@ -48,6 +51,12 @@ export class Shapes {
     })
     this.pieces = []
     return mergeGeometries(list)
+  }
+  pbr(parent: T.Object3D, palette: Palette, fallback: Finish = 'paint') {
+    const mesh = new T.Mesh(this.mergePieces(palette, fallback), surfaceMaterial())
+    mesh.receiveShadow = mesh.castShadow = true
+    parent.add(mesh)
+    return mesh
   }
   finish(parent: T.Object3D, shiny = false) {
     const mesh = new T.Mesh(

@@ -70,7 +70,7 @@ export function fluxPistol(s: Prop) {
   gauge.rotation.z = -Math.PI / 4
   s.group.add(gauge)
   const wings = both.map((k) => {
-    const wing = new Prop('flux', false)
+    const wing = new Prop('flux', s.hero)
     wing.shell(
       indigo,
       [
@@ -141,7 +141,7 @@ export function fluxPistol(s: Prop) {
       ).rotation.x = 0.31
     }
     wing.light.box(-k * 0.079, 0.121, -0.307, 0.021, 0.025, 0.33, lime)
-    const { model } = wing.build()
+    const { model } = wing.build('FluxFin')
     model.name = 'Flux fin ' + k
     model.position.set(k * 0.099, 0.046, -0.092)
     s.group.add(model)

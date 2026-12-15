@@ -28,6 +28,7 @@ import { bashMotion, pipMotion, pipSeat } from './gearMotion'
 import { fireflyMotion, sealAt } from './fireflyMotion'
 import { rangerFit } from './rangerFit'
 import { footfall } from './footfall'
+import { prepareRanger } from './rangerAssets'
 import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
@@ -99,7 +100,7 @@ const poses: Record<Weapon, Pose> = {
     tilt: 0.097,
     turn: 0.217,
     roll: 0.066,
-    palm: [-0.131, -0.19, -0.462],
+    palm: [-0.165, -0.18, -0.56],
   },
   pistol: {
     x: 0.108,
@@ -192,9 +193,8 @@ export class View {
   private readonly coastal: boolean
   recoil = 0
   hands = armory(true)
-  private readonly gloveField: ReturnType<typeof paws>['shield']
-  private grip: T.Group
-  private support: T.Group
+  private gloves: ReturnType<typeof paws>
+  private destroyed = false
   fleet: ReturnType<typeof vehicleModel>[] = []
   private distant: T.Group[] = []
   pads: ReturnType<typeof padModel>[] = []
@@ -223,12 +223,12 @@ export class View {
     if (this.aboard) {
       this.link = novaCamera()
     }
-    this.optics = optics(this.aboard)
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: false,
       powerPreference: 'high-performance',
     })
+    this.optics = optics(this.aboard, this.renderer)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
     const radius = arenaRadius(config.players, config.map)
@@ -252,11 +252,17 @@ export class View {
     this.pads = makePads(this.blocks, config.map, radius).map(padModel)
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens, this.crystals.mesh)
-    const gloves = paws(armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1))
-    this.hands.group.add(gloves.group)
-    this.gloveField = gloves.shield
-    this.grip = gloves.grip
-    this.support = gloves.support
+    const paint = armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1)
+    this.gloves = paws(paint)
+    this.hands.group.add(this.gloves.group)
+    prepareRanger(() => {
+      if (this.destroyed) return
+      this.hands.refreshPulse()
+      this.hands.group.remove(this.gloves.group)
+      dispose(this.gloves.group)
+      this.gloves = paws(paint)
+      this.hands.group.add(this.gloves.group)
+    })
     this.lens.add(this.hands.group)
     // Bake the detailed models before play. First swaps and pickups used to
     // build their geometry and vertex occlusion inside the frame callback.
@@ -438,7 +444,7 @@ export class View {
     fp.visible = !ride && me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
     if (fp.visible) {
       const restore = charging(me)
-      this.gloveField(
+      this.gloves.shield(
         restore ? 0.69 : Math.max(0, 1 - me.sinceHit / flashDuration),
         !me.shield && !restore,
         restore ? shieldPercent(me) / 100 : -1,
@@ -526,28 +532,29 @@ export class View {
       sword = active === 'sword'
     const pose = poses[active],
       portrait = Math.max(0, 1 - this.lens.aspect)
-    this.grip.rotation.set(sword ? 0.52 : -0.12, sword ? -0.61 : 0, sword ? 0.65 : 0.35)
-    this.grip.position.set(
+    const { grip, support } = this.gloves
+    grip.rotation.set(sword ? 0.52 : -0.12, sword ? -0.61 : 0, sword ? 0.65 : 0.35)
+    grip.position.set(
       sword ? 0.017 : pistol ? 0.061 : 0.115,
       sword ? -0.15 : -0.22,
       sword ? -0.007 : pistol ? 0.112 : 0.18,
     )
-    this.support.visible = true
-    this.support.rotation.set(-0.29 - 0.62 * cant, 0.16, -0.55 - 0.22 * cant)
-    this.support.position.set(
+    support.visible = true
+    support.rotation.set(-0.29 - 0.62 * cant, 0.16, -0.55 - 0.22 * cant)
+    support.position.set(
       pose.palm[0] - 0.24 * cant,
       pose.palm[1] - 0.14 * Math.sin(Math.PI * reload * 2),
       pose.palm[2] + (pistol ? 0.18 : 0.61) * cant,
     )
     if (launcher) {
       const { reach, x, y, z, twist } = launcher
-      this.grip.position.y = -0.365
-      this.support.position.set(
+      grip.position.y = -0.365
+      support.position.set(
         pose.palm[0] - 0.235 * reach + x,
         pose.palm[1] + 0.292 * reach + y,
         pose.palm[2] + 0.565 * reach + z,
       )
-      this.support.rotation.set(
+      support.rotation.set(
         -0.36 - 0.055 * reach,
         0.16 - 0.26 * reach,
         -0.55 - 0.025 * reach + twist * 0.52,
@@ -555,7 +562,7 @@ export class View {
     }
     if (pip) {
       const { reach, pull, flip, seat } = pip
-      this.support.position.set(
+      support.position.set(
         pose.palm[0] - 0.078 * pull - 0.09 * flip,
         pose.palm[1] -
           0.209 * reach -
@@ -565,7 +572,7 @@ export class View {
           0.78 * punch.drive,
         pose.palm[2] + 0.072 * reach + 0.11 * pull + 0.124 * flip,
       )
-      this.support.rotation.set(
+      support.rotation.set(
         -0.29 - 0.15 * pull,
         0.16 - 0.22 * reach,
         -0.55 - 0.13 * pull + 0.34 * flip,
@@ -630,9 +637,9 @@ export class View {
       fp.position.x += 0.028 * lift + hum * (0.057 * portrait + 0.032 * zoom)
       fp.rotation.x += 0.19 * lift + 0.006 * hum * Math.sin(time * 47)
       fp.rotation.z -= 0.36 * lift + 0.085 * hum
-      this.support.position.x -= 0.49 * lift
-      this.support.position.y -= 0.078 * lift
-      this.support.rotation.z += 0.9 * lift
+      support.position.x -= 0.49 * lift
+      support.position.y -= 0.078 * lift
+      support.rotation.z += 0.9 * lift
     }
     if (active === 'bloom') {
       const snap = Math.max(0, 1 - shotAge / 0.125)
@@ -667,7 +674,7 @@ export class View {
       fp.rotation.x += 0.42 * cut + 0.19 * coil - 0.54 * drop
       fp.rotation.z +=
         -0.49 * coil + 0.24 * drop - 0.38 * sprint + 0.21 * cut - 0.46 * portrait * (1 - cut)
-      this.grip.rotation.z -= 0.74 * cut + 0.28
+      grip.rotation.z -= 0.74 * cut + 0.28
     }
     if (me.meleeTime) {
       const { wind, drive, follow, pitch, yaw, roll } = punch
@@ -683,9 +690,9 @@ export class View {
       fp.rotation.y += yaw
       fp.rotation.z += roll
       // Counter-rotate the wrists so the forearms still lead off the bottom edge.
-      this.grip.rotation.x -= pitch * 0.77
-      this.grip.rotation.z -= roll * 0.65
-      this.support.rotation.z -= roll * 0.65
+      grip.rotation.x -= pitch * 0.77
+      grip.rotation.z -= roll * 0.65
+      support.rotation.z -= roll * 0.65
     }
     if (zoom && pistol) {
       fp.position.x -= zoom * 0.041
@@ -711,7 +718,7 @@ export class View {
     if (nova) {
       // The free gauntlet balances the swing independently of the blade.
       const undo = fp.quaternion.clone().invert()
-      this.support.position
+      support.position
         .set(
           -Math.min(0.135, 0.135 * this.lens.aspect) + 0.014 * run * Math.sin(phase),
           -0.172 - 0.106 * sprint - 0.068 * cut - 0.112 * punch.drive + 0.042 * nova.coil + breath,
@@ -720,8 +727,8 @@ export class View {
         .sub(fp.position)
         .applyQuaternion(undo)
         .multiplyScalar(1 / fp.scale.x)
-      this.support.rotation.set(-0.49, 0.12, -0.56 + 0.07 * run)
-      this.support.quaternion.premultiply(undo)
+      support.rotation.set(-0.49, 0.12, -0.56 + 0.07 * run)
+      support.quaternion.premultiply(undo)
     }
     this.lens.updateMatrixWorld()
     if (state.systems || state.ctf) {
@@ -780,7 +787,6 @@ export class View {
       // Parked planes have no active flight effects or moving surfaces.
       const detailRange = v.airframe && !v.airframe.clearance && !v.boost ? 52 : 86
       const far =
-        this.highRefresh &&
         !!state.valley &&
         this.lens.position.distanceToSquared(v.p) > (detailRange * this.zoom.power) ** 2
       const hidden = sandBlocks(state, me.p, v.p)
@@ -946,9 +952,9 @@ export class View {
       const mount = state.vehicles[p.ride]
       const yaw = mount && p.seat !== 'gunner' ? mount.yaw : local ? view.yaw : p.yaw
       animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
+      const distanceSquared = pos.distanceToSquared(this.lens.position)
       // Individual gear is a few pixels wide at the far end of the valley.
-      model.held.group.visible =
-        !mount && (local || pos.distanceToSquared(this.lens.position) < (46 * this.zoom.power) ** 2)
+      model.held.group.visible = !mount && (local || distanceSquared < (46 * this.zoom.power) ** 2)
       if (mount) {
         model.group.rotation.y = -yaw
         model.group.scale.setScalar(
@@ -966,9 +972,7 @@ export class View {
         (!p.dead || p.dead > 2.28) &&
         (!local || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (model.distant) {
-        const useDistant =
-          this.highRefresh &&
-          pos.distanceToSquared(this.lens.position) > (62 * this.zoom.power) ** 2
+        const useDistant = distanceSquared > (62 * this.zoom.power) ** 2
         model.distant.visible = useDistant && model.group.visible
         if (model.distant.visible) {
           model.group.visible = false
@@ -1031,17 +1035,12 @@ export class View {
     this.renderer.shadowMap.autoUpdate = shadows
     this.arena.update(time, this.lens, this.renderer, reflect)
     if (reflect) this.campaign?.reflect(this.lens, this.renderer)
-    this.optics.render(
-      this.renderer,
-      this.scene,
-      this.lens,
-      this.scale.value,
-      this.scale.highRefresh,
-    )
+    this.optics.render(this.scene, this.lens, this.scale.value, this.scale.highRefresh)
     if (speech && frame) this.link?.draw(this.renderer, frame, speech)
     return labels
   }
   destroy() {
+    this.destroyed = true
     window.removeEventListener('resize', this.resize)
     this.arena.dispose?.()
     this.campaign?.dispose()

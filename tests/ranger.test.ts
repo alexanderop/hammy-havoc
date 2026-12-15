@@ -47,7 +47,10 @@ describe('Reef Ranger', () => {
         expect(shoulder.getWorldPosition(new Vector3()).y).toBeCloseTo(rangerFit.shoulders)
       }
       expect(rig.sleeves).toHaveLength(2)
-      expect(rig.claws).toHaveLength(2)
+      const sealed = helmet === 'Classic'
+      expect(rig.claws).toHaveLength(sealed ? 0 : 2)
+      expect(rig.ears).toHaveLength(sealed ? 0 : 2)
+      expect(rig.head.getObjectByName(sealed ? 'Sentinel' : 'Helmet')).toBeDefined()
       dispose(rig.group)
     }
   })

@@ -49,7 +49,7 @@ function carousel(hero: boolean) {
       for (const z of [-1.242, -0.887]) s.stud(side * 0.183, y, z, 0.011)
     }
   }
-  return s.build().model
+  return s.build('FireflyRotor').model
 }
 
 // Removable power pod, local origin at the grip on the left side.
@@ -80,7 +80,7 @@ function powerPod(hero: boolean) {
     s.box(0, 0.038 * k, 0.339, 0.087, 0.031, 0.009, black)
     s.stud(-0.128, 0.005, k * 0.232 - 0.023, 0.014)
   }
-  const model = s.build().model
+  const model = s.build('FireflyPod').model
   const cells = hero
     ? both.map((k) => {
         const light = new Shapes()

@@ -152,22 +152,12 @@ export function shuttle(wind: { value: number }, jets?: Exhaust[]) {
       s.box(k * (1.55 + n * 0.125), 0.132, 0.63 + n * 0.125, 0.074, 0.035, 0.68, ink).rotation.y =
         -k * 0.4
   }
-  const skin = s.finish(g, true)
-  skin.material.shininess = 64
-  skin.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-      vec3 V=normalize(vViewPosition);
-      vec3 R=reflect(-V,normal);
-      float rim=pow(1.-clamp(dot(V,normal),0.,1.),3.);
-      vec3 tint=mix(vec3(.09,.38,.92),vec3(.59,.83,1.),smoothstep(-.35,.45,R.y));
-      float glint=pow(max(0.,dot(R,normalize(vec3(.8,.21,-.5)))),20.);
-      outgoingLight=outgoingLight*.78+tint*(.013+.32*rim)+vec3(1.,.65,.31)*glint;
-      #include <opaque_fragment>
-    `,
-    )
-  }
+  s.pbr(g, {
+    [steel]: 'brushed',
+    [trim]: 'polished',
+    [ink]: 'graphite',
+    '#123854': 'glass',
+  })
   l.lights(g)
   return g
 }

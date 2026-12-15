@@ -1,3 +1,4 @@
+import { detail } from './detail'
 import { kestrel } from './kestrelView'
 import { hardSurface } from './finish'
 import { basinHeight } from './basinLayout'
@@ -5,7 +6,7 @@ import * as T from 'three'
 import { Plating } from './plating'
 import { Shapes } from './shapes'
 import { footfall } from './footfall'
-import { black, rubber, steel, graphite, ice, both, alloy } from './prop'
+import { black, rubber, steel, graphite, ice, both, alloy, hardware } from './prop'
 import { crew, type Vehicle, type Ride } from './vehicles'
 import { type State, type Input } from './arena'
 
@@ -13,8 +14,9 @@ const coral = '#ea5321',
   amber = '#ffac32',
   light = '#5dfaff',
   violet = '#6035b4'
+const finishes = { ...hardware, '#171a21': 'rubber', [amber]: 'brushed' } as const
 function tire() {
-  const s = new Plating(1),
+  const s = new Plating(1, finishes),
     axle = new T.Group()
   const drum = (x: number, r: number, w: number, c: string) =>
     (s.cylinder(x, 0, 0, r, w, c, r, 24).rotation.z = Math.PI / 2)
@@ -46,11 +48,11 @@ function tire() {
       s.cylinder(k * 0.348, 0.155 * y, 0.155 * z, 0.018, 0.023, ice, 0.018, 6).rotation.z = 1.57
     }
   }
-  s.armor(axle)
+  detail(axle, 'Wheel', s.armor(axle))
   return axle
 }
 function buggy(body: T.Group) {
-  const s = new Plating(1),
+  const s = new Plating(1, finishes),
     l = new Shapes()
   s.plate(0, 0, 0, graphite, [
     [0.34, 0.66, 1.71],
@@ -152,16 +154,18 @@ function buggy(body: T.Group) {
   for (let i = 0; i < 6; i++) s.box(i * 0.122 - 0.305, 1, 2.088, 0.06, 0.137, 0.03, black)
   s.cylinder(0, 1.15, 1.07, 0.732, 0.16, black, 0.78, 24)
   s.cylinder(0, 1.25, 1.07, 0.67, 0.085, steel, 0.66, 24)
-  hardSurface(s.finish(body, true), false, 4)
-  l.lights(body)
+  const hull = new T.Group()
+  hardSurface(s.pbr(hull, finishes), 4)
+  l.lights(hull)
+  detail(body, 'Riptide', hull)
   const swivel = new T.Group(),
     turret = new T.Group(),
-    gun = new Plating(1),
+    gun = new Plating(1, finishes),
     glow = new Shapes()
   swivel.position.set(0, 2.49, 1.07)
   body.add(swivel)
   swivel.add(turret)
-  const frame = new Plating(1)
+  const frame = new Plating(1, finishes)
   for (const k of both) {
     frame.box(k * 0.61, -0.71, -0.09, 0.135, 1.05, 0.153, graphite, 0.028).rotation.x = 0.12
     frame.box(k * 0.61, -0.85, -0.058, 0.169, 0.177, 0.181, amber, 0.02)
@@ -185,8 +189,10 @@ function buggy(body: T.Group) {
     glow.cylinder(k * 0.61, 0, -1.922, 0.085, 0.026, light).rotation.x = 1.57
     glow.box(k * 0.61, 0, -0.313, 0.23, 0.071, 0.02, light)
   }
-  gun.armor(turret)
-  glow.lights(turret)
+  const pod = new T.Group()
+  gun.armor(pod)
+  glow.lights(pod)
+  detail(turret, 'Pod', pod)
   const brakeLights = new Shapes()
   for (const k of both) {
     brakeLights.box(k * 0.66, 0.94, 2.101, 0.34, 0.11, 0.018, '#ff493b')
@@ -196,7 +202,7 @@ function buggy(body: T.Group) {
 }
 
 function manta(body: T.Group) {
-  const s = new Plating(1),
+  const s = new Plating(1, finishes),
     l = new Shapes()
   const purple = '#942dd0',
     lilac = '#cebaff',
@@ -330,8 +336,10 @@ function manta(body: T.Group) {
     ])
     l.box(k * 0.479, 1.578, 1.593, 0.038, 0.513, 0.05, neon).rotation.x = 0.59
   }
-  hardSurface(s.finish(body, true), false, 4)
-  l.lights(body)
+  const hull = new T.Group()
+  hardSurface(s.pbr(hull, finishes), 4)
+  l.lights(hull)
+  detail(body, 'Manta', hull)
 }
 // Beyond the outposts the full suspension and cockpit are subpixel.
 // Keep a single merged silhouette at that distance and restore the rig on zoom.

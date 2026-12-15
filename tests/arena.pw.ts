@@ -298,8 +298,13 @@ test('the Locker rotates all eight gear designs and returns to the pilot', async
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
+    if (msg.type() === 'error' || msg.text().includes('Using procedural')) errors.push(msg.text())
   })
+  const models = ['suit', 'gear', 'ranger'].map((name) =>
+    page.waitForResponse(
+      (response) => response.url().includes('/' + name + '-') && response.url().endsWith('.glb'),
+    ),
+  )
   await page.goto('/')
   await button(page, 'Locker').click()
   await button(page, 'Gear').click()
@@ -318,6 +323,7 @@ test('the Locker rotates all eight gear designs and returns to the pilot', async
     await button(page, 'Next gear').click()
   }
   await expect(page.getByText('Pulse Carbine', { exact: true })).toBeVisible()
+  for (const response of await Promise.all(models)) expect(response.ok()).toBe(true)
   await button(page, 'Previous gear').click()
   await expect(page.getByText('Nova Sword', { exact: true })).toBeVisible()
   await button(page, 'Idle').click()

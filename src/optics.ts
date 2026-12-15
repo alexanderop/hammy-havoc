@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { supportsHDR } from './lighting'
 
 // Keep the HUD and Nova's separate camera outside the scene's exposure and glare.
 const vertexShader = `
@@ -17,7 +18,7 @@ const highlights = `
   vec3 bright(vec2 offset) {
     vec3 c = texture2D(image,coord + texel * offset).rgb;
     float peak = max(c.r, max(c.g,c.b));
-    return c * smoothstep(.34,.88,peak);
+    return c * smoothstep(.4,.96,peak) / max(1.,peak*.5);
   }
   void main(){
     vec2 d=vec2(1.,1.);
@@ -69,18 +70,34 @@ const composite = `
     }
     c*=1.-min(.6,shade*.145);
     c*=mix(vec3(.89,.94,1.02),vec3(1.06,1.02,.985),smoothstep(.0,.52,dot(c,vec3(.25,.65,.1))));
-    c+=glow*mix(.115,.68,cabin)*(1.-c*.82);
+    c+=glow*mix(.105,.57,cabin)*max(1.-c*.75,vec3(0.));
     vec2 d=coord-.5;
     c*=1.04-dot(d,d)*.46;
+    // Roll off the peak as a unit so coloured highlights keep their hue.
+    // Leave shadows and midtones alone, then gently desaturate intense glints.
+    float peak=max(c.r,max(c.g,c.b));
+    if(peak>.64){
+      float mapped=1.-.36*.36/(peak-.64+.36);
+      c*=mapped/peak;
+      c=mix(c,vec3(mapped),1.-1./(1.+.16*(peak-mapped)));
+    }
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`
 
-export function optics(aboard: boolean) {
+export function optics(aboard: boolean, renderer: T.WebGLRenderer) {
+  const hdr = supportsHDR(renderer)
+  const gl = renderer.getContext()
+  // Some devices allow a floating-point scene buffer only without MSAA.
+  const multisample =
+    !hdr ||
+    (gl instanceof WebGL2RenderingContext &&
+      gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES).length > 0)
   const full = new T.WebGLRenderTarget(1, 1, {
-    colorSpace: T.SRGBColorSpace,
+    type: hdr ? T.HalfFloatType : T.UnsignedByteType,
+    colorSpace: hdr ? T.LinearSRGBColorSpace : T.SRGBColorSpace,
     depthTexture: new T.DepthTexture(1, 1),
-    samples: 2,
+    samples: multisample ? 2 : 0,
   })
   const halo = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: false,
@@ -116,18 +133,12 @@ export function optics(aboard: boolean) {
   const screen = new T.Mesh(new T.PlaneGeometry(2, 2), down)
   screen.frustumCulled = false
   const camera = new T.OrthographicCamera()
-  let prepared = false
+  let prepared: T.Texture | null | undefined
   return {
-    render(
-      renderer: T.WebGLRenderer,
-      scene: T.Scene,
-      lens: T.PerspectiveCamera,
-      scale: number,
-      highRefresh: boolean,
-    ) {
+    render(scene: T.Scene, lens: T.PerspectiveCamera, scale: number, highRefresh: boolean) {
       const { width, height } = renderer.domElement
       // When dynamic resolution drops, reduce bandwidth on the scene pass too.
-      const samples = highRefresh || scale < 0.9 ? 0 : 2
+      const samples = !multisample || highRefresh || scale < 0.9 ? 0 : 2
       if (full.samples !== samples) {
         full.dispose()
         full.samples = samples
@@ -140,10 +151,10 @@ export function optics(aboard: boolean) {
       finish.uniforms.highRefresh.value = highRefresh
       finish.uniforms.lowRes.value = (1 - scale) * 1.12
       renderer.setRenderTarget(full)
-      if (!prepared) {
+      if (prepared !== scene.environment) {
         // Include hidden equipment and effect variants in the scene pass.
         renderer.compile(scene, lens)
-        prepared = true
+        prepared = scene.environment
       }
       renderer.render(scene, lens)
       renderer.setRenderTarget(halo)
