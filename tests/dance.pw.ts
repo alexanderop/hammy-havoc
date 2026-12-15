@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { roomCode } from './roomCode'
 
 test('B toggles the dance and restores the selected camera, even after moving', async ({
   page,
@@ -8,6 +9,19 @@ test('B toggles the dance and restores the selected camera, even after moving', 
   await page.getByRole('button', { name: 'Fewer players' }).click()
   await page.getByRole('button', { name: 'Fewer players' }).click()
   await page.getByRole('button', { name: 'Create room' }).click()
+  // Fill the second slot so a bot can't interrupt the dance with a hit.
+  await page.evaluate(
+    (room) =>
+      new Promise<void>((resolve, reject) => {
+        const guest = new WebSocket('/arena')
+        guest.addEventListener('open', () =>
+          guest.send(JSON.stringify({ room, name: 'Spectator' })),
+        )
+        guest.addEventListener('message', () => resolve(), { once: true })
+        guest.addEventListener('close', () => reject(new Error('Spectator disconnected')))
+      }),
+    await roomCode(page),
+  )
   const arena = page.getByRole('main').filter({ has: page.getByLabel('Arena', { exact: true }) })
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 15_000 })
   await expect(arena).toHaveAttribute('data-view', 'first-person')
