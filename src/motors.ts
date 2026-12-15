@@ -1,4 +1,4 @@
-import { shuttle } from './shuttle'
+import { kestrel } from './kestrelView'
 import { hardSurface } from './finish'
 import { basinHeight } from './basinLayout'
 import * as T from 'three'
@@ -333,81 +333,19 @@ function manta(body: T.Group) {
   hardSurface(s.finish(body, true), false, 4)
   l.lights(body)
 }
-function kestrel() {
-  const group = new T.Group(),
-    wind = { value: 0 },
-    jets: T.Mesh[] = []
-  const craft = shuttle(wind, jets),
-    legs = new Shapes(),
-    gear = new T.Group()
-  for (const [x, z] of [
-    [0, -1.62],
-    [-0.92, 0.94],
-    [0.92, 0.94],
-  ]) {
-    legs.cylinder(x, -0.54, z, 0.071, 0.73, steel)
-    legs.cylinder(x, -0.42, z, 0.113, 0.39, graphite)
-    legs.box(x, -0.9, z, 0.32, 0.13, 0.61, graphite, 0.055)
-    legs.box(x, -0.83, z, 0.28, 0.05, 0.38, amber)
-  }
-  legs.finish(gear, true)
-  craft.add(gear)
-  const shadow = footfall().mesh
-  shadow.scale.set(3.5, 2.85, 1)
-  group.add(shadow, craft)
-  return {
-    group,
-    update(
-      v: Vehicle,
-      state: State,
-      index: number,
-      _id: number,
-      _view: Input,
-      dt: number,
-      t: number,
-    ) {
-      group.visible = !v.wait
-      if (v.wait) return
-      const pilot = crew(state, index, 'driver')
-      const floor = basinHeight(v.p.x, v.p.z, state.radius)
-      const height = v.p.y - floor
-      group.position.set(v.p.x, v.p.y, v.p.z)
-      group.rotation.y = -v.yaw
-      wind.value = t * (v.boost ? 5 : 2)
-      const speed = v.v.x * Math.sin(v.yaw) - v.v.z * Math.cos(v.yaw)
-      const slip = v.v.x * Math.cos(v.yaw) + v.v.z * Math.sin(v.yaw)
-      const airborne = T.MathUtils.smoothstep(height, 0, 2.4)
-      const ease = 1 - Math.exp(-7 * dt)
-      craft.position.y = 0.99 + 0.048 * Math.sin(t * 4) * airborne
-      craft.rotation.x +=
-        ((v.v.y * 0.026 - speed * 0.002 + (pilot?.pitch ?? 0) * 0.34) * airborne -
-          craft.rotation.x) *
-        ease
-      craft.rotation.z += (-slip * 0.019 * airborne - craft.rotation.z) * ease
-      gear.position.y = 0.67 * airborne
-      gear.visible = airborne < 1
-      shadow.material.uniforms.height.value = height * 0.1
-      shadow.position.y = 0.08 - height
-      shadow.visible = height < 5
-      for (const jet of jets) {
-        jet.visible = !!pilot
-        if (jet.geometry.type === 'CylinderGeometry')
-          jet.scale.y = v.boost ? 1.32 : 0.17 + Math.abs(speed) * 0.023
-      }
-    },
-  }
-}
 // Beyond the outposts the full suspension and cockpit are subpixel.
 // Keep a single merged silhouette at that distance and restore the rig on zoom.
 export function distantVehicle(kind: Ride) {
   const s = new Shapes(),
     root = new T.Group()
   if (kind === 'plane') {
-    s.ball(0, 1.12, 0, 1.12, 0.8, 2.65, steel, 8)
-    s.ball(0, 1.58, -0.61, 0.86, 0.61, 1.26, graphite, 8)
+    // Center on the fuselage so banking doesn't swing the wings off axis.
+    s.ball(0, 0, -0.45, 0.63, 0.49, 2.23, '#dceaf8', 8)
+    s.ball(0, 0.36, -0.61, 0.42, 0.46, 1.26, graphite, 8)
     for (const k of both) {
-      s.box(k * 1.93, 1, 0.43, 3.55, 0.29, 1.47, coral).rotation.y = -k * 0.4
-      s.cylinder(k * 1.25, 1.19, 1.39, 0.46, 2, graphite, 0.46, 7).rotation.x = Math.PI / 2
+      s.box(k * 1.54, 0, 0.86, 3.1, 0.16, 1.12, steel).rotation.y = -k * 0.52
+      s.cylinder(k * 0.89, 0, 0, 0.46, 3.2, graphite, 0.46, 7).rotation.x = Math.PI / 2
+      s.box(k * 1.14, 0.42, 1.04, 0.13, 1.25, 0.66, coral).rotation.z = -k * 0.4
     }
   } else if (kind === 'buggy') {
     s.box(0, 0.92, 0, 2.35, 0.8, 4, coral)

@@ -167,6 +167,7 @@ export class Combat {
     if (q.life > 0) return
     q.dead = 2.7
     q.ride = -1
+    q.cockpit = false
     q.seat = 'driver'
     q.jet = false
     shot.ko = true

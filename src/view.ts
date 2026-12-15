@@ -16,6 +16,7 @@ import { novaCamera } from './princess'
 import type { NovaSpeech } from './novaSpeech'
 import { CampaignView } from './campaignView'
 import { ridgeGates, type RidgeGate } from './basinLayout'
+import { wingAngle } from './kestrelView'
 import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { healthPercent, shieldPercent } from './vitals'
@@ -151,6 +152,7 @@ export class View {
   get highRefresh() {
     return this.scale.highRefresh
   }
+  private chaseDistance = 0
   private step = 0
   private dash = 0
   private jet = false
@@ -295,11 +297,26 @@ export class View {
     // Keep the road visible over the rear rider. Only the driver has a centered chase view.
     const driving = ride?.kind === 'buggy' && me.seat === 'driver'
     const pitch = driving ? T.MathUtils.clamp(view.pitch - 0.14, -1.15, 0.18) : view.pitch
-    const { eye, focus } = camera(
+    const airframe = ride?.airframe
+    const speed = airframe ? Math.hypot(ride.v.x, ride.v.z) : 0
+    // Keep the crosshair on the live look ray. Ease the boom out after
+    // clearing a wall, but pull it in immediately if cover blocks the view.
+    const desired = airframe
+      ? Math.max(9.2, 5.95 / this.lens.aspect) +
+        Math.min(1.25, speed * 0.031) +
+        airframe.boost * 0.72
+      : 7.3
+    if (!airframe) this.chaseDistance = 0
+    const boom = this.chaseDistance
+      ? this.chaseDistance + (desired - this.chaseDistance) * (1 - Math.exp(-7 * dt))
+      : desired
+    const { eye, focus, boomLength } = camera(
       { ...me, yaw: view.yaw, pitch, zoom: zoom === 1 },
       this.blocks,
       driving ? ride.p : undefined,
+      boom,
     )
+    if (airframe) this.chaseDistance = boomLength ?? 0
     if (zoom && zoom < 1 && !me.first) {
       eye.x += (focus.x - eye.x) * zoom
       eye.y += (focus.y - eye.y) * zoom
@@ -308,8 +325,9 @@ export class View {
     const movement = this.pilots.get(me.id)?.motion
     const deck = this.deck
     deck?.advance(me, dt, view.yaw)
-    const impact =
-      deck?.impact ?? (movement ? Math.sin(movement.landing * Math.PI) * movement.landing : 0)
+    const impact = airframe
+      ? 0
+      : (deck?.impact ?? (movement ? Math.sin(movement.landing * Math.PI) * movement.landing : 0))
     const sway = movement?.turn ?? 0
     const phase = deck?.phase ?? movement?.phase ?? 0
     const slide = deck?.slide ?? 0
@@ -321,12 +339,13 @@ export class View {
     const reveal = T.MathUtils.smoothstep(rescueTime, 0, 0.87)
     const boost = driving
       ? Math.min(10, Math.hypot(ride.v.x, ride.v.z) * 0.36)
-      : ride?.kind === 'plane' && ride.boost
-        ? 10
+      : airframe
+        ? Math.min(5, speed * 0.18) + 7 * airframe.boost
         : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
     const targetFov = (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
     this.lens.zoom = this.zoom.power
-    this.lens.fov += (targetFov - this.lens.fov) * Math.min(1, dt * 10)
+    this.lens.fov +=
+      (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : Math.min(1, dt * 10))
     this.lens.updateProjectionMatrix()
     // Place the main kick in the hand rig. Keep the camera close to the aim ray.
     const age = this.timeSinceShot,
@@ -344,7 +363,9 @@ export class View {
     this.lens.rotation.set(
       pitch + recoil * (0.007 - 0.005 * zoom) - (deck ? 0 : impact * 0.015 * (1 - zoom)),
       -view.yaw,
-      (1 - zoom) * (-0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01)),
+      airframe
+        ? -airframe.bank * 0.061
+        : (1 - zoom) * (-0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01)),
     )
 
     // Keep the first-person perspective while lowering the hands to see Nova.
@@ -526,10 +547,12 @@ export class View {
           ko: false,
         })
       }
+      // Parked planes have no active flight effects or moving surfaces.
+      const detailRange = v.airframe && !v.airframe.clearance && !v.boost ? 52 : 86
       const far =
         this.highRefresh &&
         !!state.valley &&
-        this.lens.position.distanceToSquared(v.p) > (86 * this.zoom.power) ** 2
+        this.lens.position.distanceToSquared(v.p) > (detailRange * this.zoom.power) ** 2
       const hidden = sandBlocks(state, me.p, v.p)
       if (far && !this.distant[index]) {
         this.distant[index] = distantVehicle(v.kind)
@@ -541,11 +564,14 @@ export class View {
       if (far) {
         model.group.visible = false
         proxy.position.copy(v.p)
-        proxy.rotation.y = -v.yaw
+        if (v.airframe) {
+          proxy.position.y += 0.965
+          proxy.rotation.set(v.airframe.pitch, -v.yaw, wingAngle(v.airframe), 'YXZ')
+        } else proxy.rotation.y = -v.yaw
         return
       }
       model.update(v, state, index, this.id, view, dt, time)
-      if (hidden) {
+      if (hidden || (airframe && me.ride === index && this.chaseDistance < 3.2)) {
         model.group.visible = false
         return
       }

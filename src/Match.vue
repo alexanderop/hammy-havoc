@@ -132,6 +132,7 @@ let frame = 0,
   last = 0,
   acc = 0,
   lastSend = 0,
+  receivedAt = 0,
   hitUntil = 0,
   started = 0,
   disposed = false,
@@ -148,6 +149,12 @@ const padLabels = shallowRef<View['padLabels']>([])
 const ride = computed(() =>
   state.value && me.value ? state.value.vehicles[me.value.ride] : undefined,
 )
+const rollLabel = computed(() => {
+  const f = ride.value?.airframe
+  if (!f) return ''
+  if (f.rollCooldown) return 'Roll · ' + (Math.ceil(f.rollCooldown * 10) / 10).toFixed(1) + 's'
+  return f.canRoll ? 'Roll' : 'Roll · No clearance'
+})
 const nextSeat = computed(() =>
   ride.value?.kind === 'buggy' ? openSeat(state.value!, me.value!.ride) : undefined,
 )
@@ -212,7 +219,7 @@ function tap(code: string) {
   else pending.add(code)
 }
 function wheel() {
-  tap('KeyQ')
+  if (!ride.value?.airframe) tap('KeyQ')
 }
 function buttons(e: MouseEvent) {
   // A tap on an overlay button can be followed by a synthetic mouse press.
@@ -486,11 +493,12 @@ function update(now: number) {
   const aimStep = dt / view.zoom.power
   control.yaw += axis('ArrowRight', 'ArrowLeft') * aimStep * 2.7
   control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * aimStep * 1.7, -1.23, 1.12)
+  const interpolateLocal = game && (view.highRefresh || snapshot.players[0]?.cockpit)
   if (game) {
     acc += dt
     game.inputs[0] = control
     while (acc >= tick) {
-      if (view.highRefresh && acc < 2 * tick) renderMotion.capture(snapshot)
+      if (interpolateLocal && acc < 2 * tick) renderMotion.capture(snapshot)
       game.step(tick)
       pending.clear()
       acc -= tick
@@ -589,7 +597,13 @@ function update(now: number) {
       toggleZoom.value = false
     }
     if (vehicle.boost && !ride.value?.boost) sound('boost', 0.34)
-    engine ??= motor()
+    if (
+      vehicle.airframe &&
+      vehicle.airframe.rollCooldown > (ride.value?.airframe?.rollCooldown ?? 0)
+    )
+      sound('boost', 0.32, vehicle.airframe.rollSide * 0.65, 1.42)
+    if (ride.value && vehicle.kind !== ride.value.kind) stopEngine()
+    engine ??= motor(vehicle.kind === 'plane')
     engine?.drive(
       vehicle.kind !== 'buggy',
       Math.hypot(vehicle.v.x, vehicle.v.y, vehicle.v.z),
@@ -629,7 +643,11 @@ function update(now: number) {
   const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
   // Render between simulation ticks. Keep live look input and hit detection
   // on the authoritative state, including during camera and weapon changes.
-  const scene = game && view.highRefresh ? renderMotion.sample(snapshot, acc / tick) : snapshot
+  const scene = interpolateLocal
+    ? renderMotion.sample(snapshot, acc / tick)
+    : !game && snapshot.valley && receivedAt
+      ? renderMotion.sample(snapshot, clamp((now - receivedAt) / (2000 * tick), 0, 1))
+      : snapshot
   labels.value = view.draw(scene, control, dt, now / 1000, speech, linkFrame.value)
   record(now)
   zoomAmount.value = view.zoom.amount
@@ -648,7 +666,7 @@ function update(now: number) {
       passports: snapshot.valley.passports.map((p) => ({ ...p })),
     },
     chomp: snapshot.chomp && { ...snapshot.chomp },
-    vehicles: snapshot.vehicles.map((v) => ({ ...v })),
+    vehicles: snapshot.vehicles.map((v) => ({ ...v, airframe: v.airframe && { ...v.airframe } })),
     players: snapshot.players.map((p) => ({ ...p })),
   }
   intro.value = now - started < 4500
@@ -735,6 +753,10 @@ onMounted(() => {
       id.value = msg.id
       begin(msg.state)
     } else {
+      if (snapshot?.valley) {
+        renderMotion.captureRoom(snapshot, msg.state)
+        receivedAt = performance.now()
+      }
       snapshot = msg.state
       if (!document.hidden) shots.push(...msg.shots)
     }
@@ -1015,7 +1037,10 @@ onUnmounted(() => {
           >
           <strong
             ><span v-if="ride.braking" class="braking">Brake · </span
-            >{{ Math.round(Math.hypot(ride.v.x, ride.v.z) * 3.6) }} km/h</strong
+            >{{
+              Math.round(Math.hypot(ride.v.x, ride.airframe ? ride.v.y : 0, ride.v.z) * 3.6)
+            }}
+            km/h</strong
           >
         </div>
         <div class="ride-gauge" :style="{ '--tint': rides[ride.kind].color }">
@@ -1047,9 +1072,18 @@ onUnmounted(() => {
                   : 'Ready'
             }}</strong>
           </div>
+          <div class="ride-heading">
+            <span>Altitude {{ Math.floor(ride.p.y) }} / {{ flightCeiling }} m</span>
+            <strong v-if="!touch">{{ ride.airframe?.canRoll ? 'Q · ' : '' }}{{ rollLabel }}</strong>
+          </div>
           <div>
-            Altitude {{ Math.floor(ride.p.y) }} / {{ flightCeiling }} m ·
-            {{ touch ? '↑ climb · ↓ land' : 'Space climb · C descend · Shift boost · E exit' }}
+            {{
+              ride.boost
+                ? 'Boost · Look up to climb or down to dive'
+                : touch
+                  ? '↑ climb · ↓ land'
+                  : 'Space climb · C descend · Shift boost · E exit'
+            }}
           </div>
         </template>
         <div v-else-if="!touch">
@@ -1154,6 +1188,14 @@ onUnmounted(() => {
       </div>
       <template v-if="touch">
         <div v-if="ride" class="touchkit seats">
+          <button
+            v-if="ride.airframe"
+            aria-label="Barrel roll"
+            :disabled="!ride.airframe.canRoll"
+            @click="tap('KeyQ')"
+          >
+            {{ ride.airframe.rollCooldown ? rollLabel : 'Roll' }}
+          </button>
           <button v-if="nextSeat" @click="tap('KeyQ')">Switch to {{ seatNames[nextSeat] }}</button>
           <button @click="tap('KeyE')">Exit vehicle</button>
         </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Game, joinPlayer, pt, trace } from '../src/game'
+import { RenderMotion } from '../src/renderMotion'
+import { Game, joinPlayer, pt, trace, camera, aim, sub } from '../src/game'
 import { basinRoads } from '../src/basinRoads'
 import { flightCeiling, rides } from '../src/vehicles'
 import { basin } from '../src/catalog'
@@ -203,6 +204,105 @@ describe('Kestrel flight', () => {
     step()
     expect(s.vehicles[p.ride]).toBe(manta)
     expect(s.orbs).toHaveLength(0)
+  })
+
+  it('banks into a turn, leads with the camera and brakes back to a level hover', () => {
+    const { input, plane, step } = boarded()
+    plane.p.y = 28
+    input.forward = 1
+    step(60)
+    for (let n = 0; n < 24; n++) {
+      input.yaw += 2.4 / 60
+      step()
+    }
+    expect(plane.yaw).toBeLessThan(input.yaw)
+    expect(plane.yaw).toBeGreaterThan(0.45)
+    expect(plane.v.x).toBeGreaterThan(10)
+    expect(plane.airframe!.bank).toBeLessThan(-0.25)
+    const stop = { ...plane.p }
+    input.forward = 0
+    step(10)
+    expect(plane.airframe!.pitch).toBeGreaterThan(0)
+    step(110)
+    expect(plane.v).toEqual(pt())
+    expect(Math.hypot(plane.p.x - stop.x, plane.p.z - stop.z)).toBeLessThan(4)
+    expect(plane.airframe!.bank).toBeCloseTo(0)
+    expect(plane.p.y).toBe(28)
+  })
+
+  it('holds altitude in normal flight, dives on boost and lets manual climb take priority', () => {
+    const { input, plane, step } = boarded()
+    plane.p.y = 34
+    input.pitch = -0.86
+    input.forward = 1
+    step(34)
+    expect(plane.p.y).toBe(34)
+    input.dash = true
+    step()
+    expect(plane.airframe!.boost).toBeLessThan(0.2)
+    step(35)
+    expect(plane.p.y).toBeLessThan(28)
+    input.fly = true
+    step(28)
+    expect(plane.v.y).toBeGreaterThan(15)
+    input.fly = false
+    input.pitch = 0.6
+    step(10)
+    expect(plane.v.y).toBeGreaterThan(8)
+  })
+
+  it('leaves room above the nose when looking straight down', () => {
+    const { input, plane, step, p, game } = boarded()
+    plane.p.y = 34
+    input.pitch = -1.21
+    step()
+    const { eye } = camera(p, game.blocks)
+    const up = aim(p.yaw, p.pitch + Math.PI / 2)
+    const toEye = sub(eye, pt(plane.p.x, plane.p.y + 1, plane.p.z))
+    expect(toEye.x * up.x + toEye.y * up.y + toEye.z * up.z).toBeGreaterThan(3)
+  })
+
+  it.each([-1, 1])('rolls in direction %i, requires clearance and waits to rearm', (side) => {
+    const { input, plane, p, step } = boarded()
+    input.swap = true
+    step()
+    expect(plane.airframe!.rollCooldown).toBe(0)
+    plane.p.y = 19
+    const start = plane.p.x
+    input.right = side
+    input.swap = true
+    step()
+    input.right = 0
+    step(45)
+    expect((plane.p.x - start) * side).toBeGreaterThan(6)
+    expect(plane.p.y).toBe(19)
+    expect(p.ride).toBeGreaterThanOrEqual(0)
+    expect(plane.airframe!.canRoll).toBe(false)
+    input.swap = true
+    step()
+    expect(plane.airframe!.rollCooldown).toBeLessThan(1.7)
+    step(100)
+    expect(plane.airframe!.canRoll).toBe(true)
+    expect(plane.airframe!.bank).toBeCloseTo(0)
+  })
+
+  it('blends online position and bank together without changing the room snapshot', () => {
+    const { s, plane, input, p, step } = boarded()
+    plane.p.y = 22
+    input.right = 1
+    step(6)
+    const before = structuredClone(s)
+    step(2)
+    const motion = new RenderMotion()
+    motion.captureRoom(before, s)
+    const between = motion.sample(s, 0.5)
+    const prev = before.vehicles[p.ride]
+    const blended = between.vehicles[p.ride]
+    expect(blended.p.x).toBeCloseTo((prev.p.x + plane.p.x) / 2)
+    expect(blended.airframe!.bank).toBeCloseTo((prev.airframe!.bank + plane.airframe!.bank) / 2)
+    expect(blended.airframe).not.toBe(plane.airframe)
+    expect(between.players[0].p.x).toBeCloseTo(blended.p.x)
+    expect(plane.p.x).toBeGreaterThan(blended.p.x)
   })
 
   it('reserves one seat and takes off over the new sandstone spur', () => {

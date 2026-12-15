@@ -293,6 +293,7 @@ export function pilot(
     charge: 0,
     intent: undefined as Intent | undefined,
     ride: -1,
+    cockpit: false,
     seat: 'driver' as import('./vehicles.ts').Seat,
     score: 0,
     dead: 0,
@@ -335,16 +336,25 @@ export type State = {
   feed: string
   feedTime: number
 }
-export function camera(p: Pilot, blocks: Block[], chassis?: Point) {
+export function camera(p: Pilot, blocks: Block[], chassis?: Point, boom = 7.3) {
   const dir = aim(p.yaw, p.pitch)
   const focus = add(p.p, pt(0, 1.45, 0))
   if (p.ride >= 0) {
-    const pivot = chassis
+    let pivot = chassis
       ? add(chassis, pt(0, 3.48))
       : add(focus, pt(0, p.seat === 'gunner' ? 1.05 : 1.39))
+    // During a steep dive the nose would cover the center of the screen.
+    // Lift along camera-up, keeping both the camera and focus clear of roofs.
+    if (p.cockpit && Math.abs(p.pitch) > 0.22) {
+      const up = aim(p.yaw, p.pitch + Math.PI / 2)
+      const rise = 3.25 * (Math.abs(p.pitch) - 0.22) ** 1.35
+      pivot = add(pivot, up, trace(pivot, up, blocks, rise, 0.22))
+    }
     const back = add(pt(), dir, -1)
+    const boomLength = trace(pivot, back, blocks, chassis ? 8.6 : boom, 0.22)
     return {
-      eye: add(pivot, back, trace(pivot, back, blocks, chassis ? 8.6 : 7.3, 0.22)),
+      boomLength,
+      eye: add(pivot, back, boomLength),
       focus,
       dir,
     }

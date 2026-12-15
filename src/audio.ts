@@ -213,9 +213,48 @@ export async function announce(
 }
 
 // A continuous pitch ramp follows velocity, even between network snapshots.
-export function motor() {
+// Filtered stereo turbulence rides under the Kestrel's turbine tone.
+function slipstream(ctx: AudioContext) {
+  const wind = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  const loop = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate)
+  for (let ear = 0; ear < 2; ear++) {
+    const data = loop.getChannelData(ear)
+    let low = 0,
+      mid = 0
+    for (let i = 0; i < data.length; i++) {
+      const n = Math.random() * 2 - 1
+      low += 0.021 * (n - low)
+      mid += 0.19 * (n - mid)
+      data[i] = low * 0.75 + (mid - low) * 0.45
+    }
+  }
+  wind.buffer = loop
+  wind.loop = true
+  gain.gain.value = 0
+  wind.connect(gain).connect(output)
+  wind.start()
+  return {
+    drive(speed: number, boost: boolean) {
+      const flow = Math.min(1, speed / 45)
+      gain.gain.setTargetAtTime(
+        0.016 + 0.17 * flow ** 2 + (boost ? 0.04 : 0),
+        ctx.currentTime,
+        0.18,
+      )
+      wind.playbackRate.setTargetAtTime(0.68 + 0.62 * flow, ctx.currentTime, 0.14)
+    },
+    stop() {
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.025)
+      wind.stop(ctx.currentTime + 0.14)
+    },
+  }
+}
+
+export function motor(aircraft = false) {
   const ctx = context()
   if (!ctx) return
+  const wind = aircraft ? slipstream(ctx) : undefined
   const master = ctx.createGain(),
     low = ctx.createOscillator(),
     high = ctx.createOscillator()
@@ -228,7 +267,10 @@ export function motor() {
   high.start()
   return {
     drive(hover: boolean, speed: number, boost: boolean) {
-      const rate = (hover ? 79 : 39) + speed * (hover ? 4.7 : 2.9)
+      wind?.drive(speed, boost)
+      const rate = aircraft
+        ? 66 + speed * 2.35 + (boost ? 20 : 0)
+        : (hover ? 79 : 39) + speed * (hover ? 4.7 : 2.9)
       low.frequency.setTargetAtTime(rate, ctx.currentTime, 0.11)
       high.frequency.setTargetAtTime(rate * (hover ? 2.018 : 1.51), ctx.currentTime, 0.12)
       master.gain.setTargetAtTime(
@@ -239,6 +281,7 @@ export function motor() {
     },
     stop() {
       master.gain.setTargetAtTime(0, ctx.currentTime, 0.022)
+      wind?.stop()
       low.stop(ctx.currentTime + 0.12)
       high.stop(ctx.currentTime + 0.12)
     },

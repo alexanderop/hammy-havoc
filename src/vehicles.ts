@@ -1,3 +1,5 @@
+import { flightState, flyKestrel, flightCeiling } from './kestrel.ts'
+export { flightCeiling } from './kestrel.ts'
 import { basin } from './catalog.ts'
 import { airstrips, floorHeight, turbineAngle, turbineHubOffset } from './basinLayout.ts'
 import {
@@ -28,6 +30,7 @@ function parked(kind: Ride, home: Point, face: number) {
     kind,
     home,
     face,
+    airframe: kind === 'plane' ? flightState() : undefined,
     p: { ...home },
     yaw: face,
     v: pt(),
@@ -173,6 +176,7 @@ export function dismount(p: Pilot, state: State, blocks: Block[]) {
   p.p = exit
   p.v = pt()
   p.ride = -1
+  p.cockpit = false
   p.seat = 'driver'
   p.cool = 0.25
 }
@@ -193,6 +197,7 @@ function board(p: Pilot, index: number, seat: Seat) {
   p.reload = p.swapTime = p.bufferedFire = p.dash = p.immune = 0
 }
 function placeRider(p: Pilot, v: Vehicle) {
+  p.cockpit = v.kind === 'plane'
   const rear = p.seat === 'gunner'
   p.p = add(v.p, aim(v.yaw, 0), rear ? -1.07 : v.kind === 'skimmer' ? -0.26 : 0.55)
   if (v.kind === 'buggy' && !rear)
@@ -251,8 +256,7 @@ export function separatePilot(p: Pilot, state: State, blocks: Block[]) {
 }
 // Vertical takeoff with altitude hold. Releasing the controls keeps the
 // aircraft steady for aiming. An empty aircraft settles onto the surface.
-export const flightCeiling = 66
-function changeAltitude(
+function driveKestrel(
   v: Vehicle,
   input: Input | undefined,
   state: State,
@@ -283,34 +287,20 @@ function changeAltitude(
     if (v.p.y > other.p.y) floor = Math.max(floor, other.p.y + 2.35)
     else roof = Math.min(roof, other.p.y - 2.35)
   }
-  // Keep the original precision near a landing surface, then speed up in open air.
-  const clearance = clamp((v.p.y - floor - 8) / 16, 0, 1)
-  const climb = !input
-    ? -5 - 8 * clearance
-    : input.descend
-      ? -9 - 9 * clearance
-      : input.fly
-        ? 11 + 10 * clearance
-        : input.forward > 0.1
-          ? clamp((5 - v.p.y) * 3, 0, 9)
-          : 0
-  v.v.y += (climb - v.v.y) * (1 - Math.exp(-7 * dt))
-  v.p.y = clamp(v.p.y + v.v.y * dt, floor, roof)
-  if (v.p.y === floor || v.p.y === roof) v.v.y = 0
+  flyKestrel(v, input, floor, roof, dt)
 }
 function driveHover(v: Vehicle, input: Input | undefined, dt: number) {
   let target = pt()
   if (input) {
     const delta = input.yaw - v.yaw
     v.yaw += clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -dt * 3.6, dt * 3.6)
-    const plane = v.kind === 'plane'
-    const front = plane ? v.yaw : input.yaw
+    const front = input.yaw
     const vector = add(
       add(pt(), aim(front, 0), input.forward),
       aim(front + Math.PI / 2, 0),
       input.right,
     )
-    const speed = plane ? (v.boost ? 42 : 26) : v.boost ? 28 : 18
+    const speed = v.boost ? 28 : 18
     target = add(pt(), vector, speed / Math.max(1, len(vector)))
   }
   for (const axis of ['x', 'z'] as const)
@@ -405,12 +395,12 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
     if (flying) {
       v.rocketCooldown = Math.max(0, v.rocketCooldown - dt)
       if (v.rocketCooldown < 1e-8) v.rocketCooldown = 0
-      changeAltitude(v, input, state, blocks, dt)
+      driveKestrel(v, input, state, blocks, dt)
     }
     const beam = state.valley?.wild.tractor
     if (!(beam?.caught && beam.index === index)) {
-      if (hover) driveHover(v, input, dt)
-      else driveRiptide(v, input, dt)
+      if (v.kind === 'skimmer') driveHover(v, input, dt)
+      if (v.kind === 'buggy') driveRiptide(v, input, dt)
       for (const axis of ['x', 'z'] as const) {
         if (!v.v[axis]) continue
         const candidate = { ...v.p, [axis]: v.p[axis] + v.v[axis] * dt }

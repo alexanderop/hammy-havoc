@@ -732,6 +732,16 @@ async function boardKestrel(page: Page, altitude = 12) {
   return { dashboard, state }
 }
 
+test('Kestrel pilots can roll using the keyboard and see the recovery time', async ({ page }) => {
+  const { dashboard, state } = await boardKestrel(page, 21)
+  await expect(dashboard).toContainText('Q · Roll')
+  await page.keyboard.down('a')
+  await page.keyboard.press('q')
+  await expect(dashboard).toContainText(/Roll · [12]\.\ds/)
+  await page.keyboard.up('a')
+  expect(state.vehicles[state.players[0].ride].airframe?.rollSide).toBe(-1)
+})
+
 test('the Kestrel climbs to 66 m and can descend again', async ({ page }) => {
   const { dashboard } = await boardKestrel(page, 65.9)
   await expect(dashboard).toContainText('Altitude 65 / 66 m')
@@ -765,6 +775,10 @@ test('touch pilots can launch a Kestrel rocket and see it reloading', async ({ b
     await expect(launch).toBeDisabled({ timeout: 12000 })
     await expect(dashboard).toContainText(/Rocket\s*2\.\ds/)
     expect(state.orbs.map((o) => o.kind)).toEqual(['rocket'])
+    const roll = button(page, 'Barrel roll')
+    await roll.tap()
+    await expect(roll).toBeDisabled()
+    expect(state.vehicles[state.players[0].ride].airframe?.rollCooldown).toBeGreaterThan(0)
   } finally {
     await page.close()
   }
