@@ -1,4 +1,4 @@
-import { jetCeiling, jetThrust, refuel } from './jetpack.ts'
+import { jetCeiling, jetThrust, jump, ledgeGrace, refuel } from './jetpack.ts'
 import { newValley, tickValley, sandBlocks } from './valley.ts'
 import { majorChomp } from './chomp.ts'
 import { ArenaBots } from './arenaBots.ts'
@@ -298,21 +298,38 @@ export class Game {
     p.yaw = i.yaw
     p.pitch = i.pitch
     const motion = add(add(pt(), aim(i.yaw, 0), i.forward), aim(i.yaw + Math.PI / 2, 0), i.right)
-    const speed = (p.species === 'titan' ? 3.5 : p.bot ? 5.8 : 8.7) / Math.max(1, len(motion))
     const boarding = this.options.map === ship && !p.bot
+    const outside = this.options.map === ship && overGap(p.p.z)
+    const floor = floorHeight(this.blocks, p.p.x, p.p.z)
+    const player = !p.bot && !p.species
+    const magnitude = len(motion)
+    let support = outside ? -12 : floor
+    if (player && i.jump) {
+      for (const b of this.blocks) {
+        if (
+          b.h <= p.p.y &&
+          Math.abs(p.p.x - b.x) < b.w / 2 + 0.519 &&
+          Math.abs(p.p.z - b.z) < b.d / 2 + 0.519
+        )
+          support = Math.max(support, b.h)
+      }
+    }
+    const thrust = player ? jump(p, i, dt, support) : i.fly && !p.jetLocked
     // Check before gravity adds downward velocity even to grounded pilots.
     const airborne = p.v.y !== 0 || p.jet || (i.fly && !p.jetLocked)
-    if (i.dash && p.dash <= 0) {
+    if (i.dash && p.dash <= 0 && (!player || !p.dashHeld)) {
       p.dash = 2.2
       const d = len(motion) > 0.05 ? motion : aim(p.yaw, 0)
       p.v.x = (d.x * 32) / len(d)
       p.v.z = (d.z * 32) / len(d)
       if (boarding && p.v.y < 0) p.v.y = 0
     }
-    const thrust = i.fly && !(p.bot && p.jetLocked)
+    p.dashHeld = i.dash
+    p.sprint =
+      player && i.dash && i.forward > 0.35 && !rushing(p) && !i.fire && !i.zoom && !p.reload
+    const speed =
+      (p.species === 'titan' ? 3.5 : p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) / Math.max(1, magnitude)
     jetThrust(p, thrust, dt, this.state.valley?.event === 'gravity')
-    const outside = this.options.map === ship && overGap(p.p.z)
-    const floor = floorHeight(this.blocks, p.p.x, p.p.z)
     const { radius, depth } = this.state
     const pos = p.p
     const stepHeight = !p.jet && p.v.y <= 0 ? 0.245 : 0
@@ -327,6 +344,14 @@ export class Game {
       } else if (airborne) {
         accel = len(motion) < 0.05 ? 5 : 15
       } else accel = len(motion) < 0.05 ? 28 : 22
+    } else if (player) {
+      // Ground reversals bite quickly. Coasting in air carries the takeoff
+      // velocity, with enough steering to correct a jump before landing.
+      const neutral = magnitude < 0.05
+      const reverse = p.v.x * motion.x + p.v.z * motion.z < 0
+      if (airborne) accel = neutral ? (Math.hypot(p.v.x, p.v.z) > 12 ? 6 : 1.15) : reverse ? 10 : 7
+      else if (rushing(p)) accel = reverse ? 26 : 9
+      else accel = neutral || reverse ? 29 : 21
     }
     for (const a of ['x', 'z'] as const) {
       const padX = a === 'x' ? 0.52 : 0.519,
@@ -363,7 +388,10 @@ export class Game {
     }
     pos.y = clamp(pos.y + p.v.y * dt, ground, ceiling)
     if (pos.y === ground || pos.y === ceiling) p.v.y = 0
-    if (!gap && pos.y === ground) refuel(p, thrust, dt)
+    if (!gap && pos.y === ground) {
+      if (player) p.jumpGrace = ledgeGrace
+      refuel(p, thrust, dt)
+    }
     if (this.options.map === ship && !p.bot && pos.y < -4) {
       // Emergency tether restores the takeoff position without replaying the fight.
       p.p = pt(-5, 0, breach.near + 3)

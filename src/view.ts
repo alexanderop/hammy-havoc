@@ -19,7 +19,7 @@ import { ridgeGates, type RidgeGate } from './basinLayout'
 import { wingAngle } from './kestrelView'
 import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
-import { healthPercent, shieldPercent } from './vitals'
+import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
 import { arenaRadius, arenaDepth } from './roster'
 import { footfall } from './footfall'
 import { dispose } from './sculpt'
@@ -153,7 +153,6 @@ export class View {
     return this.scale.highRefresh
   }
   private chaseDistance = 0
-  private step = 0
   private dash = 0
   private jet = false
   private timeSinceShot = 1
@@ -165,10 +164,11 @@ export class View {
   private readonly sceneryCount: number
   private readonly online: boolean
   private readonly aboard: boolean
-  private readonly deck?: DeckMotion
+  private readonly deck = new DeckMotion()
   private readonly coastal: boolean
   recoil = 0
   hands = armory(true)
+  private readonly gloveField: ReturnType<typeof paws>['shield']
   private grip: T.Group
   private support: T.Group
   fleet: ReturnType<typeof vehicleModel>[] = []
@@ -192,7 +192,6 @@ export class View {
     this.coastal = config.map === coast
     this.aboard = config.map === ship
     if (this.aboard) {
-      this.deck = new DeckMotion()
       this.link = novaCamera()
     }
     this.optics = optics(this.aboard)
@@ -232,6 +231,7 @@ export class View {
       config.skin === rangerSuit,
     )
     this.hands.group.add(gloves.group)
+    this.gloveField = gloves.shield
     this.grip = gloves.grip
     this.support = gloves.support
     this.lens.add(this.hands.group)
@@ -323,8 +323,8 @@ export class View {
       eye.z += (focus.z - eye.z) * zoom
     }
     const movement = this.pilots.get(me.id)?.motion
-    const deck = this.deck
-    deck?.advance(me, dt, view.yaw)
+    this.deck.advance(me, dt, view.yaw)
+    const deck = ride ? undefined : this.deck
     const impact = airframe
       ? 0
       : (deck?.impact ?? (movement ? Math.sin(movement.landing * Math.PI) * movement.landing : 0))
@@ -388,21 +388,35 @@ export class View {
     const fp = this.hands.group
     this.swing = Math.max(0, this.swing - dt)
     const kick = Math.sin((this.swing * Math.PI) / 0.32),
-      moving = Math.min(1, Math.hypot(me.v.x, me.v.z) / 6)
-    fp.visible = me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
+      sprint = deck?.sprint ?? 0
+    fp.visible = !ride && me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
+    if (fp.visible) {
+      const restore = charging(me)
+      this.gloveField(
+        restore ? 0.69 : Math.max(0, 1 - me.sinceHit / flashDuration),
+        !me.shield && !restore,
+        restore ? shieldPercent(me) / 100 : -1,
+      )
+    }
     if (!me.dead && !ride) {
       if (me.dash > this.dash || (me.jet && !this.jet)) sound('boost', 0.32)
       if (deck) {
-        if (deck.landing) sound('impact', 0.28 * deck.landing, 0, 0.74)
-        if (deck.footstep)
-          sound('step', 0.14, phase < Math.PI ? 0.21 : -0.21, 0.93 + Math.random() * 0.1)
-      } else if (!me.jet && me.v.y === 0 && moving > 0.18) {
-        this.step -= dt * moving
-        if (this.step <= 0) {
-          this.step = 0.32
-          const wet = this.coastal && me.p.y < 0.15 && inlet(me.p.x, me.p.z, state.radius) > 0
-          sound(wet ? 'splash' : 'step', 0.135, Math.sin(phase) * 0.24, 0.91 + Math.random() * 0.15)
+        const wet = this.coastal && me.p.y < 0.15 && inlet(me.p.x, me.p.z, state.radius) > 0
+        if (deck.takeoff) {
+          sound('step', 0.21, 0, 1.06)
+          sound('boost', 0.09, 0, 1.9)
         }
+        if (deck.landing) {
+          sound(wet ? 'splash' : 'step', 0.38 * deck.landing, 0, 0.72)
+          sound('impact', 0.26 * deck.landing, 0, 0.72, 0.024)
+        }
+        if (deck.footstep)
+          sound(
+            wet ? 'splash' : 'step',
+            0.14 + deck.sprint * 0.042,
+            phase < Math.PI ? 0.21 : -0.21,
+            0.93 + Math.random() * 0.1,
+          )
       }
       if (me.reload > this.previousReload) sound('latch', 0.32, -0.32, 0.68)
       const snap = gear[active].reload * 0.31
@@ -435,12 +449,13 @@ export class View {
       pose.palm[1] - 0.14 * Math.sin(Math.PI * reload * 2),
       pose.palm[2] + (pistol ? 0.18 : 0.61) * cant,
     )
-    const run = deck?.stride ?? (me.jet ? 0.25 : moving)
+    const run = (deck?.stride ?? 0) * (1 - zoom)
     const breath = Math.sin(time * 2.15) * 0.0017
     fp.position.set(
       Math.min(pose.x, (sword ? 0.167 : 0.143) * this.lens.aspect) -
         kick * 0.18 +
-        0.007 * run * Math.sin(phase) -
+        (0.007 + 0.006 * sprint) * run * Math.sin(phase) -
+        0.039 * sprint -
         0.012 * lean -
         0.018 * slide -
         0.026 * sway -
@@ -451,6 +466,7 @@ export class View {
         lower +
         0.004 * run * Math.cos(phase * 2) -
         0.029 * slide -
+        0.033 * sprint -
         0.012 * lift -
         0.026 * impact +
         breath -
@@ -465,6 +481,7 @@ export class View {
         lower * 2.2 +
         0.04 * lift -
         0.06 * slide +
+        0.12 * sprint +
         cant * 0.09 -
         this.pitchLag * 0.59,
       pose.turn - 0.15 * portrait + kick * 0.72 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
@@ -472,7 +489,8 @@ export class View {
         pose.roll -
         0.026 * run * Math.sin(phase) +
         0.76 * cant +
-        0.19 * slide -
+        0.19 * slide +
+        0.3 * sprint -
         0.06 * lean +
         recoil * this.roll * 1.6 -
         0.23 * impact,

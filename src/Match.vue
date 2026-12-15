@@ -8,8 +8,6 @@ import {
   Repeat2,
   ScanEye,
   ZoomIn,
-  Shield,
-  Heart,
   Rocket,
   ChevronsRight,
   Crosshair,
@@ -78,20 +76,15 @@ import {
   calls,
   announce,
   prepareAnnouncer,
+  preparePilot,
   voiceTime,
   trackVoice,
   stopAnnouncer,
 } from './audio'
-import {
-  charging,
-  healing,
-  flashDuration,
-  shieldPercent,
-  healthPercent,
-  maxShield,
-  maxHealth,
-} from './vitals'
+import ShieldHud from './ShieldHud.vue'
+import { ShieldFeedback } from './shieldFeedback'
 import './match.css'
+const suit = new ShieldFeedback()
 const props = defineProps<{ config: Options; sensitivity: number }>()
 const emit = defineEmits<{
   field: []
@@ -199,15 +192,6 @@ const stops = computed(() => {
 })
 const first = ref(false)
 const toggleZoom = ref(false)
-const recoveryStatus = computed(() => {
-  const p = me.value
-  if (!p || p.dead) return ''
-  if (p.broken) return 'Shield broken'
-  if (charging(p)) return 'Recharging'
-  if (!p.shield) return 'Shield down'
-  if (healing(p)) return 'Healing'
-  return ''
-})
 function tap(code: string) {
   if (!live()) return
   if (aboard.value && code === 'KeyV') return
@@ -289,6 +273,8 @@ function radio(now: number) {
 const me = computed(() => state.value?.players[id.value])
 const jetStatus = computed(() => {
   const pilot = me.value
+  if (touch && pilot && pilot.v.y > 0 && !pilot.dead && !pilot.jetLocked && !pilot.jet)
+    return 'Hold to fly'
   if (!pilot?.jetLocked || pilot.dead) return
   if (pilot.fuel === 100) return touch ? 'Release Fly' : 'Release Space'
   if (pilot.fuel === 0 || pilot.v.y !== 0) return 'Land to refuel'
@@ -347,6 +333,7 @@ function unlock() {
 function pause() {
   if (!done.value) {
     stopEngine()
+    suit.reset()
     environment?.listen(false)
     music?.quiet()
     stopAnnouncer()
@@ -486,6 +473,7 @@ function update(now: number) {
   control.grenade = pending.has('KeyG')
   control.changeBomb = pending.has('KeyH')
   control.reload = pending.has('KeyR')
+  control.jump = !ride.value && pending.has('Space')
   control.fly = held('Space')
   control.fire = firing || held('KeyF')
   control.rocket = ride.value?.kind === 'plane' && pending.has('Rocket')
@@ -493,7 +481,8 @@ function update(now: number) {
   const aimStep = dt / view.zoom.power
   control.yaw += axis('ArrowRight', 'ArrowLeft') * aimStep * 2.7
   control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * aimStep * 1.7, -1.23, 1.12)
-  const interpolateLocal = game && (view.highRefresh || snapshot.players[0]?.cockpit)
+  const interpolateLocal =
+    game && (view.highRefresh || snapshot.players[0].ride < 0 || snapshot.players[0].cockpit)
   if (game) {
     acc += dt
     game.inputs[0] = control
@@ -620,13 +609,20 @@ function update(now: number) {
     control.pitch = current ? -0.06 : coastal.value && first.value ? -0.095 : -0.15
   }
   if (me.value) {
+    if (snapshot.winner === -1 && !current?.rescued)
+      suit.update(
+        me.value,
+        player,
+        now,
+        !!comms.value ||
+          !!enemyCall.value ||
+          !!knockout.value ||
+          current?.stage !== run.value?.stage,
+      )
     if (!me.value.dead && !player.dead) {
       if (!me.value.jetLocked && player.jetLocked) tone(310, 0.18, 110, 0.05, 'triangle')
       if (me.value.jetLocked && me.value.fuel < 100 && player.fuel === 100)
         tone(650, 0.17, 1140, 0.045, 'triangle')
-      if (!charging(me.value) && charging(player)) tone(230, 1.05, 1350, 0.095, 'triangle')
-      if (me.value.shield < maxShield && player.shield === maxShield) tone(820, 0.24, 1340, 0.054)
-      if (!healing(me.value) && healing(player)) tone(480, 0.37, 740, 0.04)
     }
     if ((me.value.reload && !player.reload) || player.swapTime > me.value.swapTime)
       sound('latch', 0.32, 0.26, 1.22)
@@ -645,7 +641,7 @@ function update(now: number) {
   // on the authoritative state, including during camera and weapon changes.
   const scene = interpolateLocal
     ? renderMotion.sample(snapshot, acc / tick)
-    : !game && snapshot.valley && receivedAt
+    : !game && receivedAt
       ? renderMotion.sample(snapshot, clamp((now - receivedAt) / (2000 * tick), 0, 1))
       : snapshot
   labels.value = view.draw(scene, control, dt, now / 1000, speech, linkFrame.value)
@@ -675,6 +671,7 @@ function update(now: number) {
     release()
     paused.value = false
     stopEngine()
+    suit.reset()
     environment?.listen(false)
     music?.quiet()
     if (aboard.value) emit('escape')
@@ -710,6 +707,7 @@ function begin(data: State) {
       : localStorage.firstPerson === 'true'
   control.pitch = data.campaign ? -0.06 : coastal.value && first.value ? -0.095 : -0.1
   environment = ambience(coastal.value, aboard.value)
+  preparePilot()
   if (aboard.value) music = starfallMusic()
   else prepareAnnouncer()
   last = started = performance.now()
@@ -753,8 +751,8 @@ onMounted(() => {
       id.value = msg.id
       begin(msg.state)
     } else {
-      if (snapshot?.valley) {
-        renderMotion.captureRoom(snapshot, msg.state)
+      if (snapshot) {
+        renderMotion.captureRoom(snapshot, msg.state, id.value)
         receivedAt = performance.now()
       }
       snapshot = msg.state
@@ -772,6 +770,7 @@ onUnmounted(() => {
   unlock()
   socket?.close()
   stopEngine()
+  suit.reset()
   music?.stop()
   environment?.stop()
   stopAnnouncer()
@@ -855,20 +854,7 @@ onUnmounted(() => {
         ·
         {{ rides[nearby.kind].name }}
       </button>
-      <div
-        v-if="recoveryStatus"
-        role="status"
-        class="shield-state"
-        :class="{ recharging: charging(me), healing: healing(me) }"
-      >
-        {{ recoveryStatus }}
-      </div>
-      <div
-        v-if="me.sinceHit < flashDuration"
-        class="hurt"
-        :class="{ absorbed: me.shield > 0, cracked: me.broken }"
-        :style="{ opacity: 1 - me.sinceHit / flashDuration }"
-      ></div>
+      <ShieldHud :pilot="me" :angle="dangerUntil ? bearing - control.yaw : undefined" />
       <div
         v-for="l in labels"
         :key="l.id"
@@ -926,7 +912,7 @@ onUnmounted(() => {
           class="incoming"
           viewBox="0 0 100 100"
           :style="{
-            transform: 'rotate(' + (bearing - me.yaw) + 'rad)',
+            transform: 'rotate(' + (bearing - control.yaw) + 'rad)',
             opacity: Math.min(1, dangerUntil * 3),
           }"
           aria-hidden="true"
@@ -1000,35 +986,6 @@ onUnmounted(() => {
           </template>
         </div>
       </div>
-      <div
-        class="meters"
-        :class="{
-          depleted: !me.shield,
-          charging: charging(me),
-          healing: healing(me),
-          injured: me.life < maxHealth,
-        }"
-      >
-        <div
-          role="meter"
-          aria-label="Shield"
-          :aria-valuemax="maxShield"
-          :aria-valuenow="Math.ceil(me.shield)"
-        >
-          <Shield fill="#5febff" /><span><i :style="{ width: shieldPercent(me) + '%' }"></i></span>
-          {{ Math.ceil(me.shield) }}
-        </div>
-        <div
-          role="meter"
-          aria-label="Health"
-          :aria-valuemax="maxHealth"
-          :aria-valuenow="Math.ceil(me.life)"
-        >
-          <Heart fill="#81fa83" /><span><i :style="{ width: healthPercent(me) + '%' }"></i></span>
-          {{ Math.ceil(me.life) }}
-        </div>
-      </div>
-
       <section v-if="ride" class="dashboard" aria-label="Vehicle">
         <div class="ride-heading">
           <b
@@ -1170,7 +1127,13 @@ onUnmounted(() => {
         ></i>
         <div>
           <ChevronsRight />{{
-            me.dash > 0 ? me.dash.toFixed(1) + 's' : aboard && !touch ? 'Shift · Dash' : 'Dash'
+            me.sprint
+              ? 'Sprint'
+              : me.dash > 0
+                ? me.dash.toFixed(1) + 's'
+                : !touch
+                  ? 'Shift · Dash'
+                  : 'Dash'
           }}
         </div>
         <div class="jet-fuel">
@@ -1182,9 +1145,9 @@ onUnmounted(() => {
         <span v-if="!touch">{{
           canyon
             ? 'E board · Cyan sky ports · Find three golden crabs'
-            : 'Click to fire · Space jetpack · E board / pick up · C melee · V camera'
+            : 'Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera'
         }}</span>
-        <span v-else>Drag to aim · Use the joystick to move</span>
+        <span v-else>Drag to aim · Tap ↑ to jump · Hold to fly</span>
       </div>
       <template v-if="touch">
         <div v-if="ride" class="touchkit seats">
@@ -1343,7 +1306,8 @@ onUnmounted(() => {
               }}
             </p>
             <p v-if="!touch">
-              Click to fire · Space for jet bursts · E to interact · G for grenades · Q to swap
+              Click to fire · Tap Space to jump · Hold to fly · E to interact · G for grenades · Q
+              to swap
             </p>
             <button class="cta" @click="resume">Resume</button>
             <button

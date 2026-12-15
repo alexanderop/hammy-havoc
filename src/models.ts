@@ -88,6 +88,39 @@ export function paws(color: string, gloved = false, armored = false) {
   const support = new T.Group(),
     grip = new T.Group()
   group.add(support, grip)
+  // The field follows the glove geometry through reloads and changes of grip.
+  const overlays: T.Mesh[] = []
+  const field = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: { power: { value: 0 }, tint: { value: new T.Color() }, sweep: { value: -1 } },
+    vertexShader: `
+      varying vec3 local;
+      varying float rim;
+      void main() {
+        local=position;
+        vec4 eye=modelViewMatrix*vec4(position+normal*.002,1.);
+        rim=1.-abs(dot(normalize(normalMatrix*normal), normalize(eye.xyz)));
+        gl_Position=projectionMatrix*eye;
+      }`,
+    fragmentShader: `
+      varying float rim;
+      varying vec3 local;
+      uniform vec3 tint;
+      uniform float power,sweep;
+      void main() {
+        vec2 st=(local.xy+local.z*vec2(.56,-.39))*14.;
+        vec2 size=vec2(1.,1.732);
+        vec2 a=mod(st,size)-size*.5, b=mod(st+size*.5,size)-size*.5;
+        vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
+        float edge=max(h.x,dot(h,vec2(.5,.866)));
+        float cell=smoothstep(.441,.493,edge);
+        float band=1.-smoothstep(.0,.18,abs(local.y+1.-sweep));
+        gl_FragColor=vec4(tint,power*(.14+.66*rim*rim+.37*cell+.74*band));
+        #include <colorspace_fragment>
+      }`,
+  })
   for (const k of [-1, 1]) {
     const x = k * 0.144,
       z = k === 1 ? 0.26 : -0.43
@@ -268,9 +301,18 @@ export function paws(color: string, gloved = false, armored = false) {
     glove.castShadow = glove.receiveShadow = false
     if (gloved) hardSurface(glove, true)
     glove.position.set(-x, 0.18, -z)
+    const overlay = new T.Mesh(glove.geometry, field)
+    glove.add(overlay)
+    overlays.push(overlay)
     pivot.position.set(x, -0.18, z)
   }
-  return { group, support, grip }
+  function shield(power: number, broken: boolean, sweep: number) {
+    for (const overlay of overlays) overlay.visible = power > 0.01
+    field.uniforms.power.value = power
+    field.uniforms.sweep.value = sweep
+    field.uniforms.tint.value.set(broken ? '#ff633d' : sweep >= 0 ? '#5dffda' : '#42cbff')
+  }
+  return { group, support, grip, shield }
 }
 
 // Two distinct silhouettes and a pulsing core keep thrown pickups readable.

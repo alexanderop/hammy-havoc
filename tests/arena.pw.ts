@@ -1,3 +1,4 @@
+import { applyHit, advanceVitals, recover } from '../src/vitals'
 import { chompHealth } from '../src/chomp'
 import { basin } from '../src/catalog'
 import { Game, pt } from '../src/game'
@@ -134,10 +135,16 @@ test('phone players can cycle costumes, tap to dash, fly and return to the lobby
   await expect(page.getByLabel('Equipment')).toContainText('Bounce × 1')
   await button(page, 'Dash').tap()
   await expect(page.getByText(/^\d\.\ds$/)).toBeVisible()
-  await Promise.all([
-    expect(page.getByText(/^([1-9]?[0-9])%$/)).toBeVisible(),
-    button(page, 'Fly').tap(),
-  ])
+  const fly = button(page, 'Fly')
+  const fuel = page.getByRole('meter', { name: 'Jetpack fuel' })
+  await Promise.all([page.getByText('Hold to fly', { exact: true }).waitFor(), fly.tap()])
+  await expect(fuel).toHaveAttribute('aria-valuenow', '100')
+  // Hold on the same button to engage powered flight.
+  const pad = await fly.boundingBox()
+  await page.mouse.move(pad!.x + pad!.width / 2, pad!.y + pad!.height / 2)
+  await page.mouse.down()
+  await expect(fuel).toHaveAttribute('aria-valuenow', /^\d{1,2}$/)
+  await page.mouse.up()
   await expect(page.getByLabel('Equipment').getByRole('strong')).toContainText(/10\s*\/\s*50/)
   await button(page, 'Pause').tap()
   await button(page, 'Leave match').tap()
@@ -863,5 +870,68 @@ test('Sunspire shows the egg warning, dodge, defeat and hatch from room snapshot
   c.life = chompHealth
   send!()
   await expect(meter).toHaveAttribute('aria-valuenow', String(chompHealth))
+  expect(errors).toEqual([])
+})
+
+test('shield warnings, recharge and local pilot speech follow damage in a room', async ({
+  page,
+}) => {
+  const errors = renderingErrors(page)
+  const { state, options } = new Game({
+    map: 0,
+    players: 2,
+    mode: 0,
+    level: 1,
+    skin: 5,
+    name: 'Pip',
+    online: true,
+    room: 'GUARD',
+  })
+  const p = state.players[0]
+  p.immune = 0
+  let send!: () => void
+  await traceVoicePlayback(page)
+  await page.routeWebSocket('**/arena', (ws) => {
+    let joined = false
+    send = () => ws.send(JSON.stringify({ state, shots: [] }))
+    ws.onMessage(() => {
+      if (joined) return
+      joined = true
+      ws.send(JSON.stringify({ state, options, id: 0 }))
+    })
+  })
+  await page.goto('/')
+  await button(page, 'Online').click()
+  await button(page, 'Create room').click()
+  const shield = page.getByRole('meter', { name: 'Shield' })
+  const speech = page.locator('body')
+  await expect(shield).toHaveAttribute('aria-valuenow', '90', { timeout: 15000 })
+  applyHit(p, 94)
+  send()
+  await expect(page.getByRole('status')).toHaveText('Shield broken')
+  await expect(speech).toHaveAttribute('data-speech', 'pilot-breach.mp3')
+  applyHit(p, 36)
+  send()
+  await expect(page.getByRole('status')).toHaveText('Health critical')
+  await expect(shield).toHaveAttribute('aria-valuenow', '0')
+  await expect(page.getByRole('meter', { name: 'Health' })).toHaveAttribute('aria-valuenow', '20')
+  const wait = (seconds: number) => {
+    advanceVitals(p, seconds)
+    recover(p, seconds)
+    send()
+  }
+  wait(6)
+  await expect(page.getByRole('status')).toHaveText('Recharging')
+  await expect(shield).toHaveAttribute('aria-valuenow', '45')
+  applyHit(p, 20)
+  send()
+  await expect(shield).toHaveAttribute('aria-valuenow', '25')
+  await expect(page.getByRole('status')).toHaveText('Shield low')
+  await expect(speech).toHaveAttribute('data-speech', 'pilot-breach.mp3')
+  // Let the first voice finish before the next simulated room update.
+  await page.waitForTimeout(1450)
+  wait(7)
+  await expect(shield).toHaveAttribute('aria-valuenow', '90')
+  await expect(speech).toHaveAttribute('data-speech', 'pilot-breach.mp3pilot-safe.mp3')
   expect(errors).toEqual([])
 })

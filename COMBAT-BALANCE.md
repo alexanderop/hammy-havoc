@@ -4,9 +4,9 @@
 
 Solo and online pilots spawn with **90 shield and 60 health**. The shield absorbs damage first. Any excess carries into health. Every damaging hit resets both recovery timers, including a hit absorbed entirely by the shield.
 
-- At five seconds without damage, the shield starts recovering 45 points per second. An empty shield is full at seven seconds.
+- With full health and more than 45 shield remaining after a hit, recharge starts after three seconds without damage. Otherwise the delay is five seconds. The shield recovers 45 points per second. An empty shield is full at seven seconds.
 - At ten seconds, health starts recovering 12 points per second. Any surviving pilot can fully recover within 15 seconds of the last hit.
-- A hit interrupts zoom for 0.38 seconds. The hit flash and shield break have their own short timers. A rising tone signals recharge and a chime signals a full shield. The HUD shows health separately because a pilot can have a full shield while injured.
+- A hit interrupts zoom for 0.38 seconds. The hit flash and shield break have their own short timers. A low pulse warns of exposure. A rising tone signals recharge and a chime signals a full shield. The HUD shows health separately because a pilot can have a full shield while injured.
 
 These are Hammy Havoc tuning choices. The reference games below informed the recovery rhythm and how much of a duel takes place with shields up.
 

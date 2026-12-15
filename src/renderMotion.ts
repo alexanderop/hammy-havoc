@@ -36,15 +36,16 @@ export class RenderMotion {
     pose.inactive = !!(item.dead || item.wait)
   }
 
-  // Room updates replace objects at 30 Hz. Pair the new plane and its pilot
-  // with the preceding snapshot, never with a previously occupied seat.
-  captureRoom(before: State, after: State) {
+  // Room updates replace objects at 30 Hz. Pair the local pilot and aircraft
+  // with the preceding snapshot. Seat changes are excluded in blend().
+  captureRoom(before: State, after: State, localId?: number) {
     after.vehicles.forEach((v, index) => {
       if (v.airframe && before.vehicles[index]?.airframe) this.remember(before.vehicles[index], v)
     })
     for (const pilot of after.players) {
       const old = before.players[pilot.id]
-      if (old && after.vehicles[pilot.ride]?.airframe) this.remember(old, pilot)
+      if (old && ((pilot.id === localId && pilot.ride < 0) || after.vehicles[pilot.ride]?.airframe))
+        this.remember(old, pilot)
     }
   }
 

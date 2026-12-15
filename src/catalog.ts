@@ -31,7 +31,7 @@ export const tutorial = [
   ['Mouse', 'Look & aim'],
   ['Left click', 'Fire • hold for rapid fire'],
   ['Space', 'Tap to hop • hold for a jet burst'],
-  ['Shift', 'Dash'],
+  ['Shift', 'Tap to dash • hold forward to sprint'],
   ['Right click / Z', 'Zoom • hold / toggle'],
   ['Q / wheel', 'Swap equipment'],
   ['E', 'Board • exit • take gear'],

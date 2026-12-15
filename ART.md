@@ -115,3 +115,7 @@ The [hatchlings and saucers](src/parade.ts), [wildlife](src/wildlifeView.ts), [l
 [Boarding impact](Starfall-Boarding.jpg), [wreckage run](Starfall-Orbit.jpg) and [carrier blockade](Starfall-Blockade.jpg) are live gameplay captures.
 
 The ship windows and shuttle flight share two original textures created with the built-in image generator and encoded as WebP. `public/art/veil.webp` is the distant nebula. `public/art/tide.webp` wraps around the ocean world. The shaders in `src/orbitSky.ts` draw the atmosphere, night lights, ringed planet and sunrise. Three.js renders the shuttle, station wreckage, asteroids, fleet and energy fields in real time.
+
+## On-foot movement and suit feedback
+
+[Shyway's movement breakdown](https://www.youtube.com/watch?v=6R50o9H1VJQ&t=118s) informed the jump arc and the transition out of a sprint. [Team Slayer gameplay](https://www.youtube.com/watch?v=lNJ4wA8xI0U&t=41s) informed the timing of the directional hit flash, warning pulse and recharge sweep. The visor, glove shader and sound effects are original. The four pilot reactions in `public/announcer/pilot-*.mp3` were synthesized locally with Qwen3-TTS VoiceDesign and mixed with FFmpeg. They play offline. No reference footage, voices or audio were imported into the game.

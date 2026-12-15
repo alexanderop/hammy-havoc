@@ -65,6 +65,23 @@ describe('equipment', () => {
     tick(90)
     expect(a.slots[0]).toEqual({ kind: 'pulse', ammo: 24, reserve: 95 })
   })
+  it('restarts fast recovery after a light hit but gives a heavy hit the full delay', () => {
+    const { b, tick } = duel()
+    applyHit(b, 28)
+    tick(160)
+    applyHit(b, 14)
+    tick(179)
+    expect(charging(b)).toBe(false)
+    expect(b.shield).toBe(48)
+    tick(21)
+    expect(b.shield).toBeCloseTo(63)
+    applyHit(b, 18)
+    tick(299)
+    expect(b.shield).toBe(45)
+    expect(charging(b)).toBe(false)
+    tick(61)
+    expect(b.shield).toBe(90)
+  })
   it('lets shield damage overflow and restores health separately', () => {
     const { b, game, a, tick } = duel()
     a.first = true

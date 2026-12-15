@@ -93,9 +93,9 @@ export function animateRanger(
   r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
     const k = i === 0 ? -1 : 1
     const lift = Math.max(0, cos(phase) * k) * stride
-    const reach = step * k * (1 - air) * 0.337
+    const reach = step * k * (1 - air) * (0.337 + 0.074 * m.sprint)
     // Keep the armored boots apart as the stance narrows on a side step.
-    const tuck = air * (i ? 0.46 : 0.24) + 0.24 * dash
+    const tuck = air * (i ? 0.46 : 0.24) * (0.89 + 0.41 * Math.tanh(p.v.y / 5)) + 0.24 * dash
     foot.position.set(
       k * (0.29 + 0.049 * impact) + reach * right * 0.34,
       0.165 + 0.215 * lift + 0.235 * tuck,

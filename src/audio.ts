@@ -164,6 +164,38 @@ export function prepareRadio(id: number) {
   if (ctx) void loadClip(ctx, 'line' + id)
 }
 
+export function preparePilot() {
+  const ctx = context()
+  if (ctx && localStorage.announcer !== 'off')
+    for (const clip of ['breach', 'hurt', 'critical', 'safe']) void loadClip(ctx, 'pilot-' + clip)
+}
+
+// Tie both the pitch and duration to the actual charge left to restore.
+// Cancel the sweep when another hit, a pause or a death interrupts it.
+export function shieldSweep(fraction: number, duration: number) {
+  const ctx = context()
+  if (!ctx || duration < 0.06) return
+  const gain = ctx.createGain()
+  const now = ctx.currentTime
+  gain.connect(output)
+  gain.gain.value = 0
+  gain.gain.linearRampToValueAtTime(0.037, now + 0.04)
+  gain.gain.setTargetAtTime(0, now + duration - 0.035, 0.03)
+  const voices = [1, 1.503].map((multiple) => {
+    const wave = ctx.createOscillator()
+    wave.frequency.setValueAtTime((125 + 365 * fraction) * multiple, now)
+    wave.frequency.exponentialRampToValueAtTime(490 * multiple, now + duration)
+    wave.connect(gain)
+    wave.start()
+    wave.stop(now + duration + 0.15)
+    return wave
+  })
+  return () => {
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.009)
+    for (const wave of voices) wave.stop(ctx.currentTime + 0.04)
+  }
+}
+
 export function prepareAnnouncer() {
   if (localStorage.announcer === 'off') return
   const ctx = context()

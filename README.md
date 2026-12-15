@@ -13,9 +13,9 @@ Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local
 - Choose a suit with the arrows or open the Locker by clicking the portrait. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
 - Open **Locker → Gear** to inspect all six models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
-- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap Space to hop, and tap Shift to dash. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
-- Hold **Space** or the touch **Fly** button for up to 1.5 seconds of jetpack thrust. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
-- Touch players use the left stick to move, swipe to aim, and use the crosshair, up arrow and chevrons to fire, fly and dash.
+- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
+- Keep **Space** or the touch **Fly** button held after takeoff for up to 1.5 seconds of jetpack thrust. Tap just before landing to jump again or just after stepping off a ledge to catch yourself. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
+- Touch players use the left stick to move, swipe to aim, and use the crosshair to fire. Tap the up arrow to jump or hold it to fly. Tap the chevrons to dash or keep them pressed while moving forward to sprint.
 
 ## Capture the Flag
 
@@ -135,7 +135,9 @@ The red and gold **Firefly Launcher** appears on two red-orange pads along the c
 
 Press **V** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
 
-Each pilot starts with **90 shield and 60 health**. After five seconds without damage, your shield starts recharging. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
+Each pilot starts with **90 shield and 60 health**. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
+
+A flash at the edge of the visor shows the direction of a hit. Watch for an amber warning at low shield and a red pulse when it breaks. The pilot calls out a break and recovery when the radio is free. Turn off **Announcer** in Settings to silence pilot reactions and awards while keeping warning tones. The shield icon beside the critical health warning shows how long until the shield starts to recharge.
 
 Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit seven and knocks them out on hit eleven. The Pip Pistol breaks it on hit four. A precision hit can finish the duel on hit five, or seven body hits will do it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
 
