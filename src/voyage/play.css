@@ -1,0 +1,344 @@
+.voyage {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  font-size: clamp(14px, 1.52vw, 20px);
+  background: #101833;
+  touch-action: none;
+  user-select: none;
+  --panel: #071831ed;
+  --blue: #85f8ff;
+}
+canvas,
+.veil,
+.letterbox,
+.hurt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+button {
+  color: white;
+  background: #102840ed;
+  padding: 0.6em 1em;
+  border-radius: 0.48em;
+  touch-action: none;
+  min-height: 2.55em;
+}
+.pause,
+.mission,
+.vitals,
+.caption,
+.controls,
+.pads,
+.prompt,
+.pin,
+.reticle,
+.station {
+  position: absolute;
+}
+.pause {
+  right: 1.1em;
+  top: 1em;
+  padding: 0.6em;
+  z-index: 3;
+}
+.mission,
+.caption,
+.vitals {
+  background: linear-gradient(110deg, #081d37f7, #0b223ce0);
+  border-radius: 0.5em;
+  pointer-events: none;
+  box-shadow: 0 0.25em 1em #020d2030;
+}
+.mission {
+  left: 1.05em;
+  top: 1em;
+  max-width: 60%;
+  padding: 0.83em 1.08em;
+  border-left: 0.23em solid var(--accent);
+}
+small,
+b {
+  font: 800 0.85em var(--bold);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+h2 {
+  font: 800 1.52em/1.1 var(--bold);
+  margin: 0.13em 0 0.4em;
+  text-wrap: balance;
+}
+.rail,
+.row,
+.controls,
+.pads,
+.pattern,
+.dial {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+}
+.rail {
+  gap: 0.22em;
+}
+.rail span,
+.pattern i {
+  height: 0.22em;
+  flex: 1;
+  background: #456279;
+  border-radius: 20px;
+}
+.rail .done {
+  background: var(--blue);
+}
+.rail .now {
+  background: var(--accent);
+}
+.hint {
+  font-size: 0.82em;
+  max-width: 26em;
+  margin-top: 0.7em;
+  color: #d9ecf7;
+}
+.vitals {
+  right: 4.2em;
+  top: 1em;
+  min-width: 9em;
+  padding: 0.52em 0.83em 0.7em;
+  font-size: 0.87em;
+}
+.vitals b {
+  margin-left: auto;
+}
+.shield {
+  border-radius: 1em;
+  background: #56394b;
+  overflow: hidden;
+  height: 0.35em;
+  margin-top: 0.4em;
+}
+.shield i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+.heat i {
+  background: #ff985b;
+}
+.controls {
+  left: 1.15em;
+  right: 1.15em;
+  bottom: 1.15em;
+  justify-content: space-between;
+  font-size: 0.81em;
+  text-shadow:
+    0 2px 4px #041124,
+    0 1px 5px #041124;
+}
+.controls span {
+  background: #071831ac;
+  padding: 0.52em 0.8em;
+  border-radius: 0.42em;
+}
+.pin,
+.prompt,
+.reticle,
+.caption,
+.station {
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.pin,
+.reticle {
+  pointer-events: none;
+  text-align: center;
+  color: white;
+  font: 800 1.14em var(--bold);
+  text-shadow:
+    0 1px 4px #082044,
+    0 0 7px #082044;
+}
+.pin strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.38em;
+}
+.reticle {
+  top: 50%;
+  font-size: 2em;
+}
+.prompt {
+  top: 64%;
+  max-width: 80%;
+  box-shadow: 0 0.33em 1.24em #08183175;
+}
+.primary,
+.station button.primary {
+  background: var(--accent);
+  color: #061528;
+}
+kbd {
+  font: inherit;
+  border: 1px solid currentColor;
+  padding: 0.04em 0.31em;
+  border-radius: 0.28em;
+}
+.caption {
+  margin: 0;
+  bottom: 3.85em;
+  transform: translateX(-50%);
+  padding: 0.73em 1.18em;
+  text-align: center;
+  max-width: 41em;
+  width: max-content;
+  font-size: 0.97em;
+}
+.caption b {
+  display: block;
+  margin-bottom: 0.3em;
+}
+.letterbox {
+  border-block: 8vh solid #06101f;
+  pointer-events: none;
+}
+.hurt {
+  box-shadow: inset 0 0 15vh #ff384a;
+  pointer-events: none;
+}
+.pads {
+  right: 2%;
+  bottom: 18%;
+  flex-direction: column;
+}
+.pads button {
+  width: 5.25em;
+  height: 5.25em;
+  border-radius: 50%;
+  flex-direction: column;
+  border: 2px solid #fff9;
+}
+.veil {
+  background: #04122aaa;
+  backdrop-filter: blur(7px);
+}
+.station {
+  top: 50%;
+  display: grid;
+  gap: 0.6em;
+  max-height: 92%;
+  overflow: auto;
+  width: min(92%, 26em);
+  padding: 1.45em;
+  background: var(--panel);
+  border-top: 4px solid var(--accent);
+  border-radius: 0.9em;
+  box-shadow: 0 1em 4em #0205197d;
+  touch-action: pan-y;
+}
+.station h2 {
+  font-size: 2em;
+  margin: 0;
+}
+.station p {
+  font-size: 0.92em;
+  line-height: 1.42;
+  margin: 0 0 0.4em;
+  color: #d0e7f2;
+}
+.station button {
+  background: #244661;
+  touch-action: manipulation;
+}
+.station .error {
+  color: #ff9799;
+}
+.station .dial button {
+  display: grid;
+  gap: 0.13em;
+  flex: 1;
+  min-width: 0;
+  padding: 0.6em 0.2em;
+}
+.dial span {
+  font-size: 1.8em;
+}
+.dial .select {
+  outline: 2px solid var(--accent);
+}
+.station .dial .lit,
+.pattern .lit {
+  background: var(--blue);
+  color: #05212d;
+}
+.station .dial .lit small {
+  color: #05212d;
+}
+.meter {
+  height: 2em;
+  position: relative;
+  background: #23425e;
+  border-radius: 0.45em;
+}
+.meter i,
+.meter b {
+  position: absolute;
+  height: 100%;
+  width: 22.4%;
+  background: #c97f2d;
+}
+.meter b {
+  background: #fff;
+  width: 0.25em;
+  box-shadow: 0 0 10px #fff;
+}
+@media (max-width: 720px), (max-height: 490px) {
+  .mission {
+    font-size: 0.82em;
+    left: 0.7em;
+    top: 0.7em;
+    max-width: 55%;
+  }
+  .vitals {
+    font-size: 0.77em;
+    min-width: 0;
+    right: 4.4em;
+    top: 0.7em;
+  }
+  .vitals b {
+    font-size: 0.94em;
+    letter-spacing: 0.04em;
+  }
+  .pause {
+    top: 0.5em;
+    right: 0.45em;
+  }
+  .caption {
+    max-width: 79%;
+    font-size: 0.83em;
+    bottom: 4.45em;
+  }
+  .controls {
+    font-size: 0.77em;
+    bottom: 0.6em;
+    left: 0.7em;
+    right: 0.7em;
+  }
+  .pads {
+    font-size: 0.83em;
+    bottom: 20%;
+  }
+  .station {
+    padding: 1em;
+    font-size: 0.92em;
+    gap: 0.42em;
+  }
+  .prompt {
+    top: 60%;
+    font-size: 0.86em;
+  }
+}

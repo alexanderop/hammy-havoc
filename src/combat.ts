@@ -9,7 +9,7 @@ import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
 import { arenaRadius } from './roster.ts'
 import { coast, basin } from './catalog.ts'
-import { bash, bloom, coolFlux, flux, gear, equip, type Slot } from './equipment.ts'
+import { bash, bloom, coolFlux, directDamage, flux, gear, equip, type Slot } from './equipment.ts'
 import {
   aim,
   pilotCenterHeight,
@@ -559,6 +559,7 @@ export class Combat {
       this.launchRocket(p, focus, goal, start)
       return
     }
+    const profile = directDamage[kind]
     const count = kind === 'shotgun' ? 9 : 1
     for (let n = 0; n < count; n++) {
       const angle = n * 2.4,
@@ -587,30 +588,23 @@ export class Combat {
       const alien = saucerRay(this.state.valley?.wave, source, v, hull.distance)
       if (alien) {
         shot.end = add(source, v, alien.distance)
-        tagSaucer(this.state, p, alien.target, kind === 'sniper' ? 70 : kind === 'pulse' ? 14 : 20)
+        tagSaucer(this.state, p, alien.target, profile.saucer)
         continue
       }
       if (hull.target) {
         shot.end = add(source, v, hull.distance)
-        hurtVehicle(
-          this.state,
-          blocks,
-          hull.target,
-          kind === 'sniper' ? 83 : kind === 'shotgun' ? 12 : kind === 'pulse' ? 12 : 19,
-        )
+        hurtVehicle(this.state, blocks, hull.target, profile.hull)
         continue
       }
       if (!hit && !dinosaur) {
-        this.relayHit(shot.end, kind === 'sniper' ? 105 : kind === 'pulse' ? 14 : 20)
+        this.relayHit(shot.end, profile.relay)
         continue
       }
       shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit?.shield))
-      const damage = {
-        pulse: 14,
-        pistol: shot.critical ? maxHealth : 23,
-        shotgun: 19,
-        sniper: shot.critical ? 160 : 105,
-      }[kind]
+      // Resolve once at contact. Only the excess of that hit spills into health.
+      let damage: number = profile.pilot
+      if (shot.critical) damage = kind === 'sniper' ? 160 : maxHealth
+      else if (hit?.shield && !hit.species && 'shield' in profile) damage = profile.shield
       if (hit) this.damage(p, hit, damage, shot)
       else hurtChomp(this.state, p, damage, shot)
     }

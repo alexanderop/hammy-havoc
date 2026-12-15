@@ -1,3 +1,4 @@
+import { traceVoicePlayback } from './traceVoicePlayback'
 import { parseInput } from '../src/roomProtocol'
 import { roomCode } from './roomCode'
 import { applyHit, advanceVitals, recover } from '../src/vitals'
@@ -361,44 +362,6 @@ test('the announcer preview plays all six calls and can be muted independently',
   await expect(button(page, 'Preview announcer')).toBeDisabled()
 })
 
-async function traceVoicePlayback(page: Page) {
-  await page.addInitScript(() => {
-    // Trace actual voice playback separately from generated effects and preloading.
-    const files = new WeakMap<ArrayBuffer, string>()
-    const voices = new WeakMap<AudioBuffer, string>()
-    // Each wrapper invokes the original with its dynamic receiver via call/apply.
-    /* oxlint-disable typescript/unbound-method */
-    const read = Response.prototype.arrayBuffer
-    Response.prototype.arrayBuffer = async function () {
-      const data = await read.call(this)
-      if (
-        this.url.includes('/announcer/') ||
-        this.url.includes('/aliens/') ||
-        this.url.includes('/score/')
-      )
-        files.set(data, this.url.split('/').pop()!)
-      return data
-    }
-    const decode = BaseAudioContext.prototype.decodeAudioData
-    BaseAudioContext.prototype.decodeAudioData = async function (data, ...args) {
-      const buffer = await decode.call(this, data, ...args)
-      const file = files.get(data)
-      if (file) voices.set(buffer, file)
-      return buffer
-    }
-    const start = AudioBufferSourceNode.prototype.start
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      const file = this.buffer && voices.get(this.buffer)
-      if (file && this.loop)
-        document.body.dataset['music'] = (document.body.dataset['music'] || '') + file
-      else if (file)
-        document.body.dataset['speech'] = (document.body.dataset['speech'] || '') + file
-      start.apply(this, args)
-    }
-    /* oxlint-enable typescript/unbound-method */
-  })
-}
-
 test('online KOs announce only the local player’s highest award in one update', async ({
   page,
 }) => {
@@ -703,10 +666,10 @@ test('campaign music can be muted without cutting off the captain', async ({ pag
   await traceVoicePlayback(page)
   await page.goto('/')
   await button(page, 'Settings').click()
-  await button(page, 'Campaign music on').click()
+  await button(page, 'Lobby & campaign music on').click()
   await page.reload()
   await button(page, 'Settings').click()
-  await expect(button(page, 'Campaign music off')).toBeVisible()
+  await expect(button(page, 'Lobby & campaign music off')).toBeVisible()
   await button(page, 'Done').click()
   await button(page, 'Campaign').click()
   await expect(page.locator('video')).toHaveJSProperty('muted', true)
@@ -724,11 +687,13 @@ test('the shuttle can launch, pause and return without replacing a ship checkpoi
   page,
 }) => {
   const errors = renderingErrors(page)
+  await traceVoicePlayback(page)
   await page.addInitScript(() => localStorage.setItem('starfallRoom', '4'))
   await page.goto('/?escape')
   await button(page, 'Launch shuttle').click()
   await expect(page.getByText('Fly through the gates')).toBeVisible()
   await expect(page.getByText('1 / 16', { exact: true })).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('body')).toHaveAttribute('data-music', 'bring-them-home.mp3')
   await page.keyboard.press('Escape')
   await button(page, 'Resume').click()
   await button(page, 'Pause').click()

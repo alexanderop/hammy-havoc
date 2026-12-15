@@ -124,7 +124,7 @@ function helmet(parent: T.Group) {
   return { head, jaw }
 }
 
-function spaceRex(root: T.Group) {
+export function spaceRex(root: T.Group) {
   const body = pivot(root)
   const suit = new Sculpt(0.8)
   suit.oval(0, 2.1, 0, 1.23, 1.37, 1.22, orange)

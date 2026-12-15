@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { flight } from './marigold/mission'
 import { missions, rescueId } from './encounters'
 import { defaultPlayers } from './roster'
 import { integer, playerName, rosterSize, skinIndex } from './validation'
@@ -16,6 +17,8 @@ const settings = {
   matches: count(1e7),
   wins: count(1e7),
   kos: count(1e8),
+  marigoldStage: count(flight),
+  marigoldCards: count(7),
   starfallRoom: count(missions[rescueId].stages.length - 1),
   starfallKills: count(100),
   starfallCore: v.fallback(v.optional(v.picklist(['arc', 'guard'])), undefined),

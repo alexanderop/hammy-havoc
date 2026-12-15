@@ -4,7 +4,7 @@ import { Pause, Play, RotateCcw, Orbit } from '@lucide/vue'
 import { Escape, sectorLength, sectors, hull, carrierHP, type XY } from './escape'
 import { useFrameMeter } from './useFrameMeter'
 import { escapeView } from './escapeView'
-import { starfallMusic, motor, tone } from './audio'
+import { escapeMusic, motor, tone } from './audio'
 
 const props = defineProps<{ sector: number; campaign: boolean; rings: number; kills: number }>()
 const emit = defineEmits<{
@@ -36,7 +36,7 @@ const markers = shallowRef<ReturnType<ReturnType<typeof escapeView>['draw']>>()
 let last = 0,
   id = 0,
   engine: ReturnType<typeof motor>,
-  music: ReturnType<typeof starfallMusic>
+  music: ReturnType<typeof escapeMusic>
 const keys = new Set<string>()
 let roll = false,
   lastTap = -Infinity
@@ -61,7 +61,8 @@ function fly() {
   reset()
   status.value = 'flying'
   engine = motor()
-  music ??= starfallMusic()
+  music ??= escapeMusic()
+  music?.play()
   tone(245, 0.44, 784, 0.052)
   last = performance.now()
 }
@@ -141,7 +142,6 @@ function draw(now: number) {
         tone(410, 0.67, 1290, 0.084)
       }
       engine?.drive(true, flight.speed * 0.4, !!flight.boost)
-      music?.mix(4, true, false)
       if (!flight.shield) pause('down')
       else if (flight.cleared >= 1.55) {
         pause('home')

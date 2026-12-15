@@ -19,6 +19,10 @@ function context() {
   return engine
 }
 
+export function unlockAudio() {
+  context()
+}
+
 function sample(ctx: AudioContext, cue: Cue) {
   let buffer = bank.get(cue)
   if (!buffer) {
@@ -146,6 +150,19 @@ export function voiceTime() {
   if (speaking && engine?.state === 'running') return engine.currentTime - speaking.start
   return undefined
 }
+// Read a short window of the decoded performance on the playback clock.
+// Only visible speakers need this, and no separate animation track can go stale.
+export function voiceLevel() {
+  const buffer = speaking?.source.buffer
+  const time = voiceTime()
+  if (!buffer || time === undefined) return 0
+  const samples = buffer.getChannelData(0)
+  const start = Math.floor(time * buffer.sampleRate)
+  const end = Math.min(samples.length, start + Math.ceil(buffer.sampleRate * 0.04))
+  let energy = 0
+  for (let i = start; i < end; i++) energy += samples[i] * samples[i]
+  return end > start ? Math.min(1, Math.sqrt(energy / (end - start)) * 6) : 0
+}
 let request = 0
 
 function loadClip(ctx: AudioContext, name: string, directory = 'announcer') {
@@ -223,6 +240,7 @@ export async function announce(
   finished?: () => void,
   radio = false,
   alien?: { pan: number; volume: number },
+  offset = 0,
 ) {
   stopAnnouncer()
   if (!radio && !alien && localStorage.getItem('announcer') === 'off') return finished?.()
@@ -231,7 +249,7 @@ export async function announce(
   const token = request
   const buffer = await loadClip(ctx, name, alien ? 'aliens' : 'announcer')
   if (token !== request) return
-  if (!buffer) return finished?.()
+  if (!buffer || offset >= buffer.duration) return finished?.()
   const source = ctx.createBufferSource(),
     gain = ctx.createGain()
   source.buffer = buffer
@@ -242,7 +260,7 @@ export async function announce(
     stereo.pan.value = alien.pan
     gain.connect(stereo).connect(output)
   } else gain.connect(output)
-  speaking = { source, gain, stereo, start: ctx.currentTime }
+  speaking = { source, gain, stereo, start: ctx.currentTime - offset }
   source.addEventListener(
     'ended',
     () => {
@@ -252,7 +270,7 @@ export async function announce(
     },
     { once: true },
   )
-  source.start()
+  source.start(0, offset)
 }
 
 // A continuous pitch ramp follows velocity, even between network snapshots.
@@ -331,16 +349,15 @@ export function motor(aircraft = false) {
   }
 }
 
-// All three stems share one transport. Fade layers as the encounter changes,
-// so opening a hatch never cuts a beat or restarts the phrase.
-export function starfallMusic() {
+// Schedule the layers together so opening a hatch never cuts a beat.
+function score(names: string[]) {
   if (localStorage.getItem('starfallMusic') === 'off') return
   const ctx = context()
   if (!ctx) return
   const master = ctx.createGain()
   master.gain.value = 0
   master.connect(output)
-  const layers = ['orbital', 'pursuit', 'crown'].map((name) => {
+  const layers = names.map((name) => {
     const source = ctx.createBufferSource(),
       gain = ctx.createGain()
     gain.gain.value = 0
@@ -359,23 +376,13 @@ export function starfallMusic() {
     })
     started = true
   })
-  let prev = ''
   return {
-    mix(stage: number, combat: boolean, talking: boolean) {
-      const key = [stage, combat, talking].join('/')
-      if (prev === key) return
-      prev = key
+    fade(volume: number, duration: number, levels: number[], layerFade = 0.28) {
       const now = ctx.currentTime
-      master.gain.setTargetAtTime(talking ? 0.071 : 0.16, now, talking ? 0.055 : 0.31)
-      const levels = [
-        0.78,
-        combat ? (stage === 3 ? 0.24 : stage >= 4 ? 1 : 0.68) : 0,
-        stage >= 3 ? 1 : stage === 1 ? 0.48 : 0.12,
-      ]
-      layers.forEach(({ gain }, i) => gain.gain.setTargetAtTime(levels[i], now, 0.28))
+      master.gain.setTargetAtTime(volume, now, duration)
+      layers.forEach(({ gain }, i) => gain.gain.setTargetAtTime(levels[i], now, layerFade))
     },
     quiet() {
-      prev = ''
       master.gain.setTargetAtTime(0, ctx.currentTime, 0.045)
     },
     stop() {
@@ -386,6 +393,46 @@ export function starfallMusic() {
         gain.disconnect()
       }
       master.disconnect()
+    },
+  }
+}
+
+export function starfallMusic() {
+  const ship = score(['orbital', 'pursuit', 'crown'])
+  if (!ship) return
+  let prev = ''
+  return {
+    mix(stage: number, combat: boolean, talking: boolean) {
+      const key = [stage, combat, talking].join('/')
+      if (prev === key) return
+      prev = key
+      ship.fade(talking ? 0.071 : 0.16, talking ? 0.055 : 0.31, [
+        0.78,
+        combat ? (stage === 3 ? 0.24 : stage >= 4 ? 1 : 0.68) : 0,
+        stage >= 3 ? 1 : stage === 1 ? 0.48 : 0.12,
+      ])
+    },
+    quiet() {
+      prev = ''
+      ship.quiet()
+    },
+    stop: () => ship.stop(),
+  }
+}
+
+export function escapeMusic() {
+  const track = 'bring-them-home'
+  const flight = score([track])
+  if (!flight) return
+  return {
+    play() {
+      flight.fade(0.26, 0.05, [1], 0.05)
+    },
+    quiet: () => flight.quiet(),
+    stop() {
+      flight.stop()
+      // Release the two-minute stereo buffer when returning to the lobby.
+      clips.delete('score/' + track)
     },
   }
 }

@@ -73,6 +73,15 @@ export const gear = {
   },
 }
 export type Weapon = keyof typeof gear
+
+// Only the starting pair has a separate damage value against Ranger shields.
+export const directDamage = {
+  pulse: { pilot: 14, shield: 11, hull: 12, saucer: 14, relay: 14 },
+  pistol: { pilot: 23, shield: 18, hull: 19, saucer: 20, relay: 20 },
+  shotgun: { pilot: 19, hull: 12, saucer: 20, relay: 20 },
+  sniper: { pilot: 105, hull: 83, saucer: 70, relay: 105 },
+} as const
+
 // SAFETY: gear is a fresh object literal with only string keys. Capture its keys before consumers can mutate it.
 export const weapons = Object.keys(gear) as readonly Weapon[]
 export function equip(kind: Weapon) {

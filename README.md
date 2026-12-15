@@ -2,7 +2,7 @@
 
 [Play now](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Campaign](https://alexanderop.github.io/hammy-havoc/?campaign) · [Orbital escape](https://alexanderop.github.io/hammy-havoc/?escape)
 
-Three.js and Vue arena game with one customizable Reef Ranger, five arenas, four competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
+Three.js and Vue arena game with one customizable Reef Ranger, five arenas, four competitive modes, the twelve-mission Starfall adventure and the original alien rescue. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
 
 ## Judas × Heartbeat
 
@@ -56,6 +56,23 @@ Choose **Invasion** on Sunspire or open `/?mode=invasion`. The first player to d
 
 The [Sunspire roadmap](SUNSPIRE-ROADMAP.md) lists all 33 features, the original estimates and remaining playtest questions.
 
+## Starfall · The Aurelia campaign
+
+Choose **Starfall** in the lobby or open `/?starfall`. Begin with **Another Beautiful Morning** to meet Pip and learn your way around the port. The [four-act campaign guide](STARFALL.md) contains spoilers. **Campaign** still opens the original alien rescue with its own save.
+
+The mission map lets you play any chapter, continue from its last checkpoint or replay a finished mission. For a direct start use `/?starfall=1` through `/?starfall=12`. The shortcut `/?marigold` also opens the first chapter. Progress stays in this browser. Each mission has three gold postcards. Find six, twelve and eighteen to unlock new shuttle and HUD colors. Read the cards again on the mission map.
+
+[Listen to the Port Marigold cast](Marigold-Voices.mp3). The campaign includes English voices and subtitles. Click, tap or press a movement key to enable audio on a direct visit. The sound switch mutes the voices. Music and the competitive announcer have separate controls.
+
+### Getting around
+
+- **WASD** moves, **Shift** boosts, **E** interacts and **Esc** pauses. Click the scene to use the mouse or turn with the arrow keys. Press **F** to face your destination. From mission 02, hold **F** while moving to follow the route.
+- **W/S** drives and reverses the buggy. **A/D** steers. Use **Space** to jump or climb. In flight, release thrust to descend. The gold marker guides you to the next hoop.
+- In the harbour, reunite the hatchling with its family and jet to the lighthouse. Tune the radio with **← / →** until all ten signal bars light up. Press **E** to receive a message. Leaving mid-flight or during the radio check resumes at the launch pad.
+- From the islands onward, pick a route at a fork. Find the three mint signals at rescue sites in any order, then return to the gold marker. Use **Q** or hold the mouse button to pulse collectors. Face a collector for a stronger pulse. Move out of red circles.
+- At a console use **1–4** or **← / →** and **E**. **R** replays a memory sequence. Outside consoles, **R** retries the current section. Replaying a mission keeps its postcards.
+- On touchscreens, drag on the left to move and the right to look. Tap prompts and hold the on-screen flight, guide or pulse controls.
+
 ## Alien campaign
 
 Choose **Campaign** to board the Starfall in first person and rescue Princess Nova from the aliens. A new run opens with [the royal convoy ambush](public/film/starfall.mp4). Press **Esc** or choose **Skip intro** to go straight to the airlock. You can pause the film with Space or the on-screen control. If your browser blocks automatic playback, choose **Play intro**.
@@ -78,6 +95,8 @@ Each compartment has a different way forward. The radio and the objective in the
 7. Launch the shuttle in **Orbital escape**. Steer with WASD, arrows or the mouse. Fly through blue rings for speed and shields. Missing an opening in a red field costs 40% of your shield. Hold Space or click to fire at interceptors, then break both shield drones and the carrier core. Shift rolls through incoming plasma. With touch, drag to steer and double tap to roll. The shuttle fires automatically on touch devices.
 
 The shuttle saves at the start of each of three sectors. You can try it separately at `/?escape` without changing the campaign save.
+
+[**Bring Them Home**](Bring-Them-Home.mp3) plays in the lobby and during the shuttle escape. If the lobby opens quietly, click, tap or press a key to start playback. Use **Settings → Lobby & campaign music** to turn it off without muting sound effects. Listen for the Port Marigold melody on piano at 1:01. The [score and renderer](tools/score/README.md) generate both the in-game loop and the full track.
 
 The music changes with the action and drops under voices. Turn it off independently in Settings. Death restarts the current encounter. The pause menu lets you retry, restart or leave. Selecting **Campaign** again resumes your last compartment or flight sector in this browser. Finishing the rescue resets your next run to the airlock.
 

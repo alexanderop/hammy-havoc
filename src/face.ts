@@ -1,9 +1,10 @@
 import * as T from 'three'
-import { type Sculpt, finishMaterial, ink, type XYZ } from './sculpt'
+import { type Sculpt, finishMaterial, pivot, ink, type XYZ } from './sculpt'
 
 // Paint directly in the curved cheek surface's coordinates. The unused corner
 // holds the eye artwork so blinking never stretches the fur or cheek markings.
-function paintFace(detail: number, talking: boolean) {
+type Expression = 'smile' | 'talk' | 'lashes'
+function paintFace(detail: number, expression: Expression) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = Math.round(768 * detail)
   const ctx = canvas.getContext('2d')!
@@ -45,7 +46,7 @@ function paintFace(detail: number, talking: boolean) {
     oval(x, 588, 63, 26, '#ff9688')
     for (let i = -1; i < 2; i++) oval(x + i * 21, 584, 4, 10, '#ffc1b2')
   }
-  if (!talking) {
+  if (expression === 'smile') {
     fill('M417 644 Q463 661 500 626 Q536 661 583 644 C563 810 451 810 417 644', ink)
     fill('M448 701 Q503 668 554 701 C533 781 467 781 448 701', '#ff858e')
   }
@@ -69,7 +70,7 @@ function paintFace(detail: number, talking: boolean) {
   oval(88, 77, 34, 32, '#fff')
   oval(169, 146, 15, 14, '#fffbe8')
   oval(119, 204, 27, 9, '#ffce67')
-  if (talking) {
+  if (expression === 'lashes') {
     // Leave room for sweeping lashes at the outer edge of the mirrored eye tile.
     fill(
       'M22 104 Q38 9 142 6 Q185 5 206 30 L244 9 Q244 45 221 52 L249 48 Q239 76 220 79 Q198 13 114 20 Q47 23 22 104',
@@ -90,8 +91,14 @@ const edge = (width: number, depth: number): XYZ[] =>
     return [Math.cos(t) * width * (1 - 0.2 * y), 0.495 * y - 0.063, depth]
   })
 
-export function face(head: T.Group, s: Sculpt, color: string, lining: string, talking = false) {
-  const paint = paintFace(s.detail, talking)
+export function face(
+  head: T.Group,
+  s: Sculpt,
+  color: string,
+  lining: string,
+  expression: Expression = 'smile',
+) {
+  const paint = paintFace(s.detail, expression)
   const surface = new T.SphereGeometry(
     1,
     Math.ceil(64 * s.detail),
@@ -138,4 +145,17 @@ export function face(head: T.Group, s: Sculpt, color: string, lining: string, ta
     }
   }
   return mesh
+}
+
+export function talkingMouth(head: T.Group, s: Sculpt) {
+  // The jaw pivots below the painted muzzle. Keep the top edge fixed when closing.
+  const jaw = pivot(head, 0, -0.191, -0.808)
+  s.oval(0, -0.056, 0, 0.105, 0.093, 0.017, ink, -0.22)
+  s.oval(0, -0.098, -0.012, 0.077, 0.044, 0.009, '#ff778e')
+  s.ball(0, -0.004, -0.016, 0.053, 0.019, 0.008, '#fff6df')
+  s.bake(jaw, 0)
+  return (open: number, t: number) => {
+    jaw.visible = open > 0.045
+    jaw.scale.set(0.81 + 0.19 * Math.cos(t * 14) + 0.13 * open, 0.075 + 0.95 * open, 1)
+  }
 }

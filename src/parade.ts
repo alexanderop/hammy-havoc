@@ -54,7 +54,7 @@ export function beam(parent: T.Object3D) {
   parent.add(mesh)
   return mesh
 }
-function baby(parent: T.Object3D) {
+export function baby(parent: T.Object3D) {
   const root = pivot(parent),
     s = new Shapes()
   s.ball(0, 0.66, 0, 0.4, 0.48, 0.45, cream, 10)

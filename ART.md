@@ -153,6 +153,20 @@ The rescue pod and the live portrait share the animated model in src/princess.ts
 
 [Watch the Cryo Bay transmission](Princess-Nova.mp4)
 
+## Starfall · Across Aurelia
+
+The [chapter scripts](src/voyage/chapters.ts) drive the [routes](src/voyage/routes.ts), [terrain](src/voyage/terrain.ts), [sky](src/voyage/sky.ts) and [story scenes](src/voyage/scenes.ts). Three.js draws the fleet, rotating exhibits, island chain, city blackout and moving trains in real time. Port Marigold supplies the harbour for the evacuation, the museum and the homecoming.
+
+Missions 02–12 add 69 English performances in `public/announcer/voyage-*.mp3`. Qwen3-TTS Base used locally generated synthetic character references. FFmpeg processed the clips. The [dialogue list](src/voyage/dialogue.ts) contains the subtitles and situational reactions. The museum reuses Pip’s original greeting so the sound of the loop repeats exactly. All voices ship with the game.
+
+The [radio mixer](src/voyage/sound.ts) combines the campaign score, the harbour melody, environmental sound and vehicle effects. The last chapter uses [Bring Them Home](Bring-Them-Home.mp3).
+
+## Port Marigold voices
+
+The [cast sampler](Marigold-Voices.mp3) features six of the mission’s 15 original lines. The cast was generated locally with Qwen3-TTS VoiceDesign. Qwen3-TTS Base used synthetic takes of Pip and the market keeper as references for additional lines. Bramble uses the rescue captain’s voice direction. FFmpeg added the radio sound and a low, delayed second voice for the unknown signal.
+
+The game plays the finished `public/announcer/marigold-*.mp3` clips through the shared audio mixer. Pip and the market keeper use the same animated mouth as Nova. Their jaws follow the level of the decoded audio over a 40 ms window. Subtitles remain available with sound off.
+
 ## Alien squad
 
 The Skitter, Wraith and Titan have 26 original English lines voiced locally with Qwen3-TTS VoiceDesign. Each species uses a different voice direction and pitch layering. The game plays the bundled MP3s offline. [The movement preview](Alien-Squad.mp4) stages three encounters with the game renderer, with a separate sound mix using those voices and the game's effects.

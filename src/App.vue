@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
 import {
+  Sunrise,
   Orbit,
   Gamepad2,
   Shirt,
@@ -49,12 +50,28 @@ import {
 } from './catalog'
 import RangerBadge from './RangerBadge.vue'
 import CampaignIntro from './CampaignIntro.vue'
+import LobbyMusic from './LobbyMusic.vue'
 import { teamRosterSize } from './flags'
 import { missions, rescueId } from './encounters'
 import { saved } from './savedSettings'
 import { minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
 import { tone, announce, calls, prepareRadio, stopAnnouncer } from './audio'
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
+const Starfall = defineAsyncComponent(() => import('./Starfall.vue'))
+const storyParams = new URLSearchParams(location.search)
+const marigold = ref(storyParams.has('marigold') || storyParams.has('starfall'))
+const storyId = Number(storyParams.get('starfall'))
+const launchChapter = ref(
+  storyParams.has('marigold')
+    ? 1
+    : Number.isInteger(storyId) && storyId >= 1 && storyId <= 12
+      ? storyId
+      : 0,
+)
+function adventure(id: number) {
+  launchChapter.value = id
+  marigold.value = true
+}
 const EscapeRun = defineAsyncComponent(() => import('./EscapeRun.vue'))
 const Match = defineAsyncComponent(() => import('./Match.vue'))
 const roomsAvailable = import.meta.env.MODE !== 'pages'
@@ -246,9 +263,9 @@ function fieldMissions() {
   const value = saved('invasionCheckpoint')
   launch({ mission: Math.floor(value / 3), stage: value % 3 })
 }
-if (new URLSearchParams(location.search).has('escape')) launchFlight(true)
-else if (new URLSearchParams(location.search).has('campaign')) campaign()
-else if (new URLSearchParams(location.search).has('invasion')) fieldMissions()
+if (!marigold.value && new URLSearchParams(location.search).has('escape')) launchFlight(true)
+else if (!marigold.value && new URLSearchParams(location.search).has('campaign')) campaign()
+else if (!marigold.value && new URLSearchParams(location.search).has('invasion')) fieldMissions()
 function start(code = '') {
   deployment.value = undefined
   close()
@@ -298,7 +315,7 @@ function previewCall(index: number) {
   if (preview.value) void announce(preview.value, () => previewCall(index + 1))
 }
 function escape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !playing.value && !intro.value) {
+  if (e.key === 'Escape' && !playing.value && !intro.value && !marigold.value) {
     if (overlay.value) close()
     else page.value = 'Play'
   }
@@ -311,7 +328,14 @@ async function fullscreen() {
 }
 </script>
 <template>
-  <CampaignIntro v-if="intro" :muted="muted" :music="music" @finish="finishIntro" />
+  <Starfall
+    v-if="marigold"
+    :start="launchChapter"
+    :sensitivity="sensitivity"
+    :music="music"
+    @exit="marigold = false"
+  />
+  <CampaignIntro v-else-if="intro" :muted="muted" :music="music" @finish="finishIntro" />
   <template v-else-if="playing"
     ><div class="loading">Entering arena…</div>
     <EscapeRun
@@ -337,6 +361,7 @@ async function fullscreen() {
       @record="record"
   /></template>
   <main v-else class="lobby" @click.capture="buttonTone">
+    <LobbyMusic :enabled="music && !muted" :previewing="!!preview" />
     <div
       class="sky"
       :style="{
@@ -363,6 +388,16 @@ async function fullscreen() {
         <span>HAMMY</span><span>HAV<PawPrint fill="currentColor" />C</span>
       </h1>
       <nav>
+        <div class="port-launch">
+          <button @click="adventure(0)" title="Story · 12 missions">Starfall</button>
+          <button
+            @click="adventure(1)"
+            title="Port Marigold · Mission 01"
+            aria-label="Port Marigold"
+          >
+            <Sunrise />
+          </button>
+        </div>
         <button
           class="campaign-launch"
           aria-label="Campaign"
@@ -582,7 +617,7 @@ async function fullscreen() {
           </button>
           <button class="join" @click="replayIntro"><Play />Replay campaign intro</button>
           <button class="join" :aria-pressed="music" @click="toggleMusic">
-            Campaign music {{ music ? 'on' : 'off' }}
+            Lobby &amp; campaign music {{ music ? 'on' : 'off' }}
           </button>
           <div class="voice-controls">
             <button class="join" :aria-pressed="announcer" @click="toggleAnnouncer">

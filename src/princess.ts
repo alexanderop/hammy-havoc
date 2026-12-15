@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { face } from './face'
+import { face, talkingMouth } from './face'
 import { paint, texture, randomSequence } from './surface'
-import { Sculpt, pivot, ink, dispose } from './sculpt'
+import { Sculpt, pivot, dispose } from './sculpt'
 import type { NovaSpeech } from './novaSpeech'
 
 const pink = '#ed467e',
@@ -21,7 +21,7 @@ export function princess() {
   head.scale.setScalar(0.91)
   const s = new Sculpt(1)
   s.oval(0, 0, 0, 0.78, 0.681, 0.666, pink, 0.17, 42)
-  const mask = face(head, s, '#ff9bb3', '#942046', true)
+  const mask = face(head, s, '#ff9bb3', '#942046', 'lashes')
   for (const k of sides) {
     s.ball(k * 0.54, 0.47, 0, 0.239, 0.237, 0.16, '#f3ac6f')
     s.ball(k * 0.54, 0.47, -0.097, 0.158, 0.17, 0.08, '#ff97a0')
@@ -51,12 +51,7 @@ export function princess() {
     )
   }
   s.bake(head)
-  // The jaw pivots below the painted muzzle. Keep the top edge fixed when closing.
-  const jaw = pivot(head, 0, -0.191, -0.808)
-  s.oval(0, -0.056, 0, 0.105, 0.093, 0.017, ink, -0.22)
-  s.oval(0, -0.098, -0.012, 0.077, 0.044, 0.009, '#ff778e')
-  s.ball(0, -0.004, -0.016, 0.053, 0.019, 0.008, pearl)
-  s.bake(jaw, 0)
+  const speak = talkingMouth(head, s)
   const tiara = pivot(head, 0, 0.53, -0.075)
   tiara.rotation.x = -0.14
   s.cylinder(0, 0.095, 0, 0.396, 0.175, gold, 0.42, 36)
@@ -140,8 +135,7 @@ export function princess() {
       0.122 * Math.sin(t * 2.7 + 0.23),
       0.065 * Math.sin(t * 3.4) + (urgent ? -0.072 : 0.085),
     )
-    jaw.visible = open > 0.045
-    jaw.scale.set(0.81 + 0.19 * Math.cos(t * 14) + 0.13 * open, 0.075 + 0.95 * open, 1)
+    speak(open, t)
     tiara.rotation.z = 0.029 * Math.sin(t * 4)
   }
   return { root, animate }
