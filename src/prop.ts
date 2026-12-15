@@ -22,6 +22,7 @@ type PropMotion = (
   reload: number,
   ammo: number,
   shotAge: number,
+  swapTime: number,
 ) => void
 
 export class Prop extends Plating {
@@ -158,9 +159,16 @@ export class Prop extends Plating {
     if (this.light.pieces.length) this.light.lights(this.group)
     return {
       model: this.group,
-      update: (ammo: number, time: number, kick: number, reload: number, age = Infinity) => {
+      update: (
+        ammo: number,
+        time: number,
+        kick: number,
+        reload: number,
+        age = Infinity,
+        swapTime = 0,
+      ) => {
         this.display?.(ammo)
-        this.animate?.(time, kick, reload, ammo, age)
+        this.animate?.(time, kick, reload, ammo, age, swapTime)
       },
     }
   }

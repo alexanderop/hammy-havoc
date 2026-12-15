@@ -196,6 +196,7 @@ function board(p: Pilot, index: number, seat: Seat) {
   p.ride = index
   p.seat = seat
   p.jet = p.zoom = p.first = p.triggerDown = false
+  p.nova = undefined
   p.meleeTime = p.reload = p.swapTime = p.bufferedFire = p.dash = p.immune = 0
 }
 function placeRider(p: Pilot, v: Vehicle) {

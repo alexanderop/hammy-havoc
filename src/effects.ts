@@ -308,6 +308,18 @@ export class Effects {
       m.rotation.order = 'YXZ'
       m.rotation.set(-1.38, Math.atan2(from.x - to.x, from.z - to.z), 0.51)
       m.scale.z = 1.56
+      if (s.clash) {
+        const point = from.clone().lerp(to, 0.5)
+        point.y += 0.52
+        this.flash(this.plane, point, '#daffff', 0.19, 0.73, 0.9, 1.6, this.star).quaternion.copy(
+          camera.quaternion,
+        )
+        this.flash(this.ring, point, '#ae83ff', 0.27, 0.28, 0.83, 4.2).quaternion.copy(
+          camera.quaternion,
+        )
+        sound('crack', local ? 0.57 : mix.volume, mix.pan, 1.29)
+        return
+      }
       if (s.hit < 0 && !s.chomp) return
       if (s.kind === 'melee') {
         sound('impact', local || incoming ? 0.51 : mix.volume, local ? 0 : mix.pan, 0.71)

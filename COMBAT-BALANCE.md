@@ -25,6 +25,8 @@ The [duel tests](tests/combat.test.ts) run the shared simulation at 60 Hz. Both 
 | Nova Sword, connected | 1 | 1 | First hit |
 | Quick melee | 2 | 2 | 0.83 s |
 
+The Nova Sword takes 0.20 seconds from press to contact. Its approach covers up to 3.85 arena units, with the same wall collisions as running. It checks reach again at contact. Two opposing swings in the final 0.09 seconds before contact clash without applying damage or spending charges. A miss or clash still incurs the normal cooldown.
+
 At 60 Hz the Pip accepts a fresh tap every 12 ticks. A quick melee strike checks contact nine ticks after the press and recovers after half a second. Its 0.82-second repeat delay applies across weapon changes.
 
 The carbine deals 14 per hit. Six hits leave six shield. Hit seven breaks it at 0.90 seconds and leaves 52 health. The pistol deals 23 per body hit. Its precision bonus requires the shield to be down **before** the hit. Four hits leave 58 health, so a precision finish works on the next hit. The existing special equipment keeps its damage values. Five carbine hits followed by quick melee leave two health, and six plus melee give a knockout.

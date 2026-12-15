@@ -143,7 +143,7 @@ A flash at the edge of the visor shows the direction of a hit. Watch for an ambe
 
 Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit seven and knocks them out on hit eleven. The Pip Pistol breaks it on hit four. A precision hit can finish the duel on hit five, or seven body hits will do it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
 
-You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one sticky grenade. You can carry two weapons. Colored diamonds on the radar mark the shared equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The pink Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill reserves and grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
+You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one sticky grenade. You can carry two weapons. Colored diamonds on the radar mark the shared equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The blue-violet Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill reserves and grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
 
 | Key | Action |
 | --- | --- |
@@ -156,6 +156,8 @@ You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one stic
 | Left click or F | Fire, or lunge with the sword |
 
 The **Pip Pistol** fires once per tap. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All six weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+
+The **Nova Sword** starts with six charges. Its brackets turn orange and point inward when a lunge is available. Press fire to commit to a short dash and sweep. Opponents can sidestep or move behind cover before contact. Only a connected strike spends a charge. Two opposing swings can clash and bounce apart without draining either sword. When the light goes out, **C** still works.
 
 Each ranged weapon has its own sight. Try **Q** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the sniper has a graduated 4× scope. The sword stays unzoomed.
 

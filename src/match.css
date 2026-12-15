@@ -984,8 +984,7 @@
 .pistol .sight {
   width: clamp(42px, 6.6vh, 74px);
 }
-.pistol .sight g path:first-child,
-.sword .sight g path:first-child {
+.pistol .sight g path:first-child {
   display: none;
 }
 .sword .sight {

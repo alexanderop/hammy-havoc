@@ -53,6 +53,12 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
 
+### Nova Sword
+
+The [Nova](src/nova.ts) has a hollow, swept blade with an animated blue and violet filament. Six lights track the remaining charge. The [swing](src/novaMotion.ts) drives both the first-person view and the Ranger’s full-body pose.
+
+The [Halo Infinite inspection sequence](https://www.youtube.com/watch?v=XwZkuGiZcJc&t=291s) informed the open space around the blade. A [multiplayer lunge](https://www.youtube.com/watch?v=GxBQypNwfz4&t=7s) shows the reticle change, approach and cross-screen follow-through. The Nova’s shape, materials and poses were built for Hammy Havoc.
+
 ### Pip Pistol and quick melee
 
 The [Pip](src/pip.ts) has a spring-loaded outer shell, amber power cell and live counter. The [animation curves](src/gearMotion.ts) keep the first-person gloves, other Rangers and Locker preview in sync. Empty reloads have an extra wrist turn. Quick melee uses the same contact time across six distinct swings.

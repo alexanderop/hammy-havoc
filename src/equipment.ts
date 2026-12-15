@@ -46,7 +46,7 @@ export const gear = {
   },
   sword: {
     name: 'Nova Sword',
-    color: '#ff7bdf',
+    color: '#93ddff',
     size: 6,
     reserve: 0,
     delay: 0.88,

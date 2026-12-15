@@ -1,9 +1,10 @@
-import type { Point, State } from './arena'
+import type { Pilot, Point, State } from './arena'
 import type { Vehicle } from './vehicles'
 
 // The simulation mutates coordinates in place. Save the last tick's poses,
 // keeping object identity so newly spawned actors never inherit an old pose.
 type Moving = {
+  nova?: Pilot['nova']
   airframe?: Vehicle['airframe']
   p: Point
   yaw?: number
@@ -12,6 +13,7 @@ type Moving = {
   wait?: number
 }
 type Pose = Point & {
+  swingAge?: number
   airframe?: Vehicle['airframe']
   yaw: number
   ride?: number
@@ -28,6 +30,7 @@ export class RenderMotion {
       this.previous.set(key, pose)
     }
     if (item.airframe) pose.airframe = { ...item.airframe }
+    pose.swingAge = item.nova?.age
     pose.x = item.p.x
     pose.y = item.p.y
     pose.z = item.p.z
@@ -44,7 +47,12 @@ export class RenderMotion {
     })
     for (const pilot of after.players) {
       const old = before.players[pilot.id]
-      if (old && ((pilot.id === localId && pilot.ride < 0) || after.vehicles[pilot.ride]?.airframe))
+      if (
+        old &&
+        (pilot.nova ||
+          (pilot.id === localId && pilot.ride < 0) ||
+          after.vehicles[pilot.ride]?.airframe)
+      )
         this.remember(old, pilot)
     }
   }
@@ -65,11 +73,17 @@ export class RenderMotion {
       dz = item.p.z - from.z
     // Teleports and checkpoint resets should appear immediately.
     const distance = dx * dx + dy * dy + dz * dz
-    if (distance > 4 || (!item.airframe && !distance && (item.yaw ?? 0) === from.yaw)) return item
+    if (distance > 4 || (!item.airframe && !item.nova && !distance && (item.yaw ?? 0) === from.yaw))
+      return item
     const p = { x: from.x + dx * alpha, y: from.y + dy * alpha, z: from.z + dz * alpha }
     if (item.yaw === undefined) return { ...item, p }
     const turn = item.yaw - from.yaw
     const yaw = from.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
+    if (item.nova && from.swingAge !== undefined && from.swingAge <= item.nova.age) {
+      // Keep the hand and blade on the same timeline as the approaching body.
+      const age = from.swingAge + (item.nova.age - from.swingAge) * alpha
+      return { ...item, p, yaw, nova: { ...item.nova, age } }
+    }
     if (item.airframe && from.airframe) {
       const airframe = { ...item.airframe }
       for (const field of ['turn', 'pitch', 'bank', 'boost', 'clearance'] as const) {

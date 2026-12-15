@@ -21,6 +21,7 @@ import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
 import { arenaRadius, arenaDepth } from './roster'
+import { novaMotion } from './novaMotion'
 import { bashMotion, pipMotion, pipSeat } from './gearMotion'
 import { fireflyMotion, sealAt } from './fireflyMotion'
 import { rangerFit } from './rangerFit'
@@ -108,12 +109,12 @@ const poses: Record<Weapon, Pose> = {
     palm: [-0.133, -0.173, -0.515],
   },
   sword: {
-    x: 0.172,
-    y: -0.129,
-    z: -0.423,
-    tilt: -0.614,
+    x: 0.237,
+    y: -0.126,
+    z: -0.38,
+    tilt: -1.19,
     turn: 0.095,
-    roll: 0.343,
+    roll: -0.155,
     palm: [0, 0, 0],
   },
 }
@@ -180,6 +181,8 @@ export class View {
   orbs = new Map<number, ReturnType<typeof orbModel>>()
   padLabels: { name: string; x: number; y: number; color: string }[] = []
   private previousMelee = 0
+  private lastNovaAge = Infinity
+  private lastGear?: Weapon
   private bashHit = false
   constructor(
     public canvas: HTMLCanvasElement,
@@ -341,7 +344,10 @@ export class View {
       : airframe
         ? Math.min(5, speed * 0.18) + 7 * airframe.boost
         : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
-    const targetFov = (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
+    const nova = active === 'sword' ? novaMotion(me.nova) : undefined
+    const surge = me.nova && (me.nova.x || me.nova.z) ? (nova?.coil ?? 0) * 4 : 0
+    const targetFov =
+      surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
     this.lens.zoom = this.zoom.power
     this.lens.fov +=
       (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : Math.min(1, dt * 10))
@@ -386,10 +392,16 @@ export class View {
     }
     const fp = this.hands.group
     const punch = bashMotion(active, me.meleeTime)
-    const cut =
-      this.lastShot === 'sword' && active === 'sword'
-        ? Math.sin(Math.PI * Math.min(1, age / 0.32))
-        : 0
+    const cut = nova?.cut ?? 0
+    if (!ride && !me.dead && nova) {
+      if (this.lastGear !== 'sword' && me.slots[me.slot].ammo) {
+        tone(215, 0.22, 945, 0.047, 'triangle')
+        sound('latch', 0.28, 0.27, 1.52)
+      }
+      if (me.nova && me.nova.age < this.lastNovaAge) sound('boost', 0.32, 0.25, 1.33)
+    }
+    this.lastGear = active
+    this.lastNovaAge = me.nova?.age ?? Infinity
     const sprint = deck?.sprint ?? 0
     if (me.meleeTime > this.previousMelee && !ride && !me.dead) sound('boost', 0.17, 0.22, 1.58)
     this.previousMelee = me.meleeTime
@@ -461,7 +473,15 @@ export class View {
       0.048 * cant +
       (launcher || pip ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
       (pip ? pip.draw * 0.178 : me.swapTime * 0.56)
-    this.hands.show(active, ammo, time, cut + punch.drive, reload, shotAge)
+    this.hands.show(
+      active,
+      ammo,
+      time,
+      (nova?.flash ?? 0) + (nova && !ammo ? 0 : punch.drive),
+      reload,
+      shotAge,
+      me.swapTime,
+    )
     const pistol = active === 'pistol',
       sword = active === 'sword'
     const pose = poses[active],
@@ -472,7 +492,7 @@ export class View {
       sword ? -0.15 : -0.22,
       sword ? -0.007 : pistol ? 0.112 : 0.18,
     )
-    this.support.visible = !sword
+    this.support.visible = true
     this.support.rotation.set(-0.29 - 0.62 * cant, 0.16, -0.55 - 0.22 * cant)
     this.support.position.set(
       pose.palm[0] - 0.24 * cant,
@@ -516,7 +536,7 @@ export class View {
     const handRecoil = launcher?.recoil ?? pip?.kick ?? recoil
     fp.position.set(
       Math.min(pose.x, (launcher ? 0.225 : sword ? 0.167 : 0.143) * this.lens.aspect) -
-        cut * 0.18 +
+        cut * 0.298 +
         (0.007 + 0.006 * sprint) * run * Math.sin(phase) -
         0.039 * sprint -
         0.012 * lean -
@@ -551,8 +571,8 @@ export class View {
         0.12 * sprint +
         cant * 0.09 -
         this.pitchLag * 0.59,
-      pose.turn - 0.15 * portrait + cut * 0.72 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
-      -cut * 0.98 -
+      pose.turn - 0.15 * portrait + cut * 0.11 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
+      cut * 0.95 -
         pose.roll -
         0.026 * run * Math.sin(phase) +
         0.76 * cant +
@@ -580,6 +600,16 @@ export class View {
       fp.rotation.x += 0.49 * turn + 0.115 * flip - 0.095 * seat
       fp.rotation.y += 0.39 * turn - 0.43 * flip
       fp.rotation.z += -0.55 * turn + 0.69 * flip + 0.039 * kick - 0.54 * draw
+    }
+    if (nova) {
+      const { coil, drop, block } = nova
+      fp.position.x += 0.069 * coil - 0.09 * drop + 0.07 * block + 0.041 * portrait * (1 - cut)
+      fp.position.y += 0.055 * coil + 0.106 * cut - 0.151 * drop
+      fp.position.z += 0.045 * coil - 0.096 * cut + 0.022 * drop
+      fp.rotation.x += 0.42 * cut + 0.19 * coil - 0.54 * drop
+      fp.rotation.z +=
+        -0.49 * coil + 0.24 * drop - 0.38 * sprint + 0.21 * cut - 0.46 * portrait * (1 - cut)
+      this.grip.rotation.z -= 0.74 * cut + 0.28
     }
     if (me.meleeTime) {
       const { wind, drive, follow, pitch, yaw, roll } = punch
@@ -619,6 +649,21 @@ export class View {
         fp.position.y -= zoom * zoom * 0.3
         fp.rotation.x -= zoom * zoom * 0.38
       }
+    }
+    if (nova) {
+      // The free gauntlet balances the swing independently of the blade.
+      const undo = fp.quaternion.clone().invert()
+      this.support.position
+        .set(
+          -Math.min(0.135, 0.135 * this.lens.aspect) + 0.014 * run * Math.sin(phase),
+          -0.172 - 0.106 * sprint - 0.068 * cut - 0.112 * punch.drive + 0.042 * nova.coil + breath,
+          -0.401 - 0.06 * nova.coil,
+        )
+        .sub(fp.position)
+        .applyQuaternion(undo)
+        .multiplyScalar(1 / fp.scale.x)
+      this.support.rotation.set(-0.49, 0.12, -0.56 + 0.07 * run)
+      this.support.quaternion.premultiply(undo)
     }
     this.lens.updateMatrixWorld()
     if (state.systems || state.ctf) {

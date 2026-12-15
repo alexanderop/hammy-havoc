@@ -929,8 +929,14 @@ onUnmounted(() => {
             class="brackets"
           >
             <g v-for="i in 4" :key="i" :transform="'rotate(' + i * 90 + ' 40 40)'">
-              <path d="M31 19 A23 23 0 0 1 49 19" />
-              <path d="M40 11 V17" />
+              <path
+                v-if="!ride && active.kind === 'sword'"
+                :d="onTarget ? 'M31 21L40 30L49 21 M40 13V20' : 'M29 22L40 15L51 22'"
+              />
+              <template v-else>
+                <path d="M31 19 A23 23 0 0 1 49 19" />
+                <path d="M40 11 V17" />
+              </template>
             </g>
           </g>
           <circle :opacity="1 - zoomAmount" cx="40" cy="40" r="1.9" fill="white" stroke="none" />

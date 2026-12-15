@@ -70,14 +70,22 @@ export function armory(firstPerson = false) {
   return {
     group,
     prepare,
-    show: (kind: Weapon, ammo = 0, time = 0, kick = 0, reload = 0, age = Infinity) => {
+    show: (
+      kind: Weapon,
+      ammo = 0,
+      time = 0,
+      kick = 0,
+      reload = 0,
+      age = Infinity,
+      swapTime = 0,
+    ) => {
       const art = prepare(kind)
       if (previous !== kind) {
         if (previous) models.get(previous)!.model.visible = false
         art.model.visible = true
         previous = kind
       }
-      art.update(ammo, time, kick, reload, age)
+      art.update(ammo, time, kick, reload, age, swapTime)
     },
   }
 }

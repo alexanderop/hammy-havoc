@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { hamster } from './hamster'
 import { rangerFit, torsoBase } from './rangerFit'
+import type { novaMotion } from './novaMotion'
 import { pipMotion, type bashMotion } from './gearMotion'
 import { bash, gear } from './equipment'
 import { fireflyMotion } from './fireflyMotion'
@@ -48,7 +49,7 @@ export function animateRanger(
   showcase: boolean,
   actions: {
     punch: ReturnType<typeof bashMotion>
-    cut: number
+    nova?: ReturnType<typeof novaMotion>
     toss: number
     reload: number
     recoil: number
@@ -69,8 +70,9 @@ export function animateRanger(
   }
   const active = p.slots[p.slot].kind
   const sword = active === 'sword'
-  const { punch, cut, toss, recoil } = actions
-  const swing = cut + punch.swing
+  const { punch, nova, toss, recoil } = actions
+  const cut = nova?.cut ?? 0
+  const swing = (nova?.flash ?? 0) + (nova && !p.slots[p.slot].ammo ? 0 : punch.swing)
   const reload = active === 'pistol' ? 0 : actions.reload
   const idle = (1 - m.speed) * (1 - air)
   const seated = p.ride >= 0 && p.seat !== 'gunner'
@@ -104,7 +106,7 @@ export function animateRanger(
       ? pipMotion(progress, age, p.slots[p.slot].ammo === 0, p.swapTime)
       : undefined
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
-  held.show(active, p.slots[p.slot].ammo, t, swing, progress, age)
+  held.show(active, p.slots[p.slot].ammo, t, swing, progress, age, p.swapTime)
   const carry = showcase ? 0.98 : 0
   held.group.scale.setScalar(launcher ? 0.69 : 0.78)
   held.group.rotation.set(
@@ -116,7 +118,7 @@ export function animateRanger(
       (pip ? pip.draw * 0.68 : p.swapTime * 2.5) +
       0.24 * carry,
     (showcase ? 0.22 : brace) + carry * 0.84 + cut + (launcher ? -0.07 : 0.22) * reload,
-    -0.11 - (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) - 0.75 * cut,
+    -0.11 - (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) + 1.22 * cut,
   )
   held.group.position.set(
     (showcase ? 0.352 - 0.136 * carry : 0.126) - 0.46 * cut,
@@ -135,6 +137,12 @@ export function animateRanger(
     held.group.rotation.z += -0.55 * pip.turn + 0.69 * pip.flip
     held.group.position.y += 0.16 * pip.turn + 0.032 * pip.seat
     held.group.position.z += 0.07 * pip.turn
+  }
+  if (nova) {
+    held.group.rotation.z += 0.32 - 0.72 * nova.coil
+    held.group.rotation.x += 0.23 * cut - 0.28 * nova.drop
+    held.group.position.y += 0.19 * cut - 0.13 * nova.drop
+    held.group.position.x += 0.16 * nova.coil
   }
   if (p.meleeTime) {
     held.group.rotation.x += 0.74 * punch.pitch

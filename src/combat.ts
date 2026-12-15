@@ -1,3 +1,4 @@
+import { novaContact, novaReach, novaRecovery } from './novaMotion.ts'
 import { rangerFit } from './rangerFit.ts'
 import { saucerRay, tagSaucer } from './saucers.ts'
 import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp.ts'
@@ -95,8 +96,37 @@ function originFor(p: Pilot, eye: Point, focus: Point, dir: Point) {
   if (p.bot) return center(p)
   return p.slots[p.slot].kind === 'shotgun' ? add(eye, dir, len(sub(eye, focus))) : eye
 }
+// The reticle and the launch share one eligibility check. At contact we
+// check the shorter physical reach again, so a dodge can still succeed.
+function swingTarget(p: Pilot, players: Pilot[], blocks: Block[], range: number, chomp?: Chomp) {
+  const from = center(p),
+    dir = aim(p.yaw, p.pitch)
+  let target: Pilot | undefined
+  for (const q of players) {
+    if (q.id === p.id || allied(p, q) || q.dead || q.immune) continue
+    const diff = sub(center(q), from),
+      distance = len(diff)
+    // Keep the broad close swing, but only leap at opponents near the reticle.
+    const facing = distance > 2.55 ? 0.91 : 0.45
+    if (distance > range || dot(diff, dir) < distance * facing || !clear(from, center(q), blocks))
+      continue
+    target = q
+    range = distance
+  }
+  if (chomp && !chomp.wait) {
+    const near = chompRay(chomp, from, dir, range)
+    const point = add(from, dir, near)
+    if (near < range && clear(from, point, blocks)) return { point, target: undefined }
+  }
+  return target ? { target, point: center(target) } : undefined
+}
+
 export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
-  if (p.dead || (p.ride < 0 && p.slots[p.slot].kind === 'sword')) return false
+  if (p.dead) return false
+  if (p.ride < 0 && p.slots[p.slot].kind === 'sword') {
+    if (!p.slots[p.slot].ammo || p.swapTime || p.cool || p.nova) return false
+    return !!swingTarget(p, players, blocks, novaReach, chomp)
+  }
   const { eye, dir, focus } = camera(p, blocks)
   const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp)
   return !!target.hit || target.dinosaur
@@ -173,6 +203,7 @@ export class Combat {
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     if (q.life > 0) return
+    q.nova = undefined
     q.dead = 2.7
     q.ride = -1
     q.cockpit = false
@@ -240,6 +271,17 @@ export class Combat {
     if (i.swap || i.take || i.reload || i.melee || i.grenade || p.reload || p.swapTime)
       p.bufferedFire = 0
     p.first = i.first
+    if (p.nova) {
+      const swing = p.nova
+      const previous = swing.age
+      swing.age += dt
+      if (previous < novaContact && swing.age >= novaContact - 1e-8 && !swing.clash) {
+        swing.age = Math.max(novaContact, swing.age)
+        this.slash(p, 'sword', blocks)
+      }
+      if (swing.age < novaRecovery) return
+      p.nova = undefined
+    }
     const contact = bash.duration - bash.contact
     if (previousMelee > contact && p.meleeTime <= contact) this.slash(p, 'melee', blocks)
     if (p.meleeTime > bash.duration - bash.recover) {
@@ -293,45 +335,41 @@ export class Combat {
     const from = center(p),
       dir = aim(p.yaw, p.pitch),
       sword = kind === 'sword'
-    let target: Pilot | undefined,
-      range = sword ? 5.3 : 2.55
-    for (const q of this.state.players) {
-      if (q === p || allied(p, q) || q.dead || q.immune) continue
-      const diff = sub(center(q), from)
-      if (len(diff) > range || dot(diff, dir) < len(diff) * 0.45 || !clear(from, center(q), blocks))
-        continue
-      target = q
-      range = len(diff)
-    }
+    const range = 2.55
+    const contact = swingTarget(p, this.state.players, blocks, range, this.state.chomp)
+    const target = contact?.target
     const shot: Shot = {
       kind,
       id: p.id,
       start: from,
-      end: target ? center(target) : add(from, dir, 1.7),
+      end: contact?.point ?? add(from, dir, 1.7),
       hit: -1,
       ko: false,
     }
     this.shots.push(shot)
-    const c = this.state.chomp
-    if (c && !c.wait) {
-      const near = chompRay(c, from, dir, range)
-      if (near < range && clear(from, add(from, dir, near), blocks)) {
-        shot.end = add(from, dir, near)
-        if (sword) p.slots[p.slot].ammo--
-        hurtChomp(this.state, p, sword ? 160 : 78, shot)
-        return
-      }
-    }
-    if (!target) {
+    if (!contact) {
       this.relayHit(add(from, dir, trace(from, dir, blocks, range)), 78)
       return
     }
-    if (sword) {
-      p.slots[p.slot].ammo--
-      const delta = sub(target.p, p.p),
-        travel = Math.max(0, len(delta) - 1.45)
-      const distance = trace(add(p.p, pt(0, 0.55)), unit(delta), blocks, travel, 0.53)
-      p.p = add(p.p, unit(delta), Math.max(0, distance - 0.04))
+    // Clashing Novas rebound once, regardless of which pilot ticks first.
+    if (
+      sword &&
+      p.nova &&
+      target?.nova &&
+      !target.nova.clash &&
+      target.nova.age < novaContact &&
+      target.nova.age > novaContact - 0.09 &&
+      dot(aim(target.yaw, target.pitch), unit(sub(from, contact.point))) > 0.45
+    ) {
+      p.nova.clash = target.nova.clash = true
+      target.nova.age = novaContact
+      shot.clash = true
+      return
+    }
+    if (sword) p.slots[p.slot].ammo--
+    if (!target) {
+      hurtChomp(this.state, p, sword ? 160 : 78, shot)
+      return
     }
     this.damage(p, target, sword ? 160 : 78, shot)
   }
@@ -422,7 +460,12 @@ export class Combat {
     p.immune = 0
     p.cool = gear[kind].delay
     if (kind === 'sword') {
-      this.slash(p, kind, blocks)
+      const contact = swingTarget(p, this.state.players, blocks, novaReach, this.state.chomp)
+      const delta = contact ? sub(contact.point, center(p)) : pt()
+      const distance = Math.hypot(delta.x, delta.z)
+      const travel = distance > 1.45 ? 1 - 1.45 / distance : 0
+      p.nova = { age: 0, x: delta.x * travel, z: delta.z * travel, opponent: contact?.target?.id }
+      p.zoom = false
       return
     }
     s.ammo--

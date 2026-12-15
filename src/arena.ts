@@ -80,6 +80,7 @@ export type Orb = {
 }
 export type Shot = {
   kind: Weapon | Bomb | 'melee'
+  clash?: boolean
   crack?: boolean
   critical?: boolean
   extra?: boolean
@@ -319,6 +320,7 @@ export function pilot(
     reload: 0,
     swapTime: 0,
     meleeTime: 0,
+    nova: undefined as import('./novaMotion.ts').NovaSwing | undefined,
     throwTime: 0,
     bombs: { pop: 2, jelly: 1 },
     bomb: 'pop' as Bomb,

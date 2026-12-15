@@ -124,7 +124,14 @@ function draw(now: number) {
       sword ? -0.61 : -0.11,
       'ZXY',
     )
-    if (current.value === 'rocket') {
+    if (sword) {
+      const cycle = t % 4.6
+      const draw = still ? 0 : Math.max(0, 0.23 - cycle * 0.52)
+      const glint = Math.max(0, 1 - Math.abs(cycle - 0.57) * 4)
+      preview.rotation.y += 0.67 * Math.sin(t * 1.72)
+      preview.rotation.z += 0.14 * Math.sin(t * 2.15)
+      equipment.update(gear.sword.size, t, glint, 0, Infinity, draw)
+    } else if (current.value === 'rocket') {
       const { ammo, age, reload } = fireflyPreview(t)
       const { recoil, lift, snap } = fireflyMotion(reload, age)
       preview.rotation.x -= 0.28 * lift

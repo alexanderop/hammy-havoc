@@ -1,3 +1,4 @@
+import { novaTravel } from './novaMotion.ts'
 import { rangerFit } from './rangerFit.ts'
 import { jetCeiling, jetThrust, jump, ledgeGrace, refuel } from './jetpack.ts'
 import { newValley, tickValley, sandBlocks } from './valley.ts'
@@ -355,12 +356,16 @@ export class Game {
       else if (rushing(p)) accel = reverse ? 26 : 9
       else accel = neutral || reverse ? 29 : 21
     }
+    const swing = p.nova
+    const opponent = swing?.opponent === undefined ? undefined : this.state.players[swing.opponent]
+    const advance = swing && (swing.x || swing.z) ? novaTravel(swing, dt, pos, opponent?.p) : 0
     for (const a of ['x', 'z'] as const) {
       const padX = a === 'x' ? 0.52 : 0.519,
         padZ = a === 'z' ? 0.52 : 0.519
       if (p.dash < 2.04) p.v[a] += (motion[a] * speed - p.v[a]) * Math.min(1, dt * accel)
       const extent = a === 'x' ? radius : depth
-      pos[a] = clamp(pos[a] + p.v[a] * dt, -extent + 0.55, extent - 0.55)
+      const step = swing && advance ? swing[a] * advance : p.v[a] * dt
+      pos[a] = clamp(pos[a] + step, -extent + 0.55, extent - 0.55)
       for (const b of this.blocks) {
         if (Math.abs(pos.x - b.x) >= b.w / 2 + padX || Math.abs(pos.z - b.z) >= b.d / 2 + padZ)
           continue

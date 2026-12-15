@@ -191,6 +191,65 @@ describe('equipment', () => {
       expect(b.dead > 0).toBe(distance === 2)
     }
   })
+  it('highlights only reachable enemies and does not track a sidestep after launch', () => {
+    const { game, a, b, i, tick } = duel('sword', 5)
+    const ready = () => underSight({ ...a }, game.state.players, game.blocks)
+    expect(ready()).toBe(true)
+    b.p.x = 3
+    expect(ready()).toBe(false)
+    b.p.x = 0
+    game.blocks = [wall]
+    expect(ready()).toBe(false)
+    game.blocks = []
+    a.slots[0].ammo = 0
+    expect(ready()).toBe(false)
+    a.slots[0].ammo = 6
+    i.fire = true
+    tick(4)
+    i.fire = false
+    expect(ready()).toBe(false)
+    b.p.x = 4
+    tick(16)
+    expect(a.p.x).toBe(0)
+    expect(b.dead).toBe(0)
+    expect(a.slots[0].ammo).toBe(6)
+    expect(game.shots).toHaveLength(1)
+    expect(game.shots[0].hit).toBe(-1)
+  })
+  it('keeps the approach inside player collision and drops a blocked contact', () => {
+    const { game, a, b, i, tick } = duel('sword', 5)
+    i.fire = true
+    tick(3)
+    game.blocks = [wall]
+    i.swap = true
+    tick(18)
+    expect(a.p.z).toBeGreaterThan(-1.3)
+    expect(a.slot).toBe(0)
+    expect(b.dead).toBe(0)
+    expect(a.slots[0].ammo).toBe(6)
+  })
+  it('rebounds a pair of opposed Nova swings once, without crossing or spending charge', () => {
+    const { game, a, b, i, tick } = duel('sword', 5)
+    b.slots[0] = equip('sword')
+    const j = game.inputs[1]
+    j.yaw = Math.PI
+    j.pitch = 0
+    i.fire = j.fire = true
+    tick(1)
+    i.fire = j.fire = false
+    tick(13)
+    expect(a.p.z - b.p.z).toBeGreaterThan(1.2)
+    expect(game.shots).toHaveLength(1)
+    expect(game.shots[0].clash).toBe(true)
+    for (const pilot of [a, b]) {
+      expect(pilot.nova?.clash).toBe(true)
+      expect(pilot.slots[0].ammo).toBe(6)
+      expect(pilot.shield).toBe(90)
+    }
+    tick(45)
+    expect([a.nova, b.nova]).toEqual([undefined, undefined])
+    expect(underSight(a, [a, b], [])).toBe(true)
+  })
   it('lunges only toward a visible opponent and spends one charge per hit', () => {
     const { a, b, i, game, tick } = duel('sword')
     game.blocks = [wall]
@@ -200,6 +259,10 @@ describe('equipment', () => {
     expect(a.slots[0].ammo).toBe(6)
     game.blocks = []
     tick(56)
+    expect(a.p.z).toBeLessThan(0)
+    expect(a.p.z).toBeGreaterThan(-2)
+    expect(b.dead).toBe(0)
+    tick(12)
     expect(a.p.z).toBeLessThan(-2)
     expect(a.slots[0].ammo).toBe(5)
     expect(b.dead).toBeGreaterThan(0)
