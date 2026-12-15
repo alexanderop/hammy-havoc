@@ -4,6 +4,14 @@
 
 Three.js and Vue arena game with one customizable Reef Ranger, five arenas, four competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
 
+## Judas × Heartbeat
+
+[![Watch Lady Gaga and the Reef Ranger make the heart gesture side by side](Judas-vs-Heartbeat.jpg)](https://alexanderop.github.io/hammy-havoc/Judas-vs-Heartbeat-with-song.mp4)
+
+**[▶ Watch with “Judas” by Lady Gaga · 15 seconds](https://alexanderop.github.io/hammy-havoc/Judas-vs-Heartbeat-with-song.mp4)** · [Download MP4 (27 MB)](Judas-vs-Heartbeat-with-song.mp4?raw=true)
+
+The [original music video](https://www.youtube.com/watch?v=wagn8Wrmzuc&t=102s) plays on the left and the Reef Ranger dances on the right. To try Heartbeat in a match, stand still and press **B** or tap the music note. The in-game dance has its own beat.
+
 ## Play
 
 The GitHub Pages edition includes all five arenas with bots, the campaign and the Locker. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.

@@ -30,6 +30,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build:pages
+      - run: cp Judas-vs-Heartbeat-with-song.mp4 dist/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
