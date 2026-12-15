@@ -33,6 +33,7 @@ const arcs = {
   sniper: { yaw: 1.18, pitch: 0.13, roll: -0.31, settle: 0.46 },
   rocket: { yaw: 0.76, pitch: 0.14, roll: -0.35, settle: 0.5 },
   bloom: { yaw: 0.84, pitch: 0.26, roll: -0.78, settle: 0.39 },
+  flux: { yaw: 0.45, pitch: 0.8, roll: -0.44, settle: 0.39 },
   sword: { yaw: 0.12, pitch: 0.18, roll: 1.26, settle: 0.4 },
 } as const
 export function bashMotion(kind: Weapon, remaining: number) {

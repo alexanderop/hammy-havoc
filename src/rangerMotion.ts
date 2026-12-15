@@ -106,7 +106,7 @@ export function animateRanger(
       ? pipMotion(progress, age, p.slots[p.slot].ammo === 0, p.swapTime)
       : undefined
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
-  held.show(active, p.slots[p.slot].ammo, t, swing, progress, age, p.swapTime)
+  held.show(active, p.slots[p.slot].ammo, t, swing, progress, age, p.swapTime, p.flux)
   const carry = showcase ? 0.98 : 0
   held.group.scale.setScalar(launcher ? 0.69 : 0.78)
   held.group.rotation.set(

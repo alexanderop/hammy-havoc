@@ -3,7 +3,7 @@ import { equipmentModel } from './arsenal'
 import { hardSurface } from './finish'
 import * as T from 'three'
 import { ring } from './shapes'
-import { gear, type Weapon } from './equipment'
+import { gear, type FluxState, type Weapon } from './equipment'
 import type { Pad } from './arena'
 
 const navy = '#182637',
@@ -78,6 +78,7 @@ export function armory(firstPerson = false) {
       reload = 0,
       age = Infinity,
       swapTime = 0,
+      cell?: FluxState,
     ) => {
       const art = prepare(kind)
       if (previous !== kind) {
@@ -85,7 +86,7 @@ export function armory(firstPerson = false) {
         art.model.visible = true
         previous = kind
       }
-      art.update(ammo, time, kick, reload, age, swapTime)
+      art.update(ammo, time, kick, reload, age, swapTime, cell)
     },
   }
 }

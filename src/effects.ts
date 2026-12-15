@@ -10,6 +10,7 @@ import type { Shot, Point } from './arena'
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 const tip: Record<Weapon, number> = {
   rocket: 1.76,
+  flux: 0.74,
   bloom: 1.25,
   pulse: 1.42,
   pistol: 0.72,
@@ -246,7 +247,12 @@ export class Effects {
     if (!s.extra) {
       const close = local && !burst
       const volume = close ? 0.6 : burst ? Math.min(0.86, mix.volume * 2.7) : mix.volume
-      sound(s.mount ?? s.kind, volume, close ? 0 : mix.pan, close ? 1 : 0.92)
+      sound(
+        s.charged ? 'discharge' : (s.mount ?? s.kind),
+        volume,
+        close ? 0 : mix.pan,
+        close ? 1 : 0.92,
+      )
       if (close && !slash) sound('latch', 0.105, -0.18, 1.3, 0.04)
       if (!slash && volume > 0.13)
         sound(s.mount ?? s.kind, volume * 0.11, close ? -0.48 : -mix.pan, 0.69, 0.095)
@@ -264,7 +270,16 @@ export class Effects {
     } else if (incoming && !s.extra) sound('shield', 0.44, mix.pan)
     if (burst && s.extra && !s.ko && !s.crack) return
     const blossom = s.kind === 'bloom' && s.crystals === bloom.threshold
-    if (s.kind === 'bloom' && s.extra) {
+    if (s.kind === 'flux' && s.extra) {
+      const size = s.charged ? 2.36 : 0.72
+      this.flash(this.plane, to, color, 0.19, size, 0.92, 1.6, this.star).quaternion.copy(
+        camera.quaternion,
+      )
+      this.flash(this.ring, to, color, 0.24, size * 0.16, 0.89, 3.8).quaternion.copy(
+        camera.quaternion,
+      )
+      sound('shield', local || incoming ? 0.31 : mix.volume, mix.pan, s.charged ? 0.62 : 1.6)
+    } else if (s.kind === 'bloom' && s.extra) {
       if (blossom) {
         sound('blossom', local || incoming ? 0.83 : mix.volume, mix.pan)
         this.flash(this.plane, to, color, 0.32, 3.8, 1, 1.6, this.star).quaternion.copy(
@@ -300,7 +315,7 @@ export class Effects {
           this.light.intensity = 0.145
         }
       }
-      if (s.kind === 'rocket' || s.kind === 'bloom') return
+      if (s.kind === 'rocket' || s.kind === 'bloom' || s.kind === 'flux') return
       const length = from.distanceTo(to)
       if (length > 0.1) {
         const mid = from.clone().lerp(to, 0.5)
@@ -355,7 +370,7 @@ export class Effects {
               : 0.65
     const wet = this.coveRadius > 0 && to.y < 0.03 && inlet(to.x, to.z, this.coveRadius) > 0
     const tint =
-      s.kind === 'bloom'
+      s.kind === 'bloom' || s.kind === 'flux'
         ? color
         : wet
           ? '#adfaff'

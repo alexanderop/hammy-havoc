@@ -55,7 +55,7 @@ import {
   type Shot,
 } from './game'
 import { refillSeconds } from './jetpack'
-import { bloom, gear } from './equipment'
+import { bloom, gear, flux } from './equipment'
 import { nearestPad, sightTarget, underSight } from './combat'
 import { View } from './view'
 import {
@@ -846,6 +846,7 @@ onUnmounted(() => {
       <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd
         >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
+        <small v-if="pad.kind === 'flux'">Hold fire to charge</small>
       </button>
       <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd>
@@ -927,11 +928,16 @@ onUnmounted(() => {
         </svg>
         <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
           <g
-            :opacity="active.kind === 'bloom' ? 1 : 1 - zoomAmount"
+            :opacity="active.kind === 'bloom' || active.kind === 'flux' ? 1 : 1 - zoomAmount"
             :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
             class="brackets"
           >
-            <g v-if="!ride && active.kind === 'bloom'">
+            <g v-if="!ride && active.kind === 'flux'">
+              <g v-for="i in 3" :key="i" :transform="'rotate(' + i * 120 + ' 40 40)'">
+                <path d="M28 26 Q40 17 52 26 M40 17 V22" />
+              </g>
+            </g>
+            <g v-else-if="!ride && active.kind === 'bloom'">
               <path
                 v-for="i in bloom.threshold"
                 :key="i"
@@ -961,6 +967,30 @@ onUnmounted(() => {
               :key="i"
               :transform="'rotate(' + ((i - 1) * 360) / bloom.threshold + ' 40 40)'"
               d="M40 5L44 11 40 16 36 11Z"
+            />
+          </g>
+          <g v-if="!ride && active.kind === 'flux'" transform="rotate(-90 40 40)">
+            <circle
+              v-if="me.flux.heat && !me.flux.vent"
+              cx="40"
+              cy="40"
+              r="34"
+              pathLength="1"
+              :stroke-dasharray="me.flux.heat + ' 1'"
+              stroke="#ffb45c"
+              style="fill: none"
+              stroke-width="2.5"
+            />
+            <circle
+              v-if="me.flux.charge || me.flux.vent"
+              cx="40"
+              cy="40"
+              r="28"
+              pathLength="1"
+              :stroke-dasharray="(me.flux.charge || me.flux.heat) + ' 1'"
+              :stroke="me.flux.vent ? '#ff8b47' : gear.flux.color"
+              style="fill: none"
+              stroke-width="4"
             />
           </g>
           <circle :opacity="1 - zoomAmount" cx="40" cy="40" r="1.9" fill="white" stroke="none" />
@@ -1034,11 +1064,11 @@ onUnmounted(() => {
         </div>
         <div class="ride-gauge" :style="{ '--tint': rides[ride.kind].color }">
           Hull <i><b :style="{ width: (100 * ride.hull) / rides[ride.kind].hull + '%' }"></b></i>
-          {{ ride.locked ? 'Cooling' : 'Heat' }}
+          {{ ride.disabled ? 'EMP' : ride.locked ? 'Cooling' : 'Heat' }}
           <i
             ><b
               :style="{
-                width: ride.heat * 100 + '%',
+                width: (ride.disabled ? ride.disabled / flux.disableTime : ride.heat) * 100 + '%',
                 background: ride.locked ? '#ff5362' : '#ffaf58',
               }"
             ></b
@@ -1051,14 +1081,19 @@ onUnmounted(() => {
           </div>
         </div>
         <template v-if="ride.kind === 'plane'">
-          <div class="rocket-status" :class="{ ready: !ride.rocketCooldown && !ride.boost }">
+          <div
+            class="rocket-status"
+            :class="{ ready: !ride.disabled && !ride.rocketCooldown && !ride.boost }"
+          >
             <Rocket /> {{ touch ? 'Rocket' : 'Right click · Rocket' }}
             <strong>{{
-              ride.rocketCooldown
-                ? (Math.ceil(ride.rocketCooldown * 10) / 10).toFixed(1) + 's'
-                : ride.boost
-                  ? 'Release boost'
-                  : 'Ready'
+              ride.disabled
+                ? 'Disabled'
+                : ride.rocketCooldown
+                  ? (Math.ceil(ride.rocketCooldown * 10) / 10).toFixed(1) + 's'
+                  : ride.boost
+                    ? 'Release boost'
+                    : 'Ready'
             }}</strong>
           </div>
           <div class="ride-heading">
@@ -1101,6 +1136,10 @@ onUnmounted(() => {
               v-if="active.kind === 'pulse'"
               fill-rule="evenodd"
               d="M2 12h11l6-6h24l4-4h14l4 4h11l6 3h12v17H77l-10-6H53l-5 10H37l3-11H20l-5-3H2zM24 10v2h11v-2zM49 10v2h23v-2z"
+            />
+            <path
+              v-else-if="active.kind === 'flux'"
+              d="M15 10Q38 -5 60 6L74 17 64 21 68 31H52L46 20 24 19 18 15 43 14 38 10Z"
             />
             <path v-else-if="active.kind === 'pistol'" d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z" />
             <path
@@ -1148,6 +1187,18 @@ onUnmounted(() => {
           {{ me.bombs[me.bomb] }}<small v-if="!touch">H · Switch</small>
         </div>
       </section>
+      <div
+        v-if="
+          !ride &&
+          active.kind === 'flux' &&
+          !me.reload &&
+          active.ammo &&
+          (me.flux.vent || me.flux.charge === 1)
+        "
+        class="reload"
+      >
+        {{ me.flux.vent ? 'Venting…' : 'Release to fire' }}
+      </div>
       <div v-if="!ride && (me.reload || (!active.ammo && !active.reserve))" class="reload">
         {{ me.reload ? 'Reloading…' : 'Empty · Swap gear' }}
       </div>
@@ -1220,7 +1271,7 @@ onUnmounted(() => {
           v-if="ride?.kind === 'plane'"
           class="action strike launch"
           aria-label="Launch rocket"
-          :disabled="!!ride.rocketCooldown || ride.boost"
+          :disabled="!!ride.disabled || !!ride.rocketCooldown || ride.boost"
           @click="tap('Rocket')"
         >
           <Rocket />

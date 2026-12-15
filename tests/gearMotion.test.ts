@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { fluxPreview } from '../src/fluxPistol'
 import { equipmentModel } from '../src/arsenal'
 import { bash, gear, type Weapon } from '../src/equipment'
 import { bashMotion, pipMotion, pipPreview, pipSeat } from '../src/gearMotion'
@@ -70,5 +71,28 @@ it('drains each Starbloom petal in thirds and grows the fan back in sequence', (
   expect(height(6)).toBeCloseTo(full)
   update(0, 0, 0, 0)
   expect(height(0)).toBeLessThan(0.03)
+  dispose(model)
+})
+
+it('opens both Flux fins during the vent and closes them after cooling', () => {
+  const { model, update } = equipmentModel('flux')
+  const pose = (t: number) => {
+    const { age, ammo, cell } = fluxPreview(t)
+    update(ammo, t, 0, 0, age, 0, cell)
+    return {
+      core: model.getObjectByName('Flux core')!.scale.x,
+      gap:
+        model.getObjectByName('Flux fin 1')!.position.x -
+        model.getObjectByName('Flux fin -1')!.position.x,
+    }
+  }
+  const idle = pose(0)
+  const ready = pose(3)
+  expect(ready.core).toBeGreaterThan(idle.core * 3)
+  expect(ready.gap).toBeGreaterThan(idle.gap)
+  const vent = pose(3.9)
+  expect(vent.core).toBeLessThan(ready.core)
+  expect(vent.gap).toBeGreaterThan(ready.gap)
+  expect(pose(5).gap).toBeCloseTo(idle.gap)
   dispose(model)
 })

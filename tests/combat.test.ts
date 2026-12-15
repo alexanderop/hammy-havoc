@@ -558,29 +558,29 @@ describe('announcer chains', () => {
   })
 })
 
+it.each(['bloom', 'flux'] as const)('puts a pair of shared %s pickups on every arena', (kind) => {
+  for (const map of [0, 1, 2, 3, 4]) {
+    const game = new Game({
+      map,
+      players: 4,
+      mode: 0,
+      level: 1,
+      skin: 0,
+      name: 'Pip',
+      online: true,
+      room: 'BLOOM',
+    })
+    const pads = game.state.pads.filter((d) => d.kind === kind)
+    expect(pads).toHaveLength(2)
+    const p = game.state.players[0]
+    p.p = { ...pads[0].p }
+    game.inputs[0].take = true
+    game.step(1 / 60)
+    expect(p.slots[p.slot]).toEqual(equip(kind))
+    expect(pads[0].wait).toBeGreaterThan(15)
+  }
+})
 describe('Starbloom', () => {
-  it('puts a pair of shared pink pickups on every arena', () => {
-    for (const map of [0, 1, 2, 3, 4]) {
-      const game = new Game({
-        map,
-        players: 4,
-        mode: 0,
-        level: 1,
-        skin: 0,
-        name: 'Pip',
-        online: true,
-        room: 'BLOOM',
-      })
-      const pads = game.state.pads.filter((d) => d.kind === 'bloom')
-      expect(pads).toHaveLength(2)
-      const p = game.state.players[0]
-      p.p = { ...pads[0].p }
-      game.inputs[0].take = true
-      game.step(1 / 60)
-      expect(p.slots[p.slot]).toEqual(equip('bloom'))
-      expect(pads[0].wait).toBeGreaterThan(15)
-    }
-  })
   it('curves in flight toward a moving pilot and follows them after impact', () => {
     const { game, a, b, i, tick } = duel('bloom', 16)
     i.fire = true
@@ -676,5 +676,131 @@ describe('Starbloom', () => {
     expect(a.slots[0]).toEqual({ kind: 'bloom', ammo: 21, reserve: 42 })
     expect(game.shots.some((s) => s.crystals)).toBe(false)
     expect(b.shield).toBe(90)
+  })
+})
+
+describe('Flux Pistol', () => {
+  it('fires quick taps on release, including a press and release between server ticks', () => {
+    const { game, a, b, i, tick } = duel('flux', 8)
+    i.fire = true
+    tick(6)
+    expect(game.shots).toHaveLength(0)
+    i.fire = false
+    tick()
+    expect(game.state.orbs[0].seek).toBeUndefined()
+    expect(b.shield).toBe(90)
+    tick(16)
+    expect(b.shield).toBe(60)
+    for (let n = 0; n < 3; n++) {
+      i.fireTap = true
+      tick(16)
+    }
+    expect(b.shield).toBe(0)
+    expect(b.life).toBe(50)
+    expect(a.slots[0].ammo).toBe(16)
+  })
+  it('holds a full charge until release and curves toward a moving shield', () => {
+    const { game, a, b, i, tick } = duel('flux', 12)
+    i.fire = true
+    tick(95)
+    expect(a.flux.charge).toBe(1)
+    expect(a.slots[0].ammo).toBe(20)
+    expect(game.state.orbs).toHaveLength(0)
+    i.fire = false
+    tick()
+    expect(game.state.orbs[0]).toMatchObject({ kind: 'flux', charged: true, seek: b.id })
+    expect(a.slots[0].ammo).toBe(16)
+    b.p.x = 1.5
+    tick(36)
+    expect(b.shield).toBe(0)
+    expect(b.life).toBe(60)
+    expect(game.shots.at(-1)).toMatchObject({ charged: true, crack: true })
+    expect(game.state.orbs).toHaveLength(0)
+    i.fireTap = true
+    tick()
+    expect(a.slots[0].ammo).toBe(16)
+    tick(45)
+    expect(a.flux.vent).toBe(0)
+    i.fireTap = true
+    tick()
+    expect(a.slots[0].ammo).toBe(15)
+  })
+  it('lets the Ranger switch to a follow-up during venting', () => {
+    const { a, b, i, tick } = duel('flux', 6)
+    b.shield = 4
+    i.fire = true
+    tick(51)
+    i.fire = false
+    tick()
+    i.swap = true
+    tick(16)
+    expect(a.flux.vent).toBeGreaterThan(0)
+    expect(b.shield).toBe(0)
+    expect(b.life).toBe(60)
+    i.fireTap = true
+    tick()
+    expect(b.life).toBe(37)
+  })
+  it.each(['swap', 'grenade', 'melee', 'reload'] as const)(
+    'cancels charging on %s without spending energy',
+    (action) => {
+      const { a, game, i, tick } = duel('flux', 8)
+      i.fire = true
+      tick(56)
+      i.fire = false
+      i[action] = true
+      tick(30)
+      expect(a.flux.charge).toBe(0)
+      expect(a.slots[0].ammo).toBe(20)
+      expect(game.shots.some((s) => s.kind === 'flux')).toBe(false)
+    },
+  )
+  it('vents after rapid taps and cannot overdraw a nearly empty cell', () => {
+    const { a, b, i, tick } = duel('flux', 8)
+    b.p.x = 9
+    for (let n = 0; n < 6; n++) {
+      i.fireTap = true
+      tick(10)
+    }
+    expect(a.flux.vent).toBeGreaterThan(0)
+    tick(80)
+    a.slots[0].ammo = 2
+    i.fire = true
+    tick(70)
+    expect(a.flux.charge).toBe(0)
+    expect(a.slots[0].ammo).toBe(1)
+  })
+  it('shatters at cover without draining a shield behind it', () => {
+    const { game, b, i, tick } = duel('flux', 10)
+    i.fire = true
+    tick(60)
+    i.fire = false
+    tick()
+    game.blocks = [wall]
+    tick(36)
+    expect(b.shield).toBe(90)
+    expect(game.state.orbs).toHaveLength(0)
+  })
+  it('briefly disables a Manta and restores both thrust and fire', () => {
+    const { game, b, i, tick } = duel('flux', 10)
+    const v = game.state.vehicles[1]
+    v.p = pt(0, 0, -10)
+    b.ride = 1
+    const driver = game.inputs[1]
+    i.fire = true
+    tick(60)
+    i.fire = false
+    tick(30)
+    expect(v.disabled).toBeGreaterThan(1)
+    const pos = { ...v.p }
+    driver.forward = 1
+    driver.fire = true
+    tick(30)
+    expect(v.p).toEqual(pos)
+    expect(v.heat).toBe(0)
+    tick(85)
+    expect(v.disabled).toBe(0)
+    expect(v.p.z).toBeLessThan(pos.z)
+    expect(v.heat).toBeGreaterThan(0)
   })
 })

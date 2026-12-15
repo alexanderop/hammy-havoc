@@ -9,7 +9,7 @@ import { basinLayout, basinHeight, type Terrain } from './basinLayout.ts'
 import { fullVitals } from './vitals.ts'
 import { arenaRadius, defaultPlayers } from './roster.ts'
 import { coast, basin, lookCount } from './catalog.ts'
-import { commands, equip, type Weapon, type Bomb, type Slot } from './equipment.ts'
+import { commands, coolFlux, equip, type Weapon, type Bomb, type Slot } from './equipment.ts'
 export type Point = { x: number; y: number; z: number }
 export type Block = {
   x: number
@@ -71,7 +71,8 @@ export type Pad = { kind: Weapon | 'refill'; p: Point; wait: number }
 export type Orb = {
   id: number
   owner: number
-  kind: Bomb | 'rocket' | 'bloom'
+  kind: Bomb | 'rocket' | 'bloom' | 'flux'
+  charged?: boolean
   seek?: number
   p: Point
   v: Point
@@ -81,6 +82,7 @@ export type Orb = {
 }
 export type Shot = {
   kind: Weapon | Bomb | 'melee'
+  charged?: boolean
   crystals?: number
   clash?: boolean
   crack?: boolean
@@ -303,6 +305,7 @@ export function pilot(
     score: 0,
     dead: 0,
     immune: 1.5,
+    flux: coolFlux(),
     cool: 0,
     triggerDown: false,
     bufferedFire: 0,

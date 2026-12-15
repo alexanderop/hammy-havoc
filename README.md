@@ -11,7 +11,7 @@ The GitHub Pages edition includes all five arenas with bots, the campaign and th
 Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
 - Cycle Ranger colors with the arrows or click the portrait to open the Locker. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
-- Open **Locker → Gear** to inspect all seven models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
+- Open **Locker → Gear** to inspect all eight models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
 - Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
 - Keep **Space** or the touch **Fly** button held after takeoff for up to 1.5 seconds of jetpack thrust. Tap just before landing to jump again or just after stepping off a ledge to catch yourself. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
@@ -155,7 +155,9 @@ You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one stic
 | C | Strike with the equipped weapon, even when empty |
 | Left click or F | Fire, or lunge with the sword |
 
-The **Pip Pistol** fires once per tap. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All seven weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+The **Pip Pistol** fires once per tap. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All eight weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+
+Pick up the lime **Flux Pistol** with **E**. Tap fire for a quick bolt or hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **Q** to follow up while the pistol cools. **R** refills the cell.
 
 Look for the pink **Starbloom** pads on the flanks, near the bases in Sunspire Basin or in the ship’s Cryo Bay. Press **E** to pick one up. When the seven brackets turn orange, hold fire. Each crystal curves toward the opponent you aimed at. Pink diamonds show how many are stuck. Land seven within 1.15 seconds for a burst that can knock out a fully shielded Ranger. A late dash or a turn behind cover can break tracking. Each petal on the model holds three shots. Press **R** to grow them back.
 

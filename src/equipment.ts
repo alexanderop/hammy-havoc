@@ -53,6 +53,15 @@ export const gear = {
     reload: 1.42,
     zoom: 1.4,
   },
+  flux: {
+    name: 'Flux Pistol',
+    color: '#87ff54',
+    size: 20,
+    reserve: 40,
+    delay: 0.16,
+    reload: 1.26,
+    zoom: 1.45,
+  },
   sword: {
     name: 'Nova Sword',
     color: '#93ddff',
@@ -94,6 +103,18 @@ export const commands = () => ({
   changeBomb: false,
   rocket: false,
 })
+export const flux = {
+  chargeTime: 0.85,
+  cost: 4,
+  ventTime: 1.25,
+  disableTime: 1.8,
+  speed: 38,
+  chargedSpeed: 24,
+  range: 24,
+  flight: 1.28,
+} as const
+export const coolFlux = () => ({ charge: 0, heat: 0, vent: 0 })
+export type FluxState = ReturnType<typeof coolFlux>
 export const bloom = {
   range: 26,
   speed: 30,

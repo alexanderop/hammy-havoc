@@ -17,6 +17,8 @@ const profiles = {
   melee: [104, 0, 0.082, 0.32, 0.48],
   bloom: [385, 1830, 0.054, 0.21, 0.14],
   blossom: [84, 1050, 0.28, 0.91, 0.68],
+  flux: [285, 1330, 0.07, 0.31, 0.17],
+  discharge: [99, 625, 0.19, 0.58, 0.39],
   sword: [198, 764, 0.16, 0.43, 0.22],
   shield: [294, 2190, 0.078, 0.38, 0.68],
   hit: [440, 1270, 0.025, 0.098, 0.52],
@@ -38,6 +40,7 @@ export function renderCue(cue: Cue, rate: number) {
     cue === 'wraith' ||
     cue === 'titan' ||
     cue === 'rocket' ||
+    cue === 'discharge' ||
     cue === 'sword' ||
     cue === 'boost'
   const glass =

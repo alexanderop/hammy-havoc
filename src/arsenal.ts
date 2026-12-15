@@ -3,6 +3,7 @@ import { Prop, both, black, rubber, graphite, steel, alloy, ice, copper, orange 
 import { pip } from './pip'
 import { pulse } from './pulse'
 import { firefly } from './firefly'
+import { fluxPistol } from './fluxPistol'
 import { starbloom } from './starbloom'
 import { nova } from './nova'
 import type { Weapon } from './equipment'
@@ -366,6 +367,7 @@ function comet(s: Prop) {
 }
 
 const art = {
+  flux: fluxPistol,
   bloom: starbloom,
   rocket: firefly,
   pulse,
@@ -377,7 +379,14 @@ const art = {
 export function equipmentModel(kind: Weapon, hero = false) {
   const prop = new Prop(kind, hero)
   art[kind](prop)
-  if (kind !== 'bloom' && kind !== 'sword' && kind !== 'pistol' && kind !== 'rocket') cradle(prop)
+  if (
+    kind !== 'flux' &&
+    kind !== 'bloom' &&
+    kind !== 'sword' &&
+    kind !== 'pistol' &&
+    kind !== 'rocket'
+  )
+    cradle(prop)
   return prop.build()
 }
 

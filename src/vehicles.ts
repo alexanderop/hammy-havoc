@@ -38,6 +38,7 @@ function parked(kind: Ride, home: Point, face: number) {
     steer: 0,
     braking: false,
     port: 1,
+    disabled: 0,
     heat: 0,
     rocketCooldown: 0,
     locked: false,
@@ -188,7 +189,7 @@ export function hurtVehicle(state: State, blocks: Block[], v: Vehicle, amount: n
   v.wait = 10
 }
 export function canShoot(p: Pilot, v: Vehicle) {
-  return p.seat === 'gunner' || v.kind !== 'buggy'
+  return !v.disabled && (p.seat === 'gunner' || v.kind !== 'buggy')
 }
 function board(p: Pilot, index: number, seat: Seat) {
   p.jumpGrace = p.jumpBuffer = p.jumpTime = 0
@@ -196,6 +197,7 @@ function board(p: Pilot, index: number, seat: Seat) {
   p.ride = index
   p.seat = seat
   p.jet = p.zoom = p.first = p.triggerDown = false
+  p.flux.charge = 0
   p.nova = undefined
   p.meleeTime = p.reload = p.swapTime = p.bufferedFire = p.dash = p.immune = 0
 }
@@ -389,7 +391,8 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
       return
     }
     const driver = crew(state, index, 'driver')
-    const input = driver && inputs[driver.id]
+    v.disabled = Math.max(0, v.disabled - dt)
+    const input = driver && !v.disabled ? inputs[driver.id] : undefined
     const flying = v.kind === 'plane'
     const hover = v.kind !== 'buggy'
     v.heat = Math.max(0, v.heat - (v.locked ? 0.48 : 0.22) * dt)

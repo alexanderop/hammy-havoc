@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Plating } from './plating'
 import { Shapes } from './shapes'
 import { paint, texture } from './surface'
-import { gear, type Weapon } from './equipment'
+import { gear, type FluxState, type Weapon } from './equipment'
 import { hardSurface } from './finish'
 
 export const black = '#0d1218',
@@ -23,6 +23,7 @@ type PropMotion = (
   ammo: number,
   shotAge: number,
   swapTime: number,
+  cell?: FluxState,
 ) => void
 
 export class Prop extends Plating {
@@ -166,9 +167,10 @@ export class Prop extends Plating {
         reload: number,
         age = Infinity,
         swapTime = 0,
+        cell?: FluxState,
       ) => {
         this.display?.(ammo)
-        this.animate?.(time, kick, reload, ammo, age, swapTime)
+        this.animate?.(time, kick, reload, ammo, age, swapTime, cell)
       },
     }
   }

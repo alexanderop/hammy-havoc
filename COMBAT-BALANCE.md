@@ -26,6 +26,8 @@ The [duel tests](tests/combat.test.ts) run the shared simulation at 60 Hz. Both 
 | Nova Sword, connected | 1 | 1 | First hit |
 | Quick melee | 2 | 2 | 0.83 s |
 
+Flux taps take 30 shield or 10 health. Any remaining shield absorbs the whole hit. A charged bolt strips the shield, or takes 18 health if the target has no shield. Charging takes 0.85 seconds. The 1.25-second vent after firing a full charge continues during a weapon swap. A charged hit disables a vehicle for 1.8 seconds.
+
 Starbloom fires every six simulation ticks. Its crystals travel at 30 arena units per second and can acquire a target within 26 units. Each hit deals seven damage. Seven crystals attached to the same target within 1.15 seconds add 110 damage and consume the cluster. The final hit earns the knockout. Other players can contribute to the cluster. Vehicles and scenery cannot store crystals.
 
 The Nova Sword takes 0.20 seconds from press to contact. Its approach covers up to 3.85 arena units, with the same wall collisions as running. It checks reach again at contact. Two opposing swings in the final 0.09 seconds before contact clash without applying damage or spending charges. A miss or clash still incurs the normal cooldown.

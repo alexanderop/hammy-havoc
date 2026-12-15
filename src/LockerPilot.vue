@@ -15,6 +15,7 @@ import RangerBadge from './RangerBadge.vue'
 import { hamster } from './hamster'
 import { Motion, animate } from './motion'
 import { dispose } from './sculpt'
+import { fluxPreview, ventLift } from './fluxPistol'
 import { pipMotion, pipPreview } from './gearMotion'
 import { fireflyMotion, fireflyPreview } from './fireflyMotion'
 import { equipmentModel } from './arsenal'
@@ -53,7 +54,7 @@ function refreshPreview() {
   const size = bounds.getSize(new T.Vector3())
   object.position.copy(bounds.getCenter(new T.Vector3())).negate()
   preview.add(object)
-  const extent = kind === 'sword' ? 1.93 : kind === 'pistol' ? 2.21 : 2.68
+  const extent = kind === 'sword' ? 1.93 : kind === 'pistol' || kind === 'flux' ? 2.21 : 2.68
   preview.scale.setScalar(extent / Math.max(size.z, size.y))
 }
 watch([current, inspecting], refreshPreview)
@@ -131,6 +132,11 @@ function draw(now: number) {
       preview.rotation.y += 0.67 * Math.sin(t * 1.72)
       preview.rotation.z += 0.14 * Math.sin(t * 2.15)
       equipment.update(gear.sword.size, t, glint, 0, Infinity, draw)
+    } else if (current.value === 'flux') {
+      const { ammo, age, cell } = fluxPreview(t)
+      preview.rotation.z += 0.18 * Math.max(0, 1 - age / 0.18)
+      preview.rotation.x -= 0.48 * ventLift(cell.vent)
+      equipment.update(ammo, t, 0, 0, age, 0, cell)
     } else if (current.value === 'bloom') {
       const cycle = still ? 0 : t % 5.3
       const { size, delay, reload } = gear.bloom

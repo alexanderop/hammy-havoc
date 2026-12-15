@@ -1,3 +1,4 @@
+import { fluxBolt, ventLift } from './fluxPistol'
 import { CrystalField } from './starbloom'
 import { details } from './valleyDetails'
 import { skyEvents } from './skyEvents'
@@ -72,6 +73,15 @@ const poses: Record<Weapon, Pose> = {
     turn: 0.231,
     roll: 0.022,
     palm: [-0.249, -0.266, -0.71],
+  },
+  flux: {
+    x: 0.132,
+    y: -0.113,
+    z: -0.385,
+    tilt: 0.055,
+    turn: 0.242,
+    roll: 0.08,
+    palm: [-0.108, -0.21, 0.013],
   },
   bloom: {
     x: 0.181,
@@ -193,6 +203,7 @@ export class View {
   padLabels: { name: string; x: number; y: number; color: string }[] = []
   private previousMelee = 0
   private lastNovaAge = Infinity
+  private fluxStage = 0
   private lastGear?: Weapon
   private bashHit = false
   constructor(
@@ -279,6 +290,7 @@ export class View {
       sniper: 1.55,
       shotgun: 1.35,
       pistol: 0.89,
+      flux: shot.charged ? 1.26 : 0.48,
       bloom: 0.28,
       pulse: 0.56,
       sword: 0,
@@ -412,6 +424,12 @@ export class View {
       }
       if (me.nova && me.nova.age < this.lastNovaAge) sound('boost', 0.32, 0.25, 1.33)
     }
+    const stage = active === 'flux' && !ride && !me.dead ? Math.floor(me.flux.charge * 6) : 0
+    if (stage > this.fluxStage) {
+      tone(220 + stage * 80, 0.16, 360 + stage * 80, 0.034, 'triangle')
+      if (stage === 6) sound('shield', 0.28, 0.14, 1.53)
+    }
+    this.fluxStage = stage
     this.lastGear = active
     this.lastNovaAge = me.nova?.age ?? Infinity
     const sprint = deck?.sprint ?? 0
@@ -502,8 +520,9 @@ export class View {
       reload,
       shotAge,
       me.swapTime,
+      me.flux,
     )
-    const pistol = active === 'pistol',
+    const pistol = active === 'pistol' || active === 'flux',
       sword = active === 'sword'
     const pose = poses[active],
       portrait = Math.max(0, 1 - this.lens.aspect)
@@ -603,6 +622,18 @@ export class View {
         recoil * this.roll * 1.6 -
         0.23 * impact,
     )
+    if (active === 'flux') {
+      const lift = ventLift(me.flux.vent)
+      const hum = me.flux.charge
+      // Keep the growing core outside the sight, including portrait zoom.
+      fp.position.y += 0.018 * lift - hum * (0.008 + 0.038 * portrait + 0.021 * zoom)
+      fp.position.x += 0.028 * lift + hum * (0.057 * portrait + 0.032 * zoom)
+      fp.rotation.x += 0.19 * lift + 0.006 * hum * Math.sin(time * 47)
+      fp.rotation.z -= 0.36 * lift + 0.085 * hum
+      this.support.position.x -= 0.49 * lift
+      this.support.position.y -= 0.078 * lift
+      this.support.rotation.z += 0.9 * lift
+    }
     if (active === 'bloom') {
       const snap = Math.max(0, 1 - shotAge / 0.125)
       fp.position.y += 0.079 * cant + 0.003 * snap
@@ -838,11 +869,18 @@ export class View {
       if (orb.kind === 'bloom') continue
       let mesh = this.orbs.get(orb.id)
       if (!mesh) {
-        mesh = orb.kind === 'rocket' ? cometTrail(orb.v) : orbModel(orb.kind === 'jelly')
+        mesh =
+          orb.kind === 'flux'
+            ? fluxBolt(!!orb.charged)
+            : orb.kind === 'rocket'
+              ? cometTrail(orb.v)
+              : orbModel(orb.kind === 'jelly')
         this.scene.add(mesh.group)
         this.orbs.set(orb.id, mesh)
-        if (orb.owner === this.id && orb.kind !== 'rocket') tone(250, 0.19, 620)
+        if (orb.owner === this.id && (orb.kind === 'pop' || orb.kind === 'jelly'))
+          tone(250, 0.19, 620)
       }
+      if (orb.kind === 'flux') mesh.group.visible = this.lens.position.distanceTo(vec(orb.p)) > 0.85
       mesh.group.position.copy(vec(orb.p))
       mesh.update(orb.time, orb.attached !== -1)
     }

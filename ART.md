@@ -53,6 +53,12 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
 
+### Flux Pistol
+
+The [Plasma Pistol showcase](https://www.youtube.com/watch?v=hBXhaN1KrfI&t=719s) shows the difference between taps, the expanding green charge and the hand pulling away as the pistol vents. The [Flux Pistol](src/fluxPistol.ts) uses its own split cobalt fins, orbiting light and bronze heat gauge. Its preview cycles through taps, charging and cooling in **Locker → Gear**.
+
+[Halo’s shield guide](https://support.halowaypoint.com/hc/en-us/articles/24284987877524-Shields-in-Halo-Infinite) and [Banished Honor update](https://support.halowaypoint.com/hc/en-us/articles/25897330878868-Halo-Infinite-Banished-Honor-Update-Patch-Notes) informed the shield damage and vehicle shutdown. The timing and energy costs are tuned for Hammy Havoc.
+
 ### Starbloom
 
 [Starbloom](src/starbloom.ts) carries seven faceted pink petals in a staggered fan above a jade and ivory shell. Each petal sinks in three stages and regrows in a wave. The Locker shows the cycle, and the same animation responds to live ammo and reload progress in a match.

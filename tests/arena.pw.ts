@@ -294,7 +294,7 @@ test('the cove opens in first person and remembers a camera change', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('the Locker rotates all seven gear designs and returns to the pilot', async ({ page }) => {
+test('the Locker rotates all eight gear designs and returns to the pilot', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
@@ -310,6 +310,7 @@ test('the Locker rotates all seven gear designs and returns to the pilot', async
     'Comet Sniper',
     'Firefly Launcher',
     'Starbloom',
+    'Flux Pistol',
     'Nova Sword',
   ]) {
     await expect(page.getByText(name, { exact: true })).toBeVisible()

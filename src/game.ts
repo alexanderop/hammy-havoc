@@ -260,6 +260,8 @@ export class Game {
               return foe.dist > 7 ? 5 : 0
             case 'bloom':
               return foe.dist < 24 ? 4 : 1
+            case 'flux':
+              return foe.dist < 23 && this.state.players[foe.id].shield && !p.flux.vent ? 4 : 1
             case 'sword':
               return foe.dist < 5 ? 6 : 1
             case 'shotgun':

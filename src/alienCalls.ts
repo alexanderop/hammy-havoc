@@ -74,7 +74,7 @@ export class AlienCalls {
         if (a.intent === 'panic') leaderLost ? offer(10, 's6', 's7', 's10') : offer(8, 's7', 's11')
         if (
           a.intent === 'evade' &&
-          s.orbs.some((o) => o.kind !== 'bloom' && len(sub(a.p, o.p)) < 6)
+          s.orbs.some((o) => o.kind !== 'bloom' && o.kind !== 'flux' && len(sub(a.p, o.p)) < 6)
         )
           offer(11, 's4', 's5')
         if (a.sinceHit < 0.32) offer(7, 's2', 's3')

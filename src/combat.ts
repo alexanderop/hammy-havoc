@@ -9,7 +9,7 @@ import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
 import { arenaRadius } from './roster.ts'
 import { coast, basin } from './catalog.ts'
-import { bash, bloom, gear, equip, type Slot } from './equipment.ts'
+import { bash, bloom, coolFlux, flux, gear, equip, type Slot } from './equipment.ts'
 import {
   aim,
   pilotCenterHeight,
@@ -49,13 +49,13 @@ function cast(
   chomp?: Chomp,
 ) {
   const kind = p.slots[p.slot].kind
-  const tracking = kind === 'bloom' && p.ride < 0
+  const tracking = (kind === 'bloom' || kind === 'flux') && p.ride < 0
   let distance = trace(
     source,
     v,
     blocks,
     tracking
-      ? bloom.range + len(sub(source, focus))
+      ? (kind === 'flux' ? flux.range : bloom.range) + len(sub(source, focus))
       : kind === 'shotgun' && p.ride < 0
         ? 13
         : kind === 'sniper' && p.ride < 0 && blocks.basinRadius
@@ -152,6 +152,7 @@ export function makePads(blocks: Block[], map: number, radius: number) {
   if (map === ship) {
     pad('shotgun', -2.95, 83)
     pad('refill', -4.5, 56)
+    pad('flux', -5.7, 43)
     pad('bloom', 5.6, 48)
     pad('sword', 1.5, 35)
     pad('rocket', 8, 24)
@@ -169,6 +170,7 @@ export function makePads(blocks: Block[], map: number, radius: number) {
   pad('sword', 0, 0)
   for (const sign of [-1, 1]) {
     if (map === basin) {
+      pad('flux', -14 * sign, (basinDepth(radius) - 33) * sign)
       pad('bloom', 18 * sign, (basinDepth(radius) - 21) * sign)
       pad('sniper', -9 * sign, (basinDepth(radius) - 18) * sign)
       pad('rocket', 3.1 * sign, (basinDepth(radius) - 26) * sign)
@@ -178,6 +180,7 @@ export function makePads(blocks: Block[], map: number, radius: number) {
       continue
     }
     pad('shotgun', (map === coast ? 10 : 2.4) * sign, (map === coast ? 19 : 17.8) * sign)
+    pad('flux', 2 * sign, 11 * sign)
     pad('bloom', -12 * sign, 20 * sign)
     pad('sniper', -10 * sign, 13 * sign)
     pad('rocket', 0, (radius === 36 ? 19 : radius - 13) * sign)
@@ -216,6 +219,7 @@ export class Combat {
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     if (q.life > 0) return
+    q.flux.charge = 0
     q.nova = undefined
     q.dead = 2.7
     q.ride = -1
@@ -252,6 +256,7 @@ export class Combat {
     } else {
       const duplicate = p.slots.findIndex((s) => s.kind === pad.kind)
       if (duplicate >= 0) p.slot = duplicate
+      if (pad.kind === 'flux') p.flux = coolFlux()
       p.slots[p.slot] = equip(pad.kind)
       p.swapTime = 0.28
       p.reload = 0
@@ -261,6 +266,8 @@ export class Combat {
   }
   act(p: Pilot, i: Input, dt: number, blocks: Block[]) {
     const previousMelee = p.meleeTime
+    const interrupted = i.swap || i.take || i.reload || i.melee || i.grenade
+    if (interrupted || p.slots[p.slot].kind !== 'flux') p.flux.charge = 0
     for (const key of ['reload', 'swapTime', 'meleeTime', 'throwTime'] as const) {
       if (!p[key]) continue
       p[key] = Math.max(0, p[key] - dt)
@@ -281,8 +288,7 @@ export class Combat {
     // Pip press is consumed only when the simulation accepts its shot.
     if (!i.fire || i.fireTap) p.triggerDown = false
     if (p.slots[p.slot].kind !== 'pistol') p.triggerDown = i.fire
-    if (i.swap || i.take || i.reload || i.melee || i.grenade || p.reload || p.swapTime)
-      p.bufferedFire = 0
+    if (interrupted || p.reload || p.swapTime) p.bufferedFire = 0
     p.first = i.first
     if (p.nova) {
       const swing = p.nova
@@ -323,6 +329,20 @@ export class Combat {
     } else if (!p.swapTime && !p.reload) {
       if (i.reload || !s.ammo) reload(p, s)
       if (p.reload) p.zoom = false
+      if (s.kind === 'flux') {
+        const cell = p.flux
+        if (interrupted || p.reload || cell.vent || p.cool || !s.ammo) return
+        // A short tap can arrive entirely between server ticks. Longer
+        // presses spend energy only on release, so a swap cancels cleanly.
+        const full = cell.charge >= 1 && s.ammo >= flux.cost
+        if (i.fire && s.ammo >= flux.cost && !(p.bot && full)) {
+          cell.charge = Math.min(1, cell.charge + dt / flux.chargeTime + 1e-10)
+        } else if (cell.charge || tapped || p.bufferedFire || (p.bot && i.fire)) {
+          this.fire(p, blocks, full)
+        }
+        p.bufferedFire = 0
+        return
+      }
       const fire = s.kind === 'pistol' && !p.bot ? tapped : i.fire
       if ((fire || p.bufferedFire) && !p.cool && !p.reload && s.ammo) {
         p.bufferedFire = 0
@@ -466,7 +486,7 @@ export class Combat {
     })
     this.shots.push({ kind: 'rocket', start, end: start, id: p.id, hit: -1, ko: false })
   }
-  fire(p: Pilot, blocks: Block[]) {
+  fire(p: Pilot, blocks: Block[], charged = false) {
     const s = p.slots[p.slot],
       kind = s.kind
     if (!s.ammo) return
@@ -481,19 +501,25 @@ export class Combat {
       p.zoom = false
       return
     }
-    s.ammo--
+    if (kind === 'flux') {
+      const cell = p.flux
+      cell.charge = 0
+      cell.heat = charged ? 1 : Math.min(1, cell.heat + 0.22)
+      if (cell.heat >= 1) cell.vent = flux.ventTime
+    }
+    s.ammo -= charged ? flux.cost : 1
     const { eye, dir, focus } = camera(p, blocks)
     const side = aim(p.yaw + Math.PI / 2, 0),
       up = aim(p.yaw, p.pitch + Math.PI / 2)
     // Spread originates at the pilot even when the reticle is behind their shoulder.
     const source = originFor(p, eye, focus, dir)
     const start = add(add(add(focus, side, 0.53), up, -0.36), dir, 0.75)
-    if (kind === 'bloom') {
+    if (kind === 'bloom' || kind === 'flux') {
       const lock = cast(p, this.state.players, blocks, source, focus, dir, this.state.chomp)
-      const seek = lock.dinosaur ? -2 : lock.hit?.id
+      const seek = kind === 'flux' && !charged ? undefined : lock.dinosaur ? -2 : lock.hit?.id
       const origin = p.bot ? source : focus
       const goal = lock.hit ? center(lock.hit) : add(source, dir, lock.distance)
-      const fan = seek === undefined ? 0 : s.ammo % 2 ? 0.19 : -0.19
+      const fan = kind === 'flux' || seek === undefined ? 0 : s.ammo % 2 ? 0.19 : -0.19
       const flight = unit(add(add(unit(sub(goal, origin)), side, fan), up, Math.abs(fan) * 0.45))
       this.state.orbs.push({
         id: this.nextId++,
@@ -501,11 +527,24 @@ export class Combat {
         owner: p.id,
         seek,
         p: origin,
-        v: add(pt(), flight, bloom.speed),
-        time: bloom.flight,
+        charged: charged || undefined,
+        v: add(
+          pt(),
+          flight,
+          kind === 'bloom' ? bloom.speed : charged ? flux.chargedSpeed : flux.speed,
+        ),
+        time: kind === 'flux' ? flux.flight : bloom.flight,
         attached: -1,
       })
-      this.shots.push({ kind, start, end: start, id: p.id, hit: -1, ko: false })
+      this.shots.push({
+        kind,
+        charged: charged || undefined,
+        start,
+        end: start,
+        id: p.id,
+        hit: -1,
+        ko: false,
+      })
       return
     }
     if (kind === 'rocket') {
@@ -639,7 +678,10 @@ export class Combat {
       }
     }
   }
-  private shard(o: Orb, dt: number, blocks: Block[]) {
+  private bolt(o: Orb, dt: number, blocks: Block[]) {
+    const plasma = o.kind === 'flux'
+    const impact = plasma ? (o.charged ? 52 : 12) : bloom.impact
+    const speed = len(o.v)
     const { players, chomp, vehicles, valley, orbs } = this.state
     const owner = players[o.owner]
     const eligible = (q: Pilot) =>
@@ -664,26 +706,28 @@ export class Combat {
       const target = position(o.seek)
       const toward = target && unit(sub(target, o.p))
       if (target && toward && dot(dir, toward) > 0.45 && clear(o.p, target, blocks)) {
-        dir = unit(add(dir, sub(toward, dir), Math.min(1, dt * 11)))
-        o.v = add(pt(), dir, bloom.speed)
+        dir = unit(add(dir, sub(toward, dir), Math.min(1, dt * (plasma ? 6 : 11))))
+        o.v = add(pt(), dir, speed)
       } else o.seek = undefined
     }
-    const distance = dt * bloom.speed
+    const distance = dt * speed
     const wall = trace(o.p, dir, blocks, distance, 0.035)
     const reach = chomp && !chomp.wait ? chompRay(chomp, o.p, dir, wall) : wall
     o.p = add(o.p, dir, reach)
     // The dinosaur has no roster slot. -1 stays reserved for free flight.
     let target = -1
     if (reach < wall) target = -2
-    else if (wall < distance) this.relayHit(o.p, bloom.impact, 0.05)
+    else if (wall < distance) this.relayHit(o.p, impact, 0.05)
     else {
       const hull = vehicles.find(
         (v, i) =>
           !v.wait && !this.friendlyRide(owner, i) && len(sub(add(v.p, pt(0, 1)), o.p)) < 1.55,
       )
       const craft = valley?.wave.find((v) => v.hp && len(sub(v.p, o.p)) < 2.6)
-      if (hull) hurtVehicle(this.state, blocks, hull, bloom.impact)
-      else if (craft) tagSaucer(this.state, owner, craft, bloom.impact)
+      if (hull) {
+        if (o.charged) hull.disabled = flux.disableTime
+        hurtVehicle(this.state, blocks, hull, impact)
+      } else if (craft) tagSaucer(this.state, owner, craft, impact)
       else {
         const q = players.find(
           (q) =>
@@ -696,7 +740,8 @@ export class Combat {
       }
     }
     const shot: Shot = {
-      kind: 'bloom',
+      kind: plasma ? 'flux' : 'bloom',
+      charged: o.charged,
       id: o.owner,
       extra: true,
       hit: -1,
@@ -707,6 +752,23 @@ export class Combat {
     this.shots.push(shot)
     if (target === -1) {
       o.time = 0
+      return
+    }
+    if (plasma) {
+      o.time = 0
+      if (target === -2) hurtChomp(this.state, owner, impact, shot)
+      else {
+        const q = players[target]
+        // A shield absorbs the whole bolt, even with one point left.
+        const damage = q.shield
+          ? o.charged
+            ? q.shield
+            : Math.min(q.shield, 30)
+          : o.charged
+            ? 18
+            : 10
+        this.damage(owner, q, damage, shot)
+      }
       return
     }
     o.attached = target
@@ -805,10 +867,17 @@ export class Combat {
     }
   }
   tick(dt: number, blocks: Block[]) {
+    // Heat dissipates while the sidearm is stowed or its user is driving.
+    for (const { flux: cell } of this.state.players) {
+      if (cell.vent) {
+        cell.vent = Math.max(0, cell.vent - dt)
+        cell.heat = cell.vent / flux.ventTime
+      } else cell.heat = Math.max(0, cell.heat - dt * 0.28)
+    }
     for (const pad of this.state.pads) pad.wait = Math.max(0, pad.wait - dt)
     for (const o of this.state.orbs) {
-      if (o.kind === 'bloom') {
-        this.shard(o, dt, blocks)
+      if (o.kind === 'bloom' || o.kind === 'flux') {
+        this.bolt(o, dt, blocks)
         continue
       }
       if (o.kind === 'rocket') this.rocket(o, dt, blocks)
