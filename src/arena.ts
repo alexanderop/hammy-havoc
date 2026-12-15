@@ -7,7 +7,7 @@ import type { Species } from './encounters.ts'
 import { basinLayout, basinHeight, type Terrain } from './basinLayout.ts'
 import { fullVitals } from './vitals.ts'
 import { arenaRadius, defaultPlayers } from './roster.ts'
-import { coast, basin } from './catalog.ts'
+import { coast, basin, lookCount } from './catalog.ts'
 import { commands, equip, type Weapon, type Bomb, type Slot } from './equipment.ts'
 export type Point = { x: number; y: number; z: number }
 export type Block = {
@@ -278,7 +278,7 @@ export function pilot(
   const [x, z] = spawnPoints(radius, depth)[id]
   return {
     id,
-    skin,
+    skin: Number.isInteger(skin) && skin >= 0 && skin < lookCount ? skin : 0,
     name,
     bot,
     p: pt(x, 0, z),

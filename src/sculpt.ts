@@ -3,12 +3,7 @@ import { Shapes } from './shapes'
 
 export type XYZ = [number, number, number]
 export const ink = '#392032',
-  gold = '#ffad29',
-  navy = '#252440',
-  biscuit = '#ef9f51',
-  cream = '#fff1ce'
-export const colors = ['#ff3427', '#38d5a8', '#8446d8', '#ff709d', '#327dfa']
-export const wine = ['#ae1427', '#087f79', '#461874', '#bc365b', '#233994']
+  navy = '#252440'
 
 // Studio key, cool bounce, warm rim and a narrow ink edge in view space.
 // Character colours stay readable on the sunlit arenas and the night map.

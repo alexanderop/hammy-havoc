@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pilot } from '../src/game'
-import { rangerSuit } from '../src/catalog'
+import { armorColor, helmets, lookCount, paints, rangerLook } from '../src/catalog'
 import { hamster } from '../src/hamster'
 import { animate, Motion } from '../src/motion'
 import { dispose } from '../src/sculpt'
@@ -13,19 +13,40 @@ describe('Reef Ranger', () => {
       map: 3,
       mode: 0,
       level: 1,
-      skin: rangerSuit,
+      skin: rangerLook(7, 5),
       room: '',
       online: true,
     })
-    expect(game.state.players.every((p) => p.skin === rangerSuit)).toBe(true)
-    joinPlayer(game.state, 1, 0, 'Crab')
-    expect(game.state.players[1].skin).toBe(0)
-    expect(game.state.players[0].skin).toBe(rangerSuit)
+    expect(game.state.players.map((p) => p.skin)).toEqual([57, 8, 9, 0, 1, 2, 3, 4])
+    const guest = rangerLook(4, 2)
+    joinPlayer(game.state, 1, guest, 'Guest')
+    expect(game.state.players[1].skin).toBe(guest)
+    expect(game.state.players[0].skin).toBe(57)
+    game.state.players[1].dead = 0.01
+    game.step(1 / 60)
+    expect(game.state.players[1].dead).toBe(0)
+    expect(game.state.players[1].skin).toBe(guest)
+    for (const bad of [-1, lookCount, 1.5, NaN]) {
+      joinPlayer(game.state, 1, bad, 'Guest')
+      expect(game.state.players[1].skin).toBe(0)
+    }
+  })
+  it('keeps the Ranger rig for each helmet and applies the team paint only in team games', () => {
+    for (const [index, helmet] of helmets.entries()) {
+      const look = rangerLook(7, index)
+      expect(armorColor(look)).toBe(paints[7].hex)
+      expect(armorColor(look, 0)).toBe(paints[1].hex)
+      expect(armorColor(look, 1)).toBe(paints[2].hex)
+      const rig = hamster(look, 0.39, 1)
+      expect(rig.topper?.design ?? 'Classic').toBe(helmet)
+      expect(rig.sleeves).toHaveLength(2)
+      expect(rig.claws).toHaveLength(2)
+      dispose(rig.group)
+    }
   })
   it('plants both boots, tucks them in flight, and returns to a grounded stance', () => {
-    const rig = hamster(rangerSuit, 0.4)
-    if (!rig.armored) throw new Error('Expected the armored rig')
-    const p = pilot(0, rangerSuit, 'Scout', false)
+    const rig = hamster(0, 0.4)
+    const p = pilot(0, 0, 'Scout', false)
     const m = new Motion()
     let time = 0
     function step(n: number) {

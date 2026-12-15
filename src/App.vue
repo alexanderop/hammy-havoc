@@ -33,8 +33,13 @@ import {
   coast,
   basin,
   maps,
-  suits,
-  rangerSuit,
+  paints,
+  helmets,
+  paintIndex,
+  helmetIndex,
+  lookCount,
+  rangerLook,
+  lookName,
   difficulty,
   modes,
   invasionMode,
@@ -43,6 +48,7 @@ import {
   type Options,
   type Checkpoint,
 } from './catalog'
+import RangerBadge from './RangerBadge.vue'
 import CampaignIntro from './CampaignIntro.vue'
 import { teamRosterSize } from './flags'
 import { missions, rescueId } from './encounters'
@@ -79,7 +85,7 @@ const config = reactive<Options>({
   players: playerCount(Number(localStorage.matchPlayers)),
   mode: flags ? ctfMode : initialMode === 'invasion' ? invasionMode : 0,
   level: 1,
-  skin: saved('suit', suits.length - 1, rangerSuit),
+  skin: saved('rangerLook', lookCount - 1),
   name: (localStorage.nickname || 'Hammy').slice(0, 14),
   online: false,
   room: '',
@@ -116,15 +122,19 @@ const tabs = [
   { name: 'Locker', icon: Shirt },
   { name: 'Stats', icon: Trophy },
 ]
-const lockerOrder = [rangerSuit, ...suits.map((_, i) => i).filter((i) => i !== rangerSuit)]
-const title = computed(() => suits[config.skin])
+const color = computed(() => paintIndex(config.skin))
+const design = computed(() => helmetIndex(config.skin))
+const title = computed(() => lookName(config.skin))
+function cycleColor(step: number) {
+  config.skin = rangerLook((color.value + step + paints.length) % paints.length, design.value)
+}
 watch(
   () => config.skin,
-  (v) => (localStorage.suit = v),
+  (v) => (localStorage.rangerLook = v),
 )
 watch(sensitivity, (v) => (localStorage.sensitivity = v))
-function cycle(key: 'skin' | 'map' | 'level', i: number) {
-  const n = { skin: suits.length, map: maps.length, level: difficulty.length }[key]
+function cycle(key: 'map' | 'level', i: number) {
+  const n = { map: maps.length, level: difficulty.length }[key]
   config[key] = (config[key] + i + n) % n
 }
 function openJoin() {
@@ -391,26 +401,23 @@ async function fullscreen() {
         ><button aria-label="Settings" @click="overlay = 'Settings'"><Settings /></button>
       </div>
     </header>
-    <section class="hero" aria-label="Selected costume">
+    <section class="hero" aria-label="Reef Ranger preview">
       <div class="pad"><div></div></div>
       <LockerPilot v-if="page === 'Locker'" :name="title" :skin="config.skin" />
       <template v-else>
-        <LockerPilot v-if="config.skin === rangerSuit" idle :name="title" :skin="config.skin" />
-        <img
-          v-else
-          :key="config.skin"
-          :src="artRoot + config.skin + '.webp'"
-          :alt="title"
-          draggable="false"
-        />
+        <LockerPilot idle :name="title" :skin="config.skin" />
         <button class="inspect" aria-label="Preview animations in Locker" @click="page = 'Locker'">
           <span>Preview in 3D</span>
         </button>
       </template>
       <div class="skin-picker">
-        <button aria-label="Previous costume" @click="cycle('skin', -1)"><ChevronLeft /></button>
-        <button class="skin-name" @click="page = 'Locker'"><Shirt />{{ title }}</button>
-        <button aria-label="Next costume" @click="cycle('skin', 1)"><ChevronRight /></button>
+        <button aria-label="Previous color" @click="cycleColor(-1)"><ChevronLeft /></button>
+        <button class="skin-name" @click="page = 'Locker'">
+          <Shirt /><span
+            >Reef Ranger<small>{{ paints[color].name }} · {{ helmets[design] }}</small></span
+          >
+        </button>
+        <button aria-label="Next color" @click="cycleColor(1)"><ChevronRight /></button>
       </div>
     </section>
     <div class="right">
@@ -506,22 +513,42 @@ async function fullscreen() {
         <button class="back" @click="page = 'Play'"><ArrowLeft />Play</button>
         <h2>{{ page }}</h2>
         <template v-if="page === 'Locker'">
-          <div class="suits">
+          <h3>
+            Armor color <span class="look-label">{{ paints[color].name }}</span>
+          </h3>
+          <div class="paints" role="group" aria-label="Armor color">
             <button
-              v-for="i in lockerOrder"
-              :key="i"
-              :class="{ selected: config.skin === i }"
-              @click="config.skin = i"
+              v-for="(paint, i) in paints"
+              :key="paint.name"
+              :title="paint.name"
+              :aria-label="paint.name"
+              :style="{ '--paint': paint.hex }"
+              :aria-pressed="color === i"
+              @click="config.skin = rangerLook(i, design)"
             >
-              <img :src="artRoot + i + '.webp'" alt="" />{{ suits[i]
-              }}<b v-if="config.skin === i"><Check /></b>
+              <Check v-if="color === i" />
+            </button>
+          </div>
+          <h3>
+            Helmet <span class="look-label">{{ helmets[design] }}</span>
+          </h3>
+          <div class="helmets" role="group" aria-label="Helmet">
+            <button
+              v-for="(helmet, i) in helmets"
+              :key="helmet"
+              :aria-pressed="design === i"
+              :class="{ selected: design === i }"
+              @click="config.skin = rangerLook(color, i)"
+            >
+              <RangerBadge :skin="rangerLook(color, i)" />{{ helmet }}
+              <b v-if="design === i"><Check /></b>
             </button>
           </div>
           <button class="cta" @click="page = 'Play'"><Check />Ready</button>
         </template>
         <template v-else>
           <button class="profile" @click="overlay = 'Settings'">
-            <img :src="artRoot + config.skin + '.webp'" alt="" />{{ config.name }} <Pencil />
+            <RangerBadge :skin="config.skin" />{{ config.name }} <Pencil />
           </button>
           <div class="stat">
             <Gamepad2 />Matches <span>{{ stats.matches }}</span>

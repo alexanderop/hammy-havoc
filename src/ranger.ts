@@ -1,3 +1,5 @@
+import { armorColor, helmets, helmetIndex } from './catalog'
+import { decorate } from './helmet'
 import * as T from 'three'
 import { Plating, visor } from './plating'
 import { pivot } from './sculpt'
@@ -11,19 +13,9 @@ const rubber = '#101920',
   ivory = '#fff1cd',
   light = '#5eefff',
   brass = '#efaa4e'
-export const shells = [
-  '#26746e',
-  '#cc5036',
-  '#446bc4',
-  '#9467b7',
-  '#d69424',
-  '#609343',
-  '#9aaebf',
-  '#b54571',
-]
 const sides = [-1, 1]
 
-function helmet(head: T.Group, s: Plating, paint: string) {
+function helmet(head: T.Group, s: Plating, paint: string, trim: string, classic: boolean) {
   s.plate(
     0,
     0,
@@ -222,7 +214,7 @@ function helmet(head: T.Group, s: Plating, paint: string) {
   const ears = sides.map((k) => {
     const ear = pivot(head, 0.405 * k, 0.282, 0.028)
     s.ball(0.049 * k, 0.059, 0, 0.181, 0.18, 0.109, rubber, 28)
-    s.ball(0.051 * k, 0.067, 0, 0.167, 0.165, 0.112, paint, 28)
+    s.ball(0.051 * k, 0.067, 0, 0.167, 0.165, 0.112, trim, 28)
     s.ball(0.051 * k, 0.069, -0.041, 0.144, 0.146, 0.094, '#d99a58', 28)
     s.ball(0.051 * k, 0.069, -0.069, 0.111, 0.11, 0.08, '#a85e49', 28)
     s.ball(0.055 * k, 0.055, -0.099, 0.093, 0.092, 0.057, '#ec9c78', 28)
@@ -231,25 +223,27 @@ function helmet(head: T.Group, s: Plating, paint: string) {
     s.armor(ear)
     return ear
   })
-  const feelers = sides.map((k) => {
-    const antenna = pivot(head, k * 0.21, 0.336, 0.027)
-    s.cylinder(0, 0.032, 0, 0.051, 0.081, gunmetal, 0.066, 10)
-    s.stroke(
-      [
-        [0, 0.054, 0],
-        [k * 0.023, 0.138, 0.011],
-        [k * 0.12, 0.253, 0.04],
-        [k * 0.195, 0.288, 0.053],
-      ],
-      0.021,
-      gunmetal,
-      0.012,
-    )
-    s.oval(k * 0.195, 0.287, 0.053, 0.05, 0.05, 0.05, red, 0, 16)
-    s.ball(k * 0.202, 0.301, 0.02, 0.022, 0.021, 0.018, light)
-    s.armor(antenna)
-    return antenna
-  })
+  const feelers = classic
+    ? sides.map((k) => {
+        const antenna = pivot(head, k * 0.21, 0.336, 0.027)
+        s.cylinder(0, 0.032, 0, 0.051, 0.081, gunmetal, 0.066, 10)
+        s.stroke(
+          [
+            [0, 0.054, 0],
+            [k * 0.023, 0.138, 0.011],
+            [k * 0.12, 0.253, 0.04],
+            [k * 0.195, 0.288, 0.053],
+          ],
+          0.021,
+          gunmetal,
+          0.012,
+        )
+        s.oval(k * 0.195, 0.287, 0.053, 0.05, 0.05, 0.05, red, 0, 16)
+        s.ball(k * 0.202, 0.301, 0.02, 0.022, 0.021, 0.018, light)
+        s.armor(antenna)
+        return antenna
+      })
+    : []
   return { ears, feelers }
 }
 
@@ -434,11 +428,14 @@ export function ranger(
   torso: T.Group,
   head: T.Group,
   detail: number,
-  variant: number,
+  skin: number,
+  team: number,
 ) {
-  const paint = shells[variant % shells.length],
+  const paint = armorColor(skin, team),
     s = new Plating(detail)
-  const { ears, feelers } = helmet(head, s, paint)
+  const design = helmets[helmetIndex(skin)]
+  const { ears, feelers } = helmet(head, s, paint, armorColor(skin), design === 'Classic')
+  const topper = decorate(head, s, design)
   const pack = chest(torso, s, paint)
   const claws = pincers(pack, s)
   const legs = sides.map((k) => {
@@ -572,5 +569,5 @@ export function ranger(
     s.armor(hand)
     return { shoulder, upper, lower, hand }
   })
-  return { pack, claws, ears, feelers, legs, sleeves }
+  return { topper, pack, claws, ears, feelers, legs, sleeves }
 }

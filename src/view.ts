@@ -25,7 +25,7 @@ import { footfall } from './footfall'
 import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
-import { colors, hamster, distantPilot } from './hamster'
+import { hamster, distantPilot } from './hamster'
 import { armory, padModel, paws, orbModel } from './models'
 import { gear, type Weapon } from './equipment'
 import { makePads } from './combat'
@@ -42,8 +42,7 @@ import {
   type Point,
   type Input,
 } from './game'
-import { shells } from './ranger'
-import { basin, coast, ctfMode, rangerSuit, type Options } from './catalog'
+import { basin, coast, ctfMode, armorColor, type Options } from './catalog'
 import { sound, tone } from './audio'
 import { Effects } from './effects'
 import { inlet } from './cove'
@@ -123,7 +122,7 @@ export class View {
   pilots = new Map<
     number,
     ReturnType<typeof hamster> & {
-      variant: number
+      armorTeam: number
       skin: number
       motion: Motion
       contact: ReturnType<typeof footfall>
@@ -223,13 +222,7 @@ export class View {
     this.pads = makePads(this.blocks, config.map, radius).map(padModel)
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens)
-    const gloves = paws(
-      config.skin === rangerSuit
-        ? shells[config.mode === ctfMode ? 1 + (id % 2) : 0]
-        : colors[config.skin],
-      this.coastal || config.skin === rangerSuit,
-      config.skin === rangerSuit,
-    )
+    const gloves = paws(armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1))
     this.hands.group.add(gloves.group)
     this.gloveField = gloves.shield
     this.grip = gloves.grip
@@ -684,8 +677,8 @@ export class View {
       if (p.species) continue
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
-      const variant = p.skin === rangerSuit ? (state.ctf ? 1 + p.team : p.bot ? p.id : 0) : 0
-      if (model?.skin !== p.skin || model.variant !== variant) {
+      const armorTeam = state.ctf ? p.team : -1
+      if (model?.skin !== p.skin || model.armorTeam !== armorTeam) {
         if (model) {
           dispose(model.group)
           dispose(model.contact.mesh)
@@ -697,12 +690,12 @@ export class View {
           this.scene.remove(model.group)
         }
         model = {
-          ...hamster(p.skin, local ? 0.74 : 0.39, variant),
-          variant,
+          ...hamster(p.skin, local ? 0.74 : 0.39, armorTeam),
+          armorTeam,
           skin: p.skin,
           motion: new Motion(),
           contact: footfall(),
-          distant: !local && state.valley ? distantPilot(p.skin, variant) : undefined,
+          distant: !local && state.valley ? distantPilot(p.skin, armorTeam) : undefined,
         }
         for (const slot of p.slots) model.held.prepare(slot.kind)
         this.scene.add(model.group, model.contact.mesh)

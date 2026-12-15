@@ -156,7 +156,7 @@ export function animate(
   showcase = false,
 ) {
   m.advance(p, dt, yaw)
-  const { body, head, held, bubble, group } = rig
+  const { body, bubble, group } = rig
   const t = clock + p.id * 1.71
   const { phase, stride, air, landing, dash, bounce, forward, right, turn, flinch } = m
   const breath = sin(t * 3.03)
@@ -215,100 +215,5 @@ export function animate(
   uniforms.fracture.value = fracture
   uniforms.sweep.value = restoring ? shieldPercent(p) / 100 : -1
   bubble.scale.setScalar(1 + fracture * (1 - fracture) * 0.74)
-  if (rig.armored) return animateRanger(rig, m, p, t, showcase, { melee, toss, reload, recoil })
-  const { pack, feet, arms, jets, claws, feelers, ears, expression } = rig
-  body.scale.set(
-    1 + 0.061 * impact + 0.014 * breath,
-    1 - 0.112 * impact + 0.021 * air - 0.013 * breath,
-    1 + 0.067 * impact,
-  )
-  head.position.y = 1.568 + 0.013 * breath - 0.022 * stride * lift - bounce * 0.23
-  head.rotation.set(
-    p.pitch * 0.49 - body.rotation.x * 0.56 + 0.022 * sin(t * 2.2) + bounce * 0.25 + 0.073 * hit,
-    -0.064 * stride * step - turn * 0.54 + idle * 0.108 * sin(t * 1.23) + 0.2 * melee,
-    -body.rotation.z * 0.46 + 0.036 * sin(t * 1.94) + 0.04 * step * stride,
-  )
-  const blinkAt = (t + 1.93) % 4.21
-  const blink = unit((0.092 - Math.min(Math.abs(blinkAt - 1.14), Math.abs(blinkAt - 3.78))) / 0.064)
-  expression.material.uniforms.blink.value = 1 - 0.94 * Math.max(blink, hit)
-  pack.rotation.x = 0.073 * lift * stride + 0.04 * breath + 0.34 * bounce
-  pack.position.y = 0.778 + 0.013 * sin(t * 3.03 - 0.6) - 0.058 * impact
-  feet.forEach((f, i) => {
-    const k = i ? 1 : -1
-    const swing = cos(phase) * k
-    const rise = Math.max(0, swing) * stride * (1 - dash)
-    const stroke = step * k * (1 - air) * (1 - 0.55 * Math.abs(right)) * 0.31
-    const fold = air * (k > 0 ? 0.69 : 0.29) * (0.85 + 0.34 * Math.tanh(p.v.y / 5)) + dash * 0.28
-    f.position.set(
-      k * (0.345 + 0.033 * impact) + stroke * right,
-      0.396 + 0.238 * rise + 0.025 * air + fold * 0.043,
-      0.03 - stroke * forward + 0.15 * fold,
-    )
-    f.rotation.set(
-      -0.68 * rise * forward - 0.65 * fold,
-      k * -0.132,
-      -0.46 * rise * right + k * 0.062 * air,
-    )
-    ears[i].rotation.set(
-      0.045 * breath + 0.33 * bounce + stride * 0.081 * step * k,
-      0,
-      k * (0.045 * sin(t * 2.7 + i) + 0.35 * impact + 0.043 * hit),
-    )
-    if (feelers[i]) {
-      feelers[i].rotation.set(
-        0.09 * sin(t * 3 + i) + bounce * 1.47 + 0.36 * forward + 0.43 * dash + 0.21 * stride * lift,
-        0.15 * k * breath,
-        k * (0.091 * sin(t * 3.3 + i) + 0.12 * stride * step - 0.48 * bounce) -
-          turn * 0.88 -
-          0.29 * right,
-      )
-    }
-    const claw = claws[i]
-    if (claw) {
-      claw.arm.rotation.z =
-        k *
-        (0.095 +
-          sin(t * 2.71 + i) * 0.15 +
-          step * k * stride * 0.27 +
-          0.34 * air +
-          0.31 * impact +
-          0.38 * melee)
-      claw.arm.rotation.y = k * (0.053 + 0.26 * stride * k * step + 0.1 * breath)
-      claw.claw.rotation.z = k * (0.21 + 0.116 * sin(t * 3.87 + i) + 0.4 * bounce)
-      claw.jaw.rotation.z =
-        k * (0.18 + 0.23 * sin(t * 4.18 + i) + 0.14 * sin(t * 8.01) + 0.26 * recoil)
-    }
-    const jet = jets[i]
-    jet.visible = m.ignition > 0.04
-    jet.scale.y = m.ignition * (1.15 + 0.17 * sin(t * 47 + i) + dash * 0.35)
-    jet.rotation.set(-0.42 * forward - dash * forward * 0.94, 0, -(0.53 + dash * 0.84) * right)
-  })
-  const sweep = melee * 0.97
-  held.show(active, p.slots[p.slot].ammo, t, melee)
-  held.group.rotation.set(
-    p.pitch * 0.76 - (sword ? 0.57 : 0) - p.swapTime * 2.5 + 0.22 * recoil - 0.44 * reload,
-    0.074 + sweep + 0.23 * reload,
-    -sweep * 0.96 - 0.49 * reload,
-  )
-  held.group.position.set(
-    0.539 - 0.74 * sweep - 0.081 * reload,
-    0.774 + 0.04 * stride * step + 0.066 * recoil - 0.087 * reload,
-    -0.718 + 0.126 * recoil - 0.29 * melee,
-  )
-  arms[1].rotation.set(p.pitch * 0.54 + 0.28 * recoil - 0.25 * reload, -0.09 + melee * 1.38, 0)
-  arms[0].rotation.set(
-    0.07 + stride * 0.45 * step + 1.12 * toss + 0.34 * reload,
-    -0.24 - 0.19 * reload - 0.35 * melee,
-    0.06,
-  )
-  if (showcase) {
-    const wave = unit((1.45 - Math.abs(((t + 1) % 6) - 1.4)) * 1.6) * idle * (1 - air)
-    arms[0].rotation.set(
-      -0.93 + 1.6 * wave + 0.34 * stride * step + 0.15 * breath,
-      0.48 + 0.62 * wave + 0.22 * air,
-      0.26 + 0.36 * sin(t * 9) * wave,
-    )
-    arms[1].rotation.set(-0.89 - 0.34 * stride * step + 0.13 * breath, -0.49 - 0.22 * air, -0.25)
-    head.rotation.z += 0.076 * sin(t * 2.5)
-  }
+  animateRanger(rig, m, p, t, showcase, { melee, toss, reload, recoil })
 }

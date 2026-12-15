@@ -32,10 +32,11 @@ test('the lobby remembers the selected player count and updates the arena size',
   await expect(total).toHaveText('8')
 })
 
-test('solo match with custom costume, mode and map, flight and pause', async ({ page }) => {
+test('solo match with custom Ranger, mode and map, flight and pause', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Locker').click()
-  await button(page, 'Shark Byte').click()
+  await button(page, 'Orchid').click()
+  await button(page, 'Lucky Duck').click()
   await button(page, 'Ready').click()
   await button(page, 'Tidebreak Cove').click()
   await button(page, 'Ember Canyon').click()
@@ -51,7 +52,7 @@ test('solo match with custom costume, mode and map, flight and pause', async ({ 
   await button(page, 'Resume').click()
   if (!(await button(page, 'Resume').isVisible())) await page.keyboard.press('Escape')
   await button(page, 'Leave match').click()
-  await expect(page.getByRole('img', { name: 'Shark Byte' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Reef Ranger · Orchid · Lucky Duck' })).toBeVisible()
 })
 test('online jetpack shows depletion, ground recharge and a fresh launch', async ({ page }) => {
   await page.goto('/?map=sunspire')
@@ -79,6 +80,10 @@ test('the host sets room size, extra guests are rejected and bots fill empty slo
 }) => {
   const friend = await browser.newPage()
   await page.goto('/')
+  await button(page, 'Locker').click()
+  await button(page, 'Mango').click()
+  await button(page, 'Crown').click()
+  await button(page, 'Ready').click()
   await button(page, 'Online').click()
   await button(page, 'Fewer players').click()
   await button(page, 'Fewer players').click()
@@ -87,6 +92,10 @@ test('the host sets room size, extra guests are rejected and bots fill empty slo
   await expect(room).toBeVisible()
   const code = (await room.innerText()).slice(-5)
   await friend.goto('/')
+  await button(friend, 'Locker').click()
+  await button(friend, 'Graphite').click()
+  await button(friend, 'Lucky Duck').click()
+  await button(friend, 'Ready').click()
   await button(friend, 'Settings').click()
   await friend.getByLabel('Player name').fill('Pudding')
   await button(friend, 'Done').click()
@@ -102,6 +111,12 @@ test('the host sets room size, extra guests are rejected and bots fill empty slo
   if (!(await button(page, 'Resume').isVisible())) await page.keyboard.press('Escape')
   await expect(page.getByRole('strong').filter({ hasText: /^Pudding *$/ })).toBeVisible()
   await expect(page.getByText(/2 players · 60 × 60/)).toBeVisible()
+  for (const client of [page, friend]) {
+    await expect(client.getByRole('img', { name: 'Reef Ranger · Mango · Crown' })).toBeVisible()
+    await expect(
+      client.getByRole('img', { name: 'Reef Ranger · Graphite · Lucky Duck' }),
+    ).toBeVisible()
+  }
   const extra = await browser.newPage()
   await extra.goto('/')
   await button(extra, 'Online').click()
@@ -114,7 +129,7 @@ test('the host sets room size, extra guests are rejected and bots fill empty slo
   await expect(page.getByText(/Bot 2 · Bot/)).toBeVisible()
 })
 
-test('phone players can cycle costumes, tap to dash, fly and return to the lobby', async ({
+test('phone players can cycle armor colors, tap to dash, fly and return to the lobby', async ({
   browser,
 }) => {
   const page = await browser.newPage({
@@ -124,10 +139,15 @@ test('phone players can cycle costumes, tap to dash, fly and return to the lobby
   })
   await page.goto('/')
   await expect(page.getByRole('img', { name: 'Reef Ranger' })).toBeVisible()
-  await button(page, 'Next costume').tap()
-  await expect(page.getByRole('img', { name: 'Crab Commando' })).toBeVisible()
-  await button(page, 'Next costume').tap()
-  await expect(page.getByRole('img', { name: 'Dino Dash' })).toBeVisible()
+  await button(page, 'Next color').tap()
+  await expect(page.getByRole('img', { name: 'Reef Ranger · Coral · Classic' })).toBeVisible()
+  await button(page, 'Next color').tap()
+  await expect(page.getByRole('img', { name: 'Reef Ranger · Cobalt · Classic' })).toBeVisible()
+  await button(page, 'Locker').tap()
+  await button(page, 'Sprout').tap()
+  await expect(button(page, 'Ready')).toBeInViewport({ ratio: 1 })
+  await button(page, 'Ready').tap()
+  await expect(page.getByRole('img', { name: 'Reef Ranger · Cobalt · Sprout' })).toBeVisible()
   await button(page, 'Start Match').tap()
   await button(page, 'Swap').tap()
   await expect(page.getByLabel('Equipment')).toContainText('Swap · Pulse Carbine')
@@ -181,9 +201,12 @@ test('the Locker previews the actual model, supports rotation and switches anima
   page.on('console', (message) => {
     if (message.text().includes('Shader Error')) errors.push(message.text())
   })
+  await page.addInitScript(() => {
+    localStorage.suit = '3'
+  })
   await page.goto('/')
   await button(page, 'Preview animations in Locker').click()
-  const rig = page.getByLabel(/Reef Ranger • Drag/)
+  const rig = page.getByLabel(/Reef Ranger · Reef · Classic • Drag/)
   await expect(rig).toBeVisible()
   await rig.press('ArrowRight')
   await button(page, 'Run').click()
@@ -191,13 +214,19 @@ test('the Locker previews the actual model, supports rotation and switches anima
   await button(page, 'Fly').click()
   await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true')
   await button(page, 'Reset rotation').click()
-  await button(page, 'Crab Commando').click()
-  await expect(page.getByLabel(/Crab Commando • Drag/)).toBeVisible()
-  await button(page, 'Dino Dash').click()
-  await expect(page.getByLabel(/Dino Dash • Drag/)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Helmet' }).getByRole('button')).toHaveCount(6)
+  await button(page, 'Mango').click()
+  await button(page, 'Crown').click()
+  await expect(page.getByLabel(/Reef Ranger · Mango · Crown • Drag/)).toBeVisible()
+  await button(page, 'Next color').click()
+  await expect(button(page, 'Lime')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, 'Crown')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, 'Propeller').click()
+  await expect(page.getByLabel(/Reef Ranger · Lime · Propeller • Drag/)).toBeVisible()
   await button(page, 'Idle').click()
   await button(page, 'Ready').click()
-  await expect(page.getByRole('img', { name: 'Dino Dash' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('img', { name: 'Reef Ranger · Lime · Propeller' })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -260,7 +289,7 @@ test('the Locker rotates all six gear designs and returns to the pilot', async (
   await button(page, 'Previous gear').click()
   await expect(page.getByText('Nova Sword', { exact: true })).toBeVisible()
   await button(page, 'Idle').click()
-  await expect(page.getByLabel(/Reef Ranger • Drag/)).toBeVisible()
+  await expect(page.getByLabel(/Reef Ranger · Reef · Classic • Drag/)).toBeVisible()
   expect(errors).toEqual([])
 })
 

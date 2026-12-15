@@ -232,7 +232,7 @@ nav button.active:before {
   translate: -50% -50%;
   pointer-events: none;
 }
-.hero img {
+.hero > .ranger-badge {
   height: 73%;
   position: absolute;
   bottom: 16.5%;
@@ -320,7 +320,7 @@ nav button.active:before {
   background: #181237a6;
   box-shadow: none;
 }
-.hero img {
+.hero > .ranger-badge {
   z-index: 2;
 }
 .skin-picker {
@@ -341,6 +341,16 @@ nav button.active:before {
   white-space: nowrap;
   background: #061928ef;
   gap: 11rem;
+  height: 69rem;
+  min-width: 245rem;
+  line-height: 1;
+}
+.skin-name small {
+  display: block;
+  font-size: 15rem;
+  color: var(--ice);
+  letter-spacing: 0.065em;
+  margin-top: 5rem;
 }
 .skin-name svg {
   color: var(--yellow);
@@ -374,7 +384,7 @@ nav button.active:before {
 .switch button,
 .modes button,
 .join,
-.suits button {
+.helmets button {
   font: 700 23rem var(--bold);
   letter-spacing: 0.03em;
   border-radius: 5rem;
@@ -474,7 +484,7 @@ h3 svg {
   gap: 12rem;
 }
 .modes button,
-.suits button,
+.helmets button,
 .join,
 .profile {
   position: relative;
@@ -490,7 +500,7 @@ h3 svg {
   height: 35rem;
 }
 .modes .selected,
-.suits .selected {
+.helmets .selected {
   border-color: var(--ice);
   background: linear-gradient(145deg, #126584, #0c334b);
   box-shadow:
@@ -613,18 +623,51 @@ h2 {
   color: #b1d6ff;
   padding: 10rem;
 }
-.suits {
+.look-label {
+  margin-left: auto;
+  color: var(--ice);
+}
+.paints,
+.helmets {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12rem;
-  margin-bottom: 20rem;
+  gap: 10rem;
 }
-.suits button {
-  height: 138rem;
-  font-size: 18rem;
+.paints {
+  grid-template-columns: repeat(5, 1fr);
 }
-.suits img {
-  height: 95rem;
+.paints button {
+  height: 42rem;
+  border-radius: 6rem;
+  border: 1px solid #ffffff40;
+  background: linear-gradient(155deg, #ffffff35, transparent 58%, #0002 59%), var(--paint);
+  box-shadow: inset 0 -4rem #0002;
+}
+.paints button[aria-pressed='true'] {
+  outline: 3rem solid white;
+  outline-offset: 1rem;
+}
+.paints svg {
+  background: var(--ink);
+  color: white;
+  border-radius: 50%;
+  width: 24rem;
+  height: 24rem;
+  padding: 4rem;
+  stroke-width: 4;
+}
+.helmets {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 22rem;
+}
+.helmets button {
+  height: 119rem;
+  font-size: 19rem;
+  gap: 3rem;
+}
+.ranger-badge {
+  width: auto;
+  height: 80rem;
+  filter: drop-shadow(0 3rem 2rem #05132988);
 }
 .stat,
 .profile,
@@ -646,9 +689,7 @@ h2 {
   width: 100%;
   font: 26rem var(--round);
 }
-.profile img {
-  height: 80rem;
-}
+
 .extra p {
   font-size: 17rem;
   color: #c3d6fa;
@@ -763,7 +804,7 @@ input {
     width: min(80vw, 560rem);
     translate: -50% 0;
   }
-  .hero img {
+  .hero > .ranger-badge {
     height: 80%;
     bottom: 16%;
   }
@@ -879,17 +920,18 @@ input {
   .right > .extra h2 {
     margin-bottom: 13rem;
   }
-  .suits {
-    grid-template-columns: repeat(3, 1fr);
+  .helmets button {
+    height: 101rem;
+  }
+  .helmets .ranger-badge {
+    height: 64rem;
+  }
+  .helmets {
     gap: 8rem;
     margin-bottom: 12rem;
   }
-  .suits button {
-    height: 153rem;
-    line-height: 1.04;
-  }
-  .suits img {
-    height: 96rem;
+  .paints {
+    gap: 8rem;
   }
 }
 

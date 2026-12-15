@@ -20,7 +20,7 @@ import { fleet, moveFleet, separatePilot } from './vehicles.ts'
 import { advanceVitals, recover, maxShield } from './vitals.ts'
 import { arenaDepth, arenaRadius, playerCount } from './roster.ts'
 import { huntSaucers } from './saucers.ts'
-import { invasionMode, ctfMode, basin, rangerSuit, suits, type Options } from './catalog.ts'
+import { invasionMode, ctfMode, basin, paints, paintIndex, type Options } from './catalog.ts'
 import {
   aim,
   add,
@@ -91,7 +91,7 @@ export class Game {
     const players = Array.from({ length: count }, (_, i) =>
       pilot(
         i,
-        options.skin === rangerSuit ? rangerSuit : (options.skin + i) % suits.length,
+        i === 0 ? options.skin : (paintIndex(options.skin) + i) % paints.length,
         names[i],
         i !== 0,
         radius,

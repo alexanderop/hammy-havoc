@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto'
 import { Game, input, joinPlayer, clamp } from './src/game.ts'
 import { playerCount } from './src/roster.ts'
 import { actions } from './src/equipment.ts'
-import { maps, modes, suits, type Options } from './src/catalog.ts'
+import { maps, modes, lookCount, type Options } from './src/catalog.ts'
 type Room = { game: Game; clients: Map<WebSocket, number>; finished: number }
 function readOptions(raw: Partial<Options>): Options {
   const choice = (v: unknown, n: number) =>
@@ -16,7 +16,7 @@ function readOptions(raw: Partial<Options>): Options {
     players: playerCount(raw.players),
     map: choice(raw.map, maps.length),
     level: 1,
-    skin: choice(raw.skin, suits.length),
+    skin: choice(raw.skin, lookCount),
     mode: choice(raw.mode, modes.length),
     online: true,
     room: typeof raw.room === 'string' ? raw.room.slice(0, 5) : '',

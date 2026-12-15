@@ -20,6 +20,7 @@ import {
 import { chompHealth, inSplash } from './chomp'
 import { attraction, crossing } from './valley'
 import { valleySites } from './valleySites'
+import RangerBadge from './RangerBadge.vue'
 import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
 import { teams, teamColors, won } from './flags'
@@ -1386,7 +1387,8 @@ onUnmounted(() => {
             <b v-if="state.ctf" :style="{ color: teamColors[player.team] }"
               >{{ teams[player.team] }}&nbsp;</b
             >
-            <Trophy v-else-if="i === 0" /><strong
+            <Trophy v-else-if="i === 0" />
+            <RangerBadge :skin="player.skin" labeled /><strong
               >{{ player.name }}
               {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
             ><span>{{ player.kos }}</span

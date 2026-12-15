@@ -2,7 +2,7 @@
 
 [Play now](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Campaign](https://alexanderop.github.io/hammy-havoc/?campaign) · [Orbital escape](https://alexanderop.github.io/hammy-havoc/?escape)
 
-Three.js and Vue arena game with six suits, five arenas, four competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
+Three.js and Vue arena game with one customizable Reef Ranger, five arenas, four competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
 
 ## Play
 
@@ -10,7 +10,7 @@ The GitHub Pages edition includes all five arenas with bots, the campaign and th
 
 Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
-- Choose a suit with the arrows or open the Locker by clicking the portrait. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
+- Cycle Ranger colors with the arrows or click the portrait to open the Locker. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
 - Open **Locker → Gear** to inspect all six models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
 - Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
@@ -80,7 +80,9 @@ Select **Outdoor missions** from the campaign menu or open `/?invasion` to play 
 
 ## Reef Ranger
 
-The default pilot wears sea-green armor, a mirrored visor and a jetpack with folding crab claws. Select Reef Ranger in the Locker if another suit is saved. Turn the model to see the backpack, or press V during a match to switch between the gloves and the full third-person view. Matches started with Reef Ranger use distinct armor colors for the bots. Crab Commando and the other original suits are still available.
+The Reef Ranger is the only playable pilot. Mix ten armor colors with six helmets in the Locker for 60 looks. Try Classic, Mohawk, Crown, Sprout, Propeller or Lucky Duck. Your browser saves the combination. Older costume saves start with Reef paint and the Classic helmet.
+
+Press V during a match to switch between the gloves and the full third-person view. Everyone in a room can choose their own look. Capture the Flag uses red and blue armor, with your paint on the ear trim. The scoreboard shows each player's chosen colors and helmet.
 
 ## Arena routes
 

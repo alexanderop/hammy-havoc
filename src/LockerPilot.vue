@@ -11,6 +11,7 @@ import {
   ChevronRight,
 } from '@lucide/vue'
 import { pilot, aim, add, pt } from './arena'
+import RangerBadge from './RangerBadge.vue'
 import { hamster } from './hamster'
 import { Motion, animate } from './motion'
 import { dispose } from './sculpt'
@@ -91,7 +92,6 @@ function change() {
     scene.remove(model.group)
   }
   model = hamster(props.skin)
-  model.held.group.visible = model.armored
   scene.add(model.group)
   motion = new Motion()
   elapsed = 0
@@ -136,7 +136,7 @@ function draw(now: number) {
   const air = land * (0.5 + 0.054 * Math.sin(t * 4.25))
   model.group.position.set(0, 0.288 + jump * 0.246 + air, 0)
   animate(model, motion, sample, dt, t, angle, true)
-  const scale = 1 - land * 0.19
+  const scale = (model.topper ? 0.92 : 1) - land * 0.19
   model.group.scale.setScalar(scale)
   renderer.render(scene, lens)
   frame = requestAnimationFrame(draw)
@@ -192,7 +192,7 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <img v-if="failed" :src="'art/' + skin + '.webp'" :alt="name" />
+  <RangerBadge v-if="failed" :skin="skin" labeled />
   <template v-else>
     <canvas
       ref="canvas"

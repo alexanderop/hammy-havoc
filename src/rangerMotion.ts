@@ -3,7 +3,7 @@ import type { hamster } from './hamster'
 import type { Motion } from './motion'
 import type { Pilot } from './arena'
 
-type Rig = Extract<ReturnType<typeof hamster>, { armored: true }>
+type Rig = ReturnType<typeof hamster>
 const down = new T.Vector3(0, -1, 0)
 const { sin, cos, PI } = Math
 
@@ -48,6 +48,14 @@ export function animateRanger(
   const breath = sin(t * 2.52),
     step = sin(phase),
     impact = sin(PI * landing) * landing
+  if (r.topper) {
+    const { mount, design } = r.topper
+    if (design === 'Propeller') mount.rotation.y = t * 9 + phase
+    if (design === 'Sprout' || design === 'Lucky Duck') {
+      mount.rotation.z = 0.09 * sin(t * 3) - 0.36 * turn + 0.14 * step * stride
+      mount.rotation.x = 0.22 * bounce + 0.17 * impact
+    }
+  }
   const active = p.slots[p.slot].kind
   const sword = active === 'sword'
   const { melee: swing, toss, reload, recoil } = actions
@@ -132,7 +140,7 @@ export function animateRanger(
     claw.rotation.z = k * (0.35 + 0.08 * sin(t * 2.73 + i) - 0.29 * air)
     jaw.rotation.z = k * (0.04 + 0.18 * sin(t * 3.1 + i) + 0.21 * recoil + 0.23 * air)
     r.ears[i].rotation.z = k * (0.035 * sin(t * 3.1 + i) + 0.17 * impact)
-    r.feelers[i].rotation.set(
+    r.feelers[i]?.rotation.set(
       0.08 * breath + 0.73 * bounce + 0.23 * forward,
       0,
       -0.55 * turn + k * 0.074 * sin(t * 3 + i),

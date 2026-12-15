@@ -149,6 +149,9 @@
   width: 50rem;
   text-align: right;
 }
+.rank .ranger-badge {
+  height: 32rem;
+}
 .rank svg {
   color: var(--yellow);
 }
