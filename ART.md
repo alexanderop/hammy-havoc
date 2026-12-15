@@ -51,6 +51,12 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
 
+### Firefly Launcher
+
+[Firefly](src/firefly.ts) has a rotating twin nose, a removable side pod and a live two-cell display. [Its animation](src/fireflyMotion.ts) drives the model and the Ranger's hands from shot age and reload progress. The Locker loops the sequence under **Gear → Firefly Launcher** and holds the loaded pose when reduced motion is enabled.
+
+I used the [inspection at 1:10](https://www.youtube.com/watch?v=E1_CBO6lX40&t=70s) and [reload at 1:07](https://www.youtube.com/watch?v=VwISf3OyoE4&t=67s) in Halo Infinite as references for right-side framing and the pause between reaching and returning to the resting pose. The geometry, colors, glove movement and animation curves are original to Hammy Havoc.
+
 ## Vehicles
 
 The orange Riptide and violet Manta are original models in [motors.ts](src/motors.ts). The Riptide has separate wheel, swivel and turret animations. The Manta banks during turns and stretches its exhaust plumes under boost. [Vehicles](src/vehicles.ts) supplies the seat positions, velocity, hull and heat values shared by the renderer and the online simulation.

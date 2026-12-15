@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Prop, both, black, rubber, graphite, steel, alloy, ice, copper, orange } from './prop'
 import { pulse } from './pulse'
+import { firefly } from './firefly'
 import { nova } from './nova'
 import type { Weapon } from './equipment'
 
@@ -492,64 +493,11 @@ function comet(s: Prop) {
   }
 }
 
-function firefly(s: Prop) {
-  const yellow = '#eca42e',
-    scarlet = '#d93227'
-  s.band(graphite, 0, 0.063, -0.49, 0.222, 2.13)
-  s.band(black, 0, 0.063, -1.47, 0.262, 0.44)
-  for (const z of [-1.648, -1.52, -1.28, -0.45, 0.077, 0.372])
-    s.band(steel, 0, 0.063, z, 0.266, 0.052, 0.273, 16)
-  s.band(yellow, 0, 0.063, -1.418, 0.269, 0.136, 0.252, 16)
-  s.band(black, 0, 0.063, -1.697, 0.195, 0.026)
-  s.band(scarlet, 0, 0.063, -0.825, 0.241, 0.75, 0.256, 16)
-  s.band(black, 0, 0.063, 0.409, 0.246, 0.348, 0.233, 16)
-  s.band(steel, 0, 0.063, 0.581, 0.237, 0.06, 0.192, 16)
-  s.band(graphite, 0, 0.063, 0.617, 0.171, 0.053, 0.155, 16)
-  s.band(black, 0, 0.063, 0.647, 0.15, 0.034, 0.137, 16)
-  s.box(-0.113, 0.328, 0.209, 0.254, 0.215, 0.208, graphite, 0.034)
-  s.box(-0.113, 0.331, 0.312, 0.234, 0.183, 0.043, black, 0.012)
-  s.meter(-0.113, 0.331, 0.336, 0.188, 0.15)
-  s.light.box(-0.113, 0.438, 0.23, 0.118, 0.008, 0.017, '#ff9944')
-  s.shell(yellow, [
-    [-0.56, 0.158, 0.17, 0.262],
-    [-0.356, 0.225, 0.083, 0.324],
-    [0.145, 0.233, 0.061, 0.302],
-    [0.34, 0.182, 0.111, 0.256],
-  ])
-  s.shell(black, [
-    [-0.454, 0.073, 0.22, 0.306],
-    [-0.323, 0.083, 0.235, 0.354],
-    [0.231, 0.082, 0.23, 0.331],
-  ])
-  for (const k of both) {
-    s.shell(
-      graphite,
-      [
-        [-1.31, 0.026, -0.036, 0.14],
-        [-1.19, 0.051, -0.071, 0.175],
-        [-0.51, 0.051, -0.045, 0.176],
-      ],
-      0.227 * k,
-    )
-    s.box(k * 0.241, 0.038, -0.094, 0.088, 0.28, 0.711, yellow, 0.034)
-    s.box(k * 0.274, 0.058, -0.068, 0.048, 0.186, 0.51, black, 0.023)
-    for (let i = 0; i < 5; i++) {
-      s.light.box(k * 0.302, 0.062, -0.228 + 0.08 * i, 0.016, 0.121, 0.038, '#ff7635').rotation.x =
-        -0.26
-      s.box(k * 0.277, 0.062, -1.15 + 0.12 * i, 0.022, 0.152, 0.073, steel, 0.01).rotation.x = 0.34
-    }
-    for (let i = 0; i < 3; i++)
-      s.band(i === 1 ? yellow : scarlet, 0, 0.063, 0.45 + i * 0.036, 0.246, 0.021, 0.246, 16)
-    for (const z of [-1.2, -0.547, -0.392, 0.18]) s.stud(k * 0.284, 0.094, z, 0.021)
-  }
-  s.mark('FIREFLY', -0.283, 0.066, -0.85, 0.442)
-  s.mark('F  /  06', 0, 0.356, -0.091, 0.28, 'top')
-}
 const art = { rocket: firefly, pulse, pistol: pip, shotgun: popcorn, sniper: comet, sword: nova }
 export function equipmentModel(kind: Weapon, hero = false) {
   const prop = new Prop(kind, hero)
   art[kind](prop)
-  if (kind !== 'sword' && kind !== 'pistol') cradle(prop)
+  if (kind !== 'sword' && kind !== 'pistol' && kind !== 'rocket') cradle(prop)
   return prop.build()
 }
 

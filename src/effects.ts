@@ -9,7 +9,7 @@ import type { Shot, Point } from './arena'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 const tip: Record<Weapon, number> = {
-  rocket: 1.7,
+  rocket: 1.76,
   pulse: 1.42,
   pistol: 0.72,
   shotgun: 1.47,
@@ -264,10 +264,14 @@ export class Effects {
     if (burst && s.extra && !s.ko && !s.crack) return
     if (s.kind !== 'pop' && s.kind !== 'jelly' && s.kind !== 'melee' && s.kind !== 'sword') {
       const fp = local && hand.visible
-      if (fp) hand.localToWorld(from.set(0, 0.086, -tip[s.kind]))
+      if (fp) hand.localToWorld(from.set(0, s.kind === 'rocket' ? 0.276 : 0.086, -tip[s.kind]))
       const width = s.kind === 'sniper' ? 0.054 : s.kind === 'shotgun' ? 0.011 : 0.022
       if (!s.extra) {
-        const size = fp ? (s.kind === 'shotgun' ? 0.48 : 0.31) : 1.24
+        const size = fp ? (s.kind === 'shotgun' ? 0.48 : s.kind === 'rocket' ? 0.425 : 0.31) : 1.24
+        if (s.kind === 'rocket' && fp) {
+          const wave = this.flash(this.ring, from, '#ffe7a4', 0.145, 0.081, 0.44, 2.1)
+          wave.quaternion.copy(camera.quaternion)
+        }
         const flare = this.flash(this.plane, from, color, 0.098, size, 0.92, 0.6, this.star)
         flare.quaternion.copy(camera.quaternion)
         flare.rotateZ(Math.random() * 6)

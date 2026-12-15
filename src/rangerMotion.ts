@@ -1,5 +1,7 @@
 import * as T from 'three'
 import type { hamster } from './hamster'
+import { gear } from './equipment'
+import { fireflyMotion } from './fireflyMotion'
 import type { Motion } from './motion'
 import type { Pilot } from './arena'
 
@@ -79,25 +81,34 @@ export function animateRanger(
     -body.rotation.z * 0.61,
   )
   pack.rotation.x = 0.021 * breath + 0.14 * bounce
-  held.show(active, p.slots[p.slot].ammo, t, swing)
+  const progress = p.reload ? 1 - p.reload / gear[active].reload : 0
+  const age = Math.max(0, gear[active].delay - p.cool)
+  const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
+  held.show(active, p.slots[p.slot].ammo, t, swing, progress, age)
   const carry = showcase ? 0.98 : 0
-  held.group.scale.setScalar(0.78)
+  held.group.scale.setScalar(launcher ? 0.69 : 0.78)
   held.group.rotation.set(
     0.66 * p.pitch -
       0.13 +
-      0.18 * recoil -
-      0.55 * reload -
+      (launcher ? 0.13 * launcher.recoil : 0.18 * recoil) -
+      (launcher ? 0.24 : 0.55) * reload -
       0.57 * Number(sword) -
       p.swapTime * 2.5 +
       0.24 * carry,
-    (showcase ? 0.22 : brace) + carry * 0.84 + swing + 0.22 * reload,
-    -0.11 - 0.48 * reload - 0.75 * swing,
+    (showcase ? 0.22 : brace) + carry * 0.84 + swing + (launcher ? -0.07 : 0.22) * reload,
+    -0.11 - (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) - 0.75 * swing,
   )
   held.group.position.set(
     (showcase ? 0.352 - 0.136 * carry : 0.126) - 0.46 * swing,
     1.22 - 0.054 * carry + 0.04 * step * stride + 0.067 * recoil - 0.09 * reload,
     (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * swing,
   )
+  if (launcher) {
+    // Brace outside the helmet and roll the pod towards the off hand.
+    held.group.position.x += 0.245 - 0.095 * launcher.lift
+    held.group.position.y += 0.082 + 0.035 * launcher.recoil
+    held.group.position.z += 0.115 + 0.08 * launcher.recoil - 0.19 * launcher.lift
+  }
   r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
     const k = i === 0 ? -1 : 1
     const lift = Math.max(0, cos(phase) * k) * stride
@@ -119,6 +130,12 @@ export function animateRanger(
     bend(thigh, shin, hipPoint, foot.position, new T.Vector3(0.36 * k, 0, -1), 0.369)
     const { upper, lower, hand, shoulder } = r.sleeves[i]
     const grip = new T.Vector3(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
+    if (launcher) {
+      const { reach, x, y, z } = launcher
+      if (i) grip.set(0.046, -0.386, 0.12)
+      else grip.set(-0.338 - 0.142 * reach + x, -0.23 + 0.29 * reach + y, -0.54 + 0.39 * reach + z)
+    }
+    grip
       .multiplyScalar(held.group.scale.x)
       .applyQuaternion(held.group.quaternion)
       .add(held.group.position)

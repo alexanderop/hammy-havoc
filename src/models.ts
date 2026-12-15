@@ -70,14 +70,14 @@ export function armory(firstPerson = false) {
   return {
     group,
     prepare,
-    show: (kind: Weapon, ammo = 0, time = 0, kick = 0, reload = 0) => {
+    show: (kind: Weapon, ammo = 0, time = 0, kick = 0, reload = 0, age = Infinity) => {
       const art = prepare(kind)
       if (previous !== kind) {
         if (previous) models.get(previous)!.model.visible = false
         art.model.visible = true
         previous = kind
       }
-      art.update(ammo, time, kick, reload)
+      art.update(ammo, time, kick, reload, age)
     },
   }
 }
@@ -148,6 +148,26 @@ export function paws(color: string) {
       ).rotation.x = 0.13
       s.box(x + k * 0.133, -0.115 + j * 0.047, z - 0.078, 0.045, 0.045, 0.094, color, 0.014)
     }
+    // Continue the undersuit past the cuff for portrait FOV and extended reaches.
+    s.cylinder(x + k * 0.066, -1.59, z + 0.706, 0.21, 1.18, '#1c2633', 0.264, 14).rotation.x = -0.48
+    for (let i = 0; i < 4; i++) {
+      s.cylinder(
+        x + k * 0.066,
+        -1.08 - i * 0.053,
+        z + 0.44 + i * 0.028,
+        0.226 + i * 0.004,
+        0.038,
+        i === 1 ? '#cc5735' : '#121b25',
+        0.227 + i * 0.004,
+        14,
+      ).rotation.x = -0.48
+    }
+    s.plate(x + k * 0.066, -1.42, z + 0.62, color, [
+      [-0.26, 0.255, 0.25],
+      [-0.18, 0.263, 0.254],
+      [0.12, 0.242, 0.246],
+      [0.178, 0.235, 0.22],
+    ]).rotation.x = -0.48
     s.cylinder(x + k * 0.066, -0.67, z + 0.226, 0.14, 1.07, '#232a32', 0.221, 14).rotation.x = -0.48
     s.cylinder(x + k * 0.06, -0.316, z + 0.069, 0.187, 0.134, color, 0.197, 12).rotation.x = -0.48
     s.cylinder(x + k * 0.06, -0.38, z + 0.096, 0.195, 0.026, '#ec603e', 0.195, 12).rotation.x =

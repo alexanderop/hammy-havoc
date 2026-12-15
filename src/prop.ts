@@ -16,11 +16,19 @@ export const black = '#0d1218',
 export const both = [-1, 1]
 type Station = [z: number, halfWidth: number, low: number, high: number]
 
+type PropMotion = (
+  time: number,
+  kick: number,
+  reload: number,
+  ammo: number,
+  shotAge: number,
+) => void
+
 export class Prop extends Plating {
   readonly group = new T.Group()
   readonly light = new Shapes()
   private display?: (ammo: number) => void
-  private animate?: (time: number, kick: number, reload: number, ammo: number) => void
+  private animate?: PropMotion
   constructor(
     readonly kind: Weapon,
     readonly hero: boolean,
@@ -141,7 +149,7 @@ export class Prop extends Plating {
       face.material.map!.needsUpdate = true
     }
   }
-  motion(fn: (time: number, kick: number, reload: number, ammo: number) => void) {
+  motion(fn: PropMotion) {
     this.animate = fn
   }
   build() {
@@ -150,9 +158,9 @@ export class Prop extends Plating {
     if (this.light.pieces.length) this.light.lights(this.group)
     return {
       model: this.group,
-      update: (ammo: number, time: number, kick: number, reload: number) => {
+      update: (ammo: number, time: number, kick: number, reload: number, age = Infinity) => {
         this.display?.(ammo)
-        this.animate?.(time, kick, reload, ammo)
+        this.animate?.(time, kick, reload, ammo, age)
       },
     }
   }

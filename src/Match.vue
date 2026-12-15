@@ -1082,7 +1082,8 @@ onUnmounted(() => {
             />
             <path
               v-else-if="active.kind === 'rocket'"
-              d="M2 5h9v2h38V4h21v3h17V3h8v21h-9v-3H59l-4 9H44l2-9H11v2H2z"
+              fill-rule="evenodd"
+              d="M1 7h8v1h23V5h13l4-5h22l4 5h7v3h9v14h-5v4H75v-3H62l2 8H53l-2-8H32v-3H9v1H1v-6h27v-2H1ZM51 5h17l-2-2H53Z"
             />
             <path v-else d="M0 15 26 7l45 4 6-9v11h18v6H77v11l-6-9-45 3z" />
           </svg>

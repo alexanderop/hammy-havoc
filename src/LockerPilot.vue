@@ -15,6 +15,7 @@ import RangerBadge from './RangerBadge.vue'
 import { hamster } from './hamster'
 import { Motion, animate } from './motion'
 import { dispose } from './sculpt'
+import { fireflyMotion, fireflyPreview } from './fireflyMotion'
 import { equipmentModel } from './arsenal'
 import { gear, type Weapon } from './equipment'
 const props = defineProps<{ skin: number; name: string; idle?: boolean }>()
@@ -44,6 +45,7 @@ function refreshPreview() {
   }
   if (!inspecting.value) return
   const kind = current.value
+  elapsed = 0
   equipment = equipmentModel(kind, true)
   const { model: object } = equipment
   const bounds = new T.Box3().setFromObject(object)
@@ -121,7 +123,15 @@ function draw(now: number) {
       sword ? -0.61 : -0.11,
       'ZXY',
     )
-    equipment.update(gear[current.value].size, still ? 0 : t, 0, 0)
+    if (current.value === 'rocket') {
+      const { ammo, age, reload } = fireflyPreview(t)
+      const { recoil, lift, snap } = fireflyMotion(reload, age)
+      preview.rotation.x -= 0.28 * lift
+      preview.rotation.z += 0.12 * recoil + 0.067 * snap
+      preview.position.x += 0.119 * recoil
+      preview.position.y += 0.18 * lift
+      equipment.update(ammo, t, 0, reload, age)
+    } else equipment.update(gear[current.value].size, still ? 0 : t, 0, 0)
     renderer.render(scene, lens)
     frame = requestAnimationFrame(draw)
     return

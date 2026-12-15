@@ -21,6 +21,7 @@ import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
 import { arenaRadius, arenaDepth } from './roster'
+import { fireflyMotion, sealAt } from './fireflyMotion'
 import { footfall } from './footfall'
 import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
@@ -60,13 +61,13 @@ interface Pose {
 }
 const poses: Record<Weapon, Pose> = {
   rocket: {
-    x: 0.199,
-    y: -0.182,
-    z: -0.534,
-    tilt: 0.097,
-    turn: 0.214,
-    roll: 0.062,
-    palm: [-0.26, -0.176, -0.565],
+    x: 0.246,
+    y: -0.131,
+    z: -0.538,
+    tilt: 0.042,
+    turn: 0.231,
+    roll: 0.022,
+    palm: [-0.249, -0.266, -0.71],
   },
   pulse: {
     x: 0.168,
@@ -155,6 +156,7 @@ export class View {
   private dash = 0
   private jet = false
   private timeSinceShot = 1
+  private lastShot?: Shot['kind']
   private roll = 0
   private lastPitch = 0
   private pitchLag = 0
@@ -251,6 +253,7 @@ export class View {
   shot(shot: Shot) {
     this.effects.push(shot)
     if (shot.id !== this.id || shot.extra || shot.kind === 'pop' || shot.kind === 'jelly') return
+    this.lastShot = shot.kind
     this.timeSinceShot = 0
     this.roll = (Math.random() - 0.5) * 0.064
     this.recoil = {
@@ -412,7 +415,16 @@ export class View {
           )
       }
       if (me.reload > this.previousReload) sound('latch', 0.32, -0.32, 0.68)
-      const snap = gear[active].reload * 0.31
+      const duration = gear[active].reload
+      const snap = duration * (active === 'rocket' ? 1 - sealAt : 0.31)
+      if (active === 'rocket' && me.reload) {
+        if (this.previousReload > duration * 0.73 && me.reload <= duration * 0.73)
+          sound('latch', 0.42, -0.47, 0.54)
+        if (this.previousReload > snap && me.reload <= snap) {
+          sound('impact', 0.19, -0.12, 1.52)
+          tone(320, 0.18, 720, 0.024)
+        }
+      }
       if (this.previousReload > snap && me.reload <= snap && me.reload)
         sound('latch', 0.45, -0.26, 0.83)
     }
@@ -421,10 +433,15 @@ export class View {
     this.dash = me.dash
     fp.scale.setScalar(0.24)
     const reload = me.reload ? 1 - me.reload / gear[active].reload : 0
-    const cant = Math.sin(Math.PI * reload) ** 0.72
+    const shotAge = this.lastShot === active ? age : Infinity
+    const launcher = active === 'rocket' ? fireflyMotion(reload, shotAge) : undefined
+    const cant = launcher ? 0 : Math.sin(Math.PI * reload) ** 0.72
     const lower =
-      0.33 * reveal + 0.048 * cant + 0.045 * Math.sin(reload * Math.PI * 2) + me.swapTime * 0.56
-    this.hands.show(active, me.slots[me.slot].ammo, time, kick, reload)
+      0.33 * reveal +
+      0.048 * cant +
+      (launcher ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
+      me.swapTime * 0.56
+    this.hands.show(active, me.slots[me.slot].ammo, time, kick, reload, shotAge)
     const pistol = active === 'pistol',
       sword = active === 'sword'
     const pose = poses[active],
@@ -442,10 +459,25 @@ export class View {
       pose.palm[1] - 0.14 * Math.sin(Math.PI * reload * 2),
       pose.palm[2] + (pistol ? 0.18 : 0.61) * cant,
     )
+    if (launcher) {
+      const { reach, x, y, z, twist } = launcher
+      this.grip.position.y = -0.365
+      this.support.position.set(
+        pose.palm[0] - 0.235 * reach + x,
+        pose.palm[1] + 0.292 * reach + y,
+        pose.palm[2] + 0.565 * reach + z,
+      )
+      this.support.rotation.set(
+        -0.36 - 0.055 * reach,
+        0.16 - 0.26 * reach,
+        -0.55 - 0.025 * reach + twist * 0.52,
+      )
+    }
     const run = (deck?.stride ?? 0) * (1 - zoom)
     const breath = Math.sin(time * 2.15) * 0.0017
+    const handRecoil = launcher ? launcher.recoil : recoil
     fp.position.set(
-      Math.min(pose.x, (sword ? 0.167 : 0.143) * this.lens.aspect) -
+      Math.min(pose.x, (launcher ? 0.225 : sword ? 0.167 : 0.143) * this.lens.aspect) -
         kick * 0.18 +
         (0.007 + 0.006 * sprint) * run * Math.sin(phase) -
         0.039 * sprint -
@@ -465,11 +497,15 @@ export class View {
         breath -
         0.17 * this.pitchLag +
         0.005 * settle,
-      pose.z + recoil * 0.036 + settle * 0.01 + 0.035 * cant + 0.025 * slide,
+      pose.z +
+        handRecoil * (launcher ? 0.076 : 0.036) +
+        settle * 0.01 +
+        0.035 * cant +
+        0.025 * slide,
     )
     fp.rotation.set(
       pose.tilt +
-        recoil * 0.105 +
+        handRecoil * (launcher ? 0.113 : 0.105) +
         settle * 0.045 -
         lower * 2.2 +
         0.04 * lift -
@@ -488,6 +524,16 @@ export class View {
         recoil * this.roll * 1.6 -
         0.23 * impact,
     )
+    if (launcher) {
+      const { recoil: push, lift: brace, snap } = launcher
+      // Roll out to expose the pod. Keep the nose below the reticle.
+      fp.rotation.x += -0.17 * brace + 0.047 * snap
+      fp.rotation.y += 0.08 * brace - 0.038 * push
+      fp.rotation.z += -0.39 * brace - 0.072 * push + 0.092 * snap
+      fp.position.x += 0.011 * push + 0.016 * brace - 0.022 * snap
+      fp.position.y += 0.017 * push + 0.026 * brace - 0.02 * snap
+      fp.position.z += 0.043 * brace
+    }
     if (zoom) {
       // Shoulder the carbine and shotgun. Lift the other rigs into the sight
       // line, then clear the glass as the visor takes over.
