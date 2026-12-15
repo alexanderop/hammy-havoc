@@ -55,8 +55,8 @@ import {
   type Shot,
 } from './game'
 import { refillSeconds } from './jetpack'
-import { gear } from './equipment'
-import { nearestPad, underSight } from './combat'
+import { bloom, gear } from './equipment'
+import { nearestPad, sightTarget, underSight } from './combat'
 import { View } from './view'
 import {
   boarding,
@@ -223,6 +223,7 @@ const dangerUntil = ref(0)
 const hitIndex = ref(0)
 const zoomAmount = ref(0)
 const onTarget = ref(false)
+const crystalCount = ref(0)
 const kick = ref(0)
 let firedAt = -1000
 const notice = ref('')
@@ -630,12 +631,14 @@ function update(now: number) {
       sound('latch', 0.32, 0.26, 1.22)
     if (me.value.slot !== player.slot || player.dead) toggleZoom.value = false
   }
-  onTarget.value = underSight(
-    { ...player, yaw: control.yaw, pitch: control.pitch },
-    snapshot.players,
-    view.blocks,
-    snapshot.chomp,
-  )
+  const aiming = { ...player, yaw: control.yaw, pitch: control.pitch }
+  if (player.ride < 0 && player.slots[player.slot].kind === 'bloom') {
+    const target = sightTarget(aiming, snapshot.players, view.blocks, snapshot.chomp)
+    onTarget.value = target !== undefined
+    crystalCount.value = snapshot.orbs.filter(
+      (o) => o.kind === 'bloom' && o.attached === target,
+    ).length
+  } else onTarget.value = underSight(aiming, snapshot.players, view.blocks, snapshot.chomp)
   const callNow = comms.value
   const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
   const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
@@ -924,11 +927,19 @@ onUnmounted(() => {
         </svg>
         <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
           <g
-            :opacity="1 - zoomAmount"
+            :opacity="active.kind === 'bloom' ? 1 : 1 - zoomAmount"
             :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
             class="brackets"
           >
-            <g v-for="i in 4" :key="i" :transform="'rotate(' + i * 90 + ' 40 40)'">
+            <g v-if="!ride && active.kind === 'bloom'">
+              <path
+                v-for="i in bloom.threshold"
+                :key="i"
+                :transform="'rotate(' + ((i - 1) * 360) / bloom.threshold + ' 40 40)'"
+                :d="onTarget ? 'M34 19L40 25 46 19' : 'M34 18L40 15 46 18'"
+              />
+            </g>
+            <g v-for="i in 4" v-else :key="i" :transform="'rotate(' + i * 90 + ' 40 40)'">
               <path
                 v-if="!ride && active.kind === 'sword'"
                 :d="onTarget ? 'M31 21L40 30L49 21 M40 13V20' : 'M29 22L40 15L51 22'"
@@ -938,6 +949,19 @@ onUnmounted(() => {
                 <path d="M40 11 V17" />
               </template>
             </g>
+          </g>
+          <g
+            v-if="!ride && active.kind === 'bloom'"
+            fill="#ff66cc"
+            stroke="#fff1fd"
+            stroke-width="1"
+          >
+            <path
+              v-for="i in crystalCount"
+              :key="i"
+              :transform="'rotate(' + ((i - 1) * 360) / bloom.threshold + ' 40 40)'"
+              d="M40 5L44 11 40 16 36 11Z"
+            />
           </g>
           <circle :opacity="1 - zoomAmount" cx="40" cy="40" r="1.9" fill="white" stroke="none" />
           <path
@@ -1086,6 +1110,10 @@ onUnmounted(() => {
             <path
               v-else-if="active.kind === 'shotgun'"
               d="M3 9h52l4-4h11l5 4h17l3 15H81l-11-6H54l-3 10H41l2-10H17v-5H3z"
+            />
+            <path
+              v-else-if="active.kind === 'bloom'"
+              d="M7 16 24 11 19 3 33 10 34 1 43 10 51 1 54 11 70 4 64 13 83 12 70 22 59 23 62 30 49 30 43 23 24 21Z"
             />
             <path
               v-else-if="active.kind === 'rocket'"

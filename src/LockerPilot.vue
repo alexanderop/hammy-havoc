@@ -131,6 +131,22 @@ function draw(now: number) {
       preview.rotation.y += 0.67 * Math.sin(t * 1.72)
       preview.rotation.z += 0.14 * Math.sin(t * 2.15)
       equipment.update(gear.sword.size, t, glint, 0, Infinity, draw)
+    } else if (current.value === 'bloom') {
+      const cycle = still ? 0 : t % 5.3
+      const { size, delay, reload } = gear.bloom
+      const firing = Math.max(0, cycle - 1)
+      const shots = Math.min(size, Math.floor(firing / delay))
+      const refill = (firing - size * delay - 0.18) / reload
+      const age = shots ? firing - shots * delay : Infinity
+      preview.rotation.x += Math.sin(Math.PI * Math.max(0, Math.min(1, refill))) * 0.35
+      preview.position.x += 0.065 * Math.max(0, 1 - age / delay)
+      equipment.update(
+        refill >= 1 ? size : size - shots,
+        t,
+        0,
+        Math.max(0, Math.min(1, refill)),
+        age,
+      )
     } else if (current.value === 'rocket') {
       const { ammo, age, reload } = fireflyPreview(t)
       const { recoil, lift, snap } = fireflyMotion(reload, age)

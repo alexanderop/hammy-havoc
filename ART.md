@@ -53,6 +53,12 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The Locker and first-person view share the original Three.js models in [arsenal.ts](src/arsenal.ts), [pulse.ts](src/pulse.ts) and [nova.ts](src/nova.ts). Pickups and other pilots use lighter versions of the same designs. [finish.ts](src/finish.ts) shades recesses and adds wear along exposed edges. [prop.ts](src/prop.ts) draws the live ammo displays. The gloves and combat effects live in [models.ts](src/models.ts) and [effects.ts](src/effects.ts).
 
+### Starbloom
+
+[Starbloom](src/starbloom.ts) carries seven faceted pink petals in a staggered fan above a jade and ivory shell. Each petal sinks in three stages and regrows in a wave. The Locker shows the cycle, and the same animation responds to live ammo and reload progress in a match.
+
+The [Halo Infinite inventory](https://support.halowaypoint.com/hc/en-us/articles/6882880281364-Halo-Infinite-Weapon-Equipment-and-Vehicle-Inventory) describes the Needler’s tracking and combined detonation. The [training footage](https://www.youtube.com/watch?v=0uLX4TYH1II&t=13s) shows the pink flash and the regrowth after a volley. The [inspection and firing sequence](https://www.youtube.com/watch?v=XwZkuGiZcJc&t=604s) shows the changing silhouette. Starbloom uses original geometry, synthesized sounds and timing tuned for Hammy Havoc.
+
 ### Nova Sword
 
 The [Nova](src/nova.ts) has a hollow, swept blade with an animated blue and violet filament. Six lights track the remaining charge. The [swing](src/novaMotion.ts) drives both the first-person view and the Ranger’s full-body pose.

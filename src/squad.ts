@@ -164,7 +164,9 @@ export class SquadMember {
         now + (heavy ? 2.45 : flying ? 1.86 : 1.04) + ((this.beat * 7 + a.id * 5) % 9) * 0.081
     }
     if (!heavy && now >= this.nextDodge) {
-      const danger = s.orbs.find((o) => o.kind !== 'rocket' && len(sub(o.p, a.p)) < 4.6)
+      const danger = s.orbs.find(
+        (o) => o.kind !== 'rocket' && o.kind !== 'bloom' && len(sub(o.p, a.p)) < 4.6,
+      )
       if (danger || (injured && (flying || a.life < 32) && !panic)) {
         this.evadeDir = danger ? heading(sub(a.p, danger.p)) : bearing - this.side * 1.93
         this.evadeUntil = now + (danger ? 0.65 : 0.42)

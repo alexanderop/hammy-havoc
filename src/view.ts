@@ -1,3 +1,4 @@
+import { CrystalField } from './starbloom'
 import { details } from './valleyDetails'
 import { skyEvents } from './skyEvents'
 import { wildlifeView } from './wildlifeView'
@@ -71,6 +72,15 @@ const poses: Record<Weapon, Pose> = {
     turn: 0.231,
     roll: 0.022,
     palm: [-0.249, -0.266, -0.71],
+  },
+  bloom: {
+    x: 0.181,
+    y: -0.128,
+    z: -0.49,
+    tilt: -0.072,
+    turn: 0.22,
+    roll: 0.052,
+    palm: [-0.135, -0.174, -0.433],
   },
   pulse: {
     x: 0.168,
@@ -178,6 +188,7 @@ export class View {
   fleet: ReturnType<typeof vehicleModel>[] = []
   private distant: T.Group[] = []
   pads: ReturnType<typeof padModel>[] = []
+  private crystals = new CrystalField()
   orbs = new Map<number, ReturnType<typeof orbModel>>()
   padLabels: { name: string; x: number; y: number; color: string }[] = []
   private previousMelee = 0
@@ -229,7 +240,7 @@ export class View {
       )
     this.pads = makePads(this.blocks, config.map, radius).map(padModel)
     for (const pad of this.pads) this.scene.add(pad.base)
-    this.scene.add(this.lens)
+    this.scene.add(this.lens, this.crystals.mesh)
     const gloves = paws(armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1))
     this.hands.group.add(gloves.group)
     this.gloveField = gloves.shield
@@ -268,6 +279,7 @@ export class View {
       sniper: 1.55,
       shotgun: 1.35,
       pistol: 0.89,
+      bloom: 0.28,
       pulse: 0.56,
       sword: 0,
       melee: 0,
@@ -446,6 +458,15 @@ export class View {
         !me.slots[me.slot].ammo
       )
         sound('latch', 0.32, 0.18, 1.36)
+      if (
+        active === 'bloom' &&
+        me.reload &&
+        this.previousReload > duration * 0.56 &&
+        me.reload <= duration * 0.56
+      ) {
+        tone(410, 0.31, 1080, 0.046)
+        sound('bloom', 0.28, 0.14, 1.43, 0.19)
+      }
       if (active === 'rocket' && me.reload) {
         if (this.previousReload > duration * 0.73 && me.reload <= duration * 0.73)
           sound('latch', 0.42, -0.47, 0.54)
@@ -582,6 +603,12 @@ export class View {
         recoil * this.roll * 1.6 -
         0.23 * impact,
     )
+    if (active === 'bloom') {
+      const snap = Math.max(0, 1 - shotAge / 0.125)
+      fp.position.y += 0.079 * cant + 0.003 * snap
+      fp.rotation.z += -0.51 * cant + (ammo % 2 ? 1 : -1) * 0.037 * snap
+      fp.rotation.x += 0.093 * cant
+    }
     if (launcher) {
       const { recoil: push, lift: brace, snap } = launcher
       // Roll out to expose the pod. Keep the nose below the reticle.
@@ -806,7 +833,9 @@ export class View {
         y: 50 - 50 * screen.y,
       })
     })
+    this.crystals.update(state.orbs, me.first ? me.id : undefined)
     for (const orb of state.orbs) {
+      if (orb.kind === 'bloom') continue
       let mesh = this.orbs.get(orb.id)
       if (!mesh) {
         mesh = orb.kind === 'rocket' ? cometTrail(orb.v) : orbModel(orb.kind === 'jelly')

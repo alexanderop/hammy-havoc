@@ -258,6 +258,8 @@ export class Game {
           switch (slot.kind) {
             case 'rocket':
               return foe.dist > 7 ? 5 : 0
+            case 'bloom':
+              return foe.dist < 24 ? 4 : 1
             case 'sword':
               return foe.dist < 5 ? 6 : 1
             case 'shotgun':

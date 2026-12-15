@@ -53,3 +53,22 @@ describe('weapon strikes', () => {
     },
   )
 })
+
+it('drains each Starbloom petal in thirds and grows the fan back in sequence', () => {
+  const { model, update } = equipmentModel('bloom')
+  const height = (i: number) => model.getObjectByName('Starbloom petal ' + i)!.scale.y
+  const full = height(6)
+  update(20, 0, 0, 0)
+  const partial = height(6)
+  expect(partial).toBeLessThan(full)
+  update(18, 0, 0, 0)
+  expect(height(6)).toBeLessThan(partial)
+  expect(height(5)).toBeGreaterThan(partial)
+  update(0, 0, 0, 0.56)
+  expect(height(0)).toBeGreaterThan(height(6))
+  update(0, 0, 0, 0.95)
+  expect(height(6)).toBeCloseTo(full)
+  update(0, 0, 0, 0)
+  expect(height(0)).toBeLessThan(0.03)
+  dispose(model)
+})

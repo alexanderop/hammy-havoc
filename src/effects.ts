@@ -2,7 +2,7 @@ import { alienStats } from './campaign'
 import * as T from 'three'
 import { inlet } from './cove'
 import { paint, texture } from './surface'
-import { gear, type Weapon } from './equipment'
+import { bloom, gear, type Weapon } from './equipment'
 import { sound, tone } from './audio'
 import { spatialMix } from './soundscape'
 import type { Shot, Point } from './arena'
@@ -10,6 +10,7 @@ import type { Shot, Point } from './arena'
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 const tip: Record<Weapon, number> = {
   rocket: 1.76,
+  bloom: 1.25,
   pulse: 1.42,
   pistol: 0.72,
   shotgun: 1.47,
@@ -262,7 +263,21 @@ export class Effects {
       if (incoming) tone(226, 0.62, 64, 0.08, 'triangle')
     } else if (incoming && !s.extra) sound('shield', 0.44, mix.pan)
     if (burst && s.extra && !s.ko && !s.crack) return
-    if (s.kind !== 'pop' && s.kind !== 'jelly' && s.kind !== 'melee' && s.kind !== 'sword') {
+    const blossom = s.kind === 'bloom' && s.crystals === bloom.threshold
+    if (s.kind === 'bloom' && s.extra) {
+      if (blossom) {
+        sound('blossom', local || incoming ? 0.83 : mix.volume, mix.pan)
+        this.flash(this.plane, to, color, 0.32, 3.8, 1, 1.6, this.star).quaternion.copy(
+          camera.quaternion,
+        )
+      } else {
+        if (s.crystals && (local || incoming))
+          sound('bloom', 0.23, mix.pan, 1.12 + s.crystals * 0.12)
+        this.flash(this.plane, to, color, 0.14, 0.56, 0.9, 1.2, this.star).quaternion.copy(
+          camera.quaternion,
+        )
+      }
+    } else if (s.kind !== 'pop' && s.kind !== 'jelly' && s.kind !== 'melee' && s.kind !== 'sword') {
       const fp = local && hand.visible
       if (fp) hand.localToWorld(from.set(0, s.kind === 'rocket' ? 0.276 : 0.086, -tip[s.kind]))
       const width = s.kind === 'sniper' ? 0.054 : s.kind === 'shotgun' ? 0.011 : 0.022
@@ -285,7 +300,7 @@ export class Effects {
           this.light.intensity = 0.145
         }
       }
-      if (s.kind === 'rocket') return
+      if (s.kind === 'rocket' || s.kind === 'bloom') return
       const length = from.distanceTo(to)
       if (length > 0.1) {
         const mid = from.clone().lerp(to, 0.5)
@@ -327,19 +342,32 @@ export class Effects {
       }
     }
     if (incoming) return
-    const power = burst && !s.extra ? 5 : s.ko ? 2.15 : s.crack ? 1.8 : s.hit >= 0 ? 1.1 : 0.65
+    const power = blossom
+      ? 3.8
+      : burst && !s.extra
+        ? 5
+        : s.ko
+          ? 2.15
+          : s.crack
+            ? 1.8
+            : s.hit >= 0
+              ? 1.1
+              : 0.65
     const wet = this.coveRadius > 0 && to.y < 0.03 && inlet(to.x, to.z, this.coveRadius) > 0
-    const tint = wet
-      ? '#adfaff'
-      : s.ko
-        ? '#ff9953'
-        : s.crack
-          ? '#ffcf68'
-          : s.hit >= 0
-            ? '#62f4ff'
-            : color
+    const tint =
+      s.kind === 'bloom'
+        ? color
+        : wet
+          ? '#adfaff'
+          : s.ko
+            ? '#ff9953'
+            : s.crack
+              ? '#ffcf68'
+              : s.hit >= 0
+                ? '#62f4ff'
+                : color
     to.lerp(from, Math.min(0.25, 0.12 / Math.max(0.01, from.distanceTo(to))))
-    if (!s.extra || s.crack || s.ko) {
+    if (blossom || !s.extra || s.crack || s.ko) {
       if (local && !burst && !slash && s.hit < 0)
         sound(wet ? 'splash' : 'impact', wet ? 0.25 : 0.14, mix.pan, 0.88, 0.045)
       if (wet) {
@@ -355,7 +383,7 @@ export class Effects {
         wave.quaternion.copy(camera.quaternion)
       }
     }
-    const count = s.extra && !s.crack && !s.ko ? 2 : Math.ceil(10 * power)
+    const count = !blossom && s.extra && !s.crack && !s.ko ? 2 : Math.ceil(10 * power)
     for (let i = 0; i < count && this.particles.length < limit; i++) {
       const v = new T.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 5 + power)
       if (to.y < 0.3) v.y = Math.abs(v.y)

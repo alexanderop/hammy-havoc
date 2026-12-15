@@ -72,7 +72,10 @@ export class AlienCalls {
       const first = !this.seen.has(a) && a.intent !== 'search'
       if (kind === 'skitter') {
         if (a.intent === 'panic') leaderLost ? offer(10, 's6', 's7', 's10') : offer(8, 's7', 's11')
-        if (a.intent === 'evade' && s.orbs.some((o) => len(sub(a.p, o.p)) < 6))
+        if (
+          a.intent === 'evade' &&
+          s.orbs.some((o) => o.kind !== 'bloom' && len(sub(a.p, o.p)) < 6)
+        )
           offer(11, 's4', 's5')
         if (a.sinceHit < 0.32) offer(7, 's2', 's3')
         if (first) offer(3, 's0', 's1')

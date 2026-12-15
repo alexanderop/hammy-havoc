@@ -71,7 +71,8 @@ export type Pad = { kind: Weapon | 'refill'; p: Point; wait: number }
 export type Orb = {
   id: number
   owner: number
-  kind: Bomb | 'rocket'
+  kind: Bomb | 'rocket' | 'bloom'
+  seek?: number
   p: Point
   v: Point
   time: number
@@ -80,6 +81,7 @@ export type Orb = {
 }
 export type Shot = {
   kind: Weapon | Bomb | 'melee'
+  crystals?: number
   clash?: boolean
   crack?: boolean
   critical?: boolean

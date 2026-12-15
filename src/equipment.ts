@@ -44,6 +44,15 @@ export const gear = {
     reload: 2.1,
     zoom: 1.55,
   },
+  bloom: {
+    name: 'Starbloom',
+    color: '#ff61ce',
+    size: 21,
+    reserve: 63,
+    delay: 0.095,
+    reload: 1.42,
+    zoom: 1.4,
+  },
   sword: {
     name: 'Nova Sword',
     color: '#93ddff',
@@ -85,4 +94,13 @@ export const commands = () => ({
   changeBomb: false,
   rocket: false,
 })
+export const bloom = {
+  range: 26,
+  speed: 30,
+  flight: 1.35,
+  fuse: 1.15,
+  threshold: 7,
+  impact: 7,
+  bonus: 110,
+} as const
 export type Bomb = 'pop' | 'jelly'

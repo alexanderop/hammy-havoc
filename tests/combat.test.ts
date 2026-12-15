@@ -1,3 +1,4 @@
+import { chompHealth, majorChomp } from '../src/chomp'
 import { rangerFit } from '../src/rangerFit'
 import { underSight } from '../src/combat'
 import { it, expect, describe } from 'vitest'
@@ -554,5 +555,126 @@ describe('announcer chains', () => {
     expect(a.kos).toBe(1)
     a.dead = b.dead = 0
     expect(blast(game, 0, 0)).toEqual([1])
+  })
+})
+
+describe('Starbloom', () => {
+  it('puts a pair of shared pink pickups on every arena', () => {
+    for (const map of [0, 1, 2, 3, 4]) {
+      const game = new Game({
+        map,
+        players: 4,
+        mode: 0,
+        level: 1,
+        skin: 0,
+        name: 'Pip',
+        online: true,
+        room: 'BLOOM',
+      })
+      const pads = game.state.pads.filter((d) => d.kind === 'bloom')
+      expect(pads).toHaveLength(2)
+      const p = game.state.players[0]
+      p.p = { ...pads[0].p }
+      game.inputs[0].take = true
+      game.step(1 / 60)
+      expect(p.slots[p.slot]).toEqual(equip('bloom'))
+      expect(pads[0].wait).toBeGreaterThan(15)
+    }
+  })
+  it('curves in flight toward a moving pilot and follows them after impact', () => {
+    const { game, a, b, i, tick } = duel('bloom', 16)
+    i.fire = true
+    tick()
+    i.fire = false
+    const shard = game.state.orbs[0]
+    expect(shard.seek).toBe(b.id)
+    expect(underSight(a, [a, b], [])).toBe(true)
+    b.p.x = 2.2
+    tick(16)
+    expect(b.shield).toBe(90)
+    expect(shard.p.x).toBeGreaterThan(0.5)
+    tick(21)
+    expect(b.shield).toBe(83)
+    expect(shard.attached).toBe(b.id)
+    b.p.x += 1
+    tick()
+    expect(shard.p.x).toBeCloseTo(b.p.x)
+    tick(70)
+    expect(game.state.orbs).toHaveLength(0)
+    expect(b.shield).toBe(83)
+  })
+  it('detonates once on the seventh hit and consumes the entire cluster', () => {
+    const { game, a, b, i, tick } = duel('bloom', 10)
+    i.fire = true
+    tick(37)
+    i.fire = false
+    expect(a.slots[0].ammo).toBe(14)
+    tick(16)
+    expect(b.shield).toBe(48)
+    expect(b.dead).toBe(0)
+    tick(6)
+    expect(b.dead).toBeGreaterThan(0)
+    expect(a.kos).toBe(1)
+    expect(game.shots.filter((s) => s.extra).map((s) => s.crystals)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(game.shots.filter((s) => s.ko)).toHaveLength(1)
+    expect(game.state.orbs).toHaveLength(0)
+  })
+  it('loses tracking behind cover, shatters on the wall and never acquires a second lock', () => {
+    const { game, b, i, tick } = duel('bloom', 15)
+    i.fire = true
+    tick()
+    i.fire = false
+    game.blocks = [wall]
+    tick()
+    expect(game.state.orbs[0].seek).toBeUndefined()
+    tick(8)
+    expect(game.state.orbs).toHaveLength(0)
+    expect(game.shots.at(-1)).toMatchObject({ extra: true, hit: -1, kind: 'bloom' })
+    expect(b.shield).toBe(90)
+  })
+  it('leaves a missed shot straight and lets an opponent dodge late', () => {
+    const { game, a, b, i, tick } = duel('bloom', 30)
+    a.first = true
+    expect(underSight(a, [a, b], [])).toBe(false)
+    i.fire = true
+    tick()
+    i.fire = false
+    expect(game.state.orbs[0].seek).toBeUndefined()
+    b.p = pt(4, 0, -12)
+    tick(85)
+    b.p.x = 0
+    i.fire = true
+    tick()
+    i.fire = false
+    tick(19)
+    b.p.x = 4
+    tick(90)
+    expect(b.shield).toBe(90)
+    expect(game.state.orbs).toHaveLength(0)
+  })
+  it('combines on Major Chomp without crediting a player knockout', () => {
+    const { game, a, i, tick } = duel('bloom', 25)
+    const c = (game.state.chomp = majorChomp())
+    a.p = pt(5, 0, 10)
+    i.fire = true
+    tick(37)
+    i.fire = false
+    tick(30)
+    expect(c.life).toBe(chompHealth - 159)
+    expect(game.shots.filter((s) => s.chomp)).toHaveLength(7)
+    expect(a.kos).toBe(0)
+    expect(game.state.orbs).toHaveLength(0)
+  })
+  it('keeps friendly Rangers free of crystals and refills after a held stream', () => {
+    const { game, a, b, i, tick } = duel('bloom', 8)
+    a.team = b.team = 0
+    i.fire = true
+    tick(126)
+    i.fire = false
+    expect(a.slots[0].ammo).toBe(0)
+    tick(90)
+    expect(a.slots[0]).toEqual({ kind: 'bloom', ammo: 21, reserve: 42 })
+    expect(game.shots.some((s) => s.crystals)).toBe(false)
+    expect(b.shield).toBe(90)
   })
 })

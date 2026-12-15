@@ -9,7 +9,7 @@ import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
 import { arenaRadius } from './roster.ts'
 import { coast, basin } from './catalog.ts'
-import { bash, gear, equip, type Slot } from './equipment.ts'
+import { bash, bloom, gear, equip, type Slot } from './equipment.ts'
 import {
   aim,
   pilotCenterHeight,
@@ -49,19 +49,23 @@ function cast(
   chomp?: Chomp,
 ) {
   const kind = p.slots[p.slot].kind
+  const tracking = kind === 'bloom' && p.ride < 0
   let distance = trace(
     source,
     v,
     blocks,
-    kind === 'shotgun' && p.ride < 0
-      ? 13
-      : kind === 'sniper' && p.ride < 0 && blocks.basinRadius
-        ? 250
-        : 80,
+    tracking
+      ? bloom.range + len(sub(source, focus))
+      : kind === 'shotgun' && p.ride < 0
+        ? 13
+        : kind === 'sniper' && p.ride < 0 && blocks.basinRadius
+          ? 250
+          : 80,
   )
   let hit: Pilot | undefined,
     critical = false
   for (const q of players) {
+    if (tracking && q.ride >= 0) continue
     if (q.id === p.id || allied(p, q) || q.dead || q.immune || (p.ride >= 0 && q.ride === p.ride))
       continue
     const delta = sub(center(q), source),
@@ -71,9 +75,11 @@ function cast(
     const width =
       q.species === 'titan'
         ? 1.43
-        : (p.ride >= 0 || kind === 'pulse') && !p.bot
-          ? 0.88 + d * 0.009
-          : 0.77
+        : tracking
+          ? 0.85 + d * 0.033
+          : (p.ride >= 0 || kind === 'pulse') && !p.bot
+            ? 0.88 + d * 0.009
+            : 0.77
     const ranger = standingRanger(q)
     // Horizontal aim assistance must not extend the hit volume above the helmet.
     const vertical = ranger ? (off.y * width) / (rangerFit.height / 2) : off.y * 0.77
@@ -121,15 +127,19 @@ function swingTarget(p: Pilot, players: Pilot[], blocks: Block[], range: number,
   return target ? { target, point: center(target) } : undefined
 }
 
+export function sightTarget(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
+  if (p.dead) return
+  const { eye, dir, focus } = camera(p, blocks)
+  const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp)
+  return target.dinosaur ? -2 : target.hit?.id
+}
 export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
   if (p.dead) return false
   if (p.ride < 0 && p.slots[p.slot].kind === 'sword') {
     if (!p.slots[p.slot].ammo || p.swapTime || p.cool || p.nova) return false
     return !!swingTarget(p, players, blocks, novaReach, chomp)
   }
-  const { eye, dir, focus } = camera(p, blocks)
-  const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp)
-  return !!target.hit || target.dinosaur
+  return sightTarget(p, players, blocks, chomp) !== undefined
 }
 export function makePads(blocks: Block[], map: number, radius: number) {
   const pads: Pad[] = []
@@ -142,6 +152,7 @@ export function makePads(blocks: Block[], map: number, radius: number) {
   if (map === ship) {
     pad('shotgun', -2.95, 83)
     pad('refill', -4.5, 56)
+    pad('bloom', 5.6, 48)
     pad('sword', 1.5, 35)
     pad('rocket', 8, 24)
     pad('sniper', -9, -3)
@@ -158,6 +169,7 @@ export function makePads(blocks: Block[], map: number, radius: number) {
   pad('sword', 0, 0)
   for (const sign of [-1, 1]) {
     if (map === basin) {
+      pad('bloom', 18 * sign, (basinDepth(radius) - 21) * sign)
       pad('sniper', -9 * sign, (basinDepth(radius) - 18) * sign)
       pad('rocket', 3.1 * sign, (basinDepth(radius) - 26) * sign)
       pad('shotgun', 19 * sign, 4 * sign)
@@ -166,6 +178,7 @@ export function makePads(blocks: Block[], map: number, radius: number) {
       continue
     }
     pad('shotgun', (map === coast ? 10 : 2.4) * sign, (map === coast ? 19 : 17.8) * sign)
+    pad('bloom', -12 * sign, 20 * sign)
     pad('sniper', -10 * sign, 13 * sign)
     pad('rocket', 0, (radius === 36 ? 19 : radius - 13) * sign)
     pad('refill', 20 * sign, 3 * sign)
@@ -475,6 +488,26 @@ export class Combat {
     // Spread originates at the pilot even when the reticle is behind their shoulder.
     const source = originFor(p, eye, focus, dir)
     const start = add(add(add(focus, side, 0.53), up, -0.36), dir, 0.75)
+    if (kind === 'bloom') {
+      const lock = cast(p, this.state.players, blocks, source, focus, dir, this.state.chomp)
+      const seek = lock.dinosaur ? -2 : lock.hit?.id
+      const origin = p.bot ? source : focus
+      const goal = lock.hit ? center(lock.hit) : add(source, dir, lock.distance)
+      const fan = seek === undefined ? 0 : s.ammo % 2 ? 0.19 : -0.19
+      const flight = unit(add(add(unit(sub(goal, origin)), side, fan), up, Math.abs(fan) * 0.45))
+      this.state.orbs.push({
+        id: this.nextId++,
+        kind,
+        owner: p.id,
+        seek,
+        p: origin,
+        v: add(pt(), flight, bloom.speed),
+        time: bloom.flight,
+        attached: -1,
+      })
+      this.shots.push({ kind, start, end: start, id: p.id, hit: -1, ko: false })
+      return
+    }
     if (kind === 'rocket') {
       const aimed = cast(p, this.state.players, blocks, eye, focus, dir, this.state.chomp)
       const goal = add(eye, dir, aimed.distance)
@@ -606,6 +639,94 @@ export class Combat {
       }
     }
   }
+  private shard(o: Orb, dt: number, blocks: Block[]) {
+    const { players, chomp, vehicles, valley, orbs } = this.state
+    const owner = players[o.owner]
+    const eligible = (q: Pilot) =>
+      q !== owner && !q.dead && !q.immune && q.ride < 0 && !allied(q, owner)
+    const position = (id: number) => {
+      if (id === -2) return chomp && !chomp.wait ? chompCenter(chomp) : undefined
+      const q = players[id]
+      return q && eligible(q) ? center(q) : undefined
+    }
+    o.time -= dt
+    if (o.time <= 0) return
+    if (o.attached !== -1) {
+      const anchor = position(o.attached)
+      if (anchor) o.p = anchor
+      else o.time = 0
+      return
+    }
+    // A shard gets one lock at launch. Breaking sight or passing the target
+    // leaves it flying straight, even if a different opponent crosses its path.
+    let dir = unit(o.v)
+    if (o.seek !== undefined) {
+      const target = position(o.seek)
+      const toward = target && unit(sub(target, o.p))
+      if (target && toward && dot(dir, toward) > 0.45 && clear(o.p, target, blocks)) {
+        dir = unit(add(dir, sub(toward, dir), Math.min(1, dt * 11)))
+        o.v = add(pt(), dir, bloom.speed)
+      } else o.seek = undefined
+    }
+    const distance = dt * bloom.speed
+    const wall = trace(o.p, dir, blocks, distance, 0.035)
+    const reach = chomp && !chomp.wait ? chompRay(chomp, o.p, dir, wall) : wall
+    o.p = add(o.p, dir, reach)
+    // The dinosaur has no roster slot. -1 stays reserved for free flight.
+    let target = -1
+    if (reach < wall) target = -2
+    else if (wall < distance) this.relayHit(o.p, bloom.impact, 0.05)
+    else {
+      const hull = vehicles.find(
+        (v, i) =>
+          !v.wait && !this.friendlyRide(owner, i) && len(sub(add(v.p, pt(0, 1)), o.p)) < 1.55,
+      )
+      const craft = valley?.wave.find((v) => v.hp && len(sub(v.p, o.p)) < 2.6)
+      if (hull) hurtVehicle(this.state, blocks, hull, bloom.impact)
+      else if (craft) tagSaucer(this.state, owner, craft, bloom.impact)
+      else {
+        const q = players.find(
+          (q) =>
+            eligible(q) &&
+            len(sub(center(q), o.p)) < (q.species === 'titan' ? 1.43 : 0.78) &&
+            clear(o.p, center(q), blocks),
+        )
+        if (!q) return
+        target = q.id
+      }
+    }
+    const shot: Shot = {
+      kind: 'bloom',
+      id: o.owner,
+      extra: true,
+      hit: -1,
+      ko: false,
+      start: o.p,
+      end: o.p,
+    }
+    this.shots.push(shot)
+    if (target === -1) {
+      o.time = 0
+      return
+    }
+    o.attached = target
+    o.time = bloom.fuse
+    o.p = position(target) ?? o.p
+    // The visible embedded shards are the charge. Consuming them here also
+    // prevents another hit in the same tick from detonating this set again.
+    const cluster = orbs.filter(
+      (other) => other.kind === 'bloom' && other.attached === target && other.time > 0,
+    )
+    shot.crystals = cluster.length
+    const burst = cluster.length >= bloom.threshold
+    if (burst) {
+      shot.end = o.p
+      for (const crystal of cluster) crystal.time = 0
+    }
+    const damage = bloom.impact + (burst ? bloom.bonus : 0)
+    if (target === -2) hurtChomp(this.state, owner, damage, shot)
+    else this.damage(owner, players[target], damage, shot)
+  }
   private rocket(o: Orb, dt: number, blocks: Block[]) {
     const dir = unit(o.v),
       distance = dt * len(o.v)
@@ -686,6 +807,10 @@ export class Combat {
   tick(dt: number, blocks: Block[]) {
     for (const pad of this.state.pads) pad.wait = Math.max(0, pad.wait - dt)
     for (const o of this.state.orbs) {
+      if (o.kind === 'bloom') {
+        this.shard(o, dt, blocks)
+        continue
+      }
       if (o.kind === 'rocket') this.rocket(o, dt, blocks)
       else this.bounce(o, dt, blocks)
       o.time -= dt

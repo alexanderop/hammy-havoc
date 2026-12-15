@@ -81,7 +81,8 @@ describe('alien campaign', () => {
   })
   it('puts equipment on the deck below the roof and allows pickup', () => {
     const { s, i, frames } = deploy(rescueId)
-    expect(s.pads).toHaveLength(9)
+    expect(s.pads).toHaveLength(10)
+    expect(s.pads.some((p) => p.kind === 'bloom')).toBe(true)
     expect(s.pads.every((p) => p.p.y === 0)).toBe(true)
     const hero = s.players[0]
     hero.p = { ...s.pads[0].p }
