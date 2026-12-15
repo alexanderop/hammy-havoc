@@ -6,7 +6,7 @@ import { coreRadius, zone, type Block } from './arena'
 import { surface, paint, texture as canvasTexture } from './surface'
 import { buildings } from './buildings'
 import { cove } from './cove'
-import { coast, basin, ctfMode } from './catalog'
+import { coast, basin, ctfMode, invasionMode } from './catalog'
 import { landscape } from './landscape'
 
 function sky(scene: T.Scene, map: number, scale: number) {
@@ -147,7 +147,7 @@ export function world(scene: T.Scene, map: number, blocks: Block[], mode: number
   )
   field.position.y = 1.2
   field.visible = mode === 1
-  if (mode === ctfMode) boundary.visible = false
+  if (mode === ctfMode || mode === invasionMode) boundary.visible = false
   scene.add(field)
   return { field, boundary, update: environment.update, dispose: inlet?.dispose }
 }

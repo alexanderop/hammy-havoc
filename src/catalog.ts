@@ -18,25 +18,29 @@ export const suits = [
 export const rangerSuit = suits.indexOf('Reef Ranger')
 export const difficulty = ['Easy', 'Normal', 'Hard']
 export const ctfMode = 2
-export const modes = ['Free for All', 'Zone Control', 'Capture the Flag']
+export const invasionMode = 3
+export const modes = ['Free for All', 'Zone Control', 'Capture the Flag', 'Invasion']
 export const goals = [
   'First to 10 knockouts wins.',
   'Hold the center alone for 30 seconds.',
   'Steal their flag and bring it home. First to 3.',
+  'Look up! First to down six saucers wins.',
 ]
 export const tutorial = [
   ['W A S D', 'Move'],
   ['Mouse', 'Look & aim'],
   ['Left click', 'Fire • hold for rapid fire'],
-  ['Space', 'Jump • hold to fly'],
+  ['Space', 'Tap to hop • hold for a jet burst'],
   ['Shift', 'Dash'],
   ['Right click / Z', 'Zoom • hold / toggle'],
   ['Q / wheel', 'Swap equipment'],
   ['E', 'Board • exit • take gear'],
   ['Q in buggy', 'Switch to an open seat'],
+  ['Space in buggy', 'Handbrake • slide through turns'],
   ['WASD + mouse', 'Drive • look to steer'],
   ['Shift in vehicle', 'Boost • pauses pilot fire'],
   ['Space / C in Kestrel', 'Climb / descend'],
+  ['Right click in Kestrel', 'Launch a rocket'],
   ['R', 'Reload'],
   ['G / H', 'Throw / switch grenade'],
   ['C', 'Quick melee'],

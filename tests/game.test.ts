@@ -19,6 +19,83 @@ function match(mode = 0, map = 0, players = 4) {
 function advance(g: Game, seconds: number) {
   for (let i = 0; i < seconds * 60; i++) g.step(1 / 60)
 }
+describe('jetpack', () => {
+  function flight() {
+    const game = match()
+    game.state.players.length = 1
+    game.blocks = []
+    const hero = game.state.players[0]
+    hero.p = pt()
+    const fly = (held: boolean, frames: number) => {
+      game.inputs[0].fly = held
+      for (let n = 0; n < frames; n++) game.step(1 / 60)
+    }
+    return { game, hero, fly }
+  }
+
+  it('cuts thrust after 1.5 seconds and requires a fresh press after a full ground refill', () => {
+    const { hero, fly } = flight()
+    fly(true, 89)
+    expect(hero.jet).toBe(true)
+    fly(true, 1)
+    expect(hero.fuel).toBe(0)
+    expect(hero.jet).toBe(false)
+    expect(hero.p.y).toBe(13)
+    for (let n = 0; n < 90 && hero.p.y > 0; n++) {
+      expect(hero.fuel).toBe(0)
+      fly(true, 1)
+    }
+    expect(hero.p.y).toBe(0)
+    fly(true, 59)
+    expect(hero.fuel).toBeCloseTo(50)
+    fly(false, 1)
+    fly(true, 58)
+    expect(hero.jet).toBe(false)
+    expect(hero.fuel).toBeLessThan(100)
+    fly(true, 1)
+    expect(hero.fuel).toBe(100)
+    fly(true, 300)
+    expect(hero.p.y).toBe(0)
+    fly(false, 1)
+    fly(true, 1)
+    expect(hero.p.y).toBeGreaterThan(0)
+  })
+
+  it('shares one tank across bursts and never recharges while coasting', () => {
+    const { hero, fly } = flight()
+    fly(true, 45)
+    expect(hero.fuel).toBeCloseTo(50)
+    fly(false, 36)
+    expect(hero.p.y).toBeGreaterThan(0)
+    expect(hero.v.y).toBeLessThan(0)
+    expect(hero.fuel).toBeCloseTo(50)
+    fly(true, 45)
+    expect(hero.fuel).toBe(0)
+    expect(hero.p.y).toBeGreaterThan(0)
+    fly(false, 240)
+    expect(hero.fuel).toBe(100)
+    fly(true, 1)
+    expect(hero.jet).toBe(true)
+  })
+
+  it('refills on raised platforms and never on contact with a ceiling', () => {
+    const { game, hero, fly } = flight()
+    game.blocks = [
+      { x: 0, z: 0, w: 6, d: 6, h: 2 },
+      { x: 0, z: 0, w: 6, d: 6, bottom: 6, h: 7 },
+    ]
+    hero.p.y = 2
+    fly(true, 90)
+    expect(hero.p.y).toBeCloseTo(3.8)
+    expect(hero.fuel).toBe(0)
+    fly(false, 10)
+    expect(hero.fuel).toBe(0)
+    fly(false, 140)
+    expect(hero.p.y).toBe(2)
+    expect(hero.fuel).toBe(100)
+  })
+})
+
 describe('arena rules', () => {
   it('uses cover for both collisions and visibility', () => {
     const g = match()
@@ -36,6 +113,9 @@ describe('arena rules', () => {
     expect(p.fuel).toBeLessThan(70)
     g.inputs[0].fly = false
     advance(g, 2.4)
+    expect(p.fuel).toBeGreaterThan(15)
+    expect(p.fuel).toBeLessThan(100)
+    advance(g, 1)
     expect(p.fuel).toBe(100)
   })
   it('absorbs hits with shields, awards a KO and respawns the opponent', () => {

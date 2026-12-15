@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pt, trace } from '../src/game'
 import { basin, ctfMode, maps } from '../src/catalog'
 import { dropFlag, updateFlags, won } from '../src/flags'
-import { boarding, crew } from '../src/vehicles'
+import { boarding, crew, joinHostVehicle } from '../src/vehicles'
 import { underSight } from '../src/combat'
 import { barrierCooldown, syncWalls } from '../src/basinSystems'
 
@@ -135,6 +135,27 @@ describe('Capture the Flag', () => {
     expect(buggy.hull).toBe(hull)
     expect(ally.shield).toBe(90)
   })
+  it('reserves the third seat for allies and allows a passenger to bring home the flag', () => {
+    const { g, s, red, blue, ally, south, north, c, step } = match(6)
+    const car = s.vehicles[0],
+      carrier = s.players[4]
+    red.p = pt(car.p.x, 0, car.p.z + 2.6)
+    g.inputs[red.id].take = true
+    step()
+    joinHostVehicle(s, ally.id)
+    joinHostVehicle(s, blue.id)
+    expect(blue.ride).toBe(-1)
+    carrier.p = { ...north.home }
+    step()
+    expect(north.carrier).toBe(carrier.id)
+    carrier.p = pt(car.p.x, 0, car.p.z + 2.6)
+    g.inputs[carrier.id].take = true
+    step()
+    expect(crew(s, 0, 'passenger')).toBe(carrier)
+    car.p = { ...south.home }
+    step()
+    expect(c.scores).toEqual([1, 0])
+  })
   it('allows a ground vehicle capture and prevents flying off with a flag', () => {
     const { g, s, c, red, south, north, step } = match()
     red.p = { ...north.p }
@@ -152,10 +173,10 @@ describe('Capture the Flag', () => {
     red.p = pt(v.p.x, 0, v.p.z + 2.6)
     g.inputs[0].take = true
     step(75)
-    expect(crew(s, 0, true)?.team).toBe(red.team)
+    expect(crew(s, 0, 'gunner')?.team).toBe(red.team)
     g.inputs[0].take = true
     step(3)
-    expect(crew(s, 0, false)?.bot).toBe(true)
+    expect(crew(s, 0, 'driver')?.bot).toBe(true)
   })
   it('lets bots field both crews and aircraft, use mounted fire and score unassisted', () => {
     const { g, s, c, step } = match(8, basin, true)
@@ -164,7 +185,7 @@ describe('Capture the Flag', () => {
     for (let n = 0; n < 60 * 360 && !c.scores.some(Boolean); n++) {
       step()
       for (const p of s.players)
-        if (p.ride >= 0) seen.add(p.gunner ? 'gunner' : s.vehicles[p.ride].kind)
+        if (p.ride >= 0) seen.add(p.seat === 'gunner' ? 'gunner' : s.vehicles[p.ride].kind)
       fired ||= g.shots.some((shot) => shot.mount)
       g.shots.length = 0
     }

@@ -1,5 +1,5 @@
 import { basin } from './catalog.ts'
-import { airstrips, floorHeight } from './basinLayout.ts'
+import { airstrips, floorHeight, turbineAngle, turbineHubOffset } from './basinLayout.ts'
 import {
   add,
   aim,
@@ -16,6 +16,7 @@ import {
 } from './arena.ts'
 
 export const boardingRange = 3.9
+export const rocketReload = 2.5
 export const rides = {
   plane: { name: 'Kestrel', hull: 190, radius: 3, color: '#62f5ff' },
   buggy: { name: 'Riptide', hull: 310, radius: 2, color: '#ffcb66' },
@@ -31,8 +32,11 @@ function parked(kind: Ride, home: Point, face: number) {
     yaw: face,
     v: pt(),
     boost: false,
+    steer: 0,
+    braking: false,
     port: 1,
     heat: 0,
+    rocketCooldown: 0,
     locked: false,
     hull: rides[kind].hull,
     wait: 0,
@@ -58,8 +62,17 @@ export function fleet(depth: number, map?: number) {
   return vehicles
 }
 
-export function crew(state: State, index: number, gunner: boolean) {
-  return state.players.find((p) => p.ride === index && p.gunner === gunner && !p.dead)
+export const seats = ['driver', 'gunner', 'passenger'] as const
+export type Seat = (typeof seats)[number]
+export const seatNames = { driver: 'Driver', gunner: 'Gunner', passenger: 'Passenger' }
+export function crew(state: State, index: number, seat: Seat) {
+  return state.players.find((p) => p.ride === index && p.seat === seat && !p.dead)
+}
+// Fill driving and rear positions first. When someone leaves, Q gives
+// either remaining rider priority to take the wheel.
+export function openSeat(state: State, index: number) {
+  if (state.vehicles[index].kind === 'buggy') return seats.find((seat) => !crew(state, index, seat))
+  return crew(state, index, 'driver') ? undefined : 'driver'
 }
 export function boarding(p: Pilot, state: State, blocks: Block[]) {
   if (p.dead || p.ride >= 0) return
@@ -67,6 +80,8 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
     choice
   for (const [index, v] of state.vehicles.entries()) {
     if (v.wait) continue
+    const tractor = state.valley?.wild.tractor
+    if (tractor?.caught && tractor.index === index) continue
     if (
       state.ctf &&
       (state.players.some((q) => q.ride === index && q.team !== p.team) ||
@@ -78,17 +93,29 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
     const delta = sub(v.p, p.p),
       distance = len(delta)
     if (distance >= nearest) continue
-    const gunner = !!crew(state, index, false)
-    if (gunner && (v.kind !== 'buggy' || crew(state, index, true))) continue
+    const seat = openSeat(state, index)
+    if (!seat) continue
     if (
       distance &&
       trace(add(p.p, pt(0, 1)), add(pt(), delta, 1 / distance), blocks, distance) < distance
     )
       continue
-    choice = { index, gunner, kind: v.kind, distance }
+    choice = { index, seat, kind: v.kind, distance }
     nearest = distance
   }
   return choice
+}
+
+// Aircraft collide with the disk swept by the blades, independent of render timing.
+const axisX = Math.sin(turbineAngle)
+const axisZ = Math.cos(turbineAngle)
+function rotorHalfHeight(b: Block, pos: Point, radius: number) {
+  const x = pos.x - b.x,
+    z = pos.z - b.z
+  const depth = Math.abs(x * axisX + z * axisZ - turbineHubOffset)
+  if (depth > radius + 0.6) return 0
+  const across = Math.max(0, Math.abs(x * axisZ - z * axisX) - radius)
+  return Math.sqrt(Math.max(0, 13 ** 2 - across ** 2))
 }
 
 function clearSpot(
@@ -102,12 +129,17 @@ function clearSpot(
   return (
     Math.abs(pos.x) + radius <= state.radius &&
     Math.abs(pos.z) + radius <= state.depth &&
-    !blocks.some(
-      (b) =>
+    !blocks.some((b) => {
+      if (flying && b.kind === 'turbine') {
+        const half = rotorHalfHeight(b, pos, radius)
+        if (half && pos.y < b.h + half && pos.y + 2.35 > b.h - half) return true
+      }
+      return (
         (flying ? b.h > pos.y && (!b.bottom || b.bottom < pos.y + 2.35) : !b.bottom) &&
         Math.abs(pos.x - b.x) < b.w / 2 + radius &&
-        Math.abs(pos.z - b.z) < b.d / 2 + radius,
-    ) &&
+        Math.abs(pos.z - b.z) < b.d / 2 + radius
+      )
+    }) &&
     !state.vehicles.some(
       (other, i) =>
         i !== except &&
@@ -120,7 +152,7 @@ function clearSpot(
 export function dismount(p: Pilot, state: State, blocks: Block[]) {
   const v = state.vehicles[p.ride]
   if (!v) return
-  const side = p.gunner ? -1 : 1
+  const side = v.kind === 'buggy' && p.seat === 'driver' ? -1 : 1
   let exit = add(v.p, pt(0, 2.4))
   for (let i = 0; i < 12; i++) {
     const candidate = add(
@@ -141,7 +173,7 @@ export function dismount(p: Pilot, state: State, blocks: Block[]) {
   p.p = exit
   p.v = pt()
   p.ride = -1
-  p.gunner = false
+  p.seat = 'driver'
   p.cool = 0.25
 }
 export function hurtVehicle(state: State, blocks: Block[], v: Vehicle, amount: number) {
@@ -152,20 +184,23 @@ export function hurtVehicle(state: State, blocks: Block[], v: Vehicle, amount: n
   v.wait = 10
 }
 export function canShoot(p: Pilot, v: Vehicle) {
-  return p.gunner || v.kind !== 'buggy'
+  return p.seat === 'gunner' || v.kind !== 'buggy'
 }
-function seat(p: Pilot, index: number, gunner: boolean) {
+function board(p: Pilot, index: number, seat: Seat) {
   p.ride = index
-  p.gunner = gunner
+  p.seat = seat
   p.jet = p.zoom = p.first = p.triggerDown = false
   p.reload = p.swapTime = p.bufferedFire = p.dash = p.immune = 0
 }
 function placeRider(p: Pilot, v: Vehicle) {
-  p.p = add(v.p, aim(v.yaw, 0), p.gunner ? -1.07 : v.kind === 'skimmer' ? -0.26 : 0.55)
-  p.p.y += p.gunner ? 1 : 0.46
+  const rear = p.seat === 'gunner'
+  p.p = add(v.p, aim(v.yaw, 0), rear ? -1.07 : v.kind === 'skimmer' ? -0.26 : 0.55)
+  if (v.kind === 'buggy' && !rear)
+    p.p = add(p.p, aim(v.yaw + Math.PI / 2, 0), p.seat === 'driver' ? -0.44 : 0.44)
+  p.p.y += rear ? 1 : 0.46
   p.v = { ...v.v }
 }
-export function joinGunner(state: State, id: number) {
+export function joinHostVehicle(state: State, id: number) {
   const host = state.players[0],
     pilot = state.players[id]
   const vehicle = state.vehicles[host.ride]
@@ -174,13 +209,16 @@ export function joinGunner(state: State, id: number) {
     host.bot ||
     host.team !== pilot.team ||
     host.dead ||
-    host.gunner ||
+    host.seat !== 'driver' ||
+    pilot.ride >= 0 ||
+    pilot.dead ||
     vehicle?.kind !== 'buggy' ||
-    vehicle.wait ||
-    crew(state, host.ride, true)
+    vehicle.wait
   )
     return
-  seat(pilot, host.ride, true)
+  const seat = openSeat(state, host.ride)
+  if (!seat) return
+  board(pilot, host.ride, seat)
   pilot.yaw = vehicle.yaw
   placeRider(pilot, vehicle)
 }
@@ -213,7 +251,7 @@ export function separatePilot(p: Pilot, state: State, blocks: Block[]) {
 }
 // Vertical takeoff with altitude hold. Releasing the controls keeps the
 // aircraft steady for aiming. An empty aircraft settles onto the surface.
-export const flightCeiling = 22
+export const flightCeiling = 66
 function changeAltitude(
   v: Vehicle,
   input: Input | undefined,
@@ -225,6 +263,11 @@ function changeAltitude(
   let floor = floorHeight(blocks, v.p.x, v.p.z),
     roof = flightCeiling
   for (const b of blocks) {
+    if (b.kind === 'turbine') {
+      const half = rotorHalfHeight(b, v.p, radius)
+      if (half && v.p.y >= b.h) floor = Math.max(floor, b.h + half)
+      else if (half) roof = Math.min(roof, b.h - half - 2.35)
+    }
     if (Math.abs(b.x - v.p.x) >= b.w / 2 + radius || Math.abs(b.z - v.p.z) >= b.d / 2 + radius)
       continue
     if (b.bottom && v.p.y < b.bottom) roof = Math.min(roof, b.bottom - 2.35)
@@ -240,12 +283,14 @@ function changeAltitude(
     if (v.p.y > other.p.y) floor = Math.max(floor, other.p.y + 2.35)
     else roof = Math.min(roof, other.p.y - 2.35)
   }
+  // Keep the original precision near a landing surface, then speed up in open air.
+  const clearance = clamp((v.p.y - floor - 8) / 16, 0, 1)
   const climb = !input
-    ? -5
+    ? -5 - 8 * clearance
     : input.descend
-      ? -9
+      ? -9 - 9 * clearance
       : input.fly
-        ? 11
+        ? 11 + 10 * clearance
         : input.forward > 0.1
           ? clamp((5 - v.p.y) * 3, 0, 9)
           : 0
@@ -253,6 +298,56 @@ function changeAltitude(
   v.p.y = clamp(v.p.y + v.v.y * dt, floor, roof)
   if (v.p.y === floor || v.p.y === roof) v.v.y = 0
 }
+function driveHover(v: Vehicle, input: Input | undefined, dt: number) {
+  let target = pt()
+  if (input) {
+    const delta = input.yaw - v.yaw
+    v.yaw += clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -dt * 3.6, dt * 3.6)
+    const plane = v.kind === 'plane'
+    const front = plane ? v.yaw : input.yaw
+    const vector = add(
+      add(pt(), aim(front, 0), input.forward),
+      aim(front + Math.PI / 2, 0),
+      input.right,
+    )
+    const speed = plane ? (v.boost ? 42 : 26) : v.boost ? 28 : 18
+    target = add(pt(), vector, speed / Math.max(1, len(vector)))
+  }
+  for (const axis of ['x', 'z'] as const)
+    v.v[axis] += (target[axis] - v.v[axis]) * (1 - Math.exp(-dt * 5))
+}
+
+// The camera sets a heading, not a velocity. Turn the chassis first, then
+// resolve rolling speed and sideways slip in its new frame of reference.
+function driveRiptide(v: Vehicle, input: Input | undefined, dt: number) {
+  const throttle = clamp(input?.forward ?? 0, -1, 1)
+  const speed = Math.hypot(v.v.x, v.v.z)
+  const reverse = throttle < 0
+  const brake = !!input?.fly // Space / touch brake
+  v.boost = !!input?.dash && throttle > 0.2 && !brake
+  const bias = clamp(input?.right ?? 0, -1, 1) * (reverse ? -1 : 1)
+  const delta = (input?.yaw ?? v.yaw) + bias * 0.95 - v.yaw
+  const error = Math.atan2(Math.sin(delta), Math.cos(delta))
+  const steer = clamp(error * 1.65, -1, 1)
+  v.steer += (steer - v.steer) * (1 - Math.exp(-14 * dt))
+  const turnRate = ((brake ? 4.3 : 3.35) * clamp(speed / 5, 0, 1)) / (1 + speed * 0.022)
+  v.yaw += v.steer * turnRate * dt
+
+  const sin = Math.sin(v.yaw),
+    cos = Math.cos(v.yaw)
+  const rolling = v.v.x * sin - v.v.z * cos
+  const slip = v.v.x * cos + v.v.z * sin
+  const target = throttle * (reverse ? 10 : v.boost ? 28 : 18) * (brake ? 0.72 : 1)
+  const opposing = target * rolling < 0
+  v.braking = brake || opposing
+  const acceleration = opposing ? 55 : brake ? 34 : !input ? 24 : !throttle ? 11 : 40
+  const forward = rolling + clamp(target - rolling, -acceleration * dt, acceleration * dt)
+  // Rear lock lets the tail swing wide. Grip returns smoothly on release.
+  const sideways = slip * Math.exp(-(brake && speed > 3 ? 1.8 : 9) * dt)
+  v.v.x = forward * sin + sideways * cos
+  v.v.z = -forward * cos + sideways * sin
+}
+
 export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: number) {
   for (const p of state.players) {
     if (
@@ -266,18 +361,23 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
     const i = inputs[p.id]
     const v = state.vehicles[p.ride]
     if (v) {
+      const beam = state.valley?.wild.tractor
+      if (beam?.caught && beam.index === p.ride) continue
       if (i.take) {
         dismount(p, state, blocks)
         i.take = false
-      } else if (i.swap && v.kind === 'buggy' && !crew(state, p.ride, !p.gunner)) {
-        p.gunner = !p.gunner
-        p.cool = 0.2
+      } else if (i.swap && v.kind === 'buggy') {
+        const seat = openSeat(state, p.ride)
+        if (seat) {
+          p.seat = seat
+          p.cool = 0.2
+        }
       }
     } else if (i.take) {
       const next = boarding(p, state, blocks)
       const pad = state.pads.some((d) => !d.wait && len(sub(d.p, p.p)) < 2.1)
       if (!next || pad || (p.bot && !state.ctf && next.kind !== 'skimmer')) continue
-      seat(p, next.index, next.gunner)
+      board(p, next.index, next.seat)
       i.take = false
     }
   }
@@ -295,42 +395,33 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
       }
       return
     }
-    const driver = crew(state, index, false),
-      gunner = crew(state, index, true)
+    const driver = crew(state, index, 'driver')
     const input = driver && inputs[driver.id]
     const flying = v.kind === 'plane'
     const hover = v.kind !== 'buggy'
     v.heat = Math.max(0, v.heat - (v.locked ? 0.48 : 0.22) * dt)
     if (v.heat <= 0.12) v.locked = false
-    v.boost = !!(input?.dash && input.forward > 0.2 && (!hover || !v.locked))
-    if (flying) changeAltitude(v, input, state, blocks, dt)
-    let target = pt()
-    if (input) {
-      const heading = input.yaw + (hover ? 0 : input.right * 0.98)
-      const angle = Math.atan2(Math.sin(heading - v.yaw), Math.cos(heading - v.yaw))
-      v.yaw += clamp(angle, -dt * 3.6, dt * 3.6)
-      const front = hover && !flying ? input.yaw : v.yaw
-      const axis = hover
-        ? input.forward
-        : (input.forward < 0 ? -1 : 1) * Math.hypot(input.forward, input.right)
-      const vector = add(
-        add(pt(), aim(front, 0), axis),
-        aim(front + Math.PI / 2, 0),
-        hover ? input.right : 0,
-      )
-      const speed = flying ? (v.boost ? 42 : 26) : v.boost ? 28 : hover ? 18 : 16
-      target = add(pt(), vector, speed / Math.max(1, len(vector)))
+    if (hover) v.boost = !!input?.dash && input.forward > 0.2 && !v.locked
+    if (flying) {
+      v.rocketCooldown = Math.max(0, v.rocketCooldown - dt)
+      if (v.rocketCooldown < 1e-8) v.rocketCooldown = 0
+      changeAltitude(v, input, state, blocks, dt)
     }
-    for (const axis of ['x', 'z'] as const) {
-      v.v[axis] += (target[axis] - v.v[axis]) * (1 - Math.exp(-dt * (hover ? 5 : 7)))
-      const candidate = { ...v.p, [axis]: v.p[axis] + v.v[axis] * dt }
-      if (clearSpot(candidate, state, blocks, spec.radius, index, flying)) v.p = candidate
-      else v.v[axis] = 0
+    const beam = state.valley?.wild.tractor
+    if (!(beam?.caught && beam.index === index)) {
+      if (hover) driveHover(v, input, dt)
+      else driveRiptide(v, input, dt)
+      for (const axis of ['x', 'z'] as const) {
+        if (!v.v[axis]) continue
+        const candidate = { ...v.p, [axis]: v.p[axis] + v.v[axis] * dt }
+        if (clearSpot(candidate, state, blocks, spec.radius, index, flying)) v.p = candidate
+        else v.v[axis] = 0
+      }
+      const ground = floorHeight(blocks, v.p.x, v.p.z)
+      v.p.y = flying ? Math.max(ground, v.p.y) : ground
     }
-    const ground = floorHeight(blocks, v.p.x, v.p.z)
-    v.p.y = flying ? Math.max(ground, v.p.y) : ground
-    for (const p of [driver, gunner]) {
-      if (!p) continue
+    for (const p of state.players) {
+      if (p.ride !== index || p.dead) continue
       const i = inputs[p.id]
       p.yaw = i.yaw
       p.pitch = i.pitch

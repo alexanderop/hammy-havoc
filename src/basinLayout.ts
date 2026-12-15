@@ -2,6 +2,9 @@ import type { Block, Pilot, Point } from './arena.ts'
 
 // Keep a long approach to each outpost, even on the smallest layout.
 export const basinDepth = (radius: number) => radius + 32
+export const turbineAngle = 0.56
+export const turbineHubOffset = 3
+
 export function airstrips(depth: number) {
   return [1, -1].map((sign) => ({
     x: 21 * sign,
@@ -89,7 +92,7 @@ export function basinLayout(r: number): Terrain {
       bottom: 8.4,
       h: 10.4,
     })
-    // The blades turn above the flight ceiling. Only the masts enter play.
+    // The block height is also the center of the turbine rotor.
     add(0.44 * r, 0.798 * d, 3.8, 3.8, 42, 'turbine')
     add(0.36 * r, 0.36 * d, 3.8, 3.8, 40, 'turbine')
     add(-0.46 * r, 0.63 * d, 3.8, 3.8, 44, 'turbine')

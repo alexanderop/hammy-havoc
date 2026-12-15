@@ -102,7 +102,7 @@ export function animateRanger(
       0.055 * k - reach * forward + 0.49 * tuck,
     )
     foot.rotation.set(-0.35 * lift * forward - 0.85 * tuck, -k * 0.143, 0.063 * air * k)
-    if (p.ride >= 0 && !p.gunner) foot.position.set(0.32 * k, 0.4, -0.54)
+    if (p.ride >= 0 && p.seat !== 'gunner') foot.position.set(0.32 * k, 0.4, -0.54)
     const hipPoint = hip.position
       .clone()
       .add(r.torso.position)

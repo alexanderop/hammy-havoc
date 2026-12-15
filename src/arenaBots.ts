@@ -12,7 +12,8 @@ import {
   type Block,
   type State,
 } from './arena.ts'
-import { boarding, crew, rides, canShoot } from './vehicles.ts'
+import { boarding, crew, openSeat, rides, canShoot } from './vehicles.ts'
+import { sandBlocks } from './valley.ts'
 import { allied } from './flags.ts'
 
 const gap = (p: Point, q: Point) => Math.hypot(q.x - p.x, q.z - p.z)
@@ -69,9 +70,15 @@ export class ArenaBots {
   private route(p: Pilot, goal: Point, radius: number) {
     const s = this.state
     const origin = pt(p.p.x, 1, p.p.z)
-    const obstacles = this.blocks.filter((b) => !b.bottom)
     const course = toward(p.p, goal),
       reach = Math.min(19, gap(p.p, goal))
+    const range = reach + radius
+    const obstacles = this.blocks.filter(
+      (b) =>
+        !b.bottom &&
+        Math.abs(origin.x - b.x) <= b.w / 2 + range &&
+        Math.abs(origin.z - b.z) <= b.d / 2 + range,
+    )
     let heading = course,
       best = -Infinity
     // Probe a fan along the route, including parked vehicles. Bias toward
@@ -98,7 +105,7 @@ export class ArenaBots {
   }
 
   private clearView(p: Pilot, q: Pilot) {
-    const eye = add(p.p, pt(0, p.gunner ? 2.5 : 2.84))
+    const eye = add(p.p, pt(0, p.seat === 'gunner' ? 2.5 : 2.84))
     const offset = sub(add(q.p, pt(0, 1.18)), eye)
     const range = len(offset)
     return range > 0 && trace(eye, add(pt(), offset, 1 / range), this.blocks, range) >= range - 0.02
@@ -124,16 +131,24 @@ export class ArenaBots {
     const goal = this.destination(p)
     const distance = gap(p.p, goal)
     const enemy = s.players
-      .filter((q) => !q.dead && !q.immune && q !== p && !allied(q, p) && gap(p.p, q.p) < 38)
+      .filter(
+        (q) =>
+          !q.dead &&
+          !q.immune &&
+          q !== p &&
+          !allied(q, p) &&
+          gap(p.p, q.p) < 38 &&
+          !sandBlocks(s, p.p, q.p),
+      )
       .sort((a, b) => gap(p.p, a.p) - gap(p.p, b.p))
       .find((q) => !ride || this.clearView(p, q))
     const carrier = flags?.[1 - p.team].carrier === p.id
     if (!flags && !ride) {
       if (m.onFoot || (enemy && gap(p.p, enemy.p) < 10)) return i
-      // In individual modes leave two-seat vehicles for friends. Pick up
+      // In individual modes leave buggies for friends. Pick up
       // a nearby vacant Manta when travelling to a distant fight.
       const vehicle = s.vehicles.find(
-        (v, n) => v.kind === 'skimmer' && !v.wait && !crew(s, n, false) && gap(p.p, v.p) < 9,
+        (v, n) => v.kind === 'skimmer' && !v.wait && !crew(s, n, 'driver') && gap(p.p, v.p) < 9,
       )
       if (!vehicle || distance < 13) return i
       i.take = boarding(p, s, this.blocks)?.kind === 'skimmer'
@@ -147,19 +162,19 @@ export class ArenaBots {
     i.take = i.swap = i.fire = i.fly = i.dash = false
     i.forward = i.right = 0
     const plane = ride.kind === 'plane'
-    if (p.gunner && !crew(s, p.ride, false)) i.swap = true
-    if (p.gunner && !s.systems && distance < 14) {
+    if (p.seat !== 'driver' && !crew(s, p.ride, 'driver')) i.swap = true
+    if (p.seat !== 'driver' && !s.systems && distance < 14) {
       i.take = true
       m.onFoot = 8
     }
-    if (p.gunner && carrier && driverNeedsHelp(s, p, goal)) i.take = true
+    if (p.seat !== 'driver' && carrier && driverNeedsHelp(s, p, goal)) i.take = true
     if (canShoot(p, ride) && enemy) {
       const d = gap(enemy.p, p.p)
       i.yaw = toward(p.p, enemy.p)
-      i.pitch = Math.atan2(enemy.p.y + 1.18 - p.p.y - (p.gunner ? 2.5 : 2.84), d)
+      i.pitch = Math.atan2(enemy.p.y + 1.18 - p.p.y - (p.seat === 'gunner' ? 2.5 : 2.84), d)
       i.fire = true
     }
-    if (p.gunner) return i
+    if (p.seat !== 'driver') return i
     if (plane && distance < 14 && flags && flags[1 - p.team].carrier < 0) {
       i.take = true
       m.onFoot = 5
@@ -171,12 +186,12 @@ export class ArenaBots {
       m.onFoot = 8
       return i
     }
-    const passenger = crew(s, p.ride, true)
-    const dest =
-      passenger && flags && flags[1 - p.team].carrier === passenger.id ? flags[p.team].home : goal
+    const rider = s.players.find((q) => q !== p && q.ride === p.ride)
+    const thief = flags && s.players[flags[1 - p.team].carrier]
+    const dest = flags && thief?.ride === p.ride ? flags[p.team].home : goal
     if (
       ride.kind === 'buggy' &&
-      !passenger &&
+      !rider &&
       !carrier &&
       s.time > 357.8 &&
       s.players.some((q) => q !== p && allied(q, p) && q.ride < 0 && gap(q.p, p.p) < 9)
@@ -205,7 +220,8 @@ export class ArenaBots {
       i.right = throttle * Math.sin(m.steer - i.yaw)
     } else {
       i.yaw = m.steer
-      i.forward = throttle * clamp(1.35 - Math.abs(turn), 0, 1)
+      // The buggy needs rolling speed to turn around.
+      i.forward = throttle * clamp(1.35 - Math.abs(turn), plane ? 0 : 0.3, 1)
       if (plane) {
         i.fly = p.p.y < 12
         if (enemy && Math.abs(angle(toward(p.p, enemy.p) - i.yaw)) > 0.12) i.fire = false
@@ -238,9 +254,9 @@ export class ArenaBots {
         allied(p, q) &&
         !q.dead &&
         q.id !== p.id &&
-        !q.gunner &&
+        q.seat === 'driver' &&
         s.vehicles[q.ride]?.kind === 'buggy' &&
-        !crew(s, q.ride, true),
+        openSeat(s, q.ride),
     )
     const home = p.team * 2
     const partner = s.players[p.team]
@@ -260,14 +276,14 @@ export class ArenaBots {
       return i
     }
     const vehicle = s.vehicles[assigned]
-    const driver = crew(s, assigned, false)
+    const driver = crew(s, assigned, 'driver')
     const board =
       vehicle &&
       !vehicle.wait &&
       !m.onFoot &&
       distance > 13 &&
       gap(vehicle.p, p.p) < 30 &&
-      (!driver || (allied(driver, p) && vehicle.kind === 'buggy' && !crew(s, assigned, true))) &&
+      (!driver || (allied(driver, p) && vehicle.kind === 'buggy' && openSeat(s, assigned))) &&
       (!carrier || vehicle.kind !== 'plane') &&
       (p.id < 6 || !!ally)
     m.elapsed = board ? m.elapsed + dt : 0
@@ -321,6 +337,6 @@ export class ArenaBots {
 }
 
 function driverNeedsHelp(s: State, p: Pilot, goal: Point) {
-  const driver = crew(s, p.ride, false)
+  const driver = crew(s, p.ride, 'driver')
   return driver && !driver.bot && gap(p.p, goal) < 7
 }

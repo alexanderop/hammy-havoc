@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pt, trace } from '../src/game'
 import { basinRoads } from '../src/basinRoads'
-import { rides } from '../src/vehicles'
+import { flightCeiling, rides } from '../src/vehicles'
 import { basin } from '../src/catalog'
-import { basinHeight } from '../src/basinLayout'
+import { basinHeight, turbineAngle, turbineHubOffset } from '../src/basinLayout'
 
 function match(players: number, bots = false) {
   const game = new Game({
@@ -141,6 +141,70 @@ describe('Kestrel flight', () => {
     return { ...m, plane }
   }
 
+  it('launches toward the crosshair, explodes on impact and leaves personal ammo alone', () => {
+    const { game, s, p, input, plane, step } = boarded()
+    game.blocks = []
+    plane.p.y = 12
+    const target = s.players[1]
+    target.p = pt(plane.p.x, 0, plane.p.z - 29)
+    target.immune = 0
+    input.yaw = 0
+    input.pitch = Math.atan2(1.18 - (plane.p.y + 3.3), 29 - 0.55)
+    const ammo = p.slots[p.slot].ammo
+    input.rocket = true
+    step()
+    expect(s.orbs).toHaveLength(1)
+    expect(s.orbs[0]).toMatchObject({ kind: 'rocket', owner: p.id })
+    expect(s.orbs[0].v.y).toBeLessThan(0)
+    expect(target.dead).toBe(0)
+    step(40)
+    expect(target.dead).toBeGreaterThan(0)
+    expect(s.orbs).toHaveLength(0)
+    expect(p.slots[p.slot].ammo).toBe(ammo)
+    expect(plane.hull).toBe(rides.plane.hull)
+    expect(p.ride).toBeGreaterThanOrEqual(0)
+  })
+
+  it('reloads on the aircraft independently of pulse fire and consumes each click once', () => {
+    const { game, input, plane, step } = boarded()
+    input.pitch = 0.25
+    input.fire = input.rocket = true
+    step()
+    expect(game.shots.map((shot) => shot.kind)).toEqual(['rocket', 'pulse'])
+    expect(plane.rocketCooldown).toBe(2.5)
+    expect(input.rocket).toBe(false)
+    input.fire = false
+    input.rocket = true
+    step(149)
+    expect(plane.rocketCooldown).toBeGreaterThan(0)
+    step()
+    expect(plane.rocketCooldown).toBe(0)
+    expect(game.shots.filter((shot) => shot.kind === 'rocket')).toHaveLength(1)
+    input.rocket = true
+    step()
+    expect(game.shots.filter((shot) => shot.kind === 'rocket')).toHaveLength(2)
+  })
+
+  it('ignores a rocket click during boost, after ejection and on other vehicles', () => {
+    const { s, p, input, plane, step } = boarded()
+    input.forward = 1
+    input.dash = input.rocket = true
+    step()
+    expect(plane.boost).toBe(true)
+    input.dash = false
+    step()
+    expect(plane.rocketCooldown).toBe(0)
+    input.take = input.rocket = true
+    step()
+    expect(p.ride).toBe(-1)
+    const manta = s.vehicles.find((v) => v.kind === 'skimmer')!
+    p.p = { ...manta.p }
+    input.take = input.rocket = true
+    step()
+    expect(s.vehicles[p.ride]).toBe(manta)
+    expect(s.orbs).toHaveLength(0)
+  })
+
   it('reserves one seat and takes off over the new sandstone spur', () => {
     const { game, s, input, plane, step } = boarded()
     expect(s.vehicles.filter((v) => v.kind === 'plane')).toHaveLength(2)
@@ -149,19 +213,41 @@ describe('Kestrel flight', () => {
     input.fly = true
     step(150)
     expect(s.players[1].ride).toBe(-1)
-    expect(plane.p.y).toBe(22)
+    expect(plane.p.y).toBeGreaterThan(30)
+    step(90)
+    expect(plane.p.y).toBe(66)
+    expect(plane.v.y).toBe(0)
     input.fly = false
     input.forward = 1
     input.dash = true
     step(116)
     expect(plane.boost).toBe(true)
     expect(plane.p.z).toBeLessThan(48)
-    expect(plane.p.y).toBe(22)
+    expect(plane.p.y).toBe(flightCeiling)
     input.forward = 0
     input.dash = false
     input.descend = true
-    step(190)
+    step(285)
     expect(plane.p.y).toBeCloseTo(basinHeight(plane.p.x, plane.p.z, s.radius))
+  })
+
+  it('keeps the aircraft clear of turning blades from below and above', () => {
+    const { game, plane, input, step } = boarded()
+    const tower = game.blocks.find((block) => block.kind === 'turbine')!
+    const x = tower.x + Math.sin(turbineAngle) * turbineHubOffset + Math.cos(turbineAngle) * 9
+    const z = tower.z + Math.cos(turbineAngle) * turbineHubOffset - Math.sin(turbineAngle) * 9
+    plane.p = pt(x, 20, z)
+    input.fly = true
+    step(120)
+    expect(plane.p.y).toBeGreaterThan(22)
+    expect(plane.p.y).toBeLessThan(tower.h - 9)
+    expect(plane.v.y).toBe(0)
+    plane.p = pt(tower.x, flightCeiling, tower.z)
+    input.fly = false
+    input.descend = true
+    step(120)
+    expect(plane.p.y).toBeGreaterThan(tower.h + 12)
+    expect(plane.v.y).toBe(0)
   })
 
   it('blocks low flight through the outpost and lets the pilot pass above it', () => {
@@ -185,13 +271,13 @@ describe('Kestrel flight', () => {
   it('allows ejection without snapping to jetpack height and settles an empty plane', () => {
     const { p, input, plane, step } = boarded()
     input.fly = true
-    step(142)
+    step(260)
     input.fly = false
     input.take = true
     step()
     expect(p.ride).toBe(-1)
-    expect(p.p.y).toBeGreaterThan(21)
-    step(300)
+    expect(p.p.y).toBeGreaterThan(flightCeiling - 1)
+    step(480)
     expect(p.p.y).toBe(0)
     expect(plane.p.y).toBe(0)
   })

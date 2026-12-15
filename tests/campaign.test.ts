@@ -25,6 +25,12 @@ function deploy(mission = 0, stage = 0) {
   return { game, s, c, i, frames }
 }
 describe('alien campaign', () => {
+  it('keeps Dust Run free of invisible arena landmarks', () => {
+    const { game, s } = deploy(1)
+    expect(s.valley).toBeUndefined()
+    expect(game.blocks.some((b) => b.kind === 'bridge')).toBe(true)
+    expect(game.blocks.some((b) => b.kind === 'island' || b.kind === 'lab')).toBe(false)
+  })
   it('starts in contact, without PvP bots, and gives time to evade the first plasma bolt', () => {
     const { s, c, frames } = deploy()
     expect(s.players.slice(1).every((p) => p.species === 'skitter')).toBe(true)
@@ -120,6 +126,16 @@ describe('alien campaign', () => {
     expect(c.retries).toBe(1)
     expect(c.relays).toEqual([relayHealth, relayHealth])
     expect(c.openTime).toBe(0)
+  })
+  it('uses the same limited jetpack in Hull Breach', () => {
+    const { s, i, frames } = deploy(rescueId, 3)
+    i.fly = true
+    frames(90)
+    expect(s.players[0].fuel).toBe(0)
+    expect(s.players[0].jet).toBe(false)
+    frames(190)
+    expect(s.players[0].p.y).toBe(0)
+    expect(s.players[0].fuel).toBe(100)
   })
   it('recovers a missed jump on the takeoff deck, retaining the current encounter', () => {
     const { s, c, i, frames } = deploy(rescueId, 3)

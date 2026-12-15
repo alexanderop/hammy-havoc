@@ -1,3 +1,6 @@
+import { jetCeiling, jetThrust, refuel } from './jetpack.ts'
+import { newValley, tickValley, sandBlocks } from './valley.ts'
+import { majorChomp } from './chomp.ts'
 import { ArenaBots } from './arenaBots.ts'
 import {
   createFlags,
@@ -16,7 +19,8 @@ import { crossGate, ridgeGates, floorHeight, type RidgeGate } from './basinLayou
 import { fleet, moveFleet, separatePilot } from './vehicles.ts'
 import { advanceVitals, recover, maxShield } from './vitals.ts'
 import { arenaDepth, arenaRadius, playerCount } from './roster.ts'
-import { ctfMode, basin, rangerSuit, suits, type Options } from './catalog.ts'
+import { huntSaucers } from './saucers.ts'
+import { invasionMode, ctfMode, basin, rangerSuit, suits, type Options } from './catalog.ts'
 import {
   aim,
   add,
@@ -71,6 +75,8 @@ export class Game {
         map: missions[options.campaign.mission].map,
       }
     }
+    if (options.mode === invasionMode && options.map !== basin)
+      options = this.options = { ...options, map: basin }
     const ctf = options.mode === ctfMode
     if (ctf)
       options = this.options = { ...options, players: teamRosterSize(playerCount(options.players)) }
@@ -80,7 +86,7 @@ export class Game {
     this.gates = options.map === basin ? ridgeGates(radius) : []
     this.spawns = spawnPoints(radius, depth).map(([x, z]) => pt(x, 0, z))
     this.inputs = Array.from({ length: count }, input)
-    this.blocks = terrain(options.map, radius)
+    this.blocks = terrain(options.map, radius, !!options.campaign)
     const names = [options.name, 'Mochi', 'Pip', 'Waffles', 'Bean', 'Peanut', 'Boba', 'Toast']
     const players = Array.from({ length: count }, (_, i) =>
       pilot(
@@ -98,6 +104,11 @@ export class Game {
         this.inputs[p.id].yaw = p.yaw
       }
     this.state = {
+      valley:
+        options.map === basin && !options.campaign
+          ? newValley(radius, count, options.mode === invasionMode)
+          : undefined,
+      chomp: options.map === basin && !options.campaign ? majorChomp() : undefined,
       systems: options.map === basin && !options.campaign ? basinSystems(depth, radius) : undefined,
       ctf: ctf ? createFlags(depth, options.map === basin) : undefined,
       radius,
@@ -166,6 +177,7 @@ export class Game {
           dist,
           seen:
             dist < 34 &&
+            !sandBlocks(this.state, p.p, q.p) &&
             trace(eye, add(pt(), diff, 1 / (dist || 1)), this.blocks, dist) >= dist - 0.05,
         }
       })
@@ -288,7 +300,8 @@ export class Game {
     const motion = add(add(pt(), aim(i.yaw, 0), i.forward), aim(i.yaw + Math.PI / 2, 0), i.right)
     const speed = (p.species === 'titan' ? 3.5 : p.bot ? 5.8 : 8.7) / Math.max(1, len(motion))
     const boarding = this.options.map === ship && !p.bot
-    const airborne = p.v.y !== 0 || p.jet || i.fly
+    // Check before gravity adds downward velocity even to grounded pilots.
+    const airborne = p.v.y !== 0 || p.jet || (i.fly && !p.jetLocked)
     if (i.dash && p.dash <= 0) {
       p.dash = 2.2
       const d = len(motion) > 0.05 ? motion : aim(p.yaw, 0)
@@ -296,15 +309,10 @@ export class Game {
       p.v.z = (d.z * 32) / len(d)
       if (boarding && p.v.y < 0) p.v.y = 0
     }
-    p.jet = i.fly && p.fuel > 0
-    p.recharge = i.fly ? 0.45 : Math.max(0, p.recharge - dt)
-    p.fuel = clamp(p.fuel + dt * (p.jet ? -32 : p.recharge ? 0 : 24), 0, 100)
-    // Wraith lift is continuous and controlled by the squad's flight model.
-    if (p.species === 'wraith') p.jet = true
-    else p.v.y = p.jet ? Math.min(9, p.v.y + dt * 47) : Math.max(-24, p.v.y - 26 * dt)
+    const thrust = i.fly && !(p.bot && p.jetLocked)
+    jetThrust(p, thrust, dt, this.state.valley?.event === 'gravity')
     const outside = this.options.map === ship && overGap(p.p.z)
     const floor = floorHeight(this.blocks, p.p.x, p.p.z)
-    if (p.jet && p.species !== 'wraith' && p.p.y === floor) p.v.y = 7
     const { radius, depth } = this.state
     const pos = p.p
     const stepHeight = !p.jet && p.v.y <= 0 ? 0.245 : 0
@@ -321,18 +329,16 @@ export class Game {
       } else accel = len(motion) < 0.05 ? 28 : 22
     }
     for (const a of ['x', 'z'] as const) {
-      const other = a === 'x' ? 'z' : 'x'
+      const padX = a === 'x' ? 0.52 : 0.519,
+        padZ = a === 'z' ? 0.52 : 0.519
       if (p.dash < 2.04) p.v[a] += (motion[a] * speed - p.v[a]) * Math.min(1, dt * accel)
       const extent = a === 'x' ? radius : depth
       pos[a] = clamp(pos[a] + p.v[a] * dt, -extent + 0.55, extent - 0.55)
       for (const b of this.blocks) {
+        if (Math.abs(pos.x - b.x) >= b.w / 2 + padX || Math.abs(pos.z - b.z) >= b.d / 2 + padZ)
+          continue
         const limit = (a === 'x' ? b.w : b.d) / 2 + 0.52
-        if (
-          (!b.bottom || pos.y + 2.2 > b.bottom + 1e-6) &&
-          pos.y + stepHeight < b.h &&
-          Math.abs(pos[other] - b[other]) < (a === 'x' ? b.d : b.w) / 2 + 0.519 &&
-          Math.abs(pos[a] - b[a]) < limit
-        ) {
+        if ((!b.bottom || pos.y + 2.2 > b.bottom + 1e-6) && pos.y + stepHeight < b.h) {
           pos[a] = b[a] + Math.sign(pos[a] - b[a] || 1) * limit
           p.v[a] = 0
         }
@@ -348,7 +354,7 @@ export class Game {
       this.options.map === ship && overGap(pos.z) ? -12 : floorHeight(this.blocks, pos.x, pos.z)
     if (floor > 0 && pos.y === floor && !p.jet && ground < floor) pos.y = ground
     // Preserve the fall when a pilot ejects above jetpack height.
-    let ceiling = Math.max(13, pos.y)
+    let ceiling = Math.max(jetCeiling, pos.y)
     for (const b of this.blocks) {
       if (Math.abs(pos.x - b.x) >= b.w / 2 + 0.519 || Math.abs(pos.z - b.z) >= b.d / 2 + 0.519)
         continue
@@ -357,15 +363,12 @@ export class Game {
     }
     pos.y = clamp(pos.y + p.v.y * dt, ground, ceiling)
     if (pos.y === ground || pos.y === ceiling) p.v.y = 0
-    if (this.options.map === ship && !p.bot) {
-      if (this.state.campaign?.stage === 3) p.fuel = 100
-      if (pos.y < -4) {
-        // Emergency tether restores the takeoff position without replaying the fight.
-        p.p = pt(-5, 0, breach.near + 3)
-        p.v = pt()
-        p.fuel = 100
-        p.warp = 0.5
-      }
+    if (!gap && pos.y === ground) refuel(p, thrust, dt)
+    if (this.options.map === ship && !p.bot && pos.y < -4) {
+      // Emergency tether restores the takeoff position without replaying the fight.
+      p.p = pt(-5, 0, breach.near + 3)
+      p.v = pt()
+      p.warp = 0.5
     }
   }
   step(dt: number) {
@@ -379,6 +382,7 @@ export class Game {
       advanceVitals(p, dt)
       if (!p.bot || p.dead) this.focus.delete(p.id)
     }
+    tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
     tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
     if (this.arenaBots)
@@ -386,6 +390,8 @@ export class Game {
         if (p.bot && !p.dead)
           this.inputs[p.id] = this.arenaBots.drive(p, p.ride >= 0 ? input() : this.bot(p, dt), dt)
       }
+    if (s.valley?.wave.length)
+      for (const p of s.players) if (p.bot && !p.dead) huntSaucers(s, p, this.inputs[p.id])
     moveFleet(s, this.inputs, this.blocks, dt)
     s.time -= dt
     s.feedTime -= dt

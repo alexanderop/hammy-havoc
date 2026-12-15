@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { Block } from './arena'
+import { turbineAngle as angle, turbineHubOffset } from './basinLayout'
 import { foil } from './invasion'
 import { Shapes } from './shapes'
 
@@ -111,7 +112,6 @@ export function basinWorks(scene: T.Scene, blocks: Block[]) {
     lights = new Shapes()
   const spinning: T.Mesh[] = []
   const fan = rotor()
-  const angle = 0.56
   for (const b of blocks) {
     if (b.kind === 'bridge') viaduct(b, s, lights)
     if (b.kind !== 'turbine') continue
@@ -133,7 +133,11 @@ export function basinWorks(scene: T.Scene, blocks: Block[]) {
     s.box(x, h, z, 2.28, 0.53, 5.23, orange, 0.14).rotation.y = angle
     lights.ball(x, h + 1.23, z, 0.18, 0.22, 0.18, '#ff4323', 8)
     const hub = fan.clone()
-    hub.position.set(x + Math.sin(angle) * 3, h, z + Math.cos(angle) * 3)
+    hub.position.set(
+      x + Math.sin(angle) * turbineHubOffset,
+      h,
+      z + Math.cos(angle) * turbineHubOffset,
+    )
     hub.rotation.order = 'YXZ'
     hub.rotation.y = angle
     scene.add(hub)

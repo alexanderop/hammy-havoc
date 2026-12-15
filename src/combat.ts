@@ -1,7 +1,9 @@
+import { saucerRay, tagSaucer } from './saucers.ts'
+import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp.ts'
 import { allied } from './flags.ts'
 import { ship, relays } from './shipLayout.ts'
 import { basinDepth, type Terrain, floorHeight } from './basinLayout.ts'
-import { canShoot, hurtVehicle, type Vehicle } from './vehicles.ts'
+import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
 import { arenaRadius } from './roster.ts'
 import { coast, basin } from './catalog.ts'
@@ -33,7 +35,15 @@ function clear(from: Point, to: Point, blocks: Block[]) {
   return trace(from, unit(delta), blocks, len(delta)) >= len(delta) - 0.03
 }
 // The sight tests the same unobstructed center ray as the combat simulation.
-function cast(p: Pilot, players: Pilot[], blocks: Terrain, source: Point, focus: Point, v: Point) {
+function cast(
+  p: Pilot,
+  players: Pilot[],
+  blocks: Terrain,
+  source: Point,
+  focus: Point,
+  v: Point,
+  chomp?: Chomp,
+) {
   const kind = p.slots[p.slot].kind
   let distance = trace(
     source,
@@ -65,17 +75,23 @@ function cast(p: Pilot, players: Pilot[], blocks: Terrain, source: Point, focus:
     distance = d
     critical = off.y > (q.species === 'titan' ? 0.65 : 0.32)
   }
-  return { hit, distance, critical }
+  if (chomp && !chomp.wait) {
+    const near = chompRay(chomp, source, v, distance)
+    if (near < distance && clear(focus, add(source, v, near), blocks))
+      return { distance: near, hit: undefined, critical: false, dinosaur: true }
+  }
+  return { hit, distance, critical, dinosaur: false }
 }
 function originFor(p: Pilot, eye: Point, focus: Point, dir: Point) {
   if (p.ride >= 0) return eye
   if (p.bot) return center(p)
   return p.slots[p.slot].kind === 'shotgun' ? add(eye, dir, len(sub(eye, focus))) : eye
 }
-export function underSight(p: Pilot, players: Pilot[], blocks: Block[]) {
+export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
   if (p.dead || (p.ride < 0 && p.slots[p.slot].kind === 'sword')) return false
   const { eye, dir, focus } = camera(p, blocks)
-  return !!cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir).hit
+  const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp)
+  return !!target.hit || target.dinosaur
 }
 export function makePads(blocks: Block[], map: number, radius: number) {
   const pads: Pad[] = []
@@ -144,17 +160,22 @@ export class Combat {
     public shots: Shot[],
     public objectiveMode: boolean,
   ) {}
-  damage(p: Pilot, q: Pilot, damage: number, shot: Shot) {
-    if (p !== q && allied(p, q)) return
+  damage(p: Pilot | undefined, q: Pilot, damage: number, shot: Shot) {
+    if (p && p !== q && allied(p, q)) return
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     if (q.life > 0) return
     q.dead = 2.7
     q.ride = -1
-    q.gunner = false
+    q.seat = 'driver'
     q.jet = false
     shot.ko = true
     this.chains.delete(q)
+    if (!p) {
+      this.state.feed = 'Major Chomp scrambled ' + q.name + '!'
+      this.state.feedTime = 2.6
+      return
+    }
     if (p !== q) {
       // Use the simulation countdown, so pausing solo or receiving a batch of
       // online hits doesn't change the five-second window between KOs.
@@ -268,6 +289,16 @@ export class Combat {
       ko: false,
     }
     this.shots.push(shot)
+    const c = this.state.chomp
+    if (c && !c.wait) {
+      const near = chompRay(c, from, dir, range)
+      if (near < range && clear(from, add(from, dir, near), blocks)) {
+        shot.end = add(from, dir, near)
+        if (sword) p.slots[p.slot].ammo--
+        hurtChomp(this.state, p, sword ? 160 : 78, shot)
+        return
+      }
+    }
     if (!target) {
       this.relayHit(add(from, dir, trace(from, dir, blocks, range)), 78)
       return
@@ -302,17 +333,27 @@ export class Combat {
   }
   mounted(p: Pilot, i: Input, blocks: Block[]) {
     const ride = this.state.vehicles[p.ride]
-    if (!canShoot(p, ride) || !i.fire || p.cool || ride.locked || (ride.boost && !p.gunner)) return
+    if (!canShoot(p, ride) || (ride.boost && p.seat !== 'gunner')) return
+    const rocket = ride.kind === 'plane' && i.rocket && !ride.rocketCooldown
+    const primary = i.fire && !p.cool && !ride.locked
+    if (!rocket && !primary) return
     const hover = ride.kind !== 'buggy'
     const { eye, focus, dir } = camera(p, blocks)
-    const result = cast(p, this.state.players, blocks, eye, focus, dir)
+    const result = cast(p, this.state.players, blocks, eye, focus, dir, this.state.chomp)
     const hull = this.hullHit(p, eye, dir, result.distance, blocks)
+    const alien = saucerRay(this.state.valley?.wave, eye, dir, hull.distance)
+    const goal = add(eye, dir, alien?.distance ?? hull.distance)
+    if (rocket) {
+      const nose = add(add(ride.p, pt(0, 0.9)), aim(ride.yaw, 0), 2.35)
+      this.launchRocket(p, nose, goal, nose)
+      ride.rocketCooldown = rocketReload
+    }
+    if (!primary) return
     const side = aim(p.yaw + Math.PI / 2, 0)
     ride.port *= -1
     const start = hover
       ? add(add(add(ride.p, pt(0, 1.08)), aim(ride.yaw, 0), 1.25), side, ride.port * 1.21)
       : add(add(add(focus, pt(0, 0.04)), dir, 1.95), side, ride.port * 0.61)
-    const goal = add(eye, dir, hull.distance)
     const path = sub(goal, start),
       length = len(path)
     const reach = trace(start, unit(path), blocks, length)
@@ -328,12 +369,28 @@ export class Combat {
     this.shots.push(shot)
     if (reach >= length - 0.01) {
       const amount = hover ? 22 : 17
-      if (hull.target) hurtVehicle(this.state, blocks, hull.target, amount)
+      if (alien) tagSaucer(this.state, p, alien.target, amount)
+      else if (hull.target) hurtVehicle(this.state, blocks, hull.target, amount)
+      else if (result.dinosaur) hurtChomp(this.state, p, amount, shot)
       else if (result.hit) this.damage(p, result.hit, amount, shot)
     }
     p.cool = hover ? 0.17 : 0.095
     ride.heat = Math.min(1, ride.heat + (hover ? 0.11 : 0.066))
     if (ride.heat >= 1) ride.locked = true
+  }
+  private launchRocket(p: Pilot, origin: Point, goal: Point, start: Point) {
+    const airborne = p.ride >= 0
+    this.state.orbs.push({
+      id: this.nextId++,
+      kind: 'rocket',
+      owner: p.id,
+      launchRide: airborne ? p.ride : undefined,
+      p: origin,
+      v: add(pt(), unit(sub(goal, origin)), airborne ? 54 : 37),
+      time: 3,
+      attached: -1,
+    })
+    this.shots.push({ kind: 'rocket', start, end: start, id: p.id, hit: -1, ko: false })
   }
   fire(p: Pilot, blocks: Block[]) {
     const s = p.slots[p.slot],
@@ -353,19 +410,9 @@ export class Combat {
     const source = originFor(p, eye, focus, dir)
     const start = add(add(add(focus, side, 0.53), up, -0.36), dir, 0.75)
     if (kind === 'rocket') {
-      const aimed = cast(p, this.state.players, blocks, eye, focus, dir)
+      const aimed = cast(p, this.state.players, blocks, eye, focus, dir, this.state.chomp)
       const goal = add(eye, dir, aimed.distance)
-      const v = unit(sub(goal, focus))
-      this.state.orbs.push({
-        id: this.nextId++,
-        kind,
-        owner: p.id,
-        p: { ...focus },
-        v: add(pt(), v, 37),
-        time: 3,
-        attached: -1,
-      })
-      this.shots.push({ kind, start, end: start, id: p.id, hit: -1, ko: false })
+      this.launchRocket(p, focus, goal, start)
       return
     }
     const count = kind === 'shotgun' ? 9 : 1
@@ -373,7 +420,15 @@ export class Combat {
       const angle = n * 2.4,
         r = Math.sqrt(n / 8) * 0.178
       const v = unit(add(add(dir, side, r * Math.sin(angle)), up, r * Math.cos(angle)))
-      const { distance, hit, critical } = cast(p, this.state.players, blocks, source, focus, v)
+      const { distance, hit, critical, dinosaur } = cast(
+        p,
+        this.state.players,
+        blocks,
+        source,
+        focus,
+        v,
+        this.state.chomp,
+      )
       const shot: Shot = {
         kind,
         id: p.id,
@@ -385,6 +440,12 @@ export class Combat {
       }
       this.shots.push(shot)
       const hull = this.hullHit(p, source, v, distance, blocks)
+      const alien = saucerRay(this.state.valley?.wave, source, v, hull.distance)
+      if (alien) {
+        shot.end = add(source, v, alien.distance)
+        tagSaucer(this.state, p, alien.target, kind === 'sniper' ? 70 : kind === 'pulse' ? 14 : 20)
+        continue
+      }
       if (hull.target) {
         shot.end = add(source, v, hull.distance)
         hurtVehicle(
@@ -395,18 +456,19 @@ export class Combat {
         )
         continue
       }
-      if (!hit) {
+      if (!hit && !dinosaur) {
         this.relayHit(shot.end, kind === 'sniper' ? 105 : kind === 'pulse' ? 14 : 20)
         continue
       }
-      shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit.shield))
+      shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit?.shield))
       const damage = {
         pulse: 14,
         pistol: shot.critical ? maxHealth : 23,
         shotgun: 19,
         sniper: shot.critical ? 160 : 105,
       }[kind]
-      this.damage(p, hit, damage, shot)
+      if (hit) this.damage(p, hit, damage, shot)
+      else hurtChomp(this.state, p, damage, shot)
     }
   }
   private toss(p: Pilot) {
@@ -481,8 +543,17 @@ export class Combat {
   private rocket(o: Orb, dt: number, blocks: Block[]) {
     const dir = unit(o.v),
       distance = dt * len(o.v)
-    const reach = trace(o.p, dir, blocks, distance, 0.11)
+    const c = this.state.chomp
+    const limit = trace(o.p, dir, blocks, distance, 0.11)
+    const reach = c && !c.wait ? chompRay(c, o.p, dir, limit) : limit
     o.p = add(o.p, dir, reach)
+    for (const craft of this.state.valley?.wave ?? []) {
+      if (craft.hp && len(sub(o.p, craft.p)) < 2.6) {
+        tagSaucer(this.state, this.state.players[o.owner], craft, 70)
+        o.time = 0
+        return
+      }
+    }
     if (
       reach < distance ||
       Math.abs(o.p.x) >= this.state.radius ||
@@ -498,6 +569,7 @@ export class Combat {
       this.state.vehicles.some(
         (v, index) =>
           !v.wait &&
+          index !== o.launchRide &&
           !this.friendlyRide(this.state.players[o.owner], index) &&
           len(sub(add(v.p, pt(0, 1)), o.p)) < 1.6,
       )
@@ -517,6 +589,13 @@ export class Combat {
     }
     this.shots.push(event)
     this.relayHit(o.p, 90, 3.8)
+    const c = this.state.chomp
+    if (c && !c.wait) {
+      const body = chompCenter(c)
+      const d = Math.max(0, len(sub(body, o.p)) - 1.35)
+      if (d < 6 && clear(o.p, body, blocks))
+        hurtChomp(this.state, owner, Math.round((rocket ? 190 : 160) * (1 - d / 6)), event)
+    }
     for (const q of this.state.players) {
       if (q.dead || q.immune || (owner !== q && allied(q, owner))) continue
       const d = len(sub(center(q), o.p))
@@ -547,5 +626,19 @@ export class Combat {
       if (o.time <= 0) this.burst(o, blocks)
     }
     this.state.orbs = this.state.orbs.filter((o) => o.time > 0)
+    if (this.state.chomp)
+      tickChomp(this.state, blocks, dt, this.shots, (pilot, origin) => {
+        const shot: Shot = {
+          kind: 'jelly',
+          start: origin,
+          end: center(pilot),
+          id: -1,
+          hit: pilot.id,
+          ko: false,
+          extra: true,
+        }
+        this.damage(undefined, pilot, 55, shot)
+        this.shots.push(shot)
+      })
   }
 }

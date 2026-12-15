@@ -1,5 +1,5 @@
 import { dropFlag } from './src/flags.ts'
-import { joinGunner, dismount } from './src/vehicles.ts'
+import { joinHostVehicle, dismount } from './src/vehicles.ts'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Server } from 'node:http'
 import { randomInt } from 'node:crypto'
@@ -107,7 +107,7 @@ export function attach(server: Server) {
         dropFlag(state, state.players[id], room.game.blocks)
         dismount(state.players[id], state, room.game.blocks)
         joinPlayer(state, id, opts.skin, name)
-        if (msg.gunner === true && opts.room) joinGunner(state, id)
+        if (msg.gunner === true && opts.room) joinHostVehicle(state, id)
         room.game.inputs[id] = { ...input(), yaw: state.players[id].yaw }
         ws.send(JSON.stringify({ options, id, state }))
       } catch {

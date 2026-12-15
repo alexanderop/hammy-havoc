@@ -250,7 +250,7 @@ export class Effects {
       if (!slash && volume > 0.13)
         sound(s.mount ?? s.kind, volume * 0.11, close ? -0.48 : -mix.pan, 0.69, 0.095)
     }
-    if (local && s.hit >= 0 && !incoming && (!s.extra || s.ko || s.crack)) {
+    if (local && (s.hit >= 0 || s.chomp) && !incoming && (!s.extra || s.ko || s.crack)) {
       sound('hit', 0.38, 0, s.critical ? 1.42 : 1)
       if (s.ko) {
         tone(680, 0.24, 1040, 0.08)

@@ -60,7 +60,15 @@ export function equip(kind: Weapon) {
   return { kind, ammo: size, reserve }
 }
 export type Slot = ReturnType<typeof equip>
-export const actions = ['swap', 'reload', 'take', 'grenade', 'melee', 'changeBomb'] as const
+export const actions = [
+  'swap',
+  'reload',
+  'take',
+  'grenade',
+  'melee',
+  'changeBomb',
+  'rocket',
+] as const
 export const commands = () => ({
   swap: false,
   reload: false,
@@ -68,5 +76,6 @@ export const commands = () => ({
   grenade: false,
   melee: false,
   changeBomb: false,
+  rocket: false,
 })
 export type Bomb = 'pop' | 'jelly'

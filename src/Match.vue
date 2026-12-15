@@ -19,6 +19,10 @@ import {
   Check,
   Trophy,
 } from '@lucide/vue'
+import { chompHealth, inSplash } from './chomp'
+import { attraction, crossing } from './valley'
+import { valleySites } from './valleySites'
+import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
 import { teams, teamColors, won } from './flags'
 import { nearbyTerminal } from './basinSystems'
@@ -51,10 +55,20 @@ import {
   type State,
   type Shot,
 } from './game'
-import { gear, actions } from './equipment'
+import { refillSeconds } from './jetpack'
+import { gear } from './equipment'
 import { nearestPad, underSight } from './combat'
 import { View } from './view'
-import { boarding, rides, crew, canShoot } from './vehicles'
+import {
+  boarding,
+  rides,
+  crew,
+  canShoot,
+  seats,
+  seatNames,
+  openSeat,
+  flightCeiling,
+} from './vehicles'
 import {
   motor,
   tone,
@@ -127,15 +141,26 @@ const shots: Shot[] = []
 const renderMotion = new RenderMotion()
 const tick = 1 / simulationHz
 const markers = shallowRef<View['objectives']>([])
+const site = computed(() => state.value && me.value && attraction(state.value, me.value))
 const terminal = computed(() => state.value && me.value && nearbyTerminal(me.value, state.value))
 let lastEvent = 0
 const padLabels = shallowRef<View['padLabels']>([])
 const ride = computed(() =>
   state.value && me.value ? state.value.vehicles[me.value.ride] : undefined,
 )
-const partner = computed(() =>
-  ride.value ? crew(state.value!, me.value!.ride, !me.value!.gunner) : undefined,
+const nextSeat = computed(() =>
+  ride.value?.kind === 'buggy' ? openSeat(state.value!, me.value!.ride) : undefined,
 )
+const crewmates = computed(() => {
+  const pilot = me.value
+  if (!pilot || ride.value?.kind !== 'buggy') return []
+  return seats
+    .filter((seat) => seat !== pilot.seat)
+    .map((seat) => ({
+      seat,
+      name: crew(state.value!, pilot.ride, seat)?.name,
+    }))
+})
 const nearby = computed(() =>
   state.value && me.value && view ? boarding(me.value, state.value, view.blocks) : undefined,
 )
@@ -145,6 +170,26 @@ const pad = computed(() =>
 const active = computed(() => me.value?.slots[me.value.slot])
 const coastal = computed(() => options.value.map === coast)
 const canyon = computed(() => options.value.map === basin)
+const destination = ref('')
+const valleyRadius = computed(() => (state.value?.valley ? state.value.radius : 0))
+const stops = computed(() => {
+  if (!valleyRadius.value) return []
+  const match = state.value!
+  const { sky, lab, gas, cave, lake, mine, casino, wreck } = valleySites(match.radius)
+  return [
+    { name: 'East crossing', p: crossing(match, 1) },
+    { name: 'West crossing', p: crossing(match, -1) },
+    { name: 'East sky port', p: sky[0].foot },
+    { name: 'West sky port', p: sky[1].foot },
+    { name: 'Lab 07', p: lab },
+    { name: 'Orbital Gas', p: gas },
+    { name: 'Gorilla Gulch', p: cave },
+    { name: 'King Clack Lake', p: lake },
+    { name: 'Dust Mine', p: mine },
+    { name: 'Lucky Claw', p: casino },
+    { name: 'S.S. Crumble', p: wreck },
+  ]
+})
 const first = ref(false)
 const toggleZoom = ref(false)
 const recoveryStatus = computed(() => {
@@ -173,7 +218,9 @@ function buttons(e: MouseEvent) {
   // A tap on an overlay button can be followed by a synthetic mouse press.
   if (!live() || (e.type === 'mousedown' && (touch || e.target !== canvas.value))) return
   firing = (e.buttons & 1) !== 0
-  if (e.buttons & 2) keys.add('Aim')
+  const plane = ride.value?.kind === 'plane'
+  if (plane && e.type === 'mousedown' && e.button === 2) pending.add('Rocket')
+  if (!plane && e.buttons & 2) keys.add('Aim')
   else keys.delete('Aim')
   if (e.type === 'mousedown' && e.button === 0) pending.add('KeyF')
 }
@@ -233,6 +280,23 @@ function radio(now: number) {
   if (now > lineEnd) comms.value = undefined
 }
 const me = computed(() => state.value?.players[id.value])
+const jetStatus = computed(() => {
+  const pilot = me.value
+  if (!pilot?.jetLocked || pilot.dead) return
+  if (pilot.fuel === 100) return touch ? 'Release Fly' : 'Release Space'
+  if (pilot.fuel === 0 || pilot.v.y !== 0) return 'Land to refuel'
+  const remaining = refillSeconds * (1 - pilot.fuel / 100)
+  return 'Charging · ' + (Math.ceil(remaining * 10) / 10).toFixed(1) + 's'
+})
+const chomp = computed(() => {
+  const boss = state.value?.chomp,
+    local = me.value
+  if (!boss || !local || local.dead || Math.hypot(local.p.x, local.p.z) > 40) return
+  return boss
+})
+const eggDanger = computed(
+  () => !!chomp.value?.flight && inSplash(chomp.value.mark, ride.value?.p ?? me.value!.p),
+)
 const done = computed(() => !!state.value && state.value.winner !== -1)
 const ranks = computed(() => (state.value ? standings(state.value) : []))
 const clock = computed(() => {
@@ -417,6 +481,7 @@ function update(now: number) {
   control.reload = pending.has('KeyR')
   control.fly = held('Space')
   control.fire = firing || held('KeyF')
+  control.rocket = ride.value?.kind === 'plane' && pending.has('Rocket')
   control.dash = held('ShiftLeft') || held('ShiftRight')
   const aimStep = dt / view.zoom.power
   control.yaw += axis('ArrowRight', 'ArrowLeft') * aimStep * 2.7
@@ -453,7 +518,7 @@ function update(now: number) {
       (!best || (shot.chain ?? 1) >= (best.chain ?? 1))
     )
       best = shot
-    if (shot.id === id.value && shot.hit >= 0 && shot.hit !== id.value) {
+    if (shot.id === id.value && (shot.hit >= 0 || shot.chomp) && shot.hit !== id.value) {
       hitIndex.value++
       hitUntil = now + 135
       if (shot.crack || shot.critical) {
@@ -542,6 +607,9 @@ function update(now: number) {
   }
   if (me.value) {
     if (!me.value.dead && !player.dead) {
+      if (!me.value.jetLocked && player.jetLocked) tone(310, 0.18, 110, 0.05, 'triangle')
+      if (me.value.jetLocked && me.value.fuel < 100 && player.fuel === 100)
+        tone(650, 0.17, 1140, 0.045, 'triangle')
       if (!charging(me.value) && charging(player)) tone(230, 1.05, 1350, 0.095, 'triangle')
       if (me.value.shield < maxShield && player.shield === maxShield) tone(820, 0.24, 1340, 0.054)
       if (!healing(me.value) && healing(player)) tone(480, 0.37, 740, 0.04)
@@ -554,6 +622,7 @@ function update(now: number) {
     { ...player, yaw: control.yaw, pitch: control.pitch },
     snapshot.players,
     view.blocks,
+    snapshot.chomp,
   )
   const callNow = comms.value
   const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
@@ -574,6 +643,11 @@ function update(now: number) {
   state.value = {
     ...snapshot,
     campaign: current ? { ...current } : undefined,
+    valley: snapshot.valley && {
+      ...snapshot.valley,
+      passports: snapshot.valley.passports.map((p) => ({ ...p })),
+    },
+    chomp: snapshot.chomp && { ...snapshot.chomp },
     vehicles: snapshot.vehicles.map((v) => ({ ...v })),
     players: snapshot.players.map((p) => ({ ...p })),
   }
@@ -737,7 +811,10 @@ onUnmounted(() => {
       >
         {{ mark.text }}
       </div>
-      <button v-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
+      <button v-if="site" class="pickup" @click="tap('KeyE')">
+        <kbd v-if="!touch">E</kbd>{{ site.label }}
+      </button>
+      <button v-else-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd>Raise barrier · 10s
       </button>
       <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
@@ -746,7 +823,14 @@ onUnmounted(() => {
       </button>
       <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
         <kbd v-if="!touch">E</kbd>
-        {{ nearby.gunner ? 'Join gunner seat' : nearby.kind === 'buggy' ? 'Drive' : 'Pilot' }} ·
+        {{
+          nearby.seat !== 'driver'
+            ? 'Join ' + nearby.seat + ' seat'
+            : nearby.kind === 'buggy'
+              ? 'Drive'
+              : 'Pilot'
+        }}
+        ·
         {{ rides[nearby.kind].name }}
       </button>
       <div
@@ -774,6 +858,13 @@ onUnmounted(() => {
         <div><i :style="{ width: l.shield + '%', background: '#68edff' }"></i></div>
         <div><i :style="{ width: l.health + '%', background: l.immune ? '#55eaff' : '' }"></i></div>
       </div>
+      <ValleyHud
+        v-if="state.valley && !paused && !done"
+        :state="state"
+        :me="me"
+        :busy="!!knockout || eggDanger"
+        :waypoint="destination ? stops.find((stop) => stop.name === destination) : undefined"
+      />
       <CampaignHud v-if="run && !done" :state="state" :run="run" :me="me" />
       <FlagHud v-if="state.ctf" :ctf="state.ctf" :me="me" :clock="clock" />
       <div v-else-if="!run" class="match-info">
@@ -785,6 +876,23 @@ onUnmounted(() => {
       <button class="room" v-if="room" @click="copyCode">
         Room {{ room }}<Check v-if="copied" /><Copy v-else />
       </button>
+      <section v-if="chomp" class="chomp" aria-label="Major Chomp" :class="{ targeted: eggDanger }">
+        <b>Major Chomp</b>
+        <span v-if="chomp.wait">Hatches in {{ Math.ceil(chomp.wait) }}s</span>
+        <template v-else>
+          <span>{{ chomp.life }} HP</span>
+          <i
+            role="meter"
+            aria-label="Dinosaur health"
+            :aria-valuenow="chomp.life"
+            :aria-valuemax="chompHealth"
+            aria-valuemin="0"
+          >
+            <i :style="{ width: (100 * chomp.life) / chompHealth + '%' }"></i>
+          </i>
+        </template>
+      </section>
+      <div v-if="eggDanger" class="egg-alert" role="alert">Egg incoming · Dodge!</div>
       <div class="feed" v-if="!run && state.feedTime > 0">{{ state.feed }}</div>
       <div
         class="reticle"
@@ -829,6 +937,11 @@ onUnmounted(() => {
         <i class="you"></i>
         <div :style="{ transform: 'rotate(' + -me.yaw + 'rad)' }">
           <i v-if="options.mode === 1" class="center" :style="zonePin"></i>
+          <i
+            v-if="chomp && !chomp.wait"
+            class="chomp-pin"
+            :style="{ left: 50 + chomp.p.x - me.p.x + '%', top: 50 + chomp.p.z - me.p.z + '%' }"
+          ></i>
           <template v-for="(drop, i) in state.pads" :key="'pad' + i"
             ><i
               v-if="!drop.wait"
@@ -898,9 +1011,12 @@ onUnmounted(() => {
         <div class="ride-heading">
           <b
             >{{ rides[ride.kind].name }} ·
-            {{ me.gunner ? 'Gunner' : ride.kind === 'buggy' ? 'Driver' : 'Pilot' }}</b
+            {{ ride.kind === 'buggy' ? seatNames[me.seat] : 'Pilot' }}</b
           >
-          <strong>{{ Math.round(Math.hypot(ride.v.x, ride.v.z) * 3.6) }} km/h</strong>
+          <strong
+            ><span v-if="ride.braking" class="braking">Brake · </span
+            >{{ Math.round(Math.hypot(ride.v.x, ride.v.z) * 3.6) }} km/h</strong
+          >
         </div>
         <div class="ride-gauge" :style="{ '--tint': rides[ride.kind].color }">
           Hull <i><b :style="{ width: (100 * ride.hull) / rides[ride.kind].hull + '%' }"></b></i>
@@ -914,21 +1030,37 @@ onUnmounted(() => {
             ></b
           ></i>
         </div>
-        <div v-if="ride.kind === 'buggy'">
-          {{ me.gunner ? 'Driver' : 'Gunner' }} · {{ partner?.name || 'Seat open' }}
-          <span v-if="!partner && !touch"> · Q switch seats</span>
+        <div v-if="crewmates.length" class="crew-list">
+          <div v-for="mate in crewmates" :key="mate.seat" :class="{ vacant: !mate.name }">
+            {{ seatNames[mate.seat] }} · {{ mate.name || 'Seat open' }}
+            <b v-if="!touch && nextSeat === mate.seat">Q</b>
+          </div>
         </div>
-        <div v-if="ride.kind === 'plane'">
-          Altitude {{ Math.round(ride.p.y) }} m ·
-          {{ touch ? '↑ climb · ↓ land' : 'Space climb · C descend · Shift boost · E exit' }}
-        </div>
+        <template v-if="ride.kind === 'plane'">
+          <div class="rocket-status" :class="{ ready: !ride.rocketCooldown && !ride.boost }">
+            <Rocket /> {{ touch ? 'Rocket' : 'Right click · Rocket' }}
+            <strong>{{
+              ride.rocketCooldown
+                ? (Math.ceil(ride.rocketCooldown * 10) / 10).toFixed(1) + 's'
+                : ride.boost
+                  ? 'Release boost'
+                  : 'Ready'
+            }}</strong>
+          </div>
+          <div>
+            Altitude {{ Math.floor(ride.p.y) }} / {{ flightCeiling }} m ·
+            {{ touch ? '↑ climb · ↓ land' : 'Space climb · C descend · Shift boost · E exit' }}
+          </div>
+        </template>
         <div v-else-if="!touch">
           {{
-            me.gunner
-              ? 'Aim + fire'
-              : ride.kind === 'skimmer'
-                ? 'WASD · Fire or Shift boost'
-                : 'WASD · Steer with mouse · Shift boost'
+            me.seat === 'passenger'
+              ? 'Mouse · Look around'
+              : me.seat === 'gunner'
+                ? 'Rear turret · Aim + fire'
+                : ride.kind === 'skimmer'
+                  ? 'WASD · Fire or Shift boost'
+                  : 'WASD · Mouse steer · Space brake · Shift boost'
           }}
           · E exit
         </div>
@@ -991,27 +1123,38 @@ onUnmounted(() => {
       <div v-if="!ride && (me.reload || (!active.ammo && !active.reserve))" class="reload">
         {{ me.reload ? 'Reloading…' : 'Empty · Swap gear' }}
       </div>
-      <div class="abilities" v-if="!ride">
-        <i class="fuel-track"><b :style="{ width: me.fuel + '%' }"></b></i>
+      <div class="abilities" v-if="!ride" :class="{ depleted: me.jetLocked && me.fuel < 100 }">
+        <span v-if="jetStatus" class="jet-status">{{ jetStatus }}</span>
+        <i
+          class="fuel-track"
+          role="meter"
+          aria-label="Jetpack fuel"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="Math.floor(me.fuel)"
+          ><b :style="{ width: me.fuel + '%' }"></b
+        ></i>
         <div>
           <ChevronsRight />{{
             me.dash > 0 ? me.dash.toFixed(1) + 's' : aboard && !touch ? 'Shift · Dash' : 'Dash'
           }}
         </div>
-        <div><Rocket />{{ Math.floor(me.fuel) }}%</div>
+        <div class="jet-fuel">
+          <Rocket /><span>{{ Math.floor(me.fuel) }}%</span>
+        </div>
       </div>
       <div class="tip" v-if="!run && !me.dead && intro && !pad && !nearby && !ride">
         <strong v-if="intro">{{ maps[options.map] }} · {{ goals[options.mode] }}</strong>
         <span v-if="!touch">{{
           canyon
-            ? 'E board · Gold launch pads · E at bridge terminals for barriers'
-            : 'Click to fire · Space fly · E board / pick up · C melee · V camera'
+            ? 'E board · Cyan sky ports · Find three golden crabs'
+            : 'Click to fire · Space jetpack · E board / pick up · C melee · V camera'
         }}</span>
         <span v-else>Drag to aim · Use the joystick to move</span>
       </div>
       <template v-if="touch">
         <div v-if="ride" class="touchkit seats">
-          <button v-if="ride.kind === 'buggy' && !partner" @click="tap('KeyQ')">Switch seat</button>
+          <button v-if="nextSeat" @click="tap('KeyQ')">Switch to {{ seatNames[nextSeat] }}</button>
           <button @click="tap('KeyE')">Exit vehicle</button>
         </div>
         <div v-else class="touchkit">
@@ -1030,6 +1173,15 @@ onUnmounted(() => {
         </button>
         <button v-if="!ride" class="action strike" aria-label="Melee" @click="tap('KeyC')">
           <Swords />
+        </button>
+        <button
+          v-if="ride?.kind === 'plane'"
+          class="action strike launch"
+          aria-label="Launch rocket"
+          :disabled="!!ride.rocketCooldown || ride.boost"
+          @click="tap('Rocket')"
+        >
+          <Rocket />
         </button>
         <div
           class="stick"
@@ -1058,13 +1210,22 @@ onUnmounted(() => {
         <button
           v-if="!ride || ride.kind === 'plane'"
           class="action fly"
+          :class="{ depleted: !ride && me.jetLocked && me.fuel < 100 }"
           aria-label="Fly"
           @pointerdown="touchKey($event, 'Space')"
         >
           <ArrowUp />
         </button>
         <button
-          v-if="!me.gunner"
+          v-if="ride?.kind === 'buggy' && me.seat === 'driver'"
+          class="action fly handbrake"
+          aria-label="Handbrake"
+          @pointerdown="touchKey($event, 'Space')"
+        >
+          Brake
+        </button>
+        <button
+          v-if="!ride || me.seat === 'driver'"
           class="action dash"
           :aria-label="ride ? 'Boost' : 'Dash'"
           @pointerdown="touchKey($event, 'ShiftLeft')"
@@ -1140,7 +1301,7 @@ onUnmounted(() => {
               }}
             </p>
             <p v-if="!touch">
-              Click to fire · Space to fly · E to interact · G for grenades · Q to swap
+              Click to fire · Space for jet bursts · E to interact · G for grenades · Q to swap
             </p>
             <button class="cta" @click="resume">Resume</button>
             <button
@@ -1226,6 +1387,13 @@ onUnmounted(() => {
             ><span>{{ Math.floor(player.score) }}</span>
           </div>
           <template v-if="paused">
+            <label v-if="state.valley" class="waypoint-picker"
+              >Waypoint
+              <select v-model="destination">
+                <option value="">Off</option>
+                <option v-for="stop in stops" :key="stop.name">{{ stop.name }}</option>
+              </select>
+            </label>
             <p v-if="room">Online play continues while this menu is open.</p>
             <button v-if="room" class="join" @click="copyCode">
               {{ copied ? 'Copied!' : 'Room ' + room }}<Copy />

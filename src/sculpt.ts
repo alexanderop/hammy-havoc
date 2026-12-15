@@ -161,6 +161,7 @@ export function pivot(parent: T.Object3D, x = 0, y = 0, z = 0) {
 export function dispose(obj: T.Object3D) {
   obj.traverse((child) => {
     if (child instanceof T.Mesh) {
+      if (child instanceof T.InstancedMesh) child.dispose()
       child.geometry.dispose()
       child.material.map?.dispose()
       child.material.uniforms?.paint?.value?.dispose()

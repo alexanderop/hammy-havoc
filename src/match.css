@@ -181,6 +181,22 @@
 .arena .modal {
   font-family: 'Nunito Sans', sans-serif;
 }
+.waypoint-picker {
+  display: flex;
+  margin: 12px auto;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font-size: max(14px, 20rem);
+}
+.waypoint-picker select {
+  font: inherit;
+  color: var(--ice);
+  background: #101630;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
 .arena .modal .cta {
   margin-top: 24rem;
 }
@@ -548,7 +564,7 @@
     justify-content: center;
   }
   .action.strike {
-    bottom: calc(24% + 144px);
+    bottom: calc(24% + 162px);
     right: 6%;
   }
   .abilities {
@@ -860,9 +876,6 @@
   .visor .equipped strong {
     font-size: 20px;
   }
-  .visor .fuel-track {
-    display: none;
-  }
   .visor .kit {
     width: 145px;
     bottom: 2%;
@@ -1012,7 +1025,21 @@
 .fuel-track b {
   height: 100%;
   display: block;
-  background: var(--hud);
+  background: currentColor;
+}
+.jet-status {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  font-variant-numeric: tabular-nums;
+}
+.visor .depleted :is(.jet-fuel, .jet-fuel svg, .jet-status, .fuel-track),
+.visor .fly.depleted {
+  color: #ffca65;
+}
+.visor .fly.depleted {
+  border-color: currentColor;
+  background: #472609b8;
 }
 .visor .meters div + div span {
   mask: repeating-linear-gradient(
@@ -1214,12 +1241,72 @@
   display: grid;
   gap: 5px;
 }
+@media (pointer: fine) and (max-width: 900px) {
+  .visor .dashboard {
+    min-width: 0;
+    width: 31%;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .visor .ride-heading {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+}
+.crew-list {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.crew-list .vacant {
+  color: #a1c6d6;
+}
+.crew-list b {
+  color: var(--ice);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+.braking,
+.visor .handbrake {
+  color: #ffcb66;
+}
+.visor .handbrake {
+  font: 800 13px var(--bold);
+  text-transform: uppercase;
+}
 .ride-heading,
 .ride-gauge {
   display: flex;
   align-items: center;
   gap: 12px;
   justify-content: space-between;
+}
+.rocket-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffca65;
+  font-variant-numeric: tabular-nums;
+}
+.rocket-status svg {
+  width: 16px;
+  height: 16px;
+}
+.rocket-status strong {
+  margin-left: auto;
+}
+.rocket-status.ready {
+  color: var(--ice);
+}
+.visor .launch {
+  color: #ffda84;
+  border-color: currentColor;
+  background: #482211bd;
+}
+.visor .launch:disabled {
+  opacity: 0.55;
 }
 .ride-heading b {
   font-size: 1.3em;
@@ -1249,6 +1336,35 @@
     padding: 5px 8px;
     min-width: 208px;
     gap: 1px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .visor .dashboard {
+    left: 2%;
+    right: auto;
+    translate: none;
+  }
+  .visor .touchkit.seats {
+    bottom: 2%;
+    right: 2%;
+    flex-direction: column;
+  }
+  .visor .seats button {
+    height: 36px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .visor .touchkit.seats {
+    width: max-content;
+    right: auto;
+  }
+  .visor .dashboard {
+    right: 3%;
+    translate: none;
+    min-width: 0;
+    width: 49%;
   }
 }
 .warp-flash {
@@ -1515,4 +1631,64 @@
   font: 700 max(16px, 25rem) var(--bold);
   letter-spacing: 0.07em;
   color: white;
+}
+
+.visor .chomp,
+.visor .egg-alert {
+  position: absolute;
+  pointer-events: none;
+  background: #101630e8;
+  color: #edfffc;
+  font: 700 clamp(12px, 1.15vw, 18px) var(--bold);
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  padding: 0.4em 0.68em;
+  border-left: 3px solid #b1ff4d;
+}
+.visor .chomp {
+  left: 2%;
+  top: max(58px, 13%);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  min-width: 13em;
+  align-items: center;
+  gap: 0.24em 0.85em;
+}
+.visor .chomp b {
+  color: #b1ff4d;
+}
+.chomp i {
+  display: block;
+  height: 5px;
+  background: #434466;
+  grid-column: 1/-1;
+}
+.chomp i i {
+  background: #a5f938;
+}
+.visor .chomp.targeted {
+  border-color: #ff4d6e;
+}
+.visor .egg-alert {
+  top: 67%;
+  left: 50%;
+  translate: -50% -50%;
+  background: #991236ef;
+  border: 1px solid #ffbd83;
+  color: #fff9cb;
+  white-space: nowrap;
+  font-size: clamp(15px, 1.56vw, 24px);
+}
+.visor .radar .chomp-pin {
+  width: 9px;
+  height: 9px;
+  background: #adff48;
+  border: 1px solid #263410;
+  box-shadow: 0 0 6px #9cff39;
+}
+@media (max-width: 560px) {
+  .visor .chomp {
+    top: 110px;
+    gap: 0.18em 0.54em;
+  }
 }

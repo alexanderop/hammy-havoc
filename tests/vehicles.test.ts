@@ -2,7 +2,7 @@ import { maps } from '../src/catalog'
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pt, len, sub, add } from '../src/game'
 import { equip } from '../src/equipment'
-import { boarding, crew, hurtVehicle, joinGunner, rides } from '../src/vehicles'
+import { boarding, crew, hurtVehicle, joinHostVehicle, rides } from '../src/vehicles'
 
 function arena(players = 4, map = 3) {
   const g = new Game({
@@ -57,12 +57,12 @@ describe('vehicle seats', () => {
     driver.fire = true
     gunner.yaw = Math.PI / 2
     step()
-    expect(crew(s, 0, false)).toBe(a)
-    expect(crew(s, 0, true)).toBe(b)
-    expect(boarding(c, s, [])).toBeUndefined()
+    expect(crew(s, 0, 'driver')).toBe(a)
+    expect(crew(s, 0, 'gunner')).toBe(b)
+    expect(boarding(c, s, [])?.seat).toBe('passenger')
     expect(g.shots).toHaveLength(0)
     driver.forward = 1
-    driver.swap = gunner.swap = true
+    g.inputs[c.id].take = true
     gunner.fire = true
     step(30)
     expect(buggy.p.z).toBeLessThan(buggy.home.z - 4)
@@ -72,29 +72,33 @@ describe('vehicle seats', () => {
       true,
     )
     expect(b.slots[0].ammo).toBe(24)
-    expect(a.gunner).toBe(false)
+    expect(a.seat).toBe('driver')
+    expect(c.seat).toBe('passenger')
     driver.take = true
     gunner.fire = false
     step()
     expect(a.ride).toBe(-1)
     gunner.swap = true
     step()
-    expect(crew(s, 0, false)).toBe(b)
+    expect(crew(s, 0, 'driver')).toBe(b)
   })
   it('never assigns the same gunner seat twice and releases a disconnected player', () => {
     const { s, a, b, c, buggy, driver, step } = arena()
     a.p = add(buggy.p, pt(0, 0, 2.7))
     driver.take = true
     step()
-    joinGunner(s, 1)
-    joinGunner(s, 2)
-    expect(b.gunner).toBe(true)
-    expect(c.ride).toBe(-1)
+    joinHostVehicle(s, 1)
+    joinHostVehicle(s, 2)
+    expect(b.seat).toBe('gunner')
+    expect(c.seat).toBe('passenger')
+    joinHostVehicle(s, 3)
+    expect(s.players[3].ride).toBe(-1)
     b.bot = true
     step()
-    expect(crew(s, 0, true)).toBeUndefined()
-    joinGunner(s, 2)
-    expect(c.gunner).toBe(true)
+    expect(crew(s, 0, 'gunner')).toBeUndefined()
+    joinHostVehicle(s, 3)
+    expect(s.players[3].seat).toBe('gunner')
+    expect(c.seat).toBe('passenger')
   })
   it('allows the Manta pilot to strafe and fire, cuts fire while boosting, and cools after overheating', () => {
     const { g, s, a, b, manta, driver, step } = arena()
@@ -122,19 +126,20 @@ describe('vehicle seats', () => {
     step(131)
     expect(manta.locked).toBe(false)
   })
-  it('stops at cover, ejects both riders on destruction and respawns at home', () => {
+  it('stops at cover, ejects all three riders on destruction and respawns at home', () => {
     const { g, s, a, b, buggy, driver, step } = arena()
     a.p = add(buggy.p, pt(0, 0, 2.7))
     g.blocks = [{ x: 0, z: 22, w: 20, h: 6, d: 2 }]
     driver.take = true
     driver.forward = 1
     step()
-    joinGunner(s, 1)
+    joinHostVehicle(s, 1)
+    joinHostVehicle(s, 2)
     step(100)
     expect(buggy.p.z).toBeGreaterThanOrEqual(25)
     expect(buggy.p.z).toBeLessThan(25.5)
     hurtVehicle(s, g.blocks, buggy, 500)
-    expect([a.ride, b.ride]).toEqual([-1, -1])
+    expect([a.ride, b.ride, s.players[2].ride]).toEqual([-1, -1, -1])
     expect(buggy.wait).toBeGreaterThan(0)
     driver.forward = 0
     step(610)
@@ -142,6 +147,100 @@ describe('vehicle seats', () => {
     expect(buggy.hull).toBe(rides.buggy.hull)
   })
 })
+describe('Riptide handling', () => {
+  function drive() {
+    const match = arena()
+    const { g, a, buggy } = match
+    g.blocks = []
+    a.ride = 0
+    buggy.p = pt()
+    return match
+  }
+  it('allows free look while stopped, then arcs toward the camera without strafing', () => {
+    const { driver, buggy, step } = drive()
+    driver.yaw = Math.PI / 2
+    driver.right = 1
+    step(40)
+    expect(buggy.p).toEqual(pt())
+    expect(buggy.yaw).toBe(0)
+    driver.right = 0
+    driver.forward = 1
+    step(18)
+    expect(buggy.yaw).toBeGreaterThan(0.35)
+    expect(buggy.yaw).toBeLessThan(1.3)
+    expect(buggy.p.z).toBeLessThan(-1)
+    step(55)
+    expect(buggy.yaw).toBeCloseTo(Math.PI / 2, 1)
+    expect(buggy.p.x).toBeGreaterThan(8)
+  })
+  it('coasts, brakes to a stop and then backs up at reduced speed', () => {
+    const { driver, buggy, step } = drive()
+    driver.forward = 1
+    step(36)
+    const speed = -buggy.v.z
+    driver.forward = 0
+    step(15)
+    expect(-buggy.v.z).toBeGreaterThan(speed / 2)
+    expect(-buggy.v.z).toBeLessThan(speed)
+    driver.forward = -1
+    step(2)
+    expect(buggy.braking).toBe(true)
+    expect(buggy.v.z).toBeLessThan(0)
+    step(40)
+    expect(buggy.v.z).toBeGreaterThan(0)
+    expect(buggy.v.z).toBeLessThan(speed)
+  })
+  it('swings the rear out with Space, suppresses boost and recovers grip on release', () => {
+    const turn = (brake: boolean) => {
+      const { driver, buggy, step } = drive()
+      driver.forward = 1
+      step(35)
+      driver.yaw = Math.PI / 2
+      driver.fly = driver.dash = brake
+      step(20)
+      const slip = () => Math.abs(buggy.v.x * Math.cos(buggy.yaw) + buggy.v.z * Math.sin(buggy.yaw))
+      return { driver, buggy, step, slip }
+    }
+    const normal = turn(false),
+      slide = turn(true)
+    expect(slide.buggy.yaw).toBeGreaterThan(normal.buggy.yaw)
+    expect(slide.slip()).toBeGreaterThan(normal.slip() * 1.5)
+    expect(slide.buggy.boost).toBe(false)
+    slide.driver.fly = false
+    slide.step(55)
+    expect(slide.buggy.boost).toBe(true)
+    expect(slide.slip()).toBeLessThan(1)
+  })
+  it('seats three distinct riders, blocks a fourth and transfers control after an exit', () => {
+    const { s, g, a, b, c, buggy, driver, gunner, step } = drive()
+    for (const p of s.players.slice(1)) {
+      p.p = pt(-2, 0, 1)
+      g.inputs[p.id].take = true
+    }
+    step()
+    expect([a.seat, b.seat, c.seat]).toEqual(['driver', 'gunner', 'passenger'])
+    expect(s.players[3].ride).toBe(-1)
+    const passenger = g.inputs[c.id]
+    passenger.forward = passenger.right = 1
+    passenger.yaw = 2
+    passenger.fire = passenger.dash = passenger.swap = true
+    driver.swap = gunner.swap = true
+    step(25)
+    expect(buggy.p).toEqual(pt())
+    expect(g.shots).toHaveLength(0)
+    expect(c.p.x - a.p.x).toBeCloseTo(0.88)
+    expect(c.yaw).toBe(2)
+    expect(c.seat).toBe('passenger')
+    driver.take = true
+    step()
+    passenger.swap = true
+    step(20)
+    expect(crew(s, 0, 'driver')).toBe(c)
+    expect(crew(s, 0, 'gunner')).toBe(b)
+    expect(len(buggy.v)).toBeGreaterThan(1)
+  })
+})
+
 describe('Firefly', () => {
   it('takes the launcher from a pad, then flies to a target, with delayed splash and KO credit', () => {
     const { g, a, b, c, driver, s, step } = arena()
@@ -203,7 +302,7 @@ it('credits a turret KO to the gunner while the driver is in the line of sight',
   a.p = add(buggy.p, pt(-2))
   driver.take = true
   step()
-  joinGunner(s, b.id)
+  joinHostVehicle(s, b.id)
   c.immune = 0
   c.p = add(b.p, pt(0, -b.p.y, -16))
   gunner.pitch = Math.atan2(1.18 - 3.5, 16)

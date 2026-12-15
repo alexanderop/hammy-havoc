@@ -1,10 +1,29 @@
 import * as T from 'three'
-import { ranger } from './ranger'
+import { ranger, shells } from './ranger'
+import { Shapes } from './shapes'
 import { rangerSuit } from './catalog'
 import { armory } from './models'
 import { face } from './face'
 import { Sculpt, colors, pivot, navy, gold, biscuit, cream, ink, wine, type XYZ } from './sculpt'
 export { colors }
+
+// At long range use one draw call while keeping the pilot's size and suit color.
+export function distantPilot(skin: number, variant: number) {
+  const s = new Shapes(),
+    root = new T.Group()
+  const paint = skin === rangerSuit ? shells[variant] : colors[skin]
+  s.ball(0, 1.52, 0, 0.62, 0.56, 0.58, paint, 9)
+  s.ball(0, 1.51, -0.36, 0.51, 0.34, 0.31, skin === rangerSuit ? navy : cream, 8)
+  s.box(0, 0.84, 0, 0.8, 0.71, 0.64, paint)
+  s.box(0, 1, 0.36, 0.78, 0.62, 0.33, navy)
+  for (const side of [-1, 1]) {
+    s.ball(0.39 * side, 1.94, 0, 0.2, 0.21, 0.17, paint, 6)
+    s.box(0.53 * side, 0.88, 0, 0.27, 0.54, 0.33, paint)
+    s.box(0.23 * side, 0.28, 0, 0.33, 0.54, 0.44, navy)
+  }
+  s.finish(root).castShadow = false
+  return root
+}
 const sky = '#50faff',
   white = '#fff9ed'
 function hood(head: T.Group, skin: number, s: Sculpt) {

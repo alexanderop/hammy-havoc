@@ -55,6 +55,8 @@ The Locker and first-person view share the original Three.js models in [arsenal.
 
 The orange Riptide and violet Manta are original models in [motors.ts](src/motors.ts). The Riptide has separate wheel, swivel and turret animations. The Manta banks during turns and stretches its exhaust plumes under boost. [Vehicles](src/vehicles.ts) supplies the seat positions, velocity, hull and heat values shared by the renderer and the online simulation.
 
+The [Halo Infinite driving demonstration](https://www.youtube.com/watch?v=OOJuGFCkApw&t=65s) informed camera steering and rear braking. The [Halo 3 run](https://www.youtube.com/watch?v=3ZNJmOVsoNg) was a visual reference for the chase view and wide turns. The handling values are tuned for Hammy Havoc’s arenas.
+
 ## Announcer
 
 The six [voice clips](public/announcer) were synthesized locally in a single performance with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) using a text description of an original arena announcer. The mix adds compression, a slight pitch shift and short echoes. The browser plays the finished MP3 files directly. [Listen to the sequence](Announcer.mp3).
@@ -64,6 +66,8 @@ The six [voice clips](public/announcer) were synthesized locally in a single per
 The [Xbox multiplayer reveal](https://www.youtube.com/watch?v=W18OP8BZc6I) and a [technical preview sound comparison](https://www.youtube.com/watch?v=9Y3s-HqhaBg) were visual and timing references. The [studio audio interview](https://www.halowaypoint.com/en-us/news/inside-infinite-march-2021) informed the prioritization of incoming fire. All sounds in this game are synthesized locally. [Soundscape](src/soundscape.ts) builds the waveforms and stereo mix, and [audio](src/audio.ts) schedules them and limits peaks. No footage or audio from the reference videos ships with the game.
 
 ## Sunspire Basin
+
+[Major Chomp](Sunspire-Chomp.jpg) is an original articulated T. rex. The [character model](src/chompView.ts) uses a transparent helmet, separate jaw, pressure suit, boots and a swaying tail. The [arena simulation](src/chomp.ts) controls patrol, egg landings and hatching. The screenshot uses a staged room snapshot in the game renderer.
 
 Sunspire Basin uses original procedural sandstone walls, arches, outposts, tunnel lighting, ridge gates and a ringed planet. The grass banks and road crests share a height function with the match simulation. The environment reuses the sky, stone, sand and vegetation credited under Tidebreak Cove. The map selector shows the expanded valley rendered with its sandstone crossings, steel bridges, turning turbines and outer circuit. The bridges, vegetation and turbine rotors are generated locally in Three.js. The [Kestrel on the pad](Sunspire-Kestrel.jpg) and [flight over the valley](Sunspire-Flight.jpg) are gameplay captures. The Kestrel shares the orbital shuttle mesh and adds retractable landing gear and atmospheric flight animation.
 
@@ -101,6 +105,10 @@ The Skitter, Wraith and Titan have 26 original English lines voiced locally with
 The three original 32-second stereo layers in `public/score` were synthesized locally. Orbital provides the chords and bass, Pursuit adds percussion and Crown carries the melody. The game starts them together and varies their levels as you play.
 
 [The Cryo Bay fork](Starfall-Cryo.jpg) · [The hangar strike](Starfall-Hangar.jpg)
+
+## Sunspire wildlife and landmarks
+
+The [hatchlings and saucers](src/parade.ts), [wildlife](src/wildlifeView.ts), [landmarks](src/landmarks.ts), [sky events](src/skyEvents.ts) and [roadside details](src/valleyDetails.ts) are original procedural models and animations. The [Lab 07 recording](public/announcer/hatchery.mp3) uses an original script, synthesized locally with the macOS Samantha voice and processed in FFmpeg for the radio effect.
 
 ## Boarding and orbital escape
 

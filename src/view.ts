@@ -1,3 +1,11 @@
+import { details } from './valleyDetails'
+import { skyEvents } from './skyEvents'
+import { wildlifeView } from './wildlifeView'
+import { landmarks } from './landmarks'
+import { sandBlocks } from './valley'
+import { syncLift, valleySites } from './valleySites'
+import { parade } from './parade'
+import { chompView } from './chompView'
 import { objectives, type Marker } from './objectiveView'
 import { syncWalls } from './basinSystems'
 import { RenderScale } from './performance'
@@ -8,15 +16,15 @@ import { novaCamera } from './princess'
 import type { NovaSpeech } from './novaSpeech'
 import { CampaignView } from './campaignView'
 import { ridgeGates, type RidgeGate } from './basinLayout'
-import { vehicleModel, cometTrail } from './motors'
-import { rides, crew, boardingRange } from './vehicles'
+import { distantVehicle, vehicleModel, cometTrail } from './motors'
+import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { healthPercent, shieldPercent } from './vitals'
 import { arenaRadius, arenaDepth } from './roster'
 import { footfall } from './footfall'
 import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
-import { colors, hamster } from './hamster'
+import { colors, hamster, distantPilot } from './hamster'
 import { armory, padModel, paws, orbModel } from './models'
 import { gear, type Weapon } from './equipment'
 import { makePads } from './combat'
@@ -118,6 +126,7 @@ export class View {
       skin: number
       motion: Motion
       contact: ReturnType<typeof footfall>
+      distant?: T.Group
     }
   >()
   gates: RidgeGate[] = []
@@ -127,6 +136,12 @@ export class View {
   private effects: Effects
   speaker?: number
   private campaign?: CampaignView
+  private details?: ReturnType<typeof details>
+  private skyEvents?: ReturnType<typeof skyEvents>
+  private wildlife?: ReturnType<typeof wildlifeView>
+  private landmarks?: ReturnType<typeof landmarks>
+  private parade?: ReturnType<typeof parade>
+  private chomp?: ReturnType<typeof chompView>
   private markers?: ReturnType<typeof objectives>
   objectives: Marker[] = []
   private link?: ReturnType<typeof novaCamera>
@@ -155,6 +170,7 @@ export class View {
   private grip: T.Group
   private support: T.Group
   fleet: ReturnType<typeof vehicleModel>[] = []
+  private distant: T.Group[] = []
   pads: ReturnType<typeof padModel>[] = []
   orbs = new Map<number, ReturnType<typeof orbModel>>()
   padLabels: { name: string; x: number; y: number; color: string }[] = []
@@ -190,7 +206,7 @@ export class View {
       this.lens.far = 520
       this.gates = ridgeGates(radius)
     }
-    this.blocks = terrain(config.map, radius)
+    this.blocks = terrain(config.map, radius, !!config.campaign)
     this.arena = world(this.scene, config.map, this.blocks, config.mode, radius)
     this.sceneryCount = this.scene.children.length
     if (config.campaign)
@@ -228,7 +244,8 @@ export class View {
   }
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
-    const pixels = this.crowded && this.highRefresh ? 1080000 : this.scale.pixelBudget
+    // Reserve headroom for the full team and valley scenery on high-refresh screens.
+    const pixels = this.crowded && this.highRefresh ? 940000 : this.scale.pixelBudget
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, 1.5, Math.sqrt(pixels / (w * h))) * this.scale.value,
     )
@@ -260,6 +277,7 @@ export class View {
     speech?: NovaSpeech,
     frame?: HTMLElement,
   ) {
+    if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
     if (state.systems) syncWalls(this.blocks, state.systems)
     if (this.scale.advance(dt)) this.resize()
     const me = state.players[this.id]
@@ -274,9 +292,13 @@ export class View {
       if (this.zoom.aiming) tone(sight.pitch * 0.48, sight.enter, sight.pitch, 0.033, 'triangle')
       else tone(sight.pitch, sight.exit, sight.pitch * 0.45, 0.02)
     }
+    // Keep the road visible over the rear rider. Only the driver has a centered chase view.
+    const driving = ride?.kind === 'buggy' && me.seat === 'driver'
+    const pitch = driving ? T.MathUtils.clamp(view.pitch - 0.14, -1.15, 0.18) : view.pitch
     const { eye, focus } = camera(
-      { ...me, yaw: view.yaw, pitch: view.pitch, zoom: zoom === 1 },
+      { ...me, yaw: view.yaw, pitch, zoom: zoom === 1 },
       this.blocks,
+      driving ? ride.p : undefined,
     )
     if (zoom && zoom < 1 && !me.first) {
       eye.x += (focus.x - eye.x) * zoom
@@ -297,8 +319,9 @@ export class View {
     this.lens.position.y += (deck?.offset ?? -impact * 0.115) * (1 - zoom)
     const rescueTime = state.campaign?.rescued ?? 0
     const reveal = T.MathUtils.smoothstep(rescueTime, 0, 0.87)
-    const boost =
-      ride?.kind === 'plane' && ride.boost
+    const boost = driving
+      ? Math.min(10, Math.hypot(ride.v.x, ride.v.z) * 0.36)
+      : ride?.kind === 'plane' && ride.boost
         ? 10
         : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
     const targetFov = (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
@@ -319,7 +342,7 @@ export class View {
     this.lastPitch = view.pitch
     this.lens.rotation.order = 'YXZ'
     this.lens.rotation.set(
-      view.pitch + recoil * (0.007 - 0.005 * zoom) - (deck ? 0 : impact * 0.015 * (1 - zoom)),
+      pitch + recoil * (0.007 - 0.005 * zoom) - (deck ? 0 : impact * 0.015 * (1 - zoom)),
       -view.yaw,
       (1 - zoom) * (-0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01)),
     )
@@ -454,6 +477,22 @@ export class View {
       this.markers ??= objectives(this.scene, state)
       this.objectives = this.markers(state, this.id, this.lens, time)
     }
+    if (state.valley && state.chomp) {
+      this.parade ??= parade(this.scene)
+      this.parade(state)
+      this.landmarks ??= landmarks(this.scene, state.radius)
+      this.landmarks(state, this.id, this.lens)
+      this.details ??= details(this.scene, state.radius)
+      this.details(state, this.id)
+      this.skyEvents ??= skyEvents(this.scene, state.radius)
+      this.skyEvents(state)
+      this.wildlife ??= wildlifeView(this.scene, state.radius)
+      this.wildlife(state, this.id)
+    }
+    if (state.chomp) {
+      this.chomp ??= chompView(this.scene)
+      this.chomp(state.chomp, time, vec(state.chomp.p).distanceTo(vec(me.p)))
+    }
     this.effects.update(dt, this.lens, fp, view.yaw)
     this.padLabels = []
     if (!ride && !me.dead && !me.zoom)
@@ -487,7 +526,29 @@ export class View {
           ko: false,
         })
       }
+      const far =
+        this.highRefresh &&
+        !!state.valley &&
+        this.lens.position.distanceToSquared(v.p) > (86 * this.zoom.power) ** 2
+      const hidden = sandBlocks(state, me.p, v.p)
+      if (far && !this.distant[index]) {
+        this.distant[index] = distantVehicle(v.kind)
+        this.distant[index].traverse((o) => (o.castShadow = false))
+        this.scene.add(this.distant[index])
+      }
+      const proxy = this.distant[index]
+      if (proxy) proxy.visible = far && !hidden && !v.wait
+      if (far) {
+        model.group.visible = false
+        proxy.position.copy(v.p)
+        proxy.rotation.y = -v.yaw
+        return
+      }
       model.update(v, state, index, this.id, view, dt, time)
+      if (hidden) {
+        model.group.visible = false
+        return
+      }
       if (v.wait || me.dead || ride || me.zoom) return
       const d = vec(v.p).distanceTo(vec(me.p))
       if (d < boardingRange || d > (v.kind === 'plane' ? 50 : 22)) return
@@ -497,18 +558,17 @@ export class View {
         return
       const screen = vec(point).project(this.lens)
       if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 0.88 || Math.abs(screen.y) > 0.82) return
-      const driver = crew(state, index, false),
-        gunner = crew(state, index, true)
+      const seat = openSeat(state, index)
       const title =
         v.kind === 'buggy'
-          ? driver
-            ? gunner
-              ? 'Crewed'
-              : 'Gunner'
-            : 'Drive'
-          : driver
-            ? 'Piloted'
-            : 'Pilot'
+          ? !seat
+            ? 'Full'
+            : seat === 'driver'
+              ? 'Drive'
+              : seatNames[seat]
+          : seat
+            ? 'Pilot'
+            : 'Piloted'
       this.padLabels.push({
         name: rides[v.kind].name + ' · ' + title,
         color: rides[v.kind].color,
@@ -517,7 +577,12 @@ export class View {
       })
     })
     state.pads.forEach((pad, i) => {
-      const { model, halo } = this.pads[i]
+      const { base, model, halo } = this.pads[i]
+      base.visible =
+        !state.valley ||
+        !this.highRefresh ||
+        this.lens.position.distanceToSquared(pad.p) < (65 * this.zoom.power) ** 2
+      if (!base.visible) return
       model.visible = halo.visible = !pad.wait
       if (pad.wait) return
       model.rotation.y = time * 1.35 + i
@@ -580,6 +645,10 @@ export class View {
         if (model) {
           dispose(model.group)
           dispose(model.contact.mesh)
+          if (model.distant) {
+            dispose(model.distant)
+            this.scene.remove(model.distant)
+          }
           this.scene.remove(model.contact.mesh)
           this.scene.remove(model.group)
         }
@@ -589,9 +658,11 @@ export class View {
           skin: p.skin,
           motion: new Motion(),
           contact: footfall(),
+          distant: !local && state.valley ? distantPilot(p.skin, variant) : undefined,
         }
         for (const slot of p.slots) model.held.prepare(slot.kind)
         this.scene.add(model.group, model.contact.mesh)
+        if (model.distant) this.scene.add(model.distant)
         this.pilots.set(p.id, model)
       }
 
@@ -608,28 +679,44 @@ export class View {
         model.group.position.lerp(pos, 1 - Math.exp(-dt * 38))
       else model.group.position.copy(pos)
       const mount = state.vehicles[p.ride]
-      const yaw = mount && !p.gunner ? mount.yaw : local ? view.yaw : p.yaw
+      const yaw = mount && p.seat !== 'gunner' ? mount.yaw : local ? view.yaw : p.yaw
       animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
       // Individual gear is a few pixels wide at the far end of the valley.
       model.held.group.visible =
         !mount && (local || pos.distanceToSquared(this.lens.position) < (46 * this.zoom.power) ** 2)
       if (mount) {
         model.group.rotation.y = -yaw
-        model.group.scale.setScalar(p.gunner ? 0.82 : 0.74)
-        model.group.position.y += p.gunner ? 0 : 0.14
+        model.group.scale.setScalar(
+          p.seat === 'gunner' ? 0.82 : mount.kind === 'buggy' ? 0.61 : 0.74,
+        )
+        model.group.position.y += p.seat === 'gunner' ? 0 : mount.kind === 'buggy' ? 0.29 : 0.14
         if (mount.kind === 'skimmer') model.group.position.y += 0.084 * Math.sin(3 * time)
       }
       model.contact.place(p, model.motion, this.blocks)
       if (this.aboard && overGap(p.p.z)) model.contact.mesh.visible = false
       if (mount) model.contact.mesh.visible = false
       model.group.visible =
+        !sandBlocks(state, me.p, p.p) &&
         mount?.kind !== 'plane' &&
         (!p.dead || p.dead > 2.28) &&
         (!local || vec(focus).distanceTo(vec(eye)) > 2.65)
+      if (model.distant) {
+        const useDistant =
+          this.highRefresh &&
+          pos.distanceToSquared(this.lens.position) > (62 * this.zoom.power) ** 2
+        model.distant.visible = useDistant && model.group.visible
+        if (model.distant.visible) {
+          model.group.visible = false
+          model.distant.position.copy(model.group.position)
+          model.distant.rotation.y = -yaw
+          model.distant.scale.copy(model.group.scale)
+        }
+      }
       if (local || p.dead || (ride && me.ride === p.ride)) continue
       const line = vec(add(model.group.position, pt(0, 1.3))).sub(this.lens.position)
       const distance = line.length()
       if (
+        sandBlocks(state, me.p, p.p) ||
         distance > (state.ctf && p.team === me.team ? 65 : detectionRange) ||
         trace(eye, line.normalize(), this.blocks, distance) < distance - 0.1
       )

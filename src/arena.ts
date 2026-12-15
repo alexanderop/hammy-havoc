@@ -1,3 +1,4 @@
+import { addSites, passport } from './valleySites.ts'
 import { placeTeammate, type FlagMatch } from './flags.ts'
 import type { Intent } from './squad.ts'
 import { ship, shipLayout } from './shipLayout.ts'
@@ -16,6 +17,12 @@ export type Block = {
   d: number
   h: number
   kind?:
+    | 'island'
+    | 'lift'
+    | 'lab'
+    | 'wreck'
+    | 'cave'
+    | 'station'
     | 'screen'
     | 'step'
     | 'rock'
@@ -44,7 +51,7 @@ export const aim = (yaw: number, pitch: number) =>
 export const coreRadius = 24
 export const detectionRange = 24
 export const zone = 5.5
-export const targets = [10, 30, 3]
+export const targets = [10, 30, 3, 6]
 export const input = () => ({
   forward: 0,
   right: 0,
@@ -68,6 +75,7 @@ export type Orb = {
   v: Point
   time: number
   attached: number
+  launchRide?: number
 }
 export type Shot = {
   kind: Weapon | Bomb | 'melee'
@@ -81,13 +89,22 @@ export type Shot = {
   id: number
   hit: number
   ko: boolean
+  chomp?: boolean
   mount?: import('./vehicles.ts').Ride
   chain?: number
   plasma?: Species
 }
-export function terrain(map: number, radius = arenaRadius(defaultPlayers, map)): Terrain {
+export function terrain(
+  map: number,
+  radius = arenaRadius(defaultPlayers, map),
+  campaign = false,
+): Terrain {
   if (map === ship) return shipLayout()
-  if (map === basin) return basinLayout(radius)
+  if (map === basin) {
+    const blocks = basinLayout(radius)
+    if (!campaign) addSites(blocks, radius)
+    return blocks
+  }
   const walls: Block[] = []
   function pair(x: number, z: number, w: number, d: number, h: number, kind?: Block['kind']) {
     for (const s of [-1, 1]) walls.push({ x: x * s, z: z * s, w, d, h, kind })
@@ -276,7 +293,7 @@ export function pilot(
     charge: 0,
     intent: undefined as Intent | undefined,
     ride: -1,
-    gunner: false,
+    seat: 'driver' as import('./vehicles.ts').Seat,
     score: 0,
     dead: 0,
     immune: 1.5,
@@ -285,7 +302,7 @@ export function pilot(
     bufferedFire: 0,
     dash: 0,
     fuel: 100,
-    recharge: 0,
+    jetLocked: false,
     jet: false,
     first: false,
     zoom: false,
@@ -301,6 +318,8 @@ export function pilot(
 }
 export type Pilot = ReturnType<typeof pilot>
 export type State = {
+  valley?: import('./valley.ts').Valley
+  chomp?: import('./chomp.ts').Chomp
   systems?: import('./basinSystems.ts').BasinSystem[]
   ctf?: FlagMatch
   campaign?: CampaignState
@@ -316,13 +335,19 @@ export type State = {
   feed: string
   feedTime: number
 }
-export function camera(p: Pilot, blocks: Block[]) {
+export function camera(p: Pilot, blocks: Block[], chassis?: Point) {
   const dir = aim(p.yaw, p.pitch)
   const focus = add(p.p, pt(0, 1.45, 0))
   if (p.ride >= 0) {
-    const pivot = add(focus, pt(0, p.gunner ? 1.05 : 1.39))
+    const pivot = chassis
+      ? add(chassis, pt(0, 3.48))
+      : add(focus, pt(0, p.seat === 'gunner' ? 1.05 : 1.39))
     const back = add(pt(), dir, -1)
-    return { eye: add(pivot, back, trace(pivot, back, blocks, 7.3, 0.22)), focus, dir }
+    return {
+      eye: add(pivot, back, trace(pivot, back, blocks, chassis ? 8.6 : 7.3, 0.22)),
+      focus,
+      dir,
+    }
   }
   if (p.first || p.zoom) return { eye: focus, focus, dir }
   const away = add(add(pt(0, 0.82, 0), aim(p.yaw + Math.PI / 2, 0), 0.96), dir, -4.3)
@@ -332,6 +357,7 @@ export function camera(p: Pilot, blocks: Block[]) {
   return { eye, dir, focus }
 }
 export function joinPlayer(state: State, id: number, skin: number, name: string) {
+  if (state.valley) state.valley.passports[id] = passport()
   state.players[id] = pilot(id, skin, name, false, state.radius, state.depth)
   if (state.ctf) placeTeammate(state.players[id], state.depth)
 }

@@ -37,6 +37,7 @@ import {
   rangerSuit,
   difficulty,
   modes,
+  invasionMode,
   goals,
   tutorial,
   type Options,
@@ -66,17 +67,30 @@ const page = ref('Play'),
   preview = ref(''),
   sensitivity = ref(saved('sensitivity', 180, 85)),
   playing = ref(false)
-const flags = new URLSearchParams(location.search).get('mode') === 'ctf'
+const initialMode = new URLSearchParams(location.search).get('mode')
+const flags = initialMode === 'ctf'
 const config = reactive<Options>({
-  map: flags || new URLSearchParams(location.search).get('map') === 'sunspire' ? basin : coast,
+  map:
+    initialMode === 'invasion' ||
+    flags ||
+    new URLSearchParams(location.search).get('map') === 'sunspire'
+      ? basin
+      : coast,
   players: playerCount(Number(localStorage.matchPlayers)),
-  mode: flags ? ctfMode : 0,
+  mode: flags ? ctfMode : initialMode === 'invasion' ? invasionMode : 0,
   level: 1,
   skin: saved('suit', suits.length - 1, rangerSuit),
   name: (localStorage.nickname || 'Hammy').slice(0, 14),
   online: false,
   room: '',
 })
+watch(
+  () => config.map,
+  (map) => {
+    if (map !== basin && config.mode === invasionMode) config.mode = 0
+  },
+  { flush: 'sync' },
+)
 const teams = computed(() => config.mode === ctfMode)
 watch(
   teams,
@@ -431,16 +445,16 @@ async function fullscreen() {
         <h3><Gamepad2 />Game Mode</h3>
         <div class="modes">
           <button
-            v-for="(mode, i) in modes"
+            v-for="(mode, i) in config.map === basin ? modes : modes.slice(0, invasionMode)"
             :key="mode"
             :class="{ selected: config.mode === i }"
             @click="config.mode = i"
             :aria-pressed="config.mode === i"
             :title="goals[i]"
           >
-            <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Flag v-else fill="currentColor" />{{
-              mode
-            }}<b v-if="config.mode === i"><Check /></b>
+            <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Orbit
+              v-else-if="i === invasionMode"
+            /><Flag v-else fill="currentColor" />{{ mode }}<b v-if="config.mode === i"><Check /></b>
           </button>
         </div>
         <div class="difficulty roster">
@@ -584,8 +598,8 @@ async function fullscreen() {
               style="text-transform: uppercase"
           /></label>
           <label class="crew-choice"
-            ><input type="checkbox" v-model="config.gunner" />Join the host’s gunner seat if
-            open</label
+            ><input type="checkbox" v-model="config.gunner" />Ride with host · gunner seat, then
+            passenger</label
           >
           <button class="cta">Join match</button>
         </form>

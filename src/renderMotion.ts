@@ -23,6 +23,7 @@ export class RenderMotion {
   }
 
   capture(state: State) {
+    if (state.chomp) this.remember(state.chomp)
     for (const player of state.players) this.remember(player)
     for (const vehicle of state.vehicles) this.remember(vehicle)
     for (const orb of state.orbs) this.remember(orb)
@@ -49,6 +50,7 @@ export class RenderMotion {
     const campaign = state.campaign
     return {
       ...state,
+      chomp: state.chomp && this.blend(state.chomp, alpha),
       players: state.players.map((p) => this.blend(p, alpha)),
       vehicles: state.vehicles.map((v) => this.blend(v, alpha)),
       orbs: state.orbs.map((o) => this.blend(o, alpha)),

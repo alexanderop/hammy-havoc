@@ -1,3 +1,5 @@
+import { chompHealth } from '../src/chomp'
+import { basin } from '../src/catalog'
 import { Game, pt } from '../src/game'
 import { test, expect, type Page } from '@playwright/test'
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
@@ -50,6 +52,26 @@ test('solo match with custom costume, mode and map, flight and pause', async ({ 
   await button(page, 'Leave match').click()
   await expect(page.getByRole('img', { name: 'Shark Byte' })).toBeVisible()
 })
+test('online jetpack shows depletion, ground recharge and a fresh launch', async ({ page }) => {
+  await page.goto('/?map=sunspire')
+  await button(page, 'Online').click()
+  await button(page, 'Create room').click()
+  const tank = page.getByRole('meter', { name: 'Jetpack fuel' })
+  await expect(tank).toHaveAttribute('aria-valuenow', '100', { timeout: 15000 })
+  await page.keyboard.down('Space')
+  // Watch short-lived prompts every frame, even when the first GPU frame is slow.
+  await page.getByText('Land to refuel').waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByText(/Charging · .*s/).waitFor({ state: 'visible' })
+  const release = page.getByText('Release Space', { exact: true })
+  await expect(release).toBeVisible()
+  await expect(tank).toHaveAttribute('aria-valuenow', '100')
+  await page.keyboard.up('Space')
+  await expect(release).toBeHidden()
+  await page.keyboard.down('Space')
+  await expect(tank).toHaveAttribute('aria-valuenow', /^\d{1,2}$/)
+  await page.keyboard.up('Space')
+})
+
 test('the host sets room size, extra guests are rejected and bots fill empty slots', async ({
   page,
   browser,
@@ -395,6 +417,93 @@ test('two browsers share a Riptide online and can change seats when the driver l
   }
 })
 
+test('touch drivers can brake, switch seats and exit the Riptide', async ({ browser }) => {
+  const page = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 844, height: 390 },
+  })
+  try {
+    await page.goto('/')
+    await button(page, 'Fewer players').tap()
+    await button(page, 'Start Match').tap()
+    await page.getByRole('button', { name: /Drive · Riptide/ }).tap()
+    await button(page, 'Handbrake').tap()
+    await button(page, 'Switch to Gunner').tap()
+    await expect(page.getByLabel('Vehicle')).toContainText('Riptide · Gunner')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await button(page, 'Switch to Driver').tap()
+    await expect(page.getByLabel('Vehicle')).toContainText('Riptide · Driver')
+    await button(page, 'Exit vehicle').tap()
+    await expect(page.getByLabel('Equipment')).toBeVisible()
+  } finally {
+    await page.close()
+  }
+})
+
+test('three friends ride together, brake and hand off the Riptide online', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(80000)
+  const viewport = { width: 720, height: 460 }
+  await page.setViewportSize(viewport)
+  const rear = await browser.newPage({ viewport })
+  const front = await browser.newPage({ viewport })
+  try {
+    // Prepare the guests first so the last bot has little time to attack the parked crew.
+    await Promise.all(
+      [rear, front].map(async (guest) => {
+        await guest.goto('/')
+        await button(guest, 'Online').click()
+        await button(guest, 'Join with room code').click()
+        await guest.getByRole('checkbox', { name: /Ride with host/ }).check()
+      }),
+    )
+    await page.goto('/')
+    await button(page, 'Online').click()
+    await button(page, 'Fewer players').click()
+    await button(page, 'Create room').click()
+    const room = page.getByRole('button', { name: /Room [A-Z0-9]{5}/ })
+    await expect(room).toBeVisible({ timeout: 15000 })
+    const code = (await room.innerText()).slice(-5)
+    for (const guest of [rear, front])
+      await guest.getByLabel('Room code', { exact: true }).fill(code)
+    await page.keyboard.press('e')
+    const car = page.getByLabel('Vehicle')
+    await expect(car).toContainText('Riptide · Driver')
+    await button(rear, 'Join match').click()
+    await expect(car).toContainText('Gunner · Hammy 2', { timeout: 10000 })
+    await button(front, 'Join match').click()
+    await expect(rear.getByLabel('Vehicle')).toContainText('Riptide · Gunner', { timeout: 20000 })
+    await expect(front.getByLabel('Vehicle')).toContainText('Riptide · Passenger', {
+      timeout: 20000,
+    })
+    await expect(car).toContainText('Passenger · Hammy 3')
+    await expect(car).toContainText('Gunner · Hammy 2')
+    await front.keyboard.down('w')
+    await front.keyboard.press('q')
+    await expect(front.getByLabel('Vehicle')).toContainText('Riptide · Passenger')
+    await expect(car).toContainText(/Driver\s*0 km\/h/)
+    await front.keyboard.up('w')
+    await page.keyboard.down('w')
+    await expect(front.getByLabel('Vehicle')).toContainText(/[1-9]\d* km\/h/)
+    await page.keyboard.down('Space')
+    await expect(rear.getByLabel('Vehicle')).toContainText('Brake')
+    await page.keyboard.up('Space')
+    await page.keyboard.up('w')
+    await page.keyboard.press('e')
+    await expect(front.getByLabel('Vehicle')).toContainText('Driver · Seat open')
+    await front.keyboard.press('q')
+    await expect(rear.getByLabel('Vehicle')).toContainText('Driver · Hammy 3')
+    await rear.close()
+    await expect(front.getByLabel('Vehicle')).toContainText('Gunner · Seat open')
+  } finally {
+    await rear.close()
+    await front.close()
+  }
+})
+
 test('Sunspire Basin keeps its extended dimensions in an online room', async ({ page }) => {
   const errors = renderingErrors(page)
   await page.goto('/')
@@ -584,6 +693,83 @@ test('continuing the orbital checkpoint retains rings and defeating the carrier 
   expect(errors).toEqual([])
 })
 
+async function boardKestrel(page: Page, altitude = 12) {
+  const match = new Game({
+    map: basin,
+    players: 2,
+    mode: 0,
+    level: 1,
+    skin: 5,
+    name: 'Pip',
+    online: true,
+    room: 'FLYER',
+  })
+  const { state, options } = match
+  const plane = state.vehicles.find((v) => v.kind === 'plane')!
+  state.players[0].p = { ...plane.p }
+  match.inputs[0].take = true
+  match.step(1 / 60)
+  plane.p.y = altitude
+  match.step(1 / 60)
+  await page.routeWebSocket('**/arena', (ws) => {
+    let joined = false
+    ws.onMessage((data) => {
+      if (!joined) {
+        joined = true
+        ws.send(JSON.stringify({ options, state, id: 0 }))
+        return
+      }
+      Object.assign(match.inputs[0], JSON.parse(data.toString()))
+      match.step(1 / 60)
+      ws.send(JSON.stringify({ state, shots: match.shots.splice(0) }))
+    })
+  })
+  await page.goto('/?map=sunspire')
+  await button(page, 'Online').click()
+  await button(page, 'Create room').click()
+  const dashboard = page.getByLabel('Vehicle', { exact: true })
+  await expect(dashboard).toContainText('Rocket Ready', { timeout: 15000 })
+  return { dashboard, state }
+}
+
+test('the Kestrel climbs to 66 m and can descend again', async ({ page }) => {
+  const { dashboard } = await boardKestrel(page, 65.9)
+  await expect(dashboard).toContainText('Altitude 65 / 66 m')
+  await page.keyboard.down('Space')
+  await expect(dashboard).toContainText('Altitude 66 / 66 m', { timeout: 12000 })
+  await page.keyboard.up('Space')
+  await page.keyboard.down('c')
+  await expect(dashboard).toContainText(/Altitude 6[0-5] \/ 66 m/)
+  await page.keyboard.up('c')
+})
+
+test('a short right click launches one Kestrel rocket and shows the reload', async ({ page }) => {
+  const { dashboard, state } = await boardKestrel(page)
+  await expect(dashboard).toContainText('Right click · Rocket Ready')
+  await page.mouse.click(480, 310, { button: 'right' })
+  await expect(dashboard).toContainText(/Rocket\s*2\.\ds/, { timeout: 12000 })
+  expect(state.orbs.map((o) => o.kind)).toEqual(['rocket'])
+  expect(state.players[0].zoom).toBe(false)
+})
+
+test('touch pilots can launch a Kestrel rocket and see it reloading', async ({ browser }) => {
+  const page = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  })
+  try {
+    const { dashboard, state } = await boardKestrel(page)
+    const launch = button(page, 'Launch rocket')
+    await launch.tap()
+    await expect(launch).toBeDisabled({ timeout: 12000 })
+    await expect(dashboard).toContainText(/Rocket\s*2\.\ds/)
+    expect(state.orbs.map((o) => o.kind)).toEqual(['rocket'])
+  } finally {
+    await page.close()
+  }
+})
+
 test('right-click zoom stays up while firing and switches to the pistol scope', async ({
   page,
 }) => {
@@ -609,4 +795,59 @@ test('right-click zoom stays up while firing and switches to the pistol scope', 
   await expect(pistol).toBeVisible()
   await page.keyboard.press('z')
   await expect(pistol).toHaveCount(0)
+})
+
+test('Sunspire shows the egg warning, dodge, defeat and hatch from room snapshots', async ({
+  page,
+}) => {
+  const errors = renderingErrors(page)
+  const { state, options } = new Game({
+    map: basin,
+    players: 2,
+    mode: 0,
+    skin: 5,
+    name: 'Pip',
+    room: 'CHOMP',
+    level: 1,
+    online: true,
+  })
+  const c = state.chomp!,
+    p = state.players[0]
+  p.p = pt(-5, 0, 6)
+  p.immune = 0
+  p.yaw = 0.66
+  c.yaw = 3.56
+  c.mark = pt(-5.85, 0, 2.4)
+  c.flight = 0.13
+  let send: () => void
+  await page.routeWebSocket('**/arena', (ws) => {
+    send = () => ws.send(JSON.stringify({ state, shots: [] }))
+    let joined = false
+    ws.onMessage(() => {
+      if (joined) return
+      joined = true
+      ws.send(JSON.stringify({ state, options, id: 0 }))
+    })
+  })
+  await page.goto('/?map=sunspire')
+  await button(page, 'Online').click()
+  await button(page, 'Create room').click()
+  const meter = page.getByRole('meter', { name: 'Dinosaur health' })
+  await expect(page.getByRole('alert')).toContainText('Egg incoming', { timeout: 15000 })
+  await expect(meter).toHaveAttribute('aria-valuenow', String(chompHealth))
+  c.mark = pt(-8, 0, -1)
+  c.life = 144
+  send!()
+  await expect(meter).toHaveAttribute('aria-valuenow', '144')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  c.wait = 18
+  c.life = c.flight = 0
+  send!()
+  await expect(page.getByLabel('Major Chomp')).toContainText('Hatches in 18s')
+  await expect(meter).toHaveCount(0)
+  c.wait = 0
+  c.life = chompHealth
+  send!()
+  await expect(meter).toHaveAttribute('aria-valuenow', String(chompHealth))
+  expect(errors).toEqual([])
 })

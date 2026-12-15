@@ -2,7 +2,7 @@
 
 [Play now](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Campaign](https://alexanderop.github.io/hammy-havoc/?campaign) · [Orbital escape](https://alexanderop.github.io/hammy-havoc/?escape)
 
-Three.js and Vue arena game with six suits, five arenas, three competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
+Three.js and Vue arena game with six suits, five arenas, four competitive modes and a solo alien campaign. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
 
 ## Play
 
@@ -13,7 +13,8 @@ Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local
 - Choose a suit with the arrows or open the Locker by clicking the portrait. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
 - Open **Locker → Gear** to inspect all six models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
-- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, hold Space for the jetpack, tap Shift to dash. Release Space to refill fuel. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
+- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap Space to hop, and tap Shift to dash. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
+- Hold **Space** or the touch **Fly** button for up to 1.5 seconds of jetpack thrust. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
 - Touch players use the left stick to move, swipe to aim, and use the crosshair, up arrow and chevrons to fire, fly and dash.
 
 ## Capture the Flag
@@ -24,13 +25,27 @@ Use Node 22.13+ and pnpm. Run `pnpm install` and `pnpm dev`, then open the local
 - A knockout or disconnect drops the flag. A defender can touch it to return it, an attacker can pick it back up, and an unattended flag returns in 15 seconds.
 - Drive through a flag with a Riptide or Manta to collect it. Kestrels can escort carriers, but cannot transport flags. Friendly fire is disabled for teammates and their occupied vehicles.
 - The HUD marks teammates in mint and shows when to intercept or escort a carrier. Hold **Tab** for teams, captures and knockouts.
-- In online rooms, human players normally join the less populated team. The gunner option requests the host’s side when a slot is open. Bots fill vacant slots and can drive, operate a turret, switch seats and fly.
+- In online rooms, human players normally join the less populated team. The ride-with-host option requests the host’s side when a slot is open. Bots fill vacant slots and can drive, operate a turret, switch seats and fly.
 
-### Sunspire shortcuts and barriers
+## Sunspire shortcuts and barriers
 
-In all three competitive modes, run over the gold chevrons leaving either base to launch down the valley. On foot, enter a turquoise ring on the outer road to skip across midfield on that flank. If the exit is occupied, it waits until the path is clear.
+In any arena match on Sunspire, run over the gold chevrons leaving either base to launch down the valley. On foot, enter a turquoise ring on the outer road to skip across midfield on that flank. If the exit is occupied, it waits until the path is clear.
 
 Approach the lit console near the inner end of either steel bridge. Press **E** or tap **Raise barrier** to close the middle road for ten seconds. The wall blocks vehicles, sight and shots. It needs a clear road to activate and takes 20 seconds to recharge. Jet over it or detour beneath the bridge.
+
+## Exploring Sunspire
+
+Start a match on **Sunspire Basin**, open **Pause → Waypoint** and pick one of eleven destinations. Resume to see the direction and distance. Select **Off** to hide it. On foot, press **E** or tap the action prompt to interact.
+
+- Pick **East crossing** or **West crossing** to meet six hatchlings. Drive a Riptide past them and watch the last one turn around. The herd is harmless. If a saucer marks your buggy, drive out of the mint circle within 2.6 seconds to avoid a short ride. Crew pickups are disabled in Capture the Flag.
+- Visit either **sky port** to reach a floating island 38 m up. The green pad refills your supplies and the cyan pad returns you to the valley. Flag carriers cannot launch. Look for three golden crabs across the map. Each player keeps their own collection until the round ends, including through respawns.
+- Play the recording in **Lab 07**, visit the vending machine at **Orbital Gas**, search the wreck of the **S.S. Crumble** or ride the **Dust Mine** lift. The **Lucky Claw** wheel gives a 30-second glow without affecting scores.
+- Watch for warning rings near **Gorilla Gulch** and moving sand when players cluster on the outer roads. At **King Clack Lake**, the giant crab briefly grabs visitors and retreats underwater.
+- **Basin radio** announces events. Follow meteor smoke or the delivery robot to find a supply crate. Look for an eclipse, a rolling dust front and a tornado that lifts empty buggies. Free for All also has a 12-second low-gravity window. The jetpack still uses fuel.
+
+Choose **Invasion** on Sunspire or open `/?mode=invasion`. The first player to down six saucers wins. Red circles warn of a pulse that launches anyone standing below a saucer. Knockouts only break ties at the three-minute limit. This mode is separate from the solo campaign.
+
+The [Sunspire roadmap](SUNSPIRE-ROADMAP.md) lists all 33 features, the original estimates and remaining playtest questions.
 
 ## Alien campaign
 
@@ -76,6 +91,7 @@ The radar shows opponents within 24 units. Nameplates also require a clear view.
 **Sunspire Basin** is a long sandstone valley. Pick it after Tidebreak Cove or open `/?map=sunspire` to preselect it. The field grows from 172 × 236 for a duel to 192 × 256 with four players and 232 × 296 with eight. The red and blue outposts mark the ends of the valley.
 
 - Facing the valley from either end, take the right stairs to a glowing gate. Walk into the beam to reach the ridge above the side road. The left stairs lead to the Comet pickup.
+- [**Major Chomp**](Sunspire-Chomp.jpg) patrols the middle in arena matches, including Capture the Flag. The lime radar marker tracks him. Within 23 m, he sends a giant spotted egg toward the nearest exposed player or bot. Move outside the pink ring or jet up before impact. A hit bounces you up and costs 55 shield or health points. An occupied vehicle takes one 60-point hit to the hull. Defeat him to clear the crossing for 22 seconds. He hatches again without awarding match points.
 - Follow the cyan Kestrel sign past the right stairs to the [aircraft pad](Sunspire-Kestrel.jpg). The [view from above](Sunspire-Flight.jpg) shows the roads between the outposts.
 - Take the center road for the shortest run. Follow the orange reflectors for the outer loop through the cliff tunnels. The six turning turbines mark the flanks.
 - On the inner roads, drive or fly low under the steel bridges. Jet up from the sandstone shelves for a resupply on either deck.
@@ -101,12 +117,13 @@ Open **Settings → Preview** beside **Announcer** to hear the six voice lines. 
 
 Two parking areas on each map have an orange **Riptide** and a violet **Manta**. Look for their colored diamonds on the radar. Walk up to a vehicle and press **E** or tap the boarding prompt. Press **E** again to exit. If a pickup is within reach it takes priority.
 
-- **Riptide** seats two. One player drives with WASD and steers with the camera. A second player can board to aim and fire independently. Press **Q** to switch into an empty seat. A solo player can park and switch to the turret.
+- **Riptide** seats three. Board in order as driver, rear gunner and front passenger. The gunner controls the rear turret independently. The passenger can look around and carry the flag. Press **Q** or tap the seat button to take an open position. An empty driver seat takes priority.
+- Hold **W** to drive toward the camera heading, **S** to brake and reverse, and **A/D** to steer to either side. Release the throttle to coast. Hold **Space** or the touch **Brake** button while turning to swing the tail out, then release to regain traction. Hold **Shift** to boost.
 - **Manta** seats one. Strafe with A and D while aiming and firing. Hold Shift while moving forward to boost. Boosting interrupts Manta fire. The Riptide gunner can keep firing through a boost.
-- **Kestrel** is a single-seat aircraft on Sunspire Basin. Follow the cyan arrows to the right of either outpost as you face the valley. Press **E** to board. Use **WASD** and the mouse to fly, **Space** to climb, **C** to descend and **Shift** to boost forward. Release the movement keys to hover. On touch screens use the up and down arrows.
+- **Kestrel** is a single-seat aircraft on Sunspire Basin. Follow the cyan arrows to the right of either outpost as you face the valley. Press **E** to board. Use **WASD** and the mouse to fly, **Space** to climb up to 66 m, **C** to descend and **Shift** to boost forward. Release the movement keys to hover. Use **left click** for pulse fire and **right click** to launch one rocket toward the crosshair. Rockets reload in 2.5 seconds, independently of pulse heat. Release boost to fire. On touch screens use the up and down arrows for altitude and tap the rocket icon to launch.
 - All vehicles use a chase camera, have a hull meter and need to cool after sustained fire. A wreck ejects any surviving riders and returns to its parking spot after ten seconds once the spot is clear. On touch screens use the stick, drag to aim, and use the on-screen seat and exit buttons.
 
-For a quick ride together, create an online room and take the Riptide driver seat. Your friend can check **Join the host’s gunner seat if open** when entering the code. If that seat is taken, they start on foot. In Free for All and Zone Control, riders score individually and bots can pilot Mantas. In Capture the Flag, only teammates can share a vehicle.
+For a quick ride together, create an online room and take the Riptide driver seat. Friends can check **Ride with host** when entering the code. The first gets the rear seat and the next gets the passenger seat. If the car is full they start on foot. Choose at least three players for a full crew, or 3v3 or larger in Capture the Flag. In Free for All and Zone Control, riders score individually and bots can pilot Mantas. In Capture the Flag, only teammates can share a vehicle.
 
 ## Arena equipment
 
@@ -148,7 +165,7 @@ Press **F3** during a match or shuttle flight to show FPS and the slowest frame 
 
 When the browser delivers high-refresh frames, the game automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
 
-At high refresh, matches cap the internal image at 1.28 megapixels (1.08 in six- and eight-player Sunspire matches), stagger shadows and reflections, and reduce contact shading and multisampling. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
+At high refresh, matches cap the internal image at 1.28 megapixels (0.94 in Sunspire arena matches with six or more players), stagger shadows and reflections, and reduce contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
 
 ### Running the 120 FPS regression test
 

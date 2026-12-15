@@ -68,7 +68,11 @@ function buggy(body: T.Group) {
     [1.32, 0.68, 0.32, 0.11],
   ])
   s.box(0, 1.1, -0.31, 1.42, 0.12, 1.4, black, 0.046)
-  s.box(0, 1.26, 0.12, 1, 0.65, 0.26, rubber, 0.09).rotation.x = 0.18
+  for (const k of both) {
+    s.box(k * 0.44, 1.32, 0.08, 0.72, 0.76, 0.24, rubber, 0.08).rotation.x = 0.18
+    s.box(k * 0.44, 1.63, 0.16, 0.53, 0.14, 0.21, graphite, 0.045)
+    s.box(k * 0.44, 1.64, 0.27, 0.32, 0.05, 0.02, amber)
+  }
   s.box(0, 1.16, -1.52, 0.46, 0.085, 1.04, ice).rotation.x = 0.21
   s.box(0, 0.84, -2.085, 1.29, 0.29, 0.12, black, 0.05)
   for (let j = -4; j <= 4; j++) s.box(j * 0.116, 0.841, -2.15, 0.048, 0.224, 0.043, steel, 0.01)
@@ -183,7 +187,12 @@ function buggy(body: T.Group) {
   }
   gun.armor(turret)
   glow.lights(turret)
-  return { swivel, turret }
+  const brakeLights = new Shapes()
+  for (const k of both) {
+    brakeLights.box(k * 0.66, 0.94, 2.101, 0.34, 0.11, 0.018, '#ff493b')
+    brakeLights.box(k * 0.66, 0.966, 2.112, 0.29, 0.036, 0.012, '#ffdacd')
+  }
+  return { swivel, turret, brakes: brakeLights.lights(body) }
 }
 
 function manta(body: T.Group) {
@@ -359,7 +368,7 @@ function kestrel() {
     ) {
       group.visible = !v.wait
       if (v.wait) return
-      const pilot = crew(state, index, false)
+      const pilot = crew(state, index, 'driver')
       const floor = basinHeight(v.p.x, v.p.z, state.radius)
       const height = v.p.y - floor
       group.position.set(v.p.x, v.p.y, v.p.z)
@@ -387,6 +396,32 @@ function kestrel() {
       }
     },
   }
+}
+// Beyond the outposts the full suspension and cockpit are subpixel.
+// Keep a single merged silhouette at that distance and restore the rig on zoom.
+export function distantVehicle(kind: Ride) {
+  const s = new Shapes(),
+    root = new T.Group()
+  if (kind === 'plane') {
+    s.ball(0, 1.12, 0, 1.12, 0.8, 2.65, steel, 8)
+    s.ball(0, 1.58, -0.61, 0.86, 0.61, 1.26, graphite, 8)
+    for (const k of both) {
+      s.box(k * 1.93, 1, 0.43, 3.55, 0.29, 1.47, coral).rotation.y = -k * 0.4
+      s.cylinder(k * 1.25, 1.19, 1.39, 0.46, 2, graphite, 0.46, 7).rotation.x = Math.PI / 2
+    }
+  } else if (kind === 'buggy') {
+    s.box(0, 0.92, 0, 2.35, 0.8, 4, coral)
+    s.box(0, 1.65, 0.21, 1.91, 0.73, 1.88, graphite)
+    s.box(0, 2.26, 1.38, 0.98, 0.62, 1.26, steel)
+    for (const k of both)
+      for (const j of both)
+        s.cylinder(k * 1.13, 0.61, j * 1.35, 0.61, 0.65, rubber, 0.61, 8).rotation.z = Math.PI / 2
+  } else {
+    s.ball(0, 1.02, 0, 1.07, 0.71, 1.82, violet, 8)
+    for (const k of both) s.ball(k * 1.14, 0.72, -0.44, 0.52, 0.45, 1.62, violet, 7)
+  }
+  s.finish(root)
+  return root
 }
 export function vehicleModel(kind: Ride) {
   if (kind === 'plane') return kestrel()
@@ -481,12 +516,22 @@ export function vehicleModel(kind: Ride) {
       group.rotation.y = -v.yaw
       const velocity = v.v.x * Math.sin(v.yaw) - v.v.z * Math.cos(v.yaw)
       const slip = v.v.x * Math.cos(v.yaw) + v.v.z * Math.sin(v.yaw)
-      for (const w of wheels) w.rotation.x -= (velocity * dt) / 0.61
+      for (const w of wheels) {
+        const rear = w.position.z > 0
+        w.rotation.order = 'YXZ'
+        w.rotation.y = v.steer * (rear ? 0.21 : -0.46)
+        if (!rear || !v.braking) w.rotation.x -= (velocity * dt) / 0.61
+      }
       body.position.y = hover ? 0.084 * Math.sin(3 * t) : 0.002 * velocity * Math.sin(23 * t)
-      body.rotation.z = -slip * (hover ? 0.014 : 0.006)
-      body.rotation.x = hover ? -velocity * 0.003 : 0
+      body.rotation.z = hover ? -slip * 0.014 : T.MathUtils.clamp(-slip * 0.018, -0.13, 0.13)
+      const pitch = v.braking ? -0.055 : v.boost ? 0.035 : 0
+      body.rotation.x = hover
+        ? -velocity * 0.003
+        : body.rotation.x +
+          (pitch * Math.min(1, Math.abs(velocity) / 6) - body.rotation.x) * (1 - Math.exp(-11 * dt))
       if (turret) {
-        const gunner = crew(state, index, true)
+        turret.brakes.visible = v.braking
+        const gunner = crew(state, index, 'gunner')
         const aim = gunner?.id === id ? view : gunner
         turret.swivel.rotation.y = aim ? v.yaw - aim.yaw : 0
         turret.turret.rotation.x = aim?.pitch ?? 0
