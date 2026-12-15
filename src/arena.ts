@@ -330,6 +330,7 @@ export function pilot(
     triggerDown: false,
     bufferedFire: 0,
     dash: 0,
+    dance: 0,
     dashHeld: false,
     sprint: false,
     jumpGrace: 0,

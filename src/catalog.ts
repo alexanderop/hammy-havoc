@@ -61,6 +61,7 @@ export const tutorial = [
   ['R', 'Reload'],
   ['G / H', 'Throw / switch grenade'],
   ['C', 'Quick melee'],
+  ['B', 'Heartbeat dance • tap again to stop'],
   ['V', 'Change camera'],
   ['Tab', 'Scoreboard'],
   ['Esc', 'Pause / menu'],

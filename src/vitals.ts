@@ -31,6 +31,7 @@ export function applyHit(p: Pilot, amount: number) {
   p.shield -= absorbed
   p.life = Math.max(0, p.life - (amount - absorbed))
   p.sinceHit = 0
+  p.dance = 0
   // Set the delay on impact. Crossing halfway during recharge cannot change it.
   p.recoverAfter = p.life === maxHealth && p.shield > maxShield / 2 ? lightHitDelay : shieldDelay
   p.zoom = false

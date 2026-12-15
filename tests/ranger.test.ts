@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pilot } from '../src/game'
 import { armorColor, helmets, lookCount, paints, rangerLook } from '../src/catalog'
-import { Box3, Vector3 } from 'three'
+import { Box3, Matrix4, Vector3 } from 'three'
 import { rangerFit } from '../src/rangerFit'
 import { distantPilot, hamster } from '../src/hamster'
 import { animate, Motion } from '../src/motion'
@@ -101,6 +101,192 @@ describe('Reef Ranger', () => {
     expect(m.twoHanded).toBeLessThan(0.01)
     rig.group.updateMatrixWorld()
     rig.group.traverse((obj) => expect(obj.matrixWorld.elements.every(Number.isFinite)).toBe(true))
+    dispose(rig.group)
+  })
+})
+
+describe('third-person footwork', () => {
+  it('plants both soles for small changes of aim and steps through a larger pivot', () => {
+    const rig = hamster(0, 0.39)
+    const p = pilot(1, 0, 'Guest', false)
+    const m = new Motion()
+    let time = 0
+    function step(yaw: number) {
+      time += 1 / 60
+      animate(rig, m, p, 1 / 60, time, yaw)
+      return rig.legs.map(({ foot }) => foot.getWorldPosition(new Vector3()))
+    }
+    const initial = step(0)
+    for (let i = 0; i < 15; i++) {
+      const boots = step(0.28)
+      for (const [j, boot] of boots.entries())
+        expect(boot.distanceTo(initial[j])).toBeLessThan(0.001)
+    }
+    const lifted = new Set<number>()
+    for (let i = 0; i < 60; i++) {
+      const boots = step(1.45)
+      expect(Math.min(boots[0].y, boots[1].y)).toBeCloseTo(rangerFit.ankle)
+      for (const [j, boot] of boots.entries()) if (boot.y > rangerFit.ankle + 0.06) lifted.add(j)
+    }
+    expect(lifted.size).toBe(2)
+    dispose(rig.group)
+  })
+
+  it.each([-8.7, 8.7])(
+    'keeps the support boot still during a run at %i units per second',
+    (velocity) => {
+      const rig = hamster(2, 0.39)
+      const p = pilot(1, 2, 'Scout', false)
+      const motion = new Motion()
+      p.v.z = velocity
+      let contacts = 0
+      let previous: Vector3[] = []
+      for (let frame = 0; frame < 180; frame++) {
+        rig.group.position.z = p.p.z = (frame * velocity) / 120
+        animate(rig, motion, p, 1 / 120, frame / 120, 0)
+        const boots = rig.legs.map(({ foot }) => foot.getWorldPosition(new Vector3()))
+        for (const [j, boot] of boots.entries()) {
+          if (frame > 90 && boot.y === rangerFit.ankle && previous[j].y === rangerFit.ankle) {
+            expect(boot.distanceTo(previous[j])).toBeLessThan(0.003)
+            contacts++
+          }
+        }
+        previous = boots
+      }
+      expect(contacts).toBeGreaterThan(24)
+      dispose(rig.group)
+    },
+  )
+})
+
+describe('weight transfer', () => {
+  it('walks heel to toe without floating or dragging the contact edge', () => {
+    const rig = hamster(2, 0.39)
+    const p = pilot(1, 2, 'Guest', false)
+    const motion = new Motion()
+    p.v.z = -2.5
+    let doubleSupport = 0,
+      heel = 0,
+      toe = 0
+    const contacts = new Map<number, Vector3>()
+    for (let frame = 0; frame < 360; frame++) {
+      rig.group.position.z = p.p.z = (frame * p.v.z) / 120
+      animate(rig, motion, p, 1 / 120, frame / 120, 0)
+      if (frame < 120) continue
+      let support = 0
+      for (const [i, { foot }] of rig.legs.entries()) {
+        for (const [end, z] of [0.151, -0.249].entries()) {
+          const key = i * 2 + end
+          const edge = foot.localToWorld(new Vector3(0, -rangerFit.ankle, z / foot.scale.z))
+          expect(edge.y).toBeGreaterThan(-0.0001)
+          if (edge.y > 1e-7) {
+            contacts.delete(key)
+            continue
+          }
+          if (end === 0 && foot.rotation.x > 0.08) heel++
+          if (end === 1 && foot.rotation.x < -0.16) toe++
+          support |= 1 << i
+          const last = contacts.get(key)
+          if (last) expect(edge.distanceTo(last)).toBeLessThan(0.001)
+          contacts.set(key, edge)
+        }
+      }
+      expect(support).toBeGreaterThan(0)
+      if (support === 3) doubleSupport++
+    }
+    expect(doubleSupport).toBeGreaterThan(5)
+    expect(heel).toBeGreaterThan(8)
+    expect(toe).toBeGreaterThan(8)
+    dispose(rig.group)
+  })
+
+  it('keeps knees flexed through foot recovery and allows flight at running speed', () => {
+    const rig = hamster(1, 0.39)
+    const p = pilot(2, 1, 'Runner', false)
+    for (const speed of [-11.6, -8.7, -5.8, 8.7]) {
+      const motion = new Motion()
+      p.v.z = speed
+      p.sprint = speed === -11.6
+      let flight = 0
+      for (let n = 0; n < 180; n++) {
+        p.p.z += speed / 120
+        animate(rig, motion, p, 1 / 120, n / 120, 0)
+        if (n < 80) continue
+        for (const { thigh, foot } of rig.legs)
+          expect(thigh.position.distanceTo(foot.position)).toBeLessThan(2 * rangerFit.legLink)
+        if (rig.legs.every(({ foot }) => foot.position.y > rangerFit.ankle + 0.07)) flight++
+      }
+      expect(flight).toBeGreaterThan(0)
+    }
+    dispose(rig.group)
+  })
+
+  it('varies stride timing across the squad and counter-rotates shoulders against hips', () => {
+    const rig = hamster(1, 0.39)
+    const phases = [1, 2, 3].map((id) => {
+      const p = pilot(id, 1, 'Runner', true)
+      const motion = new Motion()
+      p.v.z = -2.5
+      let left = 0,
+        right = 0
+      for (let n = 0; n < 150; n++) {
+        p.p.z += p.v.z / 60
+        animate(rig, motion, p, 1 / 60, n / 60, 0)
+        if (n < 50) continue
+        if (rig.pelvis.rotation.y > 0.1 && rig.body.rotation.y < -0.53) left++
+        if (rig.pelvis.rotation.y < -0.1 && rig.body.rotation.y > -0.47) right++
+      }
+      expect(Math.min(left, right)).toBeGreaterThan(10)
+      return motion.phase
+    })
+    expect(Math.max(...phases) - Math.min(...phases)).toBeGreaterThan(1)
+    dispose(rig.group)
+  })
+
+  it('transfers support during a lateral cut and plants both feet after braking', () => {
+    const rig = hamster(1, 0.39)
+    const p = pilot(1, 1, 'Runner', false)
+    const motion = new Motion()
+    let last = rig.legs.map(({ foot }) => foot.position.clone())
+    for (let frame = 0; frame < 360; frame++) {
+      const target = frame < 120 ? 2.5 : frame < 240 ? -2.5 : 0
+      p.v.x += (target - p.v.x) * (29 / 120)
+      p.p.x += p.v.x / 120
+      animate(rig, motion, p, 1 / 120, frame / 120, 0)
+      const boots = rig.legs.map(({ foot }) => foot.position.clone())
+      if (frame > 60) {
+        expect(boots[1].x - boots[0].x).toBeGreaterThan(0.26)
+        for (const [i, boot] of boots.entries()) expect(boot.distanceTo(last[i])).toBeLessThan(0.12)
+      }
+      if (frame === 110 || frame === 230 || frame > 315)
+        expect(Math.min(boots[0].y, boots[1].y)).toBeCloseTo(rangerFit.ankle)
+      last = boots
+    }
+    for (const boot of last) expect(boot.y).toBeCloseTo(rangerFit.ankle)
+    dispose(rig.group)
+  })
+
+  it('retains the moving boot positions when switching to the distant silhouette', () => {
+    const rig = hamster(0, 0.39)
+    const far = distantPilot(0, -1)
+    const p = pilot(2, 0, 'Scout', true)
+    const motion = new Motion()
+    p.v.z = -5.8
+    for (let n = 0; n < 75; n++) {
+      p.p.z += p.v.z / 60
+      animate(rig, motion, p, 1 / 60, n / 60, 0)
+      far.pose(rig)
+      const centers = Array.from({ length: far.count }, (_, i) => {
+        const matrix = new Matrix4()
+        far.getMatrixAt(i, matrix)
+        return new Vector3().setFromMatrixPosition(matrix)
+      })
+      for (const { foot } of rig.legs) {
+        const center = foot.localToWorld(new Vector3(0, 0.104 - rangerFit.ankle, -0.05))
+        expect(centers.some((v) => v.distanceTo(center) < 0.001)).toBe(true)
+      }
+    }
+    dispose(far)
     dispose(rig.group)
   })
 })

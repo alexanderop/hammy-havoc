@@ -1,37 +1,101 @@
 import * as T from 'three'
 import { rangerFit, hipSocket, torsoBase } from './rangerFit'
 import { ranger } from './ranger'
-import { Shapes } from './shapes'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { armorColor, helmets, helmetIndex } from './catalog'
 import { armory } from './models'
 import { pivot, navy } from './sculpt'
 
-// At long range use one draw call while keeping the pilot's size and suit color.
+// Keep the full rig's timing at range. All the plates share one draw call.
 export function distantPilot(skin: number, team: number) {
-  const s = new Shapes(),
-    root = new T.Group()
   const paint = armorColor(skin, team)
-  const { helmet, shoulders, hips } = rangerFit
+  const { helmet, shoulders, hips, ankle } = rangerFit
   const sealed = helmets[helmetIndex(skin)] === 'Classic'
-  if (sealed) {
-    s.box(0, helmet + 0.117, 0, 0.39, 0.22, 0.42, paint)
-    s.box(0, helmet - 0.134, -0.143, 0.33, 0.137, 0.249, paint)
+  const chest = new T.Matrix4().makeTranslation(0, hips, 0)
+  const head = new T.Matrix4().makeTranslation(0, helmet, 0)
+  const parts: { joint: T.Matrix4; offset: T.Matrix4; color: T.Color }[] = []
+  function plate(
+    joint: T.Matrix4,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: string,
+  ) {
+    parts.push({
+      joint,
+      offset: new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z),
+      color: new T.Color(color),
+    })
   }
-  s.ball(0, helmet, 0, 0.28, 0.21, 0.256, paint, 9)
-  s.ball(0, helmet, -0.202, 0.242, 0.101, 0.092, '#eaa231', 8)
-  s.box(0, (shoulders + hips) / 2, 0, 0.524, 0.829, 0.397, paint)
-  s.box(0, shoulders, 0, 0.684, 0.334, 0.432, paint)
-  s.box(0, shoulders - 0.09, 0.231, 0.594, 0.55, 0.214, navy)
-  for (const k of [-1, 1]) {
-    if (!sealed) s.ball(k * 0.23, helmet + 0.168, 0, 0.09, 0.09, 0.061, paint, 6)
-    s.box(k * 0.39, shoulders, 0, 0.281, 0.292, 0.339, paint)
-    s.box(k * 0.39, shoulders - 0.345, -0.095, 0.2, 0.481, 0.225, navy)
-    s.box(k * 0.18, hips - 0.302, 0, 0.221, 0.628, 0.245, paint)
-    s.box(k * 0.23, 0.409, 0, 0.226, 0.68, 0.242, paint)
-    s.box(k * 0.23, 0.104, -0.05, 0.248, 0.208, 0.393, navy)
+  plate(head, 0, 0, 0, 0.53, 0.46, 0.5, paint)
+  plate(head, 0, 0, -0.202, 0.485, 0.187, 0.18, '#eaa231')
+  const collar = shoulders - hips
+  plate(chest, 0, collar / 2, 0, 0.524, 0.829, 0.397, paint)
+  plate(chest, 0, collar, 0, 0.684, 0.334, 0.432, paint)
+  plate(chest, 0, collar - 0.09, 0.231, 0.594, 0.55, 0.214, navy)
+  const limbs = [-1, 1].map((k) => {
+    if (!sealed) plate(head, k * 0.23, 0.168, 0, 0.18, 0.18, 0.122, paint)
+    plate(chest, k * 0.39, collar, 0, 0.281, 0.292, 0.339, paint)
+    const upper = new T.Matrix4().makeTranslation(k * 0.39, shoulders, 0)
+    const lower = new T.Matrix4().makeTranslation(k * 0.39, shoulders - 0.335, 0)
+    const thigh = new T.Matrix4().makeScale(1, 1.64, 1).setPosition(k * 0.18, hips, 0)
+    const shin = new T.Matrix4().makeScale(1, 1.64, 1).setPosition(k * 0.23, 0.76, 0)
+    const foot = new T.Matrix4().makeTranslation(k * 0.23, ankle, 0)
+    plate(upper, 0, -0.167, 0, 0.205, 0.355, 0.218, navy)
+    plate(lower, 0, -0.167, 0, 0.208, 0.355, 0.212, paint)
+    plate(thigh, 0, -0.184, 0, 0.245, 0.391, 0.257, paint)
+    plate(shin, 0, -0.184, 0, 0.227, 0.398, 0.25, paint)
+    plate(foot, 0, 0.104 - ankle, -0.05, 0.271, 0.208, 0.43, navy)
+    return { upper, lower, thigh, shin, foot }
+  })
+  const mesh = new T.InstancedMesh(
+    new RoundedBoxGeometry(1, 1, 1, 1, 0.19),
+    new T.MeshPhongMaterial({ shininess: 4, specular: 0x090909 }),
+    parts.length,
+  )
+  mesh.receiveShadow = true
+  mesh.boundingSphere = new T.Sphere(new T.Vector3(0, hips, 0), 2.2)
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const matrix = new T.Matrix4()
+  function update() {
+    parts.forEach(({ joint, offset }, i) =>
+      mesh.setMatrixAt(i, matrix.multiplyMatrices(joint, offset)),
+    )
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.boundingBox = null
   }
-  s.finish(root).castShadow = false
-  return root
+  parts.forEach(({ color }, i) => mesh.setColorAt(i, color))
+  update()
+  const torso = new T.Matrix4()
+  function pose(rig: ReturnType<typeof hamster>) {
+    rig.body.updateMatrix()
+    chest.copy(rig.body.matrix)
+    rig.torso.updateMatrix()
+    torso.multiplyMatrices(chest, rig.torso.matrix)
+    head
+      .makeRotationFromQuaternion(rig.head.quaternion)
+      .setPosition(rig.head.position)
+      .premultiply(torso)
+    limbs.forEach((limb, i) => {
+      const { upper, lower } = rig.sleeves[i]
+      const { thigh, shin, foot } = rig.legs[i]
+      upper.updateMatrix()
+      lower.updateMatrix()
+      thigh.updateMatrix()
+      shin.updateMatrix()
+      foot.updateMatrix()
+      limb.upper.multiplyMatrices(torso, upper.matrix)
+      limb.lower.multiplyMatrices(torso, lower.matrix)
+      limb.thigh.copy(thigh.matrix)
+      limb.shin.copy(shin.matrix)
+      limb.foot.copy(foot.matrix)
+    })
+    update()
+  }
+  return Object.assign(mesh, { pose })
 }
 
 export function hamster(skin: number, detail = 1, team = -1) {
@@ -41,6 +105,8 @@ export function hamster(skin: number, detail = 1, team = -1) {
     head = pivot(torso, 0, rangerFit.helmet - torsoBase)
   head.scale.setScalar(rangerFit.helmetScale)
   const suit = ranger(group, torso, head, detail, skin, team)
+  const heart = pivot(torso)
+  heart.visible = false
   const held = armory()
   torso.add(held.group)
   held.group.position.set(0.535, 0.785, -0.741)
@@ -108,6 +174,7 @@ export function hamster(skin: number, detail = 1, team = -1) {
     head,
     jets,
     held,
+    heart,
     bubble,
     bubbleUniforms,
     ...suit,

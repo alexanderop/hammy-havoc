@@ -1,3 +1,4 @@
+import { heartbeatTrack, phrase } from './heartbeat'
 import { cues, renderCue, type Cue } from './soundscape'
 
 let engine: AudioContext | undefined
@@ -386,5 +387,27 @@ export function starfallMusic() {
       }
       master.disconnect()
     },
+  }
+}
+
+let danceBuffer: AudioBuffer | undefined
+export function heartbeat(elapsed: number) {
+  const ctx = context()
+  if (!ctx) return () => {}
+  if (!danceBuffer) {
+    const track = heartbeatTrack(24_000)
+    danceBuffer = ctx.createBuffer(1, track.length, 24_000)
+    danceBuffer.getChannelData(0).set(track)
+  }
+  const voice = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  voice.buffer = danceBuffer
+  voice.loop = true
+  gain.gain.value = 0.34
+  voice.connect(gain).connect(output)
+  voice.start(0, elapsed % phrase)
+  return () => {
+    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.012)
+    voice.stop(ctx.currentTime + 0.08)
   }
 }

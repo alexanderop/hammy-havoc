@@ -27,6 +27,7 @@ import { novaMotion } from './novaMotion'
 import { bashMotion, pipMotion, pipSeat } from './gearMotion'
 import { fireflyMotion, sealAt } from './fireflyMotion'
 import { rangerFit } from './rangerFit'
+import { danceCamera } from './dance'
 import { footfall } from './footfall'
 import { prepareRanger } from './rangerAssets'
 import { dispose } from './sculpt'
@@ -151,7 +152,7 @@ export class View {
       skin: number
       motion: Motion
       contact: ReturnType<typeof footfall>
-      distant: T.Group | undefined
+      distant: ReturnType<typeof distantPilot> | undefined
     }
   >()
   gates: RidgeGate[] = []
@@ -187,7 +188,6 @@ export class View {
   private previousReload = 0
   private readonly crowded: boolean
   private readonly sceneryCount: number
-  private readonly online: boolean
   private readonly aboard: boolean
   private readonly deck = new DeckMotion()
   private readonly coastal: boolean
@@ -217,7 +217,6 @@ export class View {
       config.map === coast ? arenaRadius(config.players) : 0,
     )
     this.crowded = !config.campaign && config.map === basin && config.players >= 6
-    this.online = config.online
     this.coastal = config.map === coast
     this.aboard = config.map === ship
     if (this.aboard) {
@@ -319,7 +318,11 @@ export class View {
     const active = me.slots[me.slot].kind
     const sight = sights[active]
     const wasAiming = this.zoom.aiming
-    const disabled = !!(ride || me.dead || state.campaign?.rescued || state.winner >= 0)
+    const dance =
+      me.dance && !ride && !me.dead && !state.campaign?.rescued
+        ? danceCamera(me, view.yaw, this.blocks, this.lens.aspect)
+        : undefined
+    const disabled = !!(dance || ride || me.dead || state.campaign?.rescued || state.winner >= 0)
     this.zoom.advance(active, me.zoom, dt, disabled)
     const zoom = this.zoom.amount
     if (this.zoom.aiming !== wasAiming && !disabled && sight.pitch) {
@@ -376,8 +379,9 @@ export class View {
         : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
     const nova = active === 'sword' ? novaMotion(me.nova) : undefined
     const surge = me.nova && (me.nova.x || me.nova.z) ? (nova?.coil ?? 0) * 4 : 0
-    const targetFov =
-      surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
+    const targetFov = dance
+      ? Math.max(52, Math.min(96, (2 * Math.atan2(1.92, dance.distance) * 180) / Math.PI))
+      : surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
     this.lens.zoom = this.zoom.power
     this.lens.fov +=
       (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : Math.min(1, dt * 10))
@@ -403,6 +407,10 @@ export class View {
         : (1 - zoom) * (-0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01)),
     )
 
+    if (dance) {
+      this.lens.position.copy(vec(dance.eye))
+      this.lens.lookAt(vec(dance.focus))
+    }
     // Keep the first-person perspective while lowering the hands to see Nova.
     if (this.aboard && state.campaign?.stage === 3 && state.campaign.roomTime < 0.72) {
       const t = state.campaign.roomTime
@@ -441,7 +449,7 @@ export class View {
     const sprint = deck?.sprint ?? 0
     if (me.meleeTime > this.previousMelee && !ride && !me.dead) sound('boost', 0.17, 0.22, 1.58)
     this.previousMelee = me.meleeTime
-    fp.visible = !ride && me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
+    fp.visible = !dance && !ride && me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
     if (fp.visible) {
       const restore = charging(me)
       this.gloves.shield(
@@ -937,24 +945,16 @@ export class View {
         this.pilots.set(p.id, model)
       }
 
-      // Interpolate 30 Hz remote updates without adding latency to the local camera.
+      // Bodies, shadows, labels and carried objectives share the sampled pose.
       const pos = vec(p.p)
-      if (
-        this.online &&
-        !local &&
-        p.ride < 0 &&
-        !p.dead &&
-        !model.motion.previousDead &&
-        model.group.position.distanceToSquared(pos) < 6.25
-      )
-        model.group.position.lerp(pos, 1 - Math.exp(-dt * 38))
-      else model.group.position.copy(pos)
+      model.group.position.copy(pos)
       const mount = state.vehicles[p.ride]
       const yaw = mount && p.seat !== 'gunner' ? mount.yaw : local ? view.yaw : p.yaw
       animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
       const distanceSquared = pos.distanceToSquared(this.lens.position)
       // Individual gear is a few pixels wide at the far end of the valley.
-      model.held.group.visible = !mount && (local || distanceSquared < (46 * this.zoom.power) ** 2)
+      model.held.group.visible =
+        !p.dance && !mount && (local || distanceSquared < (46 * this.zoom.power) ** 2)
       if (mount) {
         model.group.rotation.y = -yaw
         model.group.scale.setScalar(
@@ -963,21 +963,22 @@ export class View {
         model.group.position.y += p.seat === 'gunner' ? 0 : mount.kind === 'buggy' ? 0.29 : 0.14
         if (mount.kind === 'skimmer') model.group.position.y += 0.084 * Math.sin(3 * time)
       }
-      model.contact.place(p, model.motion, this.blocks)
+      model.contact.place(p, model.motion, this.blocks, model.legs)
       if (this.aboard && overGap(p.p.z)) model.contact.mesh.visible = false
       if (mount) model.contact.mesh.visible = false
       model.group.visible =
         !sandBlocks(state, me.p, p.p) &&
         mount?.kind !== 'plane' &&
         (!p.dead || p.dead > 2.28) &&
-        (!local || vec(focus).distanceTo(vec(eye)) > 2.65)
+        (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (model.distant) {
         const useDistant = distanceSquared > (62 * this.zoom.power) ** 2
         model.distant.visible = useDistant && model.group.visible
         if (model.distant.visible) {
           model.group.visible = false
           model.distant.position.copy(model.group.position)
-          model.distant.rotation.y = -yaw
+          model.distant.quaternion.copy(model.group.quaternion)
+          model.distant.pose(model)
           model.distant.scale.copy(model.group.scale)
         }
       }

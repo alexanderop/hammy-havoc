@@ -14,6 +14,7 @@ Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScrip
 - Open **Locker → Gear** to inspect all eight models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
 - Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
+- Press **B** while standing still or tap the music note on touchscreens to start [Heartbeat](Ranger-Heartbeat.mp4). Your camera turns to face you and other players see the dance. The beat plays locally. Press **B** again, move, or use equipment to stop and return to your previous view.
 - Keep **Space** or the touch **Fly** button held after takeoff for up to 1.5 seconds of jetpack thrust. Tap just before landing to jump again or just after stepping off a ledge to catch yourself. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
 - Touch players use the left stick to move, swipe to aim, and use the crosshair to fire. Tap the up arrow to jump or hold it to fly. Tap the chevrons to dash or keep them pressed while moving forward to sprint.
 
@@ -180,6 +181,12 @@ For internet hosting use a single persistent Node process with the project files
 Press **F3** during a match or shuttle flight to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
 
 When the browser delivers high-refresh frames, the game automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
+
+Online rooms broadcast 30 updates per second. The renderer buffers about 50 ms of movement for other pilots on foot to smooth out uneven delivery. Your own look input stays live. If updates stop, remote pilots hold their last known position. Teleports, respawns and seat changes appear immediately.
+
+[Watch the movement comparison](Ranger-Movement.mp4) for a 60 FPS replay of the same strafe, jump and turn in Ember Canyon with simulated network jitter.
+
+[Compare Ranger footwork](Ranger-Footwork.mp4) in a 60 FPS replay of the same walk, jog, run, lateral cuts and squad stop. The close and distant models share the same poses. Each pilot has a consistent stride timing and lead foot.
 
 At high refresh, matches cap the internal image at 1.28 megapixels (0.94 in Sunspire arena matches with six or more players), stagger shadows and reflections, and reduce contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
 

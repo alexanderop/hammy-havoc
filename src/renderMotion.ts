@@ -1,9 +1,11 @@
 import type { Pilot, Point, State } from './arena'
+import { RoomMotion } from './roomMotion'
 import type { Vehicle } from './vehicles'
 
 // The simulation mutates coordinates in place. Save the last tick's poses,
 // keeping object identity so newly spawned actors never inherit an old pose.
 type Moving = {
+  dance?: number
   nova?: Pilot['nova']
   airframe?: Vehicle['airframe']
   p: Point
@@ -13,6 +15,7 @@ type Moving = {
   wait?: number
 }
 type Pose = Point & {
+  dance: number
   swingAge: number | undefined
   airframe?: Vehicle['airframe']
   yaw: number
@@ -21,14 +24,25 @@ type Pose = Point & {
 }
 
 export class RenderMotion {
+  private room = new RoomMotion()
   private previous = new WeakMap<Moving, Pose>()
 
   private remember(item: Moving, key = item) {
     let pose = this.previous.get(key)
     if (!pose) {
-      pose = { x: 0, y: 0, z: 0, yaw: 0, ride: undefined, swingAge: undefined, inactive: false }
+      pose = {
+        dance: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        ride: undefined,
+        swingAge: undefined,
+        inactive: false,
+      }
       this.previous.set(key, pose)
     }
+    pose.dance = item.dance ?? 0
     if (item.airframe) pose.airframe = { ...item.airframe }
     pose.swingAge = item.nova?.age
     pose.x = item.p.x
@@ -39,22 +53,28 @@ export class RenderMotion {
     pose.inactive = !!(item.dead || item.wait)
   }
 
-  // Room updates replace objects at 30 Hz. Pair the local pilot and aircraft
-  // with the preceding snapshot. Seat changes are excluded in blend().
-  captureRoom(before: State, after: State, localId?: number) {
+  // Keep the live camera and riders paired with the latest vehicle pose.
+  captureRoom(before: State, after: State, localId = 0, now = performance.now()) {
+    this.room.capture(before, after, localId, now)
     after.vehicles.forEach((v, index) => {
-      if (v.airframe && before.vehicles[index]?.airframe) this.remember(before.vehicles[index], v)
+      const old = before.vehicles[index]
+      if (old) this.remember(old, v)
     })
     for (const pilot of after.players) {
       const old = before.players[pilot.id]
       if (
         old &&
-        (pilot.nova ||
-          (pilot.id === localId && pilot.ride < 0) ||
-          after.vehicles[pilot.ride]?.airframe)
+        old.seat === pilot.seat &&
+        old.bot === pilot.bot &&
+        old.name === pilot.name &&
+        pilot.warp <= old.warp
       )
         this.remember(old, pilot)
     }
+  }
+
+  sampleRoom(state: State, now: number): State {
+    return this.sample(state, this.room.localAlpha(now), now)
   }
 
   capture(state: State) {
@@ -73,12 +93,17 @@ export class RenderMotion {
       dz = item.p.z - from.z
     // Teleports and checkpoint resets should appear immediately.
     const distance = dx * dx + dy * dy + dz * dz
-    if (distance > 4 || (!item.airframe && !item.nova && !distance && (item.yaw ?? 0) === from.yaw))
+    if (
+      distance > 4 ||
+      (!item.airframe && !item.nova && !item.dance && !distance && (item.yaw ?? 0) === from.yaw)
+    )
       return item
     const p = { x: from.x + dx * alpha, y: from.y + dy * alpha, z: from.z + dz * alpha }
     if (item.yaw === undefined) return { ...item, p }
     const turn = item.yaw - from.yaw
     const yaw = from.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
+    if (item.dance && from.dance && from.dance <= item.dance)
+      return { ...item, p, yaw, dance: from.dance + (item.dance - from.dance) * alpha }
     if (item.nova && from.swingAge !== undefined && from.swingAge <= item.nova.age) {
       // Keep the hand and blade on the same timeline as the approaching body.
       const age = from.swingAge + (item.nova.age - from.swingAge) * alpha
@@ -98,12 +123,15 @@ export class RenderMotion {
     return { ...item, p, yaw }
   }
 
-  sample(state: State, alpha: number): State {
+  sample(state: State, alpha: number, roomTime?: number): State {
     const campaign = state.campaign
     return {
       ...state,
       ...(state.chomp && { chomp: this.blend(state.chomp, alpha) }),
-      players: state.players.map((p) => this.blend(p, alpha)),
+      players: state.players.map((p) => {
+        if (roomTime === undefined) return this.blend(p, alpha)
+        return this.room.sample(p, roomTime) ?? this.blend(p, alpha)
+      }),
       vehicles: state.vehicles.map((v) => this.blend(v, alpha)),
       orbs: state.orbs.map((o) => this.blend(o, alpha)),
       ...(campaign && {

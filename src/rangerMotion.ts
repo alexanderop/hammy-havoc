@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { danceBody, danceFoot, dancePose } from './dance'
 import type { hamster } from './hamster'
 import { rangerFit, torsoBase } from './rangerFit'
 import type { novaMotion } from './novaMotion'
@@ -11,9 +12,18 @@ import type { Pilot } from './arena'
 type Rig = ReturnType<typeof hamster>
 const down = new T.Vector3(0, -1, 0)
 const { sin, cos, PI } = Math
+// Solvers run synchronously and copy their results onto the rig. Reuse the
+// intermediates across all four limbs and all visible pilots each frame.
+const axis = new T.Vector3()
+const joint = new T.Vector3()
+const pole = new T.Vector3()
+const hipPoint = new T.Vector3()
+const grip = new T.Vector3()
+const freeHand = new T.Vector3()
+const throwTarget = new T.Vector3(-0.571, 1.66, -0.43)
 
 function align(node: T.Group, from: T.Vector3, to: T.Vector3, length: number) {
-  const axis = to.clone().sub(from)
+  axis.subVectors(to, from)
   node.position.copy(from)
   node.scale.y = axis.length() / length
   node.quaternion.setFromUnitVectors(down, axis.normalize())
@@ -25,18 +35,18 @@ function bend(
   second: T.Group,
   start: T.Vector3,
   end: T.Vector3,
-  pole: T.Vector3,
+  direction: T.Vector3,
   length: number,
   meshLength: number,
 ) {
-  const axis = end.clone().sub(start)
+  axis.subVectors(end, start)
   const half = axis.length() * 0.5
   axis.normalize()
-  pole.addScaledVector(axis, -pole.dot(axis)).normalize()
-  const joint = start
-    .clone()
+  direction.addScaledVector(axis, -direction.dot(axis)).normalize()
+  joint
+    .copy(start)
     .lerp(end, 0.5)
-    .addScaledVector(pole, Math.sqrt(Math.max(0.001, length * length - half * half)))
+    .addScaledVector(direction, Math.sqrt(Math.max(0.001, length * length - half * half)))
   align(first, start, joint, meshLength)
   align(second, joint, end, meshLength)
 }
@@ -56,8 +66,15 @@ export function animateRanger(
   },
 ) {
   const { phase, air, stride, turn, dash, right, forward, bounce, landing } = m
-  const { body, head, held, pack } = r
-  const breath = sin(t * 2.52),
+  const { body, head, held, pack, pelvis } = r
+  const { load, twist, jog, weight, across } = m.feet
+  const gait = weight * (1 - air) * (1 - dash)
+  const side = Math.abs(across)
+  // Hips rise as the weight passes over a straight walking leg. At a run
+  // the low point moves to mid-stance and the high point to flight.
+  const bob = gait * ((0.039 - 0.097 * jog) * cos(2 * phase - 0.24) - 0.014 * sin(2 * phase))
+  const carryLow = showcase || p.ride >= 0 ? 0 : 1 - m.ready
+  const breath = sin(t * (2.38 + 0.14 * sin(p.id * 3.9))) + 0.21 * sin(t * 4.65),
     step = sin(phase),
     impact = sin(PI * landing) * landing
   if (r.topper) {
@@ -79,25 +96,37 @@ export function animateRanger(
   body.position.y =
     (seated ? 0.91 : rangerFit.hips) +
     0.012 * breath +
-    0.038 * stride * sin(2 * phase - 1.08) -
+    (showcase || seated ? 0 : -0.076) +
+    bob * (1 - 0.56 * side) -
+    gait * (0.038 + 0.065 * jog + 0.114 * side) -
+    0.096 * m.brake -
+    0.052 * air -
     0.147 * impact -
-    0.085 * dash -
+    0.242 * dash -
     0.034 * bounce
+  pelvis.position.copy(body.position)
+  pelvis.rotation.set(
+    -0.066 * forward,
+    twist - 0.34 * across - 0.19 * turn,
+    0.087 * load - 0.045 * m.bank,
+    'YXZ',
+  )
   // Lead with the support shoulder, keeping the equipment facing the reticle.
   const brace = showcase ? 0 : 0.13 + 0.48 * m.twoHanded
-  body.rotation.y += (showcase ? 0.13 * idle : -brace) - 0.12 * stride * step
+  body.rotation.y += showcase ? 0.13 * idle : -brace + 0.112 * carryLow + 0.022 * breath * idle
   body.rotation.z *= 0.72
   head.position.set(
     0,
-    rangerFit.helmet - torsoBase - 0.017 * stride * sin(2 * phase) - 0.065 * bounce,
-    -0.045,
+    rangerFit.helmet - torsoBase - 0.39 * bob - 0.065 * bounce - 0.016 * m.ready,
+    -0.063 - 0.036 * gait,
   )
   head.rotation.set(
-    p.pitch * 0.49 - body.rotation.x * 0.64 + 0.015 * breath,
-    -body.rotation.y * 0.64 - 0.65 * turn + 0.13 * idle * sin(t * 1.04),
+    p.pitch * 0.76 - body.rotation.x * 0.69 + 0.017 * breath + 0.019 * gait * sin(2 * phase - 0.62),
+    -body.rotation.y * 0.9 - m.lead + 0.092 * idle * carryLow * sin(t * 1.04 + 0.42 * sin(t * 1.9)),
     -body.rotation.z * 0.61,
   )
-  pack.rotation.x = 0.021 * breath + 0.14 * bounce
+  pack.rotation.x = 0.021 * breath + 0.14 * bounce + 0.037 * gait * sin(2 * phase - 0.64)
+  pack.rotation.z = 0.043 * gait * cos(phase - 0.58) + 0.093 * m.bank
   const progress = p.reload ? 1 - p.reload / gear[active].reload : 0
   const age =
     p.meleeTime > bash.duration - bash.recover ? Infinity : Math.max(0, gear[active].delay - p.cool)
@@ -108,22 +137,42 @@ export function animateRanger(
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
   held.show(active, p.slots[p.slot].ammo, t, swing, progress, age, p.swapTime, p.flux)
   const carry = showcase ? 0.98 : 0
+  const relaxed = launcher || sword ? 0 : carryLow * (1 - actions.reload) * (1 - punch.swing)
+  // Keep the hands together but let their combined weight trail the shoulder.
+  const carryAngle = relaxed * (1 + 0.25 * sin(p.id * 2.13) + 0.08 * breath)
+  const swingArm = gait * sin(phase - 0.39) * (0.32 + 0.68 * relaxed)
   held.group.scale.setScalar(launcher ? 0.69 : 0.78)
   held.group.rotation.set(
-    0.66 * p.pitch -
-      0.13 +
+    0.85 * p.pitch -
+      body.rotation.x * 0.84 -
+      (showcase ? 0.13 : 0.035 + 0.28 * m.sprint + 0.21 * carryAngle) +
+      0.06 * swingArm +
       (launcher ? 0.13 * launcher.recoil : pip ? 0.24 * pip.kick : 0.18 * recoil) -
       (launcher ? 0.24 : 0.55) * reload -
       0.57 * Number(sword) -
       (pip ? pip.draw * 0.68 : p.swapTime * 2.5) +
       0.24 * carry,
-    (showcase ? 0.22 : brace) + carry * 0.84 + cut + (launcher ? -0.07 : 0.22) * reload,
-    -0.11 - (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) + 1.22 * cut,
+    (showcase ? 0.22 : brace - 0.2 * m.lead + 0.39 * carryAngle + 0.53 * twist * m.ready) +
+      0.072 * swingArm +
+      carry * 0.84 +
+      cut +
+      (launcher ? -0.07 : 0.22) * reload,
+    -0.11 -
+      0.16 * relaxed -
+      0.079 * swingArm -
+      (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) +
+      1.22 * cut,
   )
   held.group.position.set(
-    (showcase ? 0.352 - 0.136 * carry : 0.126) - 0.46 * cut,
-    1.22 - 0.054 * carry + 0.04 * step * stride + 0.067 * recoil - 0.09 * reload,
-    (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut,
+    (showcase ? 0.352 - 0.136 * carry : 0.086 - 0.085 * relaxed) - 0.46 * cut + 0.042 * swingArm,
+    1.22 +
+      (showcase ? -0.054 * carry : 0.175 - 0.109 * m.sprint - 0.139 * carryAngle) +
+      0.026 * swingArm -
+      0.46 * bob +
+      0.014 * breath +
+      0.067 * recoil -
+      0.09 * reload,
+    (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut - 0.079 * swingArm,
   )
   if (launcher) {
     // Brace outside the helmet and roll the pod towards the off hand.
@@ -152,35 +201,32 @@ export function animateRanger(
     held.group.position.y += 0.17 * punch.drive - 0.09 * punch.wind
     held.group.position.z += 0.1 * punch.wind - 0.207 * punch.drive
   }
+  const dance = m.danceWeight ? dancePose(m.danceAge) : undefined
+  r.heart.visible = false
+  if (dance) danceBody(r, m, dance)
   r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
     const k = i === 0 ? -1 : 1
-    const lift = Math.max(0, cos(phase) * k) * stride
-    const reach = step * k * (1 - air) * (0.436 + 0.094 * m.sprint)
-    // Keep the armored boots apart as the stance narrows on a side step.
-    const tuck = air * (i ? 0.46 : 0.24) * (0.89 + 0.41 * Math.tanh(p.v.y / 5)) + 0.24 * dash
-    foot.position.set(
-      k * (0.256 + 0.05 * impact) + reach * right * 0.16,
-      rangerFit.ankle + 0.281 * lift + 0.34 * tuck,
-      0.055 * k - reach * forward + 0.49 * tuck,
-    )
-    foot.rotation.set(-0.35 * lift * forward - 0.85 * tuck, -k * 0.143, 0.063 * air * k)
+    const boot = m.feet.boot(m, p, k, impact, showcase)
+    foot.position.set(boot.x, boot.y, boot.z)
+    foot.rotation.set(boot.pitch, boot.yaw, 0.063 * air * k, 'YXZ')
+    if (dance) danceFoot(foot, k, dance, m.danceWeight)
     if (seated) foot.position.set(0.265 * k, 0.32, -0.65)
-    const hipPoint = hip.position
-      .clone()
-      .add(r.torso.position)
-      .applyQuaternion(body.quaternion)
-      .add(body.position)
+    hipPoint.copy(hip.position).applyQuaternion(pelvis.quaternion).add(pelvis.position)
     bend(
       thigh,
       shin,
       hipPoint,
       foot.position,
-      new T.Vector3(0.255 * k, 0, -1),
+      pole.set((0.23 - 0.19 * gait) * k - sin(boot.yaw), 0, -cos(boot.yaw)),
       rangerFit.legLink,
       0.369,
     )
+    thigh.rotateY(0.42 * boot.yaw + 0.35 * pelvis.rotation.y)
+    shin.rotateY(0.76 * boot.yaw)
     const { upper, lower, hand, shoulder } = r.sleeves[i]
-    const grip = new T.Vector3(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
+    shoulder.position.y = rangerFit.shoulders - torsoBase + 0.012 * breath - k * 0.031 * swingArm
+    shoulder.position.z = -0.048 * k * swingArm
+    grip.set(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
     if (launcher) {
       const { reach, x, y, z } = launcher
       if (i) grip.set(0.046, -0.386, 0.12)
@@ -198,26 +244,43 @@ export function animateRanger(
       .add(held.group.position)
     if (!i) {
       grip.lerp(
-        new T.Vector3(-0.395, 0.74, -0.23 + 0.285 * step * stride),
+        freeHand.set(-0.395, 0.74, -0.23 + 0.285 * step * stride),
         (1 - m.twoHanded) * (1 - (pip?.reach ?? 0)),
       )
-      grip.lerp(new T.Vector3(-0.571, 1.66, -0.43), toss)
+      grip.lerp(throwTarget, toss)
+    }
+    if (dance) {
+      grip.lerp(dance.hand(k), m.danceWeight)
+      shoulder.position.y += (0.045 * dance.pulse - 0.09 * k * dance.lean) * m.danceWeight
     }
     if (p.ride >= 0) grip.set(0.4 * k, 1.26, -0.58)
     const reachVector = grip.sub(shoulder.position)
     reachVector.clampLength(0, 2 * rangerFit.armLink + 0.032)
     hand.position.copy(shoulder.position).add(reachVector)
     hand.quaternion.copy(held.group.quaternion)
+    if (dance) {
+      hand.quaternion.slerp(
+        new T.Quaternion().setFromEuler(new T.Euler(-0.2, 0.3 * k, -k * (0.62 + dance.lean))),
+        m.danceWeight,
+      )
+    }
     bend(
       upper,
       lower,
       shoulder.position,
       hand.position,
-      new T.Vector3(k * 0.44, -1, 0.49),
+      pole.set(
+        k * (0.44 + 0.65 * m.danceWeight),
+        -1 + 0.52 * m.danceWeight,
+        0.49 + 0.18 * m.danceWeight,
+      ),
       rangerFit.armLink,
       0.335,
     )
     shoulder.rotation.z = k * (0.04 + air * 0.24 + 0.09 * stride * step * k)
+    if (dance)
+      shoulder.rotation.z +=
+        k * (hand.position.y - shoulder.position.y + 0.35) * 0.55 * m.danceWeight
     if (r.claws[i]) {
       const { arm, claw, jaw } = r.claws[i]
       arm.rotation.z =

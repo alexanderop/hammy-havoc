@@ -1,4 +1,5 @@
 import { breakDuration, charging, flashDuration, shieldPercent } from './vitals'
+import { Footwork } from './footwork'
 import { animateRanger } from './rangerMotion'
 import { rushing } from './starfall'
 import { clamp, type Pilot } from './arena'
@@ -72,7 +73,23 @@ export class DeckMotion {
 
 // Presentation state belongs to the rig. The match simulation remains authoritative.
 export class Motion {
-  phase = 0
+  danceWeight = 0
+  danceAge = 0
+  feet = new Footwork()
+  get phase() {
+    return this.feet.phase
+  }
+  lead = 0
+  ready = 0
+  private alert = 0
+  private driftX = 0
+  private driftZ = 0
+  push = 0
+  bank = 0
+  brake = 0
+  private previousSpeed = 0
+  private ride = -1
+  private warp = 0
   speed = 0
   stride = 0
   air = 0
@@ -93,12 +110,34 @@ export class Motion {
   previousDead = false
   spawn = 0
   advance(p: Pilot, dt: number, yaw: number) {
-    const fresh = !Number.isFinite(this.yaw) || (this.previousDead && !p.dead)
+    const fresh =
+      !Number.isFinite(this.yaw) ||
+      (this.previousDead && !p.dead) ||
+      p.ride !== this.ride ||
+      p.warp > this.warp
+    this.ride = p.ride
+    this.warp = p.warp
     if (fresh) {
       this.yaw = yaw
+      this.driftX = p.v.x
+      this.driftZ = p.v.z
+      this.push = this.bank = this.ready = this.alert = 0
       this.lastY = 0
+      this.danceWeight = 0
+      this.feet = new Footwork()
+      this.previousSpeed = this.brake = this.speed = this.air = this.sprint = 0
+      this.dash = this.forward = this.right = this.landing = this.ignition = 0
       this.turn = this.bounce = this.velocity = 0
       this.spawn = this.previousDead ? 1 : 0
+    }
+    if (p.dance) {
+      this.danceAge = p.dance
+      this.danceWeight = Math.min(1, this.danceWeight + dt * 6)
+    } else if (this.danceWeight) {
+      this.danceWeight =
+        p.dead || p.ride >= 0 || p.triggerDown || p.cool || p.zoom || p.meleeTime || p.throwTime
+          ? 0
+          : Math.max(0, this.danceWeight - dt * 9)
     }
     const item = p.slots[p.slot].kind
     const support = Number(item !== 'sword' && item !== 'pistol')
@@ -107,12 +146,29 @@ export class Motion {
     this.spawn = Math.max(0, this.spawn - dt * 3)
     const speed = Math.hypot(p.v.x, p.v.z)
     const running = unit(speed / 7)
+    // The torso commits to starts and catches itself on stops and cuts.
+    // Velocity relative to the recent average also measures curved turns.
+    const ax = (p.v.x - this.driftX) / 6,
+      az = (p.v.z - this.driftZ) / 6
+    this.driftX = approach(this.driftX, p.v.x, 7, dt)
+    this.driftZ = approach(this.driftZ, p.v.z, 7, dt)
+    this.push = approach(this.push, clamp(sin(yaw) * ax - cos(yaw) * az, -1, 1), 17, dt)
+    this.bank = approach(this.bank, clamp(cos(yaw) * ax + sin(yaw) * az, -1, 1), 17, dt)
+    this.alert =
+      p.triggerDown || p.cool > 0 || p.zoom || p.sinceHit < 0.6
+        ? 0.72
+        : Math.max(0, this.alert - dt)
+    this.ready = approach(this.ready, Number(this.alert > 0 && !p.sprint), this.alert ? 24 : 5, dt)
     const inFlight = p.jet || p.v.y !== 0
     this.sprint = approach(this.sprint, Number(p.sprint && !inFlight && speed > 8), 11, dt)
-    this.air = approach(this.air, Number(inFlight), 14, dt)
+    this.air = approach(this.air, Number(inFlight), inFlight ? 14 : 32, dt)
     this.speed = approach(this.speed, running, 11, dt)
     this.stride = this.speed * (1 - this.air)
-    if (!inFlight) this.phase = (this.phase + Math.min(11.6, speed) * dt * 1.16) % (2 * PI)
+    this.brake = Math.max(
+      this.brake - dt * 5,
+      inFlight ? 0 : unit((this.previousSpeed - speed) / Math.max(1, dt * 140)),
+    )
+    this.previousSpeed = speed
     this.dash = approach(this.dash, Number(p.dash > 2.02), p.dash > 2.02 ? 29 : 12, dt)
     this.ignition = approach(this.ignition, Number(p.jet || p.dash > 2.02), 24, dt)
     this.forward = approach(
@@ -128,7 +184,9 @@ export class Motion {
       dt,
     )
     this.yaw += angle(yaw - this.yaw) * (1 - Math.exp(-17 * dt))
-    this.turn = approach(this.turn, clamp(angle(yaw - this.yaw), -0.6, 0.6), 13, dt)
+    this.lead = clamp(angle(yaw - this.yaw), -0.88, 0.88)
+    this.turn = approach(this.turn, clamp(this.lead, -0.6, 0.6), 13, dt)
+    if (!p.species) this.feet.advance(this, p, speed, dt, fresh || p.ride >= 0)
     this.landing = Math.max(0, this.landing - dt * 3.35)
     if (!inFlight && this.lastY < -2) this.landing = unit(-this.lastY / 12)
     this.flinch = Math.max(0, this.flinch - dt * 5.2)
@@ -160,8 +218,7 @@ export function animate(
   m.advance(p, dt, yaw)
   const { body, bubble, group } = rig
   const t = clock + p.id * 1.71
-  const { phase, stride, air, landing, dash, forward, right, turn, flinch } = m
-  const step = sin(phase)
+  const { air, landing, dash, forward, right, turn, flinch } = m
   const impact = sin(PI * landing) * landing
   const hit = sin(flinch * PI)
   const dead = p.dead ? unit((2.7 - p.dead) / 0.42) : 0
@@ -178,22 +235,29 @@ export function animate(
       : unit((p.cool - gear[active].delay + 0.135) / 0.135)
   const idle = 1 - m.speed
   const sway = idle * (0.032 * sin(t * 1.63) + 0.014 * sin(t * 3.81))
-  const tilt = 0.066 * step * stride
+  const { load, twist, jog, weight } = m.feet
+  const rest = showcase || p.ride >= 0 ? 0 : (1 - weight) * (1 - air) * (1 - m.ready)
+  const shift = rest * Math.tanh(1.7 * sin(t * 0.94 + 0.47 * sin(t * 1.73)))
+  const tilt = 0.04 * load + 0.033 * shift
   const size = 1 - dead * dead + sin(m.spawn * PI) * 0.086
   group.scale.setScalar(Math.max(0.001, size))
   group.rotation.set(-dead * 1.33, -m.yaw + dead * 3.4, dead * 0.56)
   group.position.y += 1.28 * sin(dead * PI)
-  body.position.x = 0.051 * stride * step + 0.019 * right
+  body.position.x = (0.092 - 0.05 * jog) * load + 0.068 * shift - 0.037 * m.bank
+  body.position.z = 0.047 * weight + 0.045 * m.push
   body.rotation.set(
-    -0.139 * forward -
+    -0.088 -
+      0.146 * forward -
+      0.058 * m.ready -
+      0.135 * m.push -
       0.14 * dash -
       0.115 * m.sprint -
       0.12 * air * forward +
       0.116 * hit +
       0.055 * recoil -
       0.081 * impact,
-    0.102 * step * stride - 0.27 * turn - 0.54 * melee + 0.29 * toss,
-    tilt - 0.164 * right - 0.226 * turn + sway - 0.08 * hit,
+    -0.67 * twist - 0.048 * shift - 0.8 * m.lead - 0.54 * melee + 0.29 * toss,
+    tilt - 0.121 * right - 0.232 * m.bank - 0.182 * turn + sway - 0.08 * hit,
   )
   const restoring = charging(p)
   const flare = p.shield > 0 ? unit(1 - p.sinceHit / flashDuration) : 0

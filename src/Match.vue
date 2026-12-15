@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
 import {
+  Music2,
   Pause,
   Bomb,
   Swords,
@@ -70,6 +71,7 @@ import {
   flightCeiling,
 } from './vehicles'
 import {
+  heartbeat,
   motor,
   tone,
   sound,
@@ -127,7 +129,6 @@ let frame = 0,
   last = 0,
   acc = 0,
   lastSend = 0,
-  receivedAt = 0,
   hitUntil = 0,
   started = 0,
   disposed = false,
@@ -333,9 +334,15 @@ function release() {
 function unlock() {
   if (document.pointerLockElement) document.exitPointerLock()
 }
+let stopBeat: (() => void) | undefined
+function silenceBeat() {
+  stopBeat?.()
+  stopBeat = undefined
+}
 function pause() {
   if (!done.value) {
     stopEngine()
+    silenceBeat()
     suit.reset()
     environment?.listen(false)
     music?.quiet()
@@ -472,6 +479,7 @@ function update(now: number) {
   control.right = axis('KeyD', 'KeyA') + stick.value.x
   control.first = first.value
   control.zoom = toggleZoom.value || keys.has('Aim')
+  control.dance = pending.has('KeyB') && !ride.value && !me.value?.dead
   control.swap = pending.has('KeyQ')
   control.take = pending.has('KeyE')
   control.descend = ride.value?.kind === 'plane' && held('KeyC')
@@ -549,6 +557,9 @@ function update(now: number) {
   dangerUntil.value = Math.max(0, dangerUntil.value - dt)
   const player = snapshot.players[id.value]
   const current = snapshot.campaign
+  if (player.dance && snapshot.winner === -1 && !current?.rescued) {
+    stopBeat ??= heartbeat(player.dance)
+  } else silenceBeat()
   radio(now)
   if (current) {
     const playing = enemyCall.value
@@ -651,9 +662,9 @@ function update(now: number) {
   // on the authoritative state, including during camera and weapon changes.
   const scene = interpolateLocal
     ? renderMotion.sample(snapshot, acc / tick)
-    : !game && receivedAt
-      ? renderMotion.sample(snapshot, clamp((now - receivedAt) / (2000 * tick), 0, 1))
-      : snapshot
+    : game
+      ? snapshot
+      : renderMotion.sampleRoom(snapshot, now)
   labels.value = view.draw(scene, control, dt, now / 1000, speech, linkFrame.value)
   record(now)
   zoomAmount.value = view.zoom.amount
@@ -770,10 +781,7 @@ onMounted(() => {
       id.value = msg.id
       begin(msg.state)
     } else {
-      if (snapshot) {
-        renderMotion.captureRoom(snapshot, msg.state, id.value)
-        receivedAt = performance.now()
-      }
+      if (snapshot) renderMotion.captureRoom(snapshot, msg.state, id.value)
       snapshot = msg.state
       if (!document.hidden) shots.push(...msg.shots)
     }
@@ -790,6 +798,7 @@ onUnmounted(() => {
   socket?.close()
   stopEngine()
   suit.reset()
+  silenceBeat()
   music?.stop()
   environment?.stop()
   stopAnnouncer()
@@ -809,7 +818,7 @@ onUnmounted(() => {
   <main
     class="arena visor"
     :class="{ rescued: run?.rescued, transmitting: onScreen }"
-    :data-view="ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
+    :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
     <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
     <div
@@ -851,29 +860,31 @@ onUnmounted(() => {
       >
         {{ mark.text }}
       </div>
-      <button v-if="site" class="pickup" @click="tap('KeyE')">
-        <kbd v-if="!touch">E</kbd>{{ site.label }}
-      </button>
-      <button v-else-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
-        <kbd v-if="!touch">E</kbd>Raise barrier · 10s
-      </button>
-      <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
-        <kbd v-if="!touch">E</kbd
-        >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
-        <small v-if="pad.kind === 'flux'">Hold fire to charge</small>
-      </button>
-      <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
-        <kbd v-if="!touch">E</kbd>
-        {{
-          nearby.seat !== 'driver'
-            ? 'Join ' + nearby.seat + ' seat'
-            : nearby.kind === 'buggy'
-              ? 'Drive'
-              : 'Pilot'
-        }}
-        ·
-        {{ rides[nearby.kind].name }}
-      </button>
+      <template v-if="!me.dance">
+        <button v-if="site" class="pickup" @click="tap('KeyE')">
+          <kbd v-if="!touch">E</kbd>{{ site.label }}
+        </button>
+        <button v-else-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
+          <kbd v-if="!touch">E</kbd>Raise barrier · 10s
+        </button>
+        <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
+          <kbd v-if="!touch">E</kbd
+          >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
+          <small v-if="pad.kind === 'flux'">Hold fire to charge</small>
+        </button>
+        <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
+          <kbd v-if="!touch">E</kbd>
+          {{
+            nearby.seat !== 'driver'
+              ? 'Join ' + nearby.seat + ' seat'
+              : nearby.kind === 'buggy'
+                ? 'Drive'
+                : 'Pilot'
+          }}
+          ·
+          {{ rides[nearby.kind].name }}
+        </button>
+      </template>
       <ShieldHud :pilot="me" :angle="dangerUntil ? bearing - control.yaw : undefined" />
       <div
         v-for="l in labels"
@@ -924,7 +935,7 @@ onUnmounted(() => {
       <div class="feed" v-if="!run && state.feedTime > 0">{{ state.feed }}</div>
       <div
         class="reticle"
-        v-if="!run?.rescued && !me.dead && (!ride || canShoot(me, ride))"
+        v-if="!me.dance && !run?.rescued && !me.dead && (!ride || canShoot(me, ride))"
         :class="[ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
       >
         <svg
@@ -1139,7 +1150,7 @@ onUnmounted(() => {
         <div v-else-if="ride.kind === 'skimmer'">Release boost to fire</div>
       </section>
       <section
-        v-else
+        v-else-if="!me.dance"
         class="kit"
         aria-label="Equipment"
         :style="{ '--accent': gear[active.kind].color }"
@@ -1216,7 +1227,11 @@ onUnmounted(() => {
       <div v-if="!ride && (me.reload || (!active.ammo && !active.reserve))" class="reload">
         {{ me.reload ? 'Reloading…' : 'Empty · Swap gear' }}
       </div>
-      <div class="abilities" v-if="!ride" :class="{ depleted: me.jetLocked && me.fuel < 100 }">
+      <div
+        class="abilities"
+        v-if="!ride && !me.dance"
+        :class="{ depleted: me.jetLocked && me.fuel < 100 }"
+      >
         <span v-if="jetStatus" class="jet-status">{{ jetStatus }}</span>
         <i
           class="fuel-track"
@@ -1242,12 +1257,15 @@ onUnmounted(() => {
           <Rocket /><span>{{ Math.floor(me.fuel) }}%</span>
         </div>
       </div>
-      <div class="tip" v-if="!run && !me.dead && intro && !pad && !nearby && !ride">
+      <div v-if="me.dance && !me.dead" class="dance-status" role="status">
+        <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : 'B to stop' }}</span>
+      </div>
+      <div class="tip" v-else-if="!run && !me.dead && intro && !pad && !nearby && !ride">
         <strong v-if="intro">{{ maps[options.map] }} · {{ goals[options.mode] }}</strong>
         <span v-if="!touch">{{
           canyon
-            ? 'E board · Cyan sky ports · Find three golden crabs'
-            : 'Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera'
+            ? 'E board · Cyan sky ports · Find three golden crabs · B dance'
+            : 'Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera · B dance'
         }}</span>
         <span v-else>Drag to aim · Tap ↑ to jump · Hold to fly</span>
       </div>
@@ -1265,6 +1283,14 @@ onUnmounted(() => {
           <button @click="tap('KeyE')">Exit vehicle</button>
         </div>
         <div v-else class="touchkit">
+          <button
+            aria-label="Dance"
+            :aria-pressed="!!me.dance"
+            :class="{ on: me.dance }"
+            @click="tap('KeyB')"
+          >
+            <Music2 />
+          </button>
           <button aria-label="Swap" @click="tap('KeyQ')"><Repeat2 /></button>
           <button aria-label="Reload" @click="tap('KeyR')"><RefreshCw /></button>
           <button aria-label="Zoom" :class="{ on: toggleZoom }" @click="tap('KeyZ')">

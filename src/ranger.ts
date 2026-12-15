@@ -464,8 +464,25 @@ export function ranger(
   const topper = decorate(head, s, design)
   const pack = chest(torso, s, paint)
   const claws = sealed ? [] : pincers(pack, s)
+  // Separate the hip sockets and flexible undersuit from the chest plates.
+  const pelvis = pivot(group, 0, rangerFit.hips)
+  s.plate(0, 0, 0, rubber, [
+    [-0.154, 0.13, 0.129],
+    [-0.058, 0.274, 0.178],
+    [0.072, 0.25, 0.171],
+  ])
+  s.plate(0, -0.069, -0.141, gunmetal, [
+    [-0.098, 0.066, 0.044],
+    [0.023, 0.116, 0.063],
+    [0.069, 0.129, 0.054],
+  ])
+  for (const k of sides) {
+    s.oval(0.159 * k, -0.041, 0.038, 0.15, 0.133, 0.166, rubber)
+    s.box(0.259 * k, -0.052, 0.015, 0.085, 0.142, 0.23, paint, 0.025).rotation.z = 0.18 * k
+  }
+  s.armor(pelvis)
   const legs = sides.map((k) => {
-    const hip = pivot(torso, 0.16 * k, hipSocket, 0)
+    const hip = pivot(pelvis, 0.16 * k, 0, 0)
     const thigh = pivot(group),
       shin = pivot(group),
       foot = pivot(group)
@@ -597,5 +614,5 @@ export function ranger(
     s.armor(hand)
     return { shoulder, upper, lower, hand }
   })
-  return { topper, pack, claws, ears, legs, sleeves }
+  return { topper, pack, claws, ears, pelvis, legs, sleeves }
 }

@@ -55,6 +55,7 @@ const player = v.object({
   triggerDown: bool,
   bufferedFire: number,
   dash: number,
+  dance: v.optional(v.pipe(number, v.minValue(0)), 0),
   dashHeld: bool,
   sprint: bool,
   jumpGrace: number,

@@ -54,6 +54,35 @@ const botSkill = [
   { reaction: 0.29, tracking: 8, error: 0.105, strafe: 0.68 },
   { reaction: 0.13, tracking: 15, error: 0.05, strafe: 0.86 },
 ]
+// Cosmetic only. Never hold a gameplay input to finish a step.
+function updateDance(p: Pilot, i: Input, dt: number) {
+  if (
+    p.bot ||
+    p.dead ||
+    p.ride >= 0 ||
+    p.jet ||
+    p.v.y ||
+    p.warp ||
+    p.sinceHit === 0 ||
+    i.forward ||
+    i.right ||
+    i.fly ||
+    i.dash ||
+    i.zoom ||
+    i.fire ||
+    actions.some((action) => action !== 'dance' && i[action]) ||
+    p.reload ||
+    p.swapTime ||
+    p.meleeTime ||
+    p.throwTime ||
+    p.cool ||
+    p.nova
+  )
+    p.dance = 0
+  else if (i.dance) p.dance = p.dance ? 0 : dt
+  else if (p.dance) p.dance += dt
+}
+
 export class Game {
   private arenaBots?: ArenaBots
   private focus = new Map<number, { target: number; since: number }>()
@@ -445,6 +474,10 @@ export class Game {
     s.time -= dt
     s.feedTime -= dt
     for (const p of s.players) {
+      if (p.dead) {
+        p.dance = 0
+        if (this.inputs[p.id]) this.inputs[p.id].dance = false
+      }
       if (this.campaign && p.dead) continue
       if (p.dead > 0) {
         p.dead -= dt
@@ -487,6 +520,7 @@ export class Game {
         if (this.gates.length > 0) crossGate(p, this.gates, s.players)
         this.combat.act(p, i, dt, this.blocks)
       }
+      if (p.dance || i.dance) updateDance(p, i, dt)
       for (const key of actions) i[key] = false
     }
     if (this.campaign) {

@@ -1519,3 +1519,34 @@
     gap: 0.18em 0.54em;
   }
 }
+
+.dance-status {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px;
+  background: #071629dc;
+  border: 1px solid #ff88bf88;
+  border-radius: 22px;
+  color: #fff;
+  font-size: clamp(13px, 16rem, 18px);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.dance-status svg {
+  color: #ff84b3;
+  width: 18px;
+}
+.dance-status span {
+  color: #bad8f7;
+  font-size: 0.85em;
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .dance-status {
+    bottom: 15%;
+  }
+}
