@@ -2,9 +2,11 @@ import * as T from 'three'
 import { danceBody, danceFoot, dancePose } from './dance'
 import type { hamster } from './hamster'
 import { rangerFit, torsoBase } from './rangerFit'
+import { posePairedHand } from './rangerPair'
 import type { novaMotion } from './novaMotion'
 import { pipMotion, type bashMotion } from './gearMotion'
-import { bash, gear } from './equipment'
+import { ventPose } from './prism'
+import { bash, gear, heatsUp } from './equipment'
 import { fireflyMotion } from './fireflyMotion'
 import type { Motion } from './motion'
 import type { Pilot } from './arena'
@@ -112,7 +114,7 @@ export function animateRanger(
     'YXZ',
   )
   // Lead with the support shoulder, keeping the equipment facing the reticle.
-  const brace = showcase ? 0 : 0.13 + 0.48 * m.twoHanded
+  const brace = showcase ? 0 : 0.13 * (1 - m.dualDraw) + 0.48 * m.twoHanded
   body.rotation.y += showcase ? 0.13 * idle : -brace + 0.112 * carryLow + 0.022 * breath * idle
   body.rotation.z *= 0.72
   head.position.set(
@@ -127,79 +129,100 @@ export function animateRanger(
   )
   pack.rotation.x = 0.021 * breath + 0.14 * bounce + 0.037 * gait * sin(2 * phase - 0.64)
   pack.rotation.z = 0.043 * gait * cos(phase - 0.58) + 0.093 * m.bank
+  const paired = p.dual && p.ride < 0 && !p.dead
   const progress = p.reload ? 1 - p.reload / gear[active].reload : 0
   const age =
     p.meleeTime > bash.duration - bash.recover ? Infinity : Math.max(0, gear[active].delay - p.cool)
   const pip =
-    active === 'pistol'
+    !paired && active === 'pistol'
       ? pipMotion(progress, age, p.slots[p.slot].ammo === 0, p.swapTime)
       : undefined
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
-  held.show(active, p.slots[p.slot].ammo, t, swing, progress, age, p.swapTime, p.flux)
-  const carry = showcase ? 0.98 : 0
+  const hot = !paired && heatsUp(active)
+  const vent = hot ? ventPose(active, p[active].vent) : 0
   const relaxed = launcher || sword ? 0 : carryLow * (1 - actions.reload) * (1 - punch.swing)
-  // Keep the hands together but let their combined weight trail the shoulder.
-  const carryAngle = relaxed * (1 + 0.25 * sin(p.id * 2.13) + 0.08 * breath)
+  held.group.visible = !p.dead && p.ride < 0 && !m.danceWeight
+  r.offhand.group.visible = paired && held.group.visible
   const swingArm = gait * sin(phase - 0.39) * (0.32 + 0.68 * relaxed)
-  held.group.scale.setScalar(launcher ? 0.69 : 0.78)
-  held.group.rotation.set(
-    0.85 * p.pitch -
-      body.rotation.x * 0.84 -
-      (showcase ? 0.13 : 0.035 + 0.28 * m.sprint + 0.21 * carryAngle) +
-      0.06 * swingArm +
-      (launcher ? 0.13 * launcher.recoil : pip ? 0.24 * pip.kick : 0.18 * recoil) -
-      (launcher ? 0.24 : 0.55) * reload -
-      0.57 * Number(sword) -
-      (pip ? pip.draw * 0.68 : p.swapTime * 2.5) +
-      0.24 * carry,
-    (showcase ? 0.22 : brace - 0.2 * m.lead + 0.39 * carryAngle + 0.53 * twist * m.ready) +
-      0.072 * swingArm +
-      carry * 0.84 +
-      cut +
-      (launcher ? -0.07 : 0.22) * reload,
-    -0.11 -
-      0.16 * relaxed -
-      0.079 * swingArm -
-      (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) +
-      1.22 * cut,
-  )
-  held.group.position.set(
-    (showcase ? 0.352 - 0.136 * carry : 0.086 - 0.085 * relaxed) - 0.46 * cut + 0.042 * swingArm,
-    1.22 +
-      (showcase ? -0.054 * carry : 0.175 - 0.109 * m.sprint - 0.139 * carryAngle) +
-      0.026 * swingArm -
-      0.46 * bob +
-      0.014 * breath +
-      0.067 * recoil -
-      0.09 * reload,
-    (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut - 0.079 * swingArm,
-  )
-  if (launcher) {
-    // Brace outside the helmet and roll the pod towards the off hand.
-    held.group.position.x += 0.245 - 0.095 * launcher.lift
-    held.group.position.y += 0.082 + 0.035 * launcher.recoil
-    held.group.position.z += 0.115 + 0.08 * launcher.recoil - 0.19 * launcher.lift
-  }
-  if (pip) {
-    held.group.rotation.x += 0.54 * pip.turn + 0.12 * pip.flip
-    held.group.rotation.y += 0.33 * pip.turn - 0.41 * pip.flip
-    held.group.rotation.z += -0.55 * pip.turn + 0.69 * pip.flip
-    held.group.position.y += 0.16 * pip.turn + 0.032 * pip.seat
-    held.group.position.z += 0.07 * pip.turn
-  }
-  if (nova) {
-    held.group.rotation.z += 0.32 - 0.72 * nova.coil
-    held.group.rotation.x += 0.23 * cut - 0.28 * nova.drop
-    held.group.position.y += 0.19 * cut - 0.13 * nova.drop
-    held.group.position.x += 0.16 * nova.coil
-  }
-  if (p.meleeTime) {
-    held.group.rotation.x += 0.74 * punch.pitch
-    held.group.rotation.y += 0.86 * punch.yaw
-    held.group.rotation.z += punch.roll * 0.68
-    held.group.position.x += 0.12 * punch.wind - 0.15 * punch.drive - 0.12 * punch.follow
-    held.group.position.y += 0.17 * punch.drive - 0.09 * punch.wind
-    held.group.position.z += 0.1 * punch.wind - 0.207 * punch.drive
+  if (!paired) {
+    held.show(
+      active,
+      p.slots[p.slot].ammo,
+      t,
+      swing,
+      progress,
+      hot && !p.cool ? Infinity : age,
+      p.swapTime,
+      hot ? p[active] : p.flux,
+    )
+    const carry = showcase ? 0.98 : 0
+    // Keep the hands together but let their combined weight trail the shoulder.
+    const carryAngle = relaxed * (1 + 0.25 * sin(p.id * 2.13) + 0.08 * breath)
+    held.group.scale.setScalar(launcher ? 0.69 : 0.78)
+    held.group.rotation.set(
+      0.85 * p.pitch -
+        body.rotation.x * 0.84 -
+        (showcase ? 0.13 : 0.035 + 0.28 * m.sprint + 0.21 * carryAngle) +
+        0.06 * swingArm +
+        (launcher ? 0.13 * launcher.recoil : pip ? 0.24 * pip.kick : 0.18 * recoil) -
+        (launcher ? 0.24 : 0.55) * reload -
+        0.57 * Number(sword) -
+        (pip ? pip.draw * 0.68 : p.swapTime * 2.5) +
+        0.24 * carry,
+      (showcase ? 0.22 : brace - 0.2 * m.lead + 0.39 * carryAngle + 0.53 * twist * m.ready) +
+        0.072 * swingArm +
+        carry * 0.84 +
+        cut +
+        (launcher ? -0.07 : 0.22) * reload,
+      -0.11 -
+        0.16 * relaxed -
+        0.079 * swingArm -
+        (launcher ? 0.38 * launcher.lift - 0.08 * launcher.snap : 0.48 * reload) +
+        1.22 * cut,
+    )
+    held.group.position.set(
+      (showcase ? 0.352 - 0.136 * carry : 0.086 - 0.085 * relaxed) - 0.46 * cut + 0.042 * swingArm,
+      1.22 +
+        (showcase ? -0.054 * carry : 0.175 - 0.109 * m.sprint - 0.139 * carryAngle) +
+        0.026 * swingArm -
+        0.46 * bob +
+        0.014 * breath +
+        0.067 * recoil -
+        0.09 * reload,
+      (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut - 0.079 * swingArm,
+    )
+    if (hot) {
+      held.group.rotation.z -= 0.32 * vent
+      held.group.rotation.x += 0.21 * vent
+      held.group.position.x += 0.12 * vent + (active === 'meteor' ? 0.11 : 0)
+    }
+    if (launcher) {
+      // Brace outside the helmet and roll the pod towards the off hand.
+      held.group.position.x += 0.245 - 0.095 * launcher.lift
+      held.group.position.y += 0.082 + 0.035 * launcher.recoil
+      held.group.position.z += 0.115 + 0.08 * launcher.recoil - 0.19 * launcher.lift
+    }
+    if (pip) {
+      held.group.rotation.x += 0.54 * pip.turn + 0.12 * pip.flip
+      held.group.rotation.y += 0.33 * pip.turn - 0.41 * pip.flip
+      held.group.rotation.z += -0.55 * pip.turn + 0.69 * pip.flip
+      held.group.position.y += 0.16 * pip.turn + 0.032 * pip.seat
+      held.group.position.z += 0.07 * pip.turn
+    }
+    if (nova) {
+      held.group.rotation.z += 0.32 - 0.72 * nova.coil
+      held.group.rotation.x += 0.23 * cut - 0.28 * nova.drop
+      held.group.position.y += 0.19 * cut - 0.13 * nova.drop
+      held.group.position.x += 0.16 * nova.coil
+    }
+    if (p.meleeTime) {
+      held.group.rotation.x += 0.74 * punch.pitch
+      held.group.rotation.y += 0.86 * punch.yaw
+      held.group.rotation.z += punch.roll * 0.68
+      held.group.position.x += 0.12 * punch.wind - 0.15 * punch.drive - 0.12 * punch.follow
+      held.group.position.y += 0.17 * punch.drive - 0.09 * punch.wind
+      held.group.position.z += 0.1 * punch.wind - 0.207 * punch.drive
+    }
   }
   const dance = m.danceWeight ? dancePose(m.danceAge) : undefined
   r.heart.visible = false
@@ -226,28 +249,34 @@ export function animateRanger(
     const { upper, lower, hand, shoulder } = r.sleeves[i]
     shoulder.position.y = rangerFit.shoulders - torsoBase + 0.012 * breath - k * 0.031 * swingArm
     shoulder.position.z = -0.048 * k * swingArm
-    grip.set(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
-    if (launcher) {
-      const { reach, x, y, z } = launcher
-      if (i) grip.set(0.046, -0.386, 0.12)
-      else grip.set(-0.338 - 0.142 * reach + x, -0.23 + 0.29 * reach + y, -0.54 + 0.39 * reach + z)
-    }
-    if (pip && !i)
-      grip.set(
-        -0.095 - 0.078 * pip.pull,
-        -0.421 - 0.64 * pip.pull + 0.34 * pip.flip,
-        0.12 + 0.11 * pip.pull,
-      )
-    grip
-      .multiplyScalar(held.group.scale.x)
-      .applyQuaternion(held.group.quaternion)
-      .add(held.group.position)
-    if (!i) {
-      grip.lerp(
-        freeHand.set(-0.395, 0.74, -0.23 + 0.285 * step * stride),
-        (1 - m.twoHanded) * (1 - (pip?.reach ?? 0)),
-      )
-      grip.lerp(throwTarget, toss)
+    if (paired) {
+      posePairedHand(r, m, p, t, k, shoulder.position, grip)
+    } else {
+      grip.set(i ? 0.046 : -0.124, -0.18, i ? 0.048 : -0.36)
+      if (hot && !i) grip.set(-0.15 - 0.32 * vent, active === 'meteor' ? -0.23 : -0.14, -0.54)
+      if (launcher) {
+        const { reach, x, y, z } = launcher
+        if (i) grip.set(0.046, -0.386, 0.12)
+        else
+          grip.set(-0.338 - 0.142 * reach + x, -0.23 + 0.29 * reach + y, -0.54 + 0.39 * reach + z)
+      }
+      if (pip && !i)
+        grip.set(
+          -0.095 - 0.078 * pip.pull,
+          -0.421 - 0.64 * pip.pull + 0.34 * pip.flip,
+          0.12 + 0.11 * pip.pull,
+        )
+      grip
+        .multiplyScalar(held.group.scale.x)
+        .applyQuaternion(held.group.quaternion)
+        .add(held.group.position)
+      if (!i) {
+        grip.lerp(
+          freeHand.set(-0.395, 0.74, -0.23 + 0.285 * step * stride),
+          (1 - m.twoHanded) * (1 - (pip?.reach ?? 0)),
+        )
+        grip.lerp(throwTarget, toss)
+      }
     }
     if (dance) {
       grip.lerp(dance.hand(k), m.danceWeight)
@@ -257,7 +286,7 @@ export function animateRanger(
     const reachVector = grip.sub(shoulder.position)
     reachVector.clampLength(0, 2 * rangerFit.armLink + 0.032)
     hand.position.copy(shoulder.position).add(reachVector)
-    hand.quaternion.copy(held.group.quaternion)
+    hand.quaternion.copy(paired && !i ? r.offhand.group.quaternion : held.group.quaternion)
     if (dance) {
       hand.quaternion.slerp(
         new T.Quaternion().setFromEuler(new T.Euler(-0.2, 0.3 * k, -k * (0.62 + dance.lean))),

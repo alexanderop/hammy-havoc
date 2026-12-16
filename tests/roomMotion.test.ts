@@ -101,6 +101,24 @@ describe('observing another player in a room', () => {
     expect(read(100).yaw).toBe(guest.yaw)
   })
 
+  it('smooths the offhand independently and immediately honors a stow', () => {
+    const { guest, send, read } = room()
+    guest.dual = true
+    guest.offhand.reload = 1
+    send(1)
+    guest.offhand.reload = 0.96
+    guest.cool = 0.18
+    send(2)
+    const mid = read(50 + interval * 1.5)
+    expect(mid.offhand.reload).toBeCloseTo(0.98)
+    expect(mid.cool).toBe(0.18)
+    expect(read(50 + interval * 2).offhand.reload).toBeCloseTo(0.96)
+    guest.dual = false
+    guest.offhand.reload = 0
+    send(3)
+    expect(read(120).offhand.reload).toBe(0)
+  })
+
   it('holds impact speed until the landing sample and keeps live status', () => {
     const { guest, send, read } = room()
     guest.p.y = 0.25

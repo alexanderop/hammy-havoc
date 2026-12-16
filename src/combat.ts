@@ -8,11 +8,30 @@ import { allied } from './flags.ts'
 import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
-import { bash, bloom, coolFlux, directDamage, flux, gear, equip, type Slot } from './equipment.ts'
+import {
+  aurora,
+  bash,
+  bloom,
+  canPair,
+  coolFlux,
+  directDamage,
+  dragon,
+  dualDelay,
+  flux,
+  gear,
+  equip,
+  heated,
+  heatsUp,
+  meteor,
+} from './equipment.ts'
+import { blastPadding, coolCells, heatCell, skipMeteor } from './thermal.ts'
 import {
   aim,
+  handCell,
+  replaceMain,
   pilotCenterHeight,
   standingRanger,
+  stowOffhand,
   pt,
   trace,
   camera,
@@ -35,6 +54,7 @@ function hullPoint(v: Vehicle, at: Point) {
   return add(v.p, pt(0, v.mech ? clamp(at.y - v.p.y, 1, crownHeight - 1) : 1))
 }
 
+const scorchTicks = (time: number) => Math.ceil((time - 1e-8) / dragon.tick)
 const center = (p: Pilot) => add(p.p, pt(0, pilotCenterHeight(p)))
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z
 const unit = (v: Point) => add(pt(), v, 1 / (len(v) || 1))
@@ -56,21 +76,18 @@ function cast(
   focus: Point,
   v: Point,
   chomp?: Chomp,
+  kind = p.slots[p.slot].kind,
 ) {
-  const kind = p.slots[p.slot].kind
   const tracking = (kind === 'bloom' || kind === 'flux') && p.ride < 0
-  let distance = trace(
-    source,
-    v,
-    blocks,
-    tracking
-      ? (kind === 'flux' ? flux.range : bloom.range) + len(sub(source, focus))
-      : kind === 'shotgun' && p.ride < 0
-        ? 13
-        : kind === 'sniper' && p.ride < 0 && blocks.basinRadius
-          ? 250
-          : 80,
-  )
+  let range = 80
+  if (tracking) range = (kind === 'flux' ? flux.range : bloom.range) + len(sub(source, focus))
+  else if (p.ride < 0) {
+    if (kind === 'shotgun') range = 13
+    else if (kind === 'sniper' && blocks.basinRadius) range = 250
+    else if (heatsUp(kind))
+      range = heated[kind].speed * heated[kind].flight + len(sub(source, focus))
+  }
+  let distance = trace(source, v, blocks, range)
   let hit: Pilot | undefined,
     critical = false
   for (const q of players) {
@@ -131,10 +148,17 @@ function swingTarget(p: Pilot, players: Pilot[], blocks: Block[], range: number,
   return target ? { target, point: center(target) } : undefined
 }
 
-export function sightTarget(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
+export function sightTarget(
+  p: Pilot,
+  players: Pilot[],
+  blocks: Block[],
+  chomp?: Chomp,
+  offhand = false,
+) {
   if (p.dead) return
   const { eye, dir, focus } = camera(p, blocks)
-  const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp)
+  const kind = p.slots[offhand ? 1 - p.slot : p.slot].kind
+  const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp, kind)
   return target.dinosaur ? -2 : target.hit?.id
 }
 export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
@@ -148,8 +172,74 @@ export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: 
 export function nearestPad(p: Pilot, pads: Pad[]) {
   return pads.find((pad) => !pad.wait && len(sub(p.p, pad.p)) < 2.1)
 }
-function reload(p: Pilot, s: Slot) {
-  if (!p.reload && s.reserve && s.ammo < gear[s.kind].size) p.reload = gear[s.kind].reload
+const throwDuration = 1.05
+const throwRecovery = 0.4
+const recoveringThrow = (p: Pilot) => p.throwTime > throwDuration - throwRecovery
+
+export function pairPad(p: Pilot, pads: Pad[]) {
+  if (
+    p.dual ||
+    p.dead ||
+    p.ride >= 0 ||
+    p.swapTime ||
+    recoveringThrow(p) ||
+    p.meleeTime > bash.duration - bash.recover
+  )
+    return
+  const kind = p.slots[p.slot].kind
+  if (!canPair(kind, kind)) return
+  const pad = nearestPad(p, pads)
+  return pad?.kind === kind ? pad : undefined
+}
+
+function togglePair(p: Pilot, pads: Pad[]) {
+  if (p.dual) return stowOffhand(p)
+  const pad = pairPad(p, pads)
+  if (pad) {
+    p.slots[1 - p.slot] = equip(p.slots[p.slot].kind)
+    p.twinCell = coolFlux()
+    pad.wait = 16
+  }
+  p.dual = canPair(p.slots[0].kind, p.slots[1].kind)
+}
+
+function swapSlots(p: Pilot) {
+  stowOffhand(p)
+  const kind = p.slots[p.slot].kind
+  if ((kind === 'flux' || kind === 'aurora') && kind === p.slots[1 - p.slot].kind) {
+    const main = p[kind]
+    p[kind] = p.twinCell
+    p.twinCell = main
+  }
+  // Neither slot can bypass its previous shot by crossing hands.
+  p.offhand.cool = p.cool = Math.max(p.cool, p.offhand.cool)
+  p.slot = 1 - p.slot
+  p.reload = 0
+}
+
+function advanceHand(p: Pilot, i: Input, dt: number, interrupted: boolean, left: boolean) {
+  const hand = left ? p.offhand : p
+  const s = p.slots[left ? 1 - p.slot : p.slot]
+  if (hand.reload) {
+    hand.reload = Math.max(0, hand.reload - dt)
+    if (!hand.reload) {
+      const n = Math.min(s.reserve, gear[s.kind].size - s.ammo)
+      s.ammo += n
+      s.reserve -= n
+    }
+  }
+  // Accept a fresh tap during the final 80 ms of recovery. Releasing
+  // continuous fire must never enqueue another shot.
+  const held = left ? i.altFire : i.fire
+  const tap = left ? i.altTap : i.fireTap
+  hand.bufferedFire = Math.max(0, hand.bufferedFire - dt)
+  const tapped = tap || (held && !hand.triggerDown)
+  if (!p.bot && tapped && hand.cool > 0 && hand.cool <= 0.08) hand.bufferedFire = 0.1
+  // Keep an unspent Pip press alive while a swap or throw finishes.
+  if (!held || tap) hand.triggerDown = false
+  if (s.kind !== 'pistol') hand.triggerDown = held
+  if (interrupted || hand.reload || p.swapTime || (left && !p.dual)) hand.bufferedFire = 0
+  return tapped
 }
 export class Combat {
   nextId = 0
@@ -164,6 +254,8 @@ export class Combat {
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     if (q.life > 0) return
+    stowOffhand(q)
+    q.offhand.triggerDown = false
     q.flux.charge = 0
     q.nova = undefined
     q.dead = 2.7
@@ -199,41 +291,22 @@ export class Combat {
       p.bombs = { pop: 2, jelly: 1 }
       for (const s of p.slots) s.reserve = gear[s.kind].reserve
     } else {
-      const duplicate = p.slots.findIndex((s) => s.kind === pad.kind)
-      if (duplicate !== -1) p.slot = duplicate
-      if (pad.kind === 'flux') p.flux = coolFlux()
-      p.slots[p.slot] = equip(pad.kind)
-      p.swapTime = 0.28
-      p.reload = 0
-      p.zoom = false
+      if (p.slots[p.slot].kind !== pad.kind && p.slots[1 - p.slot].kind === pad.kind) swapSlots(p)
+      replaceMain(p, pad.kind)
     }
     pad.wait = pad.kind === 'sword' ? 25 : 16
   }
   act(p: Pilot, i: Input, dt: number, blocks: Block[]) {
     const previousMelee = p.meleeTime
     const interrupted = i.swap || i.take || i.reload || i.melee || i.grenade
-    if (interrupted || p.slots[p.slot].kind !== 'flux') p.flux.charge = 0
-    for (const key of ['reload', 'swapTime', 'meleeTime', 'throwTime'] as const) {
-      if (!p[key]) continue
-      p[key] = Math.max(0, p[key] - dt)
-      if (key === 'reload' && !p.reload) {
-        const s = p.slots[p.slot],
-          n = Math.min(s.reserve, gear[s.kind].size - s.ammo)
-        s.ammo += n
-        s.reserve -= n
-      }
+    if (p.dual && !canPair(p.slots[0].kind, p.slots[1].kind)) stowOffhand(p)
+    if (interrupted || (!p.dual && p.slots[p.slot].kind !== 'flux')) p.flux.charge = 0
+    if (interrupted && p.slots[1 - p.slot].kind === 'flux') handCell(p, 'flux', true).charge = 0
+    for (const key of ['swapTime', 'meleeTime', 'throwTime'] as const) {
+      if (p[key]) p[key] = Math.max(0, p[key] - dt)
     }
-    // Accept a fresh tap during the final 80 ms of recovery. Releasing
-    // continuous fire must never enqueue another shot.
-    p.bufferedFire = Math.max(0, p.bufferedFire - dt)
-    // A rapid release and re-press can fit entirely between two room snapshots.
-    const tapped = i.fireTap || (i.fire && !p.triggerDown)
-    if (!p.bot && tapped && p.cool > 0 && p.cool <= 0.08) p.bufferedFire = 0.1
-    // Keep an unspent press alive while a swap or throw finishes. A held
-    // Pip press is consumed only when the simulation accepts its shot.
-    if (!i.fire || i.fireTap) p.triggerDown = false
-    if (p.slots[p.slot].kind !== 'pistol') p.triggerDown = i.fire
-    if (interrupted || p.reload || p.swapTime) p.bufferedFire = 0
+    const tapped = advanceHand(p, i, dt, interrupted, false)
+    const altTapped = advanceHand(p, i, dt, interrupted, true)
     p.first = i.first
     if (p.nova) {
       const swing = p.nova
@@ -256,44 +329,69 @@ export class Combat {
     if (!p.swapTime) {
       if (i.take) this.take(p)
       else if (i.swap) {
-        p.slot = 1 - p.slot
-        p.reload = 0
+        swapSlots(p)
         p.swapTime = 0.23
-      }
+      } else if (i.dual && !i.melee && !i.grenade && !recoveringThrow(p))
+        togglePair(p, this.state.pads)
     }
     const s = p.slots[p.slot]
-    p.zoom = i.zoom && s.kind !== 'sword' && !p.reload && !p.swapTime && p.sinceHit >= zoomLock
+    p.zoom =
+      !p.dual && i.zoom && s.kind !== 'sword' && !p.reload && !p.swapTime && p.sinceHit >= zoomLock
     if (i.melee && !p.meleeTime && !p.swapTime) {
+      stowOffhand(p)
       p.reload = 0
       p.immune = 0
       p.zoom = false
       p.meleeTime = bash.duration
       p.cool = Math.max(bash.recover, p.cool)
     } else if (i.grenade && !p.throwTime && p.bombs[p.bomb]) {
+      stowOffhand(p)
       this.toss(p)
-    } else if (!p.swapTime && !p.reload) {
-      if (i.reload || !s.ammo) reload(p, s)
-      if (p.reload) p.zoom = false
-      if (s.kind === 'flux') {
-        const cell = p.flux
-        if (interrupted || p.reload || cell.vent || p.cool || !s.ammo) return
-        // A short tap can arrive entirely between server ticks. Longer
-        // presses spend energy only on release, so a swap cancels cleanly.
-        const full = cell.charge >= 1 && s.ammo >= flux.cost
-        if (i.fire && s.ammo >= flux.cost && !(p.bot && full)) {
-          cell.charge = Math.min(1, cell.charge + dt / flux.chargeTime + 1e-10)
-        } else if (cell.charge || tapped || p.bufferedFire || (p.bot && i.fire)) {
-          this.fire(p, blocks, full)
-        }
-        p.bufferedFire = 0
-        return
+    } else if (!p.swapTime) {
+      this.trigger(p, i, dt, blocks, interrupted, tapped, false)
+      if (p.dual) this.trigger(p, i, dt, blocks, interrupted, altTapped, true)
+    }
+  }
+  private trigger(
+    p: Pilot,
+    i: Input,
+    dt: number,
+    blocks: Block[],
+    interrupted: boolean,
+    tapped: boolean,
+    left: boolean,
+  ) {
+    const hand = left ? p.offhand : p
+    if (hand.reload) return
+    const s = p.slots[left ? 1 - p.slot : p.slot]
+    if ((i.reload || !s.ammo) && s.reserve && s.ammo < gear[s.kind].size) {
+      hand.reload = gear[s.kind].reload
+      p.zoom = false
+      return
+    }
+    if (hand.cool || !s.ammo) return
+    const held = left ? i.altFire : i.fire
+    if (s.kind === 'flux') {
+      const cell = handCell(p, 'flux', left)
+      if (interrupted || cell.vent) return
+      // A short tap can arrive entirely between server ticks. Longer
+      // presses spend energy only on release, so a swap cancels cleanly.
+      const full = cell.charge >= 1 && s.ammo >= flux.cost
+      if (held && s.ammo >= flux.cost && !(p.bot && full)) {
+        cell.charge = Math.min(1, cell.charge + dt / flux.chargeTime + 1e-10)
+      } else if (cell.charge || tapped || hand.bufferedFire || (p.bot && held)) {
+        this.fire(p, blocks, full, left)
       }
-      const fire = s.kind === 'pistol' && !p.bot ? tapped : i.fire
-      if ((fire || p.bufferedFire) && !p.cool && !p.reload && s.ammo) {
-        p.bufferedFire = 0
-        p.triggerDown = i.fire
-        this.fire(p, blocks)
-      }
+      hand.bufferedFire = 0
+      return
+    }
+    if (heatsUp(s.kind) && handCell(p, s.kind, left).vent) return
+    const fire =
+      s.kind === 'pistol' && !p.bot ? tapped : held || ((p.dual || heatsUp(s.kind)) && tapped)
+    if (fire || hand.bufferedFire) {
+      hand.bufferedFire = 0
+      hand.triggerDown = held
+      this.fire(p, blocks, false, left)
     }
   }
   private slash(p: Pilot, kind: 'sword' | 'melee', blocks: Block[]) {
@@ -487,12 +585,15 @@ export class Combat {
     })
     this.shots.push({ kind: 'rocket', start, end: start, id: p.id, hit: -1, ko: false })
   }
-  fire(p: Pilot, blocks: Block[], charged = false) {
-    const s = p.slots[p.slot],
+  fire(p: Pilot, blocks: Block[], charged = false, offhand = false) {
+    if (offhand && !p.dual) return
+    const hand = offhand ? p.offhand : p
+    const s = p.slots[offhand ? 1 - p.slot : p.slot],
       kind = s.kind
-    if (!s.ammo) return
+    if (!s.ammo || ((kind === 'flux' || heatsUp(kind)) && handCell(p, kind, offhand).vent)) return
     p.immune = 0
-    p.cool = gear[kind].delay
+    const interval = heatsUp(kind) ? heatCell(p, kind, offhand) : gear[kind].delay
+    hand.cool = interval * (p.dual ? dualDelay : 1)
     if (kind === 'sword') {
       const contact = swingTarget(p, this.state.players, blocks, novaReach, this.state.chomp)
       const delta = contact ? sub(contact.point, center(p)) : pt()
@@ -508,7 +609,7 @@ export class Combat {
       return
     }
     if (kind === 'flux') {
-      const cell = p.flux
+      const cell = handCell(p, 'flux', offhand)
       cell.charge = 0
       cell.heat = charged ? 1 : Math.min(1, cell.heat + 0.22)
       if (cell.heat >= 1) cell.vent = flux.ventTime
@@ -519,32 +620,36 @@ export class Combat {
       up = aim(p.yaw, p.pitch + Math.PI / 2)
     // Spread originates at the pilot even when the reticle is behind their shoulder.
     const source = originFor(p, eye, focus, dir)
-    const start = add(add(add(focus, side, 0.53), up, -0.36), dir, 0.75)
-    if (kind === 'bloom' || kind === 'flux') {
-      const lock = cast(p, this.state.players, blocks, source, focus, dir, this.state.chomp)
-      const seek = kind === 'flux' && !charged ? undefined : lock.dinosaur ? -2 : lock.hit?.id
-      const origin = p.bot ? source : focus
-      const goal = lock.hit ? center(lock.hit) : add(source, dir, lock.distance)
-      const fan = kind === 'flux' || seek === undefined ? 0 : s.ammo % 2 ? 0.19 : -0.19
+    const start = add(add(add(focus, side, offhand ? -0.53 : 0.53), up, -0.36), dir, 0.75)
+    if (kind === 'bloom' || kind === 'flux' || heatsUp(kind)) {
+      const profile = kind === 'bloom' ? bloom : kind === 'flux' ? flux : heated[kind]
+      const lock = cast(p, this.state.players, blocks, source, focus, dir, this.state.chomp, kind)
+      const tracking = kind === 'bloom' || charged
+      const seek = tracking ? (lock.dinosaur ? -2 : lock.hit?.id) : undefined
+      // Separate paired projectiles without letting either muzzle cross cover.
+      const origin = p.bot ? source : p.dual && clear(focus, start, blocks) ? start : focus
+      // The lobber follows the reticle, preserving intentional high arcs.
+      // Straight shots converge once at launch and can be dodged in flight.
+      const goal =
+        lock.hit && kind !== 'meteor' ? center(lock.hit) : add(source, dir, lock.distance)
+      const fan = kind === 'bloom' && seek !== undefined ? (s.ammo % 2 ? 0.19 : -0.19) : 0
       const direction = unit(sub(goal, origin))
       const flight = unit(add(add(direction, side, fan), up, Math.abs(fan) * 0.45))
       this.state.orbs.push({
         id: this.nextId++,
         kind,
         owner: p.id,
+        ...(offhand && { offhand }),
         ...(seek !== undefined && { seek }),
         p: origin,
         ...(charged && { charged }),
-        v: add(
-          pt(),
-          flight,
-          kind === 'bloom' ? bloom.speed : charged ? flux.chargedSpeed : flux.speed,
-        ),
-        time: kind === 'flux' ? flux.flight : bloom.flight,
+        v: add(pt(), flight, charged ? flux.chargedSpeed : profile.speed),
+        time: profile.flight,
         attached: -1,
       })
       this.shots.push({
         kind,
+        ...(offhand && { offhand }),
         ...(charged && { charged }),
         start,
         end: start,
@@ -574,9 +679,11 @@ export class Combat {
         focus,
         v,
         this.state.chomp,
+        kind,
       )
       const shot: Shot = {
         kind,
+        ...(offhand && { offhand }),
         id: p.id,
         start,
         end: add(source, v, distance),
@@ -610,8 +717,8 @@ export class Combat {
     const kind = p.bomb
     p.bombs[kind]--
     if (!p.bombs[kind]) p.bomb = kind === 'pop' ? 'jelly' : 'pop'
-    p.throwTime = 1.05
-    p.cool = Math.max(0.4, p.cool)
+    p.throwTime = throwDuration
+    p.cool = Math.max(throwRecovery, p.cool)
     p.immune = 0
     const v = add(pt(0, 5), aim(p.yaw, p.pitch), 16)
     this.state.orbs.push({
@@ -675,9 +782,40 @@ export class Combat {
       }
     }
   }
+  private scorch(o: Orb, dt: number) {
+    const q = this.state.players[o.attached]
+    const owner = this.state.players[o.owner]
+    if (q.dead || q.immune || q.ride >= 0 || allied(owner, q)) {
+      o.time = 0
+      return
+    }
+    o.p = center(q)
+    const before = scorchTicks(o.time)
+    o.time = Math.max(0, o.time - dt)
+    const ticks = before - scorchTicks(o.time)
+    if (!ticks) return
+    const shot: Shot = {
+      kind: 'dragon',
+      id: o.owner,
+      extra: true,
+      start: o.p,
+      end: o.p,
+      hit: q.id,
+      ko: false,
+    }
+    this.damage(owner, q, ticks * dragon.burn, shot)
+    this.shots.push(shot)
+  }
   private bolt(o: Orb, dt: number, blocks: Block[]) {
     const plasma = o.kind === 'flux'
-    const impact = plasma ? (o.charged ? 52 : 12) : bloom.impact
+    const impact =
+      o.kind === 'aurora' || o.kind === 'dragon'
+        ? heated[o.kind].impact
+        : plasma
+          ? o.charged
+            ? 52
+            : 12
+          : bloom.impact
     const speed = len(o.v)
     const { players, chomp, vehicles, valley, orbs } = this.state
     const owner = players[o.owner]
@@ -725,15 +863,18 @@ export class Combat {
         hurtVehicle(this.state, blocks, hull, impact)
       } else if (craft) tagSaucer(this.state, owner, craft, impact)
       else {
+        // A flame grows wider as it travels, but never reaches through cover.
+        const width = o.kind === 'dragon' ? 0.7 + (dragon.flight - o.time) * 1.65 : 0.78
         const q = players.find(
-          (q) => eligible(q) && len(sub(center(q), o.p)) < 0.78 && clear(o.p, center(q), blocks),
+          (q) => eligible(q) && len(sub(center(q), o.p)) < width && clear(o.p, center(q), blocks),
         )
         if (!q) return
         target = q.id
       }
     }
     const shot: Shot = {
-      kind: plasma ? 'flux' : 'bloom',
+      kind: o.kind,
+      ...(o.offhand && { offhand: o.offhand }),
       ...(o.charged !== undefined && { charged: o.charged }),
       id: o.owner,
       extra: true,
@@ -745,6 +886,31 @@ export class Combat {
     this.shots.push(shot)
     if (target === -1) {
       o.time = 0
+      return
+    }
+    if (o.kind === 'aurora' || o.kind === 'dragon') {
+      o.time = 0
+      if (target === -2) hurtChomp(this.state, owner, impact, shot)
+      else {
+        const q = players[target]
+        if (o.kind === 'aurora')
+          this.damage(owner, q, shieldedDamage(q, aurora.shield, aurora.health), shot)
+        else {
+          this.damage(owner, q, dragon.impact, shot)
+          if (q.dead) return
+          // Refresh a single ember. A continuous stream cannot stack dozens
+          // of delayed hits, and the final contributor owns the afterglow.
+          const ember =
+            orbs.find(
+              (other) => other.kind === 'dragon' && other.attached === target && other.time > 0,
+            ) ?? o
+          ember.attached = target
+          ember.owner = o.owner
+          ember.time = dragon.scorch
+          ember.p = center(q)
+          ember.v = pt()
+        }
+      }
       return
     }
     if (plasma) {
@@ -782,13 +948,15 @@ export class Combat {
     if (target === -2) hurtChomp(this.state, owner, damage, shot)
     else this.damage(owner, players[target], damage, shot)
   }
-  private rocket(o: Orb, dt: number, blocks: Block[]) {
+  private explosive(o: Orb, dt: number, blocks: Block[]) {
+    if (o.kind === 'meteor') o.v.y -= meteor.gravity * dt
     const dir = unit(o.v),
       distance = dt * len(o.v)
     const c = this.state.chomp
-    const limit = trace(o.p, dir, blocks, distance, 0.11)
+    const limit = trace(o.p, dir, blocks, distance, blastPadding)
     const reach = c && !c.wait ? chompRay(c, o.p, dir, limit) : limit
     o.p = add(o.p, dir, reach)
+    if (o.kind === 'meteor' && reach === limit && limit < distance && skipMeteor(o, blocks)) return
     for (const craft of this.state.valley?.wave ?? []) {
       if (craft.hp && len(sub(o.p, craft.p)) < 2.6) {
         tagSaucer(this.state, this.state.players[o.owner], craft, 70)
@@ -821,8 +989,12 @@ export class Combat {
   private burst(o: Orb, blocks: Block[]) {
     const owner = this.state.players[o.owner]
     const rocket = o.kind === 'rocket'
+    const lob = o.kind === 'meteor'
+    const radius = lob ? meteor.radius : 6
+    const maximum = lob ? 112 : rocket ? 190 : 160
     const event: Shot = {
       kind: o.kind === 'rocket' ? 'pop' : o.kind,
+      ...(lob && { extra: true }),
       start: o.p,
       end: o.p,
       id: o.owner,
@@ -834,8 +1006,8 @@ export class Combat {
     if (c && !c.wait) {
       const body = chompCenter(c)
       const d = Math.max(0, len(sub(body, o.p)) - 1.35)
-      if (d < 6 && clear(o.p, body, blocks))
-        hurtChomp(this.state, owner, Math.round((rocket ? 190 : 160) * (1 - d / 6)), event)
+      if (d < radius && clear(o.p, body, blocks))
+        hurtChomp(this.state, owner, Math.round(maximum * (1 - d / radius)), event)
     }
     for (const q of this.state.players) {
       if (
@@ -846,39 +1018,39 @@ export class Combat {
       )
         continue
       const d = len(sub(center(q), o.p))
-      if (d > (rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
+      if (d > (lob ? radius : rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
       const shot = { ...event, extra: true, end: center(q) }
-      this.damage(
-        owner,
-        q,
-        Math.round(clamp(rocket ? 235 - d * 35 : 209 - d * 37, 1, rocket ? 190 : 160)),
-        shot,
-      )
+      const falloff = lob ? 144 - d * 30 : rocket ? 235 - d * 35 : 209 - d * 37
+      this.damage(owner, q, Math.round(clamp(falloff, 1, maximum)), shot)
       this.shots.push(shot)
     }
     for (const [index, v] of this.state.vehicles.entries()) {
       if (this.friendlyRide(owner, index)) continue
       const body = hullPoint(v, o.p),
         d = len(sub(body, o.p))
-      if (d < 6 && clear(o.p, body, blocks))
-        hurtVehicle(this.state, blocks, v, Math.round((rocket ? 315 : 148) * (1 - d / 6)))
+      if (d < radius && clear(o.p, body, blocks))
+        hurtVehicle(
+          this.state,
+          blocks,
+          v,
+          Math.round((lob ? 175 : rocket ? 315 : 148) * (1 - d / radius)),
+        )
     }
   }
   tick(dt: number, blocks: Block[]) {
-    // Heat dissipates while the sidearm is stowed or its user is driving.
-    for (const { flux: cell } of this.state.players) {
-      if (cell.vent) {
-        cell.vent = Math.max(0, cell.vent - dt)
-        cell.heat = cell.vent / flux.ventTime
-      } else cell.heat = Math.max(0, cell.heat - dt * 0.28)
-    }
+    // Heat dissipates while equipment is stowed or its user is driving.
+    for (const p of this.state.players) coolCells(p, dt)
     for (const pad of this.state.pads) pad.wait = Math.max(0, pad.wait - dt)
     for (const o of this.state.orbs) {
-      if (o.kind === 'bloom' || o.kind === 'flux') {
+      if (o.kind === 'dragon' && o.attached >= 0) {
+        this.scorch(o, dt)
+        continue
+      }
+      if (o.kind === 'bloom' || o.kind === 'flux' || o.kind === 'aurora' || o.kind === 'dragon') {
         this.bolt(o, dt, blocks)
         continue
       }
-      if (o.kind === 'rocket') this.rocket(o, dt, blocks)
+      if (o.kind === 'rocket' || o.kind === 'meteor') this.explosive(o, dt, blocks)
       else this.bounce(o, dt, blocks)
       o.time -= dt
       if (o.time <= 0) this.burst(o, blocks)

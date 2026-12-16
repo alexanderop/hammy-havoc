@@ -2,7 +2,7 @@
 
 ## Live rules
 
-Local and online pilots spawn with **90 shield and 60 health**. The shield absorbs damage first. Starting weapons, mounted primary fire and Flux bolts spend the whole hit on any remaining shield. Other attacks can carry excess damage into health. Every damaging hit resets both recovery timers, including a hit absorbed entirely by the shield.
+Local and online pilots spawn with **90 shield and 60 health**. The shield absorbs damage first. Starting weapons, mounted primary fire, Aurora pulses and Flux bolts spend the whole hit on any remaining shield. Other attacks can carry excess damage into health. Every damaging hit resets both recovery timers, including a hit absorbed entirely by the shield.
 
 - With full health and more than 45 shield remaining after a hit, recharge starts after three seconds without damage. Otherwise the delay is five seconds. The shield recovers 45 points per second. An empty shield is full at seven seconds.
 - At ten seconds, health starts recovering 12 points per second. Any surviving pilot can fully recover within 15 seconds of the last hit.
@@ -38,6 +38,18 @@ The carbine takes nine shield or 14 health per hit. Hit ten breaks the shield at
 
 Mounted primary fire takes nine shield per hit from the Riptide and 15 from the Manta or Kestrel. Damage to exposed pilots, vehicles, saucers and Major Chomp is unchanged.
 
+## Heat and cooling
+
+The [simulation tests](tests/thermal.test.ts) hold fire from a cold start at 60 Hz. Times run from the first shot to the shot that forces a vent. Each slot keeps cooling during swaps. Reloading replenishes ammunition independently of heat.
+
+| Pickup | Shots before vent | Time to vent | Cooling break |
+| --- | ---: | ---: | ---: |
+| Aurora Blaster | 28 | 2.90 s | 2.80 s |
+| Meteor Lobber | 5 | 1.93 s | 3.80 s |
+| Dragonfruit | 54 | 3.53 s | 1.50 s |
+
+Aurora pulses take 18 shield or eight health. Meteor orbs can skip once in the first 0.34 seconds. The burst reaches 4.8 arena units and takes up to 112 points. Dragonfruit’s flame travels about 7.8 units. Each contact takes ten points and renews a single ember. After the last contact it can tick four times for four points each. Both impact and delayed knockout credit go to the last contributor.
+
 ## Bots and match checks
 
 Humans and bots use the same damage and cooldowns. Easy, Normal and Hard bots differ in reaction time, tracking, aim and strafing. After a shield break, bots look for cover and may wait for half a shield before rejoining a fight. Capturing the objective takes priority.
@@ -61,7 +73,7 @@ The top-center shield and smaller health strip follow the hierarchy described in
 
 ## Comparison with Halo 3 multiplayer
 
-Compare the eight carried weapons by role. Our Pulse Carbine is a continuous automatic starter, so its counterpart is the Halo 3 Assault Rifle. The [Halo Infinite Pulse Carbine](https://support.halowaypoint.com/hc/en-us/articles/6882880281364-Halo-Infinite-Weapon-Equipment-and-Vehicle-Inventory) fires tracking bursts.
+This table covers the eight earlier designs. The three additions above use Combat Evolved as their reference. Our Pulse Carbine is a continuous automatic starter, so its counterpart is the Halo 3 Assault Rifle. The [Halo Infinite Pulse Carbine](https://support.halowaypoint.com/hc/en-us/articles/6882880281364-Halo-Infinite-Weapon-Equipment-and-Vehicle-Inventory) fires tracking bursts.
 
 The Halo column uses estimates from published game data, with standard damage, a single weapon and [70 shield plus 45 health](https://learn.microsoft.com/en-us/halo-master-chief-collection/h3/art/instanceobjects/damagesections). Shields make up 61% of total durability there and 60% here. For consecutive hits at a fixed rate, divide the number of intervals between hits by the rate. First-hit knockouts still have aiming, travel or wind-up time.
 
@@ -83,3 +95,7 @@ The carbine wins a body-only duel by 0.30 s. The Pip wins by 0.30 s with a preci
 - **Recovery.** [HaloRuns](https://github.com/HaloRuns/HaloRunsWiki/blob/main/site/content/Halo_3.md#shields-and-health) reports a five-second shield delay followed by 40 points per second. An empty shield fills in 1.75 seconds at that rate. [Halopedia](https://www.halopedia.org/Energy_shields) reports a two-second fill time. Health recovery starts ten seconds after the last damage at nine points per second. Another hit resets both delays. [Health across the series](https://www.halopedia.org/Health) also describes the hidden health pool in Halo 3.
 - **Battle Rifle.** Four three-round bursts can finish a duel if all 12 rounds land and the last hits the head. All-body hits take about seven bursts. A burst and a single round are different units. [Halopedia’s headshot mechanics](https://www.halopedia.org/Head_shot) and [contemporary multiplayer testing](https://rampancy.net/page/halo_3/08102007/battle_rifle_br55hb_sr) explain this distinction. In Halo 3, precision hits normally remove the same shield energy anywhere. Excess damage on the shield-breaking round can reach health and trigger a precision finish.
 - **Other versions.** [Combat Evolved’s pistol](https://www.halopedia.org/CE:Pistol) can finish in three head hits or five body hits. Reach uses [partial health regeneration](https://www.halopedia.org/Health) and health packs. [Halo Support’s Infinite guide](https://support.halowaypoint.com/hc/en-us/articles/24284987877524-Shields-in-Halo-Infinite) describes recovery after roughly five seconds, a low warning tone when shields break, a rising tone at recovery and sparks on exposed opponents.
+
+## Dual wield
+
+Paired weapons keep their normal damage, capacity, heat and reload duration. Each hand waits 35% longer between shots. For two identical automatic weapons, the theoretical combined rate is about 1.48 times the solo rate before simulation tick rounding. The Pip still needs a fresh tap per shot. Stowing never cancels a firing delay. The two slots are the entire inventory, including when a matching pickup replaces the backup.

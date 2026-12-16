@@ -106,6 +106,7 @@ export class Motion {
   velocity = 0
   ignition = 0
   twoHanded = 1
+  dualDraw = 0
   previousDead = false
   spawn = 0
   advance(p: Pilot, dt: number, yaw: number) {
@@ -129,18 +130,22 @@ export class Motion {
       this.turn = this.bounce = this.velocity = 0
       this.spawn = this.previousDead ? 1 : 0
     }
+    const activeHand =
+      p.triggerDown || p.cool > 0 || (p.dual && (p.offhand.triggerDown || p.offhand.cool > 0))
     if (p.dance) {
       this.danceAge = p.dance
       this.danceWeight = Math.min(1, this.danceWeight + dt * 6)
     } else if (this.danceWeight) {
       this.danceWeight =
-        p.dead || p.ride >= 0 || p.triggerDown || p.cool || p.zoom || p.meleeTime || p.throwTime
+        p.dead || p.ride >= 0 || activeHand || p.zoom || p.meleeTime || p.throwTime
           ? 0
           : Math.max(0, this.danceWeight - dt * 9)
     }
     const item = p.slots[p.slot].kind
-    const support = Number(item !== 'sword' && item !== 'pistol')
+    const support = Number(!p.dual && item !== 'sword' && item !== 'pistol')
     this.twoHanded = fresh ? support : approach(this.twoHanded, support, 16, dt)
+    if (!p.dual || p.dance || p.ride >= 0 || p.dead) this.dualDraw = 0
+    else this.dualDraw = fresh || activeHand ? 1 : unit(this.dualDraw + dt * 5)
     this.previousDead = !!p.dead
     this.spawn = Math.max(0, this.spawn - dt * 3)
     const speed = Math.hypot(p.v.x, p.v.z)
@@ -153,10 +158,7 @@ export class Motion {
     this.driftZ = approach(this.driftZ, p.v.z, 7, dt)
     this.push = approach(this.push, clamp(sin(yaw) * ax - cos(yaw) * az, -1, 1), 17, dt)
     this.bank = approach(this.bank, clamp(cos(yaw) * ax + sin(yaw) * az, -1, 1), 17, dt)
-    this.alert =
-      p.triggerDown || p.cool > 0 || p.zoom || p.sinceHit < 0.6
-        ? 0.72
-        : Math.max(0, this.alert - dt)
+    this.alert = activeHand || p.zoom || p.sinceHit < 0.6 ? 0.72 : Math.max(0, this.alert - dt)
     this.ready = approach(this.ready, Number(this.alert > 0 && !p.sprint), this.alert ? 24 : 5, dt)
     const inFlight = p.jet || p.v.y !== 0
     this.sprint = approach(this.sprint, Number(p.sprint && !inFlight && speed > 8), 11, dt)
@@ -227,9 +229,11 @@ export function animate(
   const nova = sword ? novaMotion(p.nova) : undefined
   const melee = punch.swing + (nova ? nova.cut - 0.45 * nova.coil : 0)
   const toss = sin(PI * unit((p.throwTime - 0.58) / 0.47))
-  const reload = p.reload ? sin((p.reload * PI) / gear[active].reload) : 0
+  // Paired equipment follows separate wrist paths. A kick or reload on one
+  // side should leave the opposite shoulder steady.
+  const reload = !p.dual && p.reload ? sin((p.reload * PI) / gear[active].reload) : 0
   const recoil =
-    sword || p.meleeTime > bash.duration - bash.recover
+    p.dual || sword || p.meleeTime > bash.duration - bash.recover
       ? 0
       : unit((p.cool - gear[active].delay + 0.135) / 0.135)
   const idle = 1 - m.speed

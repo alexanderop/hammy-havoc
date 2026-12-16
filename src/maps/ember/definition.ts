@@ -1,7 +1,8 @@
-import { square, squareKit } from '../square.ts'
+import { square, squareKit, supplies } from '../square.ts'
 import { type ArenaDefinition } from '../definition.ts'
 export const ember: ArenaDefinition = {
   ...square,
+  pickups: supplies('dragon', 5, 6),
   id: 'ember-canyon',
   name: 'Ember Canyon',
   theme: 1,

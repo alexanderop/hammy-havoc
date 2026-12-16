@@ -1,3 +1,4 @@
+import type { Heated } from '../equipment.ts'
 import type { Block } from '../arena.ts'
 import { edgeStarts, squareRadius, type Placement, type ArenaDefinition } from './definition.ts'
 
@@ -46,39 +47,39 @@ export function squareKit(radius: number) {
   }
   return { pair, stairs, finish }
 }
-function supplies(pad: Placement, radius: number, coastal = false) {
-  pad('sword', 0, 0)
-  for (const sign of [-1, 1]) {
-    pad('shotgun', (coastal ? 10 : 2.4) * sign, (coastal ? 19 : 17.8) * sign)
-    pad('flux', 2 * sign, 11 * sign)
-    pad('bloom', -12 * sign, 20 * sign)
-    pad('sniper', -10 * sign, 13 * sign)
-    pad('rocket', 0, (radius === 36 ? 19 : radius - 13) * sign)
-    pad('refill', 20 * sign, 3 * sign)
-    if (radius >= squareRadius(3)) pad('shotgun', -13 * sign, (radius - 5) * sign)
-    if (radius >= squareRadius(4)) pad('sniper', (radius - 10) * sign, -5 * sign)
-    if (radius >= squareRadius(7)) {
-      // Large arenas have enough space for pickups along the cross routes.
-      pad('shotgun', 16 * sign, (radius - 19) * sign)
-      pad('sniper', (radius - 19) * sign, -16 * sign)
+export function supplies(kind: Heated, x: number, z: number, coastal = false) {
+  return (pad: Placement, radius: number) => {
+    pad('sword', 0, 0)
+    for (const sign of [-1, 1]) {
+      pad('shotgun', (coastal ? 10 : 2.4) * sign, (coastal ? 19 : 17.8) * sign)
+      pad('flux', 2 * sign, 11 * sign)
+      pad('bloom', -12 * sign, 20 * sign)
+      pad('sniper', -10 * sign, 13 * sign)
+      pad('rocket', 0, (radius === 36 ? 19 : radius - 13) * sign)
+      pad('refill', 20 * sign, 3 * sign)
+      if (radius >= squareRadius(3)) pad('shotgun', -13 * sign, (radius - 5) * sign)
+      if (radius >= squareRadius(4)) pad('sniper', (radius - 10) * sign, -5 * sign)
+      if (radius >= squareRadius(7)) {
+        // Large arenas have enough space for pickups along the cross routes.
+        pad('shotgun', 16 * sign, (radius - 19) * sign)
+        pad('sniper', (radius - 19) * sign, -16 * sign)
+      }
+      if (radius >= squareRadius(5)) {
+        const offset = radius - 10
+        pad('refill', offset * sign, offset * sign)
+        pad('refill', offset * sign, -offset * sign)
+      }
     }
-    if (radius >= squareRadius(5)) {
-      const offset = radius - 10
-      pad('refill', offset * sign, offset * sign)
-      pad('refill', offset * sign, -offset * sign)
-    }
+    pad(kind, x, z)
+    pad(kind, -x, -z)
   }
 }
 export const square = {
-  version: 1,
+  version: 2,
   modes: [0, 1, 2],
   radius: squareRadius,
   depth: (radius: number) => radius,
   starts: edgeStarts,
   features: {},
   flagInset: 5,
-  pickups: (place: Placement, radius: number) => supplies(place, radius),
 } satisfies Partial<ArenaDefinition>
-export function coastalSupplies(place: Placement, radius: number) {
-  supplies(place, radius, true)
-}

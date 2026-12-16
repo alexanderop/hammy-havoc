@@ -1,4 +1,4 @@
-import { square, squareKit, coastalSupplies } from '../square.ts'
+import { square, squareKit, supplies } from '../square.ts'
 import { squareRadius, type ArenaDefinition } from '../definition.ts'
 // Positive inside the tidal pool. Keep in sync with the surf shader.
 export function inlet(x: number, z: number, radius: number) {
@@ -15,7 +15,7 @@ export const tidebreak: ArenaDefinition = {
   accent: '#80eeff',
   preview: 'map3.webp',
   backdrop: 'tide-relay.webp',
-  pickups: coastalSupplies,
+  pickups: supplies('meteor', 15, -0.7, true),
   water: inlet,
   terrain(radius) {
     const { pair, finish } = squareKit(radius)

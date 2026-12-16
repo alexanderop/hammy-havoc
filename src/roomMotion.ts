@@ -71,6 +71,25 @@ function pose(latest: Pilot, from: Frame, to: Frame, at: number): Pilot {
         result[key] = a[key] + (b[key] - a[key]) * t
     }
   }
+  const backup = 1 - latest.slot
+  if (
+    latest.dual &&
+    a.dual &&
+    b.dual &&
+    a.slot === latest.slot &&
+    b.slot === latest.slot &&
+    a.slots[backup].kind === latest.slots[backup].kind &&
+    b.slots[backup].kind === latest.slots[backup].kind
+  ) {
+    result.offhand = { ...latest.offhand }
+    for (const key of ['reload', 'cool'] as const) {
+      const start = a.offhand[key],
+        end = b.offhand[key],
+        current = latest.offhand[key]
+      if (current > 0 && current <= end && end <= start)
+        result.offhand[key] = start + (end - start) * t
+    }
+  }
   if (latest.nova && a.nova && b.nova && a.nova.age <= b.nova.age && b.nova.age <= latest.nova.age)
     result.nova = { ...latest.nova, age: a.nova.age + (b.nova.age - a.nova.age) * t }
   return result

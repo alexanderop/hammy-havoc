@@ -17,6 +17,8 @@ import { compileArena, type Layout } from './maps/compiler.ts'
 import { invasionMode, ctfMode, paints, paintIndex, type Options } from './catalog.ts'
 import {
   rushing,
+  handCell,
+  stowOffhand,
   aim,
   add,
   sub,
@@ -37,7 +39,7 @@ import {
   type Pilot,
 } from './arena.ts'
 import { Combat, nearestPad } from './combat.ts'
-import { actions, gear } from './equipment.ts'
+import { actions, gear, meteor, dragon } from './equipment.ts'
 export * from './arena.ts'
 // Bot difficulty changes decisions and movement, never equipment stats.
 const botSkill = [
@@ -61,6 +63,7 @@ function updateDance(p: Pilot, i: Input, dt: number) {
     i.dash ||
     i.zoom ||
     i.fire ||
+    (p.dual && (i.altFire || p.offhand.reload || p.offhand.cool)) ||
     actions.some((action) => action !== 'dance' && i[action]) ||
     p.reload ||
     p.swapTime ||
@@ -268,11 +271,28 @@ export class Game {
             case 'rocket': {
               return foe.dist > 7 ? 5 : 0
             }
+            case 'aurora': {
+              return handCell(p, slot.kind, slot === other).vent
+                ? 0
+                : this.state.players[foe.id].shield
+                  ? 4
+                  : 2
+            }
+            case 'meteor': {
+              return !p.meteor.vent && foe.dist > 7 ? 5 : 0
+            }
+            case 'dragon': {
+              return !p.dragon.vent && foe.dist < dragon.speed * dragon.flight ? 5 : 0
+            }
             case 'bloom': {
               return foe.dist < 24 ? 4 : 1
             }
             case 'flux': {
-              return foe.dist < 23 && this.state.players[foe.id].shield && !p.flux.vent ? 4 : 1
+              return foe.dist < 23 &&
+                this.state.players[foe.id].shield &&
+                !handCell(p, slot.kind, slot === other).vent
+                ? 4
+                : 1
             }
             case 'sword': {
               return foe.dist < 5 ? 6 : 1
@@ -292,6 +312,13 @@ export class Game {
           }
         }
         i.swap = score(other) > score(active)
+        if (active.kind === 'meteor') {
+          if (foe.dist <= 7) i.fire = false
+          else
+            i.pitch +=
+              follow * Math.min(0.26, (meteor.gravity * foe.dist) / (2 * meteor.speed ** 2))
+        }
+        if (active.kind === 'dragon' && foe.dist >= dragon.speed * dragon.flight) i.fire = false
         i.melee = active.kind !== 'sword' && foe.dist < 2.1 && !p.meleeTime
         i.grenade = foe.dist > 8 && foe.dist < 17 && t % 10 < 0.12 && p.immune <= 0
       }
@@ -328,7 +355,14 @@ export class Game {
     }
     p.dashHeld = i.dash
     p.sprint =
-      player && i.dash && i.forward > 0.35 && !rushing(p) && !i.fire && !i.zoom && !p.reload
+      player &&
+      i.dash &&
+      i.forward > 0.35 &&
+      !rushing(p) &&
+      !i.fire &&
+      !i.zoom &&
+      !p.reload &&
+      !(p.dual && (i.altFire || p.offhand.reload))
     const speed = (p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) / Math.max(1, magnitude)
     jetThrust(p, thrust, dt, this.state.valley?.event === 'gravity')
     const { radius, depth } = this.state
@@ -405,6 +439,8 @@ export class Game {
     if (s.winner !== -1) return
     for (const p of s.players) {
       advanceVitals(p, dt)
+      // A disconnected pilot can leave a pair drawn. The bot uses one slot.
+      if (p.bot && p.dual) stowOffhand(p)
       if (!p.bot || p.dead) this.focus.delete(p.id)
     }
     tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
@@ -422,7 +458,8 @@ export class Game {
     for (const p of s.players) {
       if (p.dead) {
         p.dance = 0
-        if (this.inputs[p.id]) this.inputs[p.id].dance = false
+        const blocked = this.inputs[p.id]
+        if (blocked) blocked.dance = blocked.dual = blocked.altTap = false
       }
       if (p.dead > 0) {
         p.dead -= dt
@@ -448,6 +485,7 @@ export class Game {
         continue
       }
       for (const k of ['cool', 'immune', 'dash', 'warp'] as const) p[k] = Math.max(0, p[k] - dt)
+      p.offhand.cool = Math.max(0, p.offhand.cool - dt)
       const i = this.inputs[p.id]
       if (p.ride >= 0) this.combat.mounted(p, i, this.blocks)
       else {

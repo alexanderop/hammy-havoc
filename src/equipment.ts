@@ -71,8 +71,45 @@ export const gear = {
     reload: 0,
     zoom: 1,
   },
+  aurora: {
+    name: 'Aurora Blaster',
+    color: '#58aaff',
+    size: 40,
+    reserve: 80,
+    delay: 0.095,
+    reload: 1.48,
+    zoom: 1.45,
+  },
+  meteor: {
+    name: 'Meteor Lobber',
+    color: '#ccf644',
+    size: 6,
+    reserve: 12,
+    delay: 0.48,
+    reload: 2,
+    zoom: 1.5,
+  },
+  dragon: {
+    name: 'Dragonfruit',
+    color: '#ff6850',
+    size: 64,
+    reserve: 128,
+    delay: 0.065,
+    reload: 2.2,
+    zoom: 1.2,
+  },
 }
 export type Weapon = keyof typeof gear
+
+const pairable = new Set<Weapon>(['pulse', 'pistol', 'flux', 'bloom', 'aurora'])
+export function canPair(a: Weapon, b: Weapon) {
+  return pairable.has(a) && pairable.has(b)
+}
+
+// Keep the damage and crystal thresholds of each individual shot. Two
+// equally fast hands together deliver about 1.48 times the solo fire rate.
+export const dualDelay = 1.35
+export const readyHand = () => ({ cool: 0, reload: 0, triggerDown: false, bufferedFire: 0 })
 
 export const directDamage = {
   pulse: { pilot: 14, shield: 9, hull: 12, saucer: 14 },
@@ -94,6 +131,8 @@ export const bash = { duration: 0.82, contact: 0.15, recover: 0.5 } as const
 export const actions = [
   'dance',
   'fireTap',
+  'altTap',
+  'dual',
   'jump',
   'swap',
   'reload',
@@ -106,6 +145,8 @@ export const actions = [
 export const commands = () => ({
   dance: false,
   fireTap: false,
+  altTap: false,
+  dual: false,
   jump: false,
   swap: false,
   reload: false,
@@ -120,6 +161,7 @@ export const flux = {
   chargeTime: 0.85,
   cost: 4,
   ventTime: 1.25,
+  cooling: 0.28,
   disableTime: 1.8,
   speed: 38,
   chargedSpeed: 24,
@@ -128,6 +170,40 @@ export const flux = {
 } as const
 export const coolFlux = () => ({ charge: 0, heat: 0, vent: 0 })
 export type FluxState = ReturnType<typeof coolFlux>
+export const aurora = {
+  speed: 43,
+  flight: 1.1,
+  ventTime: 2.8,
+  heat: 0.061,
+  cooling: 0.24,
+  shield: 18,
+  health: 8,
+  impact: 11,
+} as const
+export const meteor = {
+  speed: 28,
+  flight: 2.3,
+  ventTime: 3.8,
+  heat: 0.31,
+  cooling: 0.22,
+  gravity: 13,
+  skipTime: 0.34,
+  radius: 4.8,
+} as const
+export const dragon = {
+  speed: 19,
+  flight: 0.41,
+  ventTime: 1.5,
+  heat: 0.033,
+  cooling: 0.22,
+  impact: 10,
+  scorch: 0.8,
+  tick: 0.2,
+  burn: 4,
+} as const
+export const heated = { aurora, meteor, dragon }
+export type Heated = keyof typeof heated
+export const heatsUp = (kind: Weapon): kind is Heated => Object.hasOwn(heated, kind)
 export const bloom = {
   range: 26,
   speed: 30,

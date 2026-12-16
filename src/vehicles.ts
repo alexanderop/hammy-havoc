@@ -9,6 +9,7 @@ import {
   clamp,
   len,
   pt,
+  stowOffhand,
   sub,
   trace,
   type Block,
@@ -211,6 +212,8 @@ export function canShoot(p: Pilot, v: Vehicle) {
   return !v.disabled && (p.seat === 'gunner' || v.kind !== 'buggy')
 }
 function board(p: Pilot, index: number, seat: Seat) {
+  stowOffhand(p)
+  p.offhand.triggerDown = false
   p.jumpGrace = p.jumpBuffer = p.jumpTime = 0
   p.dashHeld = p.sprint = false
   p.ride = index

@@ -30,15 +30,17 @@ import { simulationHz } from './performance'
 import { parseRoomMessage, joinRequest, type Session } from './roomProtocol'
 import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
+import DualHud from './DualHud.vue'
 import ZoomSight from './ZoomSight.vue'
 import type { ArenaDefinition } from './maps/definition'
 import { compileArena, type Layout } from './maps/compiler'
 import { arenaDefinition } from './maps/registry'
 import { type Options, goals, modes, maps, tutorial } from './catalog'
+import { handCell, type Pilot } from './arena'
 import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
-import { bloom, gear, flux } from './equipment'
-import { nearestPad, sightTarget, underSight } from './combat'
+import { bloom, canPair, gear, flux, heatsUp } from './equipment'
+import { nearestPad, pairPad, sightTarget, underSight } from './combat'
 import { View } from './view'
 import {
   boarding,
@@ -145,6 +147,11 @@ const pad = computed(() =>
   me.value && !me.value.dead && !ride.value ? nearestPad(me.value, state.value!.pads) : undefined,
 )
 const active = computed(() => me.value?.slots[me.value.slot])
+const matchingPad = computed(() => me.value && state.value && pairPad(me.value, state.value.pads))
+const compatible = computed(() => {
+  const p = me.value
+  return p && canPair(p.slots[0].kind, p.slots[1].kind)
+})
 const coastal = computed(() => arenaDefinition(options.value.map).theme === 'cove')
 const poolCourt = computed(() => arenaDefinition(options.value.map).theme === 'pool')
 const canyon = computed(() => arenaDefinition(options.value.map).theme === 'basin')
@@ -173,11 +180,28 @@ const toggleZoom = ref(false)
 function tap(code: string) {
   if (!live()) return
   if (ride.value && (code === 'KeyV' || code === 'KeyZ')) return
+  if (code === 'KeyZ' && me.value?.dual) return
+  if (code === 'KeyX' && ride.value) return
+  if (code === 'KeyX' && !compatible.value && !matchingPad.value) {
+    notice.value = 'Equip two light weapons'
+    noticeUntil = performance.now() + 1200
+    return
+  }
   if (code === 'KeyV') {
     first.value = !first.value
     localStorage.setItem('firstPerson', String(first.value))
   } else if (code === 'KeyZ') toggleZoom.value = !toggleZoom.value
   else pending.add(code)
+}
+function handLevel(p: Pilot, left: boolean) {
+  const { kind, ammo } = p.slots[left ? 1 - p.slot : p.slot]
+  const remaining = left ? p.offhand.reload : p.reload
+  if (remaining) return 1 - remaining / gear[kind].reload
+  if (kind === 'flux' || heatsUp(kind)) {
+    const cell = handCell(p, kind, left)
+    return kind === 'flux' && cell.charge ? cell.charge : 1 - cell.heat
+  }
+  return ammo / gear[kind].size
 }
 function wheel() {
   if (!ride.value?.airframe) tap('KeyQ')
@@ -189,8 +213,13 @@ function buttons(e: MouseEvent) {
   const secondary = ride.value?.kind === 'plane' || !!ride.value?.mech
   if (secondary && e.type === 'mousedown' && e.button === 2)
     pending.add(ride.value?.mech ? 'KeyC' : 'Rocket')
-  if (!secondary && e.buttons & 2) keys.add('Aim')
-  else keys.delete('Aim')
+  if (!(e.buttons & 2)) {
+    keys.delete('Aim')
+    keys.delete('AltMouse')
+  } else if (!secondary && e.type === 'mousedown' && e.button === 2) {
+    if (me.value?.dual) press('AltMouse')
+    else keys.add('Aim')
+  }
   if (e.type === 'mousedown' && e.button === 0) pending.add('KeyF')
 }
 // Remember short taps that land between simulation frames.
@@ -201,6 +230,8 @@ const zoomAmount = ref(0)
 const onTarget = ref(false)
 const crystalCount = ref(0)
 const kick = ref(0)
+const leftKick = ref(0)
+let leftFiredAt = -1000
 let firedAt = -1000
 const notice = ref('')
 let noticeUntil = 0
@@ -314,7 +345,7 @@ function keydown(e: KeyboardEvent) {
   }
   if (!live()) return
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault()
-  if (e.code === 'KeyV' || e.code === 'KeyZ') {
+  if (e.code === 'KeyV' || e.code === 'KeyZ' || e.code === 'KeyX') {
     if (!e.repeat) tap(e.code)
     return
   }
@@ -387,6 +418,7 @@ function up(e: PointerEvent) {
   if (e.pointerType !== 'touch') {
     drag = firing = false
     keys.delete('Aim')
+    keys.delete('AltMouse')
   }
 }
 function update(now: number) {
@@ -407,7 +439,10 @@ function update(now: number) {
   control.forward = axis('KeyW', 'KeyS') - stick.value.y
   control.right = axis('KeyD', 'KeyA') + stick.value.x
   control.first = first.value
-  control.zoom = toggleZoom.value || keys.has('Aim')
+  control.zoom = !me.value?.dual && (toggleZoom.value || keys.has('Aim'))
+  control.dual = pending.has('KeyX')
+  control.altFire = held('AltMouse') || held('KeyT')
+  control.altTap = pending.has('AltMouse') || pending.has('KeyT')
   control.dance = pending.has('KeyB') && !ride.value && !me.value?.dead
   control.swap = pending.has('KeyQ')
   control.take = pending.has('KeyE')
@@ -445,8 +480,10 @@ function update(now: number) {
   let best: Shot | undefined
   for (const shot of shots) {
     view.shot(shot)
-    if (shot.id === id.value && !shot.extra && shot.kind !== 'pop' && shot.kind !== 'jelly')
-      firedAt = now
+    if (shot.id === id.value && !shot.extra && shot.kind !== 'pop' && shot.kind !== 'jelly') {
+      if (shot.offhand) leftFiredAt = now
+      else firedAt = now
+    }
     if (
       shot.id === id.value &&
       shot.hit !== id.value &&
@@ -476,6 +513,7 @@ function update(now: number) {
   if (now > noticeUntil) notice.value = ''
   if (now > knockoutUntil) knockout.value = ''
   hit.value = now < hitUntil
+  leftKick.value = Math.exp(-(now - leftFiredAt) / 68)
   kick.value = Math.exp(-(now - firedAt) / 68)
   if (player.dance && snapshot.winner === -1) {
     stopBeat ??= heartbeat(player.dance)
@@ -536,13 +574,24 @@ function update(now: number) {
       if (me.value.jetLocked && me.value.fuel < 100 && player.fuel === 100)
         tone(650, 0.17, 1140, 0.045, 'triangle')
     }
+    if (me.value.dual !== player.dual) {
+      toggleZoom.value = false
+      keys.delete('Aim')
+      keys.delete('AltMouse')
+      if (!player.dual) keys.delete('KeyT')
+      sound('latch', 0.35, -0.5, player.dual ? 1.2 : 0.84)
+    }
     if ((me.value.reload && !player.reload) || player.swapTime > me.value.swapTime)
       sound('latch', 0.32, 0.26, 1.22)
     if (me.value.slot !== player.slot || player.dead) toggleZoom.value = false
   }
   const aiming = { ...player, yaw: control.yaw, pitch: control.pitch }
-  if (player.ride < 0 && player.slots[player.slot].kind === 'bloom') {
-    const target = sightTarget(aiming, snapshot.players, view.blocks, snapshot.chomp)
+  const mainBloom = player.slots[player.slot].kind === 'bloom'
+  if (
+    player.ride < 0 &&
+    (mainBloom || (player.dual && player.slots[1 - player.slot].kind === 'bloom'))
+  ) {
+    const target = sightTarget(aiming, snapshot.players, view.blocks, snapshot.chomp, !mainBloom)
     onTarget.value = target !== undefined
     crystalCount.value = snapshot.orbs.filter(
       (o) => o.kind === 'bloom' && o.attached === target,
@@ -581,7 +630,7 @@ function update(now: number) {
       mech: v.mech && { ...v.mech },
       airframe: v.airframe && { ...v.airframe },
     })),
-    players: snapshot.players.map((p) => ({ ...p })),
+    players: snapshot.players.map((p) => ({ ...p, offhand: { ...p.offhand } })),
   }
   showTip.value = now - started < 4500
   if (done.value) {
@@ -743,10 +792,22 @@ onUnmounted(() => {
         <button v-else-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
           <kbd v-if="!touch">E</kbd>Raise barrier · 10s
         </button>
+        <template v-else-if="matchingPad">
+          <button class="pickup" @click="tap('KeyX')">
+            <kbd v-if="!touch">X</kbd>Pair {{ gear[active.kind].name }}
+            <small>Replaces {{ gear[me.slots[1 - me.slot].kind].name }}</small>
+          </button>
+          <button class="pickup restock" @click="tap('KeyE')">
+            <kbd v-if="!touch">E</kbd>Restock {{ gear[active.kind].name }}
+          </button>
+        </template>
         <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
           <kbd v-if="!touch">E</kbd
           >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
           <small v-if="pad.kind === 'flux'">Hold fire to charge</small>
+          <small v-else-if="pad.kind === 'aurora'">Hold to build speed</small>
+          <small v-else-if="pad.kind === 'meteor'">Early impacts bounce once</small>
+          <small v-else-if="pad.kind === 'dragon'">Short range · Lingering burn</small>
         </button>
         <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
           <kbd v-if="!touch">E</kbd>
@@ -811,7 +872,7 @@ onUnmounted(() => {
       <div
         class="reticle"
         v-if="!me.dance && !me.dead && (!ride || canShoot(me, ride))"
-        :class="[ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
+        :class="[me.dual ? 'paired' : ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
       >
         <svg
           v-for="[attacker, arc] in damage.incoming"
@@ -828,9 +889,34 @@ onUnmounted(() => {
           <path d="M42 13 50 9 58 13" fill="none" stroke="currentColor" />
         </svg>
         <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
+          <g v-if="me.dual">
+            <g
+              v-for="left in [true, false]"
+              :key="String(left)"
+              :transform="left ? 'translate(80 0) scale(-1 1)' : undefined"
+            >
+              <g
+                class="brackets"
+                :style="{ transform: 'scale(' + (1 + (left ? leftKick : kick) * 0.28) + ')' }"
+              >
+                <path d="M47 24 Q61 40 47 56 M54 40 H60" />
+                <path
+                  d="M55 20 Q73 40 55 60"
+                  stroke-width="3.5"
+                  :stroke="gear[me.slots[left ? 1 - me.slot : me.slot].kind].color"
+                  pathLength="1"
+                  :stroke-dasharray="handLevel(me, left) + ' 1'"
+                />
+              </g>
+            </g>
+          </g>
           <g
-            v-if="!ride?.mech"
-            :opacity="active.kind === 'bloom' || active.kind === 'flux' ? 1 : 1 - zoomAmount"
+            v-else-if="!ride?.mech"
+            :opacity="
+              active.kind === 'bloom' || active.kind === 'flux' || heatsUp(active.kind)
+                ? 1
+                : 1 - zoomAmount
+            "
             :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
             class="brackets"
           >
@@ -838,6 +924,34 @@ onUnmounted(() => {
               <g v-for="i in 3" :key="i" :transform="'rotate(' + i * 120 + ' 40 40)'">
                 <path d="M28 26 Q40 17 52 26 M40 17 V22" />
               </g>
+            </g>
+            <g v-else-if="!ride && active.kind === 'aurora'">
+              <path
+                v-for="i in 4"
+                :key="i"
+                :transform="
+                  'rotate(' +
+                  i * 90 +
+                  ' 40 40) translate(' +
+                  me.aurora.charge * 3 +
+                  ' ' +
+                  me.aurora.charge * 3 +
+                  ')'
+                "
+                d="M23 27 L24 24 27 23 M25 25 L32 32"
+              />
+            </g>
+            <g v-else-if="!ride && active.kind === 'meteor'">
+              <path d="M26 20 Q9 40 26 60 M54 20 Q71 40 54 60 M30 40 H34 M46 40 H50" />
+              <path d="M35 48 H45 M32 55 H48 M29 63 H51" />
+            </g>
+            <g v-else-if="!ride && active.kind === 'dragon'">
+              <path
+                v-for="i in 3"
+                :key="i"
+                :transform="'rotate(' + i * 120 + ' 40 40)'"
+                d="M22 24 Q40 9 58 24 M33 20 L40 27 47 20"
+              />
             </g>
             <g v-else-if="!ride && active.kind === 'bloom'">
               <path
@@ -858,8 +972,22 @@ onUnmounted(() => {
               </template>
             </g>
           </g>
+          <g v-if="!me.dual && !ride && heatsUp(active.kind) && me[active.kind].heat">
+            <path d="M16 16 A34 34 0 1 0 64 16" stroke="#14283b" stroke-width="3.5" opacity=".58" />
+            <path
+              d="M16 16 A34 34 0 1 0 64 16"
+              pathLength="1"
+              :stroke-dasharray="me[active.kind].heat + ' 1'"
+              :stroke="me[active.kind].vent || me[active.kind].heat >= 0.8 ? '#ff633d' : '#ffc76f'"
+              stroke-width="3.2"
+              stroke-linecap="round"
+            />
+          </g>
           <g
-            v-if="!ride && active.kind === 'bloom'"
+            v-if="
+              !ride &&
+              (active.kind === 'bloom' || (me.dual && me.slots[1 - me.slot].kind === 'bloom'))
+            "
             fill="#ff66cc"
             stroke="#fff1fd"
             stroke-width="1"
@@ -871,7 +999,7 @@ onUnmounted(() => {
               d="M40 5L44 11 40 16 36 11Z"
             />
           </g>
-          <g v-if="!ride && active.kind === 'flux'" transform="rotate(-90 40 40)">
+          <g v-if="!me.dual && !ride && active.kind === 'flux'" transform="rotate(-90 40 40)">
             <circle
               v-if="me.flux.heat && !me.flux.vent"
               cx="40"
@@ -1013,58 +1141,79 @@ onUnmounted(() => {
         aria-label="Equipment"
         :style="{ '--accent': gear[active.kind].color }"
       >
-        <div class="equipped" :class="{ low: active.ammo <= gear[active.kind].size * 0.24 }">
-          <svg class="silhouette" viewBox="0 0 96 32" aria-hidden="true" fill="currentColor">
-            <path
-              v-if="active.kind === 'pulse'"
-              fill-rule="evenodd"
-              d="M2 12h11l6-6h24l4-4h14l4 4h11l6 3h12v17H77l-10-6H53l-5 10H37l3-11H20l-5-3H2zM24 10v2h11v-2zM49 10v2h23v-2z"
-            />
-            <path
-              v-else-if="active.kind === 'flux'"
-              d="M15 10Q38 -5 60 6L74 17 64 21 68 31H52L46 20 24 19 18 15 43 14 38 10Z"
-            />
-            <path v-else-if="active.kind === 'pistol'" d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z" />
-            <path
-              v-else-if="active.kind === 'sniper'"
-              d="M0 13h39l5-4h8V6h-6V2h25v4h-8v3h15l4 4h14v11H81l-8-5h-9l-5 9H49l4-10H39l-2-2H0z"
-            />
-            <path
-              v-else-if="active.kind === 'shotgun'"
-              d="M3 9h52l4-4h11l5 4h17l3 15H81l-11-6H54l-3 10H41l2-10H17v-5H3z"
-            />
-            <path
-              v-else-if="active.kind === 'bloom'"
-              d="M7 16 24 11 19 3 33 10 34 1 43 10 51 1 54 11 70 4 64 13 83 12 70 22 59 23 62 30 49 30 43 23 24 21Z"
-            />
-            <path
-              v-else-if="active.kind === 'rocket'"
-              fill-rule="evenodd"
-              d="M1 7h8v1h23V5h13l4-5h22l4 5h7v3h9v14h-5v4H75v-3H62l2 8H53l-2-8H32v-3H9v1H1v-6h27v-2H1ZM51 5h17l-2-2H53Z"
-            />
-            <path v-else d="M0 15 26 7l45 4 6-9v11h18v6H77v11l-6-9-45 3z" />
-          </svg>
-          <span>{{ gear[active.kind].name }}</span>
-          <strong
-            >{{ active.ammo
-            }}<small v-if="active.kind !== 'sword'"> / {{ active.reserve }}</small></strong
-          >
-        </div>
-        <div class="charge" :style="{ '--cells': gear[active.kind].size }">
-          <i
-            :style="{
-              width:
-                (me.reload
-                  ? 1 - me.reload / gear[active.kind].reload
-                  : active.ammo / gear[active.kind].size) *
-                  100 +
-                '%',
-            }"
-          ></i>
-        </div>
-        <div class="backup">
-          {{ touch ? 'Swap' : 'Q' }} · {{ gear[me.slots[1 - me.slot].kind].name }}
-        </div>
+        <DualHud v-if="me.dual" :pilot="me" :touch="touch" />
+        <template v-else>
+          <div class="equipped" :class="{ low: active.ammo <= gear[active.kind].size * 0.24 }">
+            <svg class="silhouette" viewBox="0 0 96 32" aria-hidden="true" fill="currentColor">
+              <path
+                v-if="active.kind === 'pulse'"
+                fill-rule="evenodd"
+                d="M2 12h11l6-6h24l4-4h14l4 4h11l6 3h12v17H77l-10-6H53l-5 10H37l3-11H20l-5-3H2zM24 10v2h11v-2zM49 10v2h23v-2z"
+              />
+              <path
+                v-else-if="active.kind === 'aurora'"
+                fill-rule="evenodd"
+                d="M5 8Q28 -2 57 4L73 11Q82 16 70 21L59 22 63 31H49L42 22Q20 24 6 18L34 16 36 11Z M44 9L46 14H49L47 9Z M51 9L53 14H56L54 9Z"
+              />
+              <path
+                v-else-if="active.kind === 'meteor'"
+                fill-rule="evenodd"
+                d="M4 6H14L21 2H49L57 6H78L91 12V23H75L68 19H60L63 30H49L44 20H19L14 24H4Z M22 11A6 6 0 1 0 34 11A6 6 0 1 0 22 11 M38 8V14H52V8Z"
+              />
+              <path
+                v-else-if="active.kind === 'dragon'"
+                fill-rule="evenodd"
+                d="M1 7L17 10H34L42 6H58L60 2H80L87 9V23L80 28H60L53 19H46L48 30H37L34 19H17L1 21Z M62 6V23H66V6Z M76 6V23H80V6Z M7 12V16H12V12Z"
+              />
+              <path
+                v-else-if="active.kind === 'flux'"
+                d="M15 10Q38 -5 60 6L74 17 64 21 68 31H52L46 20 24 19 18 15 43 14 38 10Z"
+              />
+              <path v-else-if="active.kind === 'pistol'" d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z" />
+              <path
+                v-else-if="active.kind === 'sniper'"
+                d="M0 13h39l5-4h8V6h-6V2h25v4h-8v3h15l4 4h14v11H81l-8-5h-9l-5 9H49l4-10H39l-2-2H0z"
+              />
+              <path
+                v-else-if="active.kind === 'shotgun'"
+                d="M3 9h52l4-4h11l5 4h17l3 15H81l-11-6H54l-3 10H41l2-10H17v-5H3z"
+              />
+              <path
+                v-else-if="active.kind === 'bloom'"
+                d="M7 16 24 11 19 3 33 10 34 1 43 10 51 1 54 11 70 4 64 13 83 12 70 22 59 23 62 30 49 30 43 23 24 21Z"
+              />
+              <path
+                v-else-if="active.kind === 'rocket'"
+                fill-rule="evenodd"
+                d="M1 7h8v1h23V5h13l4-5h22l4 5h7v3h9v14h-5v4H75v-3H62l2 8H53l-2-8H32v-3H9v1H1v-6h27v-2H1ZM51 5h17l-2-2H53Z"
+              />
+              <path v-else d="M0 15 26 7l45 4 6-9v11h18v6H77v11l-6-9-45 3z" />
+            </svg>
+            <span>{{ gear[active.kind].name }}</span>
+            <strong
+              >{{ active.ammo
+              }}<small v-if="active.kind !== 'sword'"> / {{ active.reserve }}</small></strong
+            >
+          </div>
+          <div class="charge" :style="{ '--cells': gear[active.kind].size }">
+            <i
+              :style="{
+                width:
+                  (me.reload
+                    ? 1 - me.reload / gear[active.kind].reload
+                    : active.ammo / gear[active.kind].size) *
+                    100 +
+                  '%',
+              }"
+            ></i>
+          </div>
+          <div class="backup">
+            <span v-if="compatible && !matchingPad && !touch" class="pair-hint"
+              >X · Dual wield</span
+            >
+            {{ touch ? 'Swap' : 'Q' }} · {{ gear[me.slots[1 - me.slot].kind].name }}
+          </div>
+        </template>
         <div class="bomb">
           <Bomb />{{ touch ? '' : 'G · ' }}{{ me.bomb === 'pop' ? 'Bounce' : 'Sticky' }} ×
           {{ me.bombs[me.bomb] }}<small v-if="!touch">H · Switch</small>
@@ -1073,6 +1222,7 @@ onUnmounted(() => {
       <div
         v-if="
           !ride &&
+          !me.dual &&
           active.kind === 'flux' &&
           !me.reload &&
           active.ammo &&
@@ -1082,7 +1232,24 @@ onUnmounted(() => {
       >
         {{ me.flux.vent ? 'Venting…' : 'Release to fire' }}
       </div>
-      <div v-if="!ride && (me.reload || (!active.ammo && !active.reserve))" class="reload">
+      <div
+        v-if="
+          !ride &&
+          !me.dual &&
+          !me.dead &&
+          !me.reload &&
+          active.ammo &&
+          heatsUp(active.kind) &&
+          me[active.kind].vent
+        "
+        class="reload"
+      >
+        Venting…
+      </div>
+      <div
+        v-if="!ride && !me.dual && (me.reload || (!active.ammo && !active.reserve))"
+        class="reload"
+      >
         {{ me.reload ? 'Reloading…' : 'Empty · Swap gear' }}
       </div>
       <div
@@ -1152,9 +1319,26 @@ onUnmounted(() => {
           >
             <Music2 />
           </button>
-          <button aria-label="Swap" @click="tap('KeyQ')"><Repeat2 /></button>
-          <button aria-label="Reload" @click="tap('KeyR')"><RefreshCw /></button>
-          <button aria-label="Zoom" :class="{ on: toggleZoom }" @click="tap('KeyZ')">
+          <button aria-label="Swap" @click="tap('KeyQ')">
+            <Repeat2 />
+          </button>
+          <button aria-label="Reload" @click="tap('KeyR')">
+            <RefreshCw />
+          </button>
+          <button
+            aria-label="Dual wield"
+            :aria-pressed="me.dual"
+            :class="{ on: me.dual }"
+            @click="tap('KeyX')"
+          >
+            {{ me.dual ? 'Solo' : 'Dual' }}
+          </button>
+          <button
+            v-if="!me.dual"
+            aria-label="Zoom"
+            :class="{ on: toggleZoom }"
+            @click="tap('KeyZ')"
+          >
             <ZoomIn />
           </button>
           <button aria-label="Camera" @click="tap('KeyV')"><ScanEye /></button>
@@ -1179,6 +1363,8 @@ onUnmounted(() => {
         </button>
         <div
           class="stick"
+          role="group"
+          aria-label="Movement stick"
           @pointerdown="moveStick"
           @pointermove="moveStick"
           @lostpointercapture="stick = { x: 0, y: 0 }"
@@ -1188,10 +1374,20 @@ onUnmounted(() => {
         <button
           v-if="!ride || canShoot(me, ride)"
           class="action blast"
+          :style="me.dual ? { backgroundColor: gear[active.kind].color + 'a8' } : undefined"
           aria-label="Fire"
           @pointerdown="touchKey($event, 'KeyF')"
         >
-          <Crosshair />
+          <Crosshair /><span v-if="me.dual">R</span>
+        </button>
+        <button
+          v-if="me.dual"
+          class="action blast off-blast"
+          :style="{ backgroundColor: gear[me.slots[1 - me.slot].kind].color + 'a8' }"
+          aria-label="Fire offhand"
+          @pointerdown="touchKey($event, 'KeyT')"
+        >
+          <Crosshair /><span>L</span>
         </button>
         <button
           v-if="ride?.kind === 'plane' || ride?.mech"

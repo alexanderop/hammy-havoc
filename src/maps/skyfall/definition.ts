@@ -1,7 +1,13 @@
-import { square, squareKit } from '../square.ts'
+import { square, squareKit, supplies } from '../square.ts'
 import { type ArenaDefinition } from '../definition.ts'
+const stock = supplies('aurora', 6, 3)
 export const skyfall: ArenaDefinition = {
   ...square,
+  version: 3,
+  pickups(pad, radius) {
+    stock(pad, radius)
+    for (const sign of [-1, 1]) pad('pistol', 6 * sign, -2 * sign)
+  },
   id: 'skyfall-isles',
   name: 'Skyfall Isles',
   theme: 0,

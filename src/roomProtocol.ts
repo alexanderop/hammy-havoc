@@ -11,7 +11,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 2
+export const roomVersion = 4
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -63,7 +63,10 @@ const controls = v.pipe(
     right: axis(1),
     yaw: axis(1e6),
     pitch: axis(1.35),
-    ...v.entriesFromList(['first', 'zoom', 'fire', 'fly', 'descend', 'dash', ...actions], button),
+    ...v.entriesFromList(
+      ['first', 'zoom', 'fire', 'altFire', 'fly', 'descend', 'dash', ...actions],
+      button,
+    ),
   }),
 )
 

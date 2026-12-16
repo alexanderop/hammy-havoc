@@ -7,7 +7,7 @@ const depth = (radius: number) => radius + 6
 // A compact, pedestrian-only court. Preserve the lane lengths and the
 // springboard approaches while growing the perimeter locker galleries.
 export const splash: ArenaDefinition = {
-  version: 1,
+  version: 2,
   modes: [0, 1, 2],
   id: 'splash-club',
   name: 'Splash Club',
@@ -87,6 +87,7 @@ export const splash: ArenaDefinition = {
   pickups(place, r) {
     place('sword', 0, 0)
     for (const s of [-1, 1]) {
+      place('dragon', 10.5 * s, -2.4 * s)
       place('shotgun', -5 * s, 15 * s)
       place('bloom', 11 * s, 5.6 * s, 3.36)
       place('flux', 3 * s, 8 * s)

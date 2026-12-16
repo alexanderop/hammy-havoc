@@ -9,6 +9,9 @@ export const sights = {
   rocket: { enter: 0.24, exit: 0.155, pitch: 285, open: false },
   bloom: { enter: 0.13, exit: 0.1, pitch: 910, open: true },
   flux: { enter: 0.13, exit: 0.095, pitch: 740, open: true },
+  aurora: { enter: 0.14, exit: 0.1, pitch: 830, open: true },
+  meteor: { enter: 0.21, exit: 0.155, pitch: 335, open: true },
+  dragon: { enter: 0.165, exit: 0.12, pitch: 450, open: true },
   sword: { enter: 0, exit: 0, pitch: 0, open: false },
 } as const
 

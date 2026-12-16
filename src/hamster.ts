@@ -107,8 +107,12 @@ export function hamster(skin: number, detail = 1, team = -1) {
   const suit = ranger(group, torso, head, detail, skin, team)
   const heart = pivot(torso)
   heart.visible = false
+  // Both armories are lazy. The range cull applies to their shared parent.
+  const equipment = pivot(torso)
   const held = armory()
-  torso.add(held.group)
+  const offhand = armory()
+  offhand.group.visible = false
+  equipment.add(held.group, offhand.group)
   held.group.position.set(0.535, 0.785, -0.741)
   held.group.scale.setScalar(0.85)
   const bubbleUniforms = {
@@ -173,7 +177,9 @@ export function hamster(skin: number, detail = 1, team = -1) {
     torso,
     head,
     jets,
+    equipment,
     held,
+    offhand,
     heart,
     bubble,
     bubbleUniforms,

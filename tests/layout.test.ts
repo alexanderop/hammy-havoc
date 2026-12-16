@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { Game } from '../src/game'
+import { Game, pilot } from '../src/game'
+import { equip } from '../src/equipment'
+import { pairPad } from '../src/combat'
 import { basin, ctfMode } from '../src/catalog'
 import { compileArena } from '../src/maps/compiler'
 import { inspectLayout } from '../src/maps/inspect'
@@ -18,6 +20,28 @@ describe('Arena contracts', () => {
     expect(b.pads[0].wait).toBe(0)
     expect(b.identity.id).toBe(arenaDefinition(selection.map).id)
   })
+  it.each([
+    ['skyfall-isles', 'pistol'],
+    ['neon-heights', 'pulse'],
+    ['sunspire-basin', 'pistol'],
+    ['sunspire-basin', 'pulse'],
+  ] as const)('offers a matching pickup on either side of %s for %s', (id, kind) => {
+    const player = pilot(0, 0, 'Pip', false)
+    player.slots[0] = equip(kind)
+    for (const selection of layouts()) {
+      if (selection.map !== arenaSlot(id)) continue
+      const { pads } = compileArena(selection)
+      const pair = pads.filter((pad) => pad.kind === kind)
+      expect(pair).toHaveLength(2)
+      const [a, b] = pair
+      expect(a.p).toEqual({ x: -b.p.x, y: 0, z: -b.p.z })
+      for (const pad of pair) {
+        player.p = { ...pad.p }
+        expect(pairPad(player, pads)).toBe(pad)
+      }
+    }
+  })
+
   it('plays a larger private valley without changing the registered room', () => {
     const options = {
       map: basin,

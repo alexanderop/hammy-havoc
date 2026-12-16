@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import type { ArenaDefinition } from './definition.ts'
-import { square, squareKit } from './square.ts'
+import { square, squareKit, supplies } from './square.ts'
 
 const range = (min: number, max: number) =>
   v.pipe(v.number(), v.finite(), v.minValue(min), v.maxValue(max))
@@ -38,6 +38,7 @@ export function freightYard(
 ): ArenaDefinition {
   return {
     ...square,
+    pickups: supplies('dragon', 3, 5),
     id,
     name,
     version,

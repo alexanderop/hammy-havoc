@@ -11,6 +11,10 @@ The [map card](public/art/splash-club.webp) is a render of the [playable court](
 
 The [Live Fire lineup](https://www.youtube.com/watch?v=WO-rW2pdaiA&t=19s) and [third-person multiplayer footage](https://www.youtube.com/watch?v=XbLJ9eHW61Y&t=10s) informed the Ranger’s longer stride, shoulder width and camera framing. The hips sit halfway up the 2.74-unit standing body. The helmet takes up roughly one sixth of its height. Ears and hats are cosmetic. All paints and helmet designs share the dimensions in `src/rangerFit.ts`.
 
+## Dual wield
+
+[Halo 2 paired gameplay](https://www.youtube.com/watch?v=n_xu03P15Qw&t=9s) informed the clear space between the two silhouettes and the independent firing rhythms. Both hands use the game’s existing Blender models. Each first-person rig animates its own grip, display, recoil and reload. The third-person Ranger solves each wrist independently. The matching colors on the reticle, equipment readout and touch controls identify each hand.
+
 ## isles
 
 Wide landscape 16:9 edge-to-edge premium sunny anime game background illustration for a sky island arena. No characters, no text, no UI. Gorgeous saturated azure to light turquoise blue open sky, massive billowing creamy white cumulus clouds with blue shadows and thin wispy curving jet trails. Scenic distant floating green cliff islands with thin waterfalls evaporating into a sea of fluffy clouds below. At middle left edge (x=10% y=50%) a medium floating island with stylized white futuristic outpost with orange panels, satellite dish, orange wind flags, a few round vivid green trees. Another spectacular floating hill with sci-fi tower at far right. Tiny distant islands in center, small flock of birds, bright warm sunlight from upper left. Lower 20 percent of the picture is a very close lush bright chartreuse grassy ledge with little yellow & white daisy flowers and a few rocks, extending all across the bottom, horizon of grass at 80% height. Leave center left open with bright sky, clouds. Layered atmospheric perspective. High quality polished hand painted Japanese animation game splash background with clean crisp chunky shapes, delicious sunlit color, optimistic, vivid. No platforms in foreground. No border no logo.
@@ -61,6 +65,7 @@ The editable files keep each moving part under a named empty at its game pivot. 
 | --- | --- | --- |
 | [Ranger](art/Ranger.blend) | [ranger.glb](src/assets/ranger.glb) | Pulse Carbine and both first-person gloves |
 | [Gear](art/Gear.blend) | [gear.glb](src/assets/gear.glb) | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova |
+| [Prism](art/Prism.blend) | [prism.glb](src/assets/prism.glb) | Aurora Blaster and hinged jaw, Meteor Lobber and wheel, Dragonfruit and drum |
 | [Suit](art/Suit.blend) | [suit.glb](src/assets/suit.glb) | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack |
 | [Fleet](art/Fleet.blend) | [fleet.glb](src/assets/fleet.glb) | Riptide chassis, wheel and pod, plus the Manta |
 | [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor |
@@ -80,6 +85,14 @@ The game switches levels using camera distance and zoom. A 12% overlap prevents 
 ## Gear
 
 First-person gear, the Locker, pickups and other pilots use the same Blender designs. [prop.ts](src/prop.ts) draws the live ammo displays and [finish.ts](src/finish.ts) adds wear. The original game rigs still drive moving parts, charge effects and the energy blade. The gloves follow wrist animations and use the selected armor color.
+
+### Aurora Blaster, Meteor Lobber and Dragonfruit
+
+The [first-person recording](Prism-Showcase.mp4) shows three scripted runs on Skyfall Isles, Tidebreak Cove and Ember Canyon. The capture uses the game client, room messages from a local simulation and the game’s audio mix.
+
+The references are three sequences from Halo CE multiplayer in The Master Chief Collection. The [Plasma Rifle at 4:34](https://www.youtube.com/watch?v=ukT_vemMPLE&t=274s) rolls outward and opens during cooling. The [Fuel Rod Cannon at 5:36](https://www.youtube.com/watch?v=ukT_vemMPLE&t=336s) recoils in distinct beats, then releases a green glow. The [Flamethrower at 3:10](https://www.youtube.com/watch?v=ukT_vemMPLE&t=190s) has a continuous bright center with darker smoke after release. Models, sounds, shaders and animations are original to Hammy Havoc.
+
+[Prism](src/prism.ts) animates the jaw around its rear pivot and indexes the wheel and drum with each shot. The first-person wrist and support glove share a cooling curve with the world rig. [EnergyField](src/energyField.ts) draws the moving cores, trails, smoke and embers in two batches. Keep its three local emitter positions aligned with the Blender tips when editing the models.
 
 ### Flux Pistol
 

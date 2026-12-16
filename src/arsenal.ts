@@ -6,6 +6,7 @@ import { pulse } from './pulse'
 import { firefly } from './firefly'
 import { fluxPistol } from './fluxPistol'
 import { starbloom } from './starbloom'
+import { prismRig } from './prism'
 import { nova } from './nova'
 import type { Weapon } from './equipment'
 
@@ -378,6 +379,9 @@ const art = {
   bloom: [starbloom, 'Bloom'],
   flux: [fluxPistol, 'Flux'],
   sword: [nova, 'Nova'],
+  aurora: [(s: Prop) => prismRig(s, 'aurora'), 'Aurora'],
+  meteor: [(s: Prop) => prismRig(s, 'meteor'), 'Meteor'],
+  dragon: [(s: Prop) => prismRig(s, 'dragon'), 'Dragon'],
 } as const
 export function equipmentModel(kind: Weapon, hero = false) {
   const prop = new Prop(kind, hero)
@@ -390,14 +394,7 @@ export function equipmentModel(kind: Weapon, hero = false) {
   }
   const [rig, shell] = art[kind]
   rig(prop)
-  if (
-    kind !== 'flux' &&
-    kind !== 'bloom' &&
-    kind !== 'sword' &&
-    kind !== 'pistol' &&
-    kind !== 'rocket'
-  )
-    cradle(prop)
+  if (kind === 'pulse' || kind === 'sniper' || kind === 'shotgun') cradle(prop)
   return prop.build(shell)
 }
 

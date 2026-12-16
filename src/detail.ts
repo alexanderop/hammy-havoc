@@ -6,6 +6,7 @@ import { dispose } from './sculpt'
 import fleet from './assets/fleet.glb?url'
 import suit from './assets/suit.glb?url'
 import gear from './assets/gear.glb?url'
+import prism from './assets/prism.glb?url'
 import ranger from './assets/ranger.glb?url'
 import outposts from './assets/outposts.glb?url'
 
@@ -46,12 +47,17 @@ export const packs = {
       'Comet',
     ],
   },
+  prism: {
+    url: prism,
+    distance: 12,
+    parts: ['Aurora', 'AuroraJaw', 'Meteor', 'MeteorWheel', 'Dragon', 'DragonDrum'],
+  },
   ranger: { url: ranger, distance: 12, parts: ['Pulse'] },
   outposts: { url: outposts, distance: 26, parts: ['Supply', 'Cargo', 'Terminal', 'Turbine'] },
 } as const
 type Pack = (typeof packs)[keyof typeof packs]
 export type ModelName = Pack['parts'][number]
-export type GearPart = (typeof packs.gear.parts)[number] | 'Pulse'
+export type GearPart = (typeof packs)['gear' | 'prism' | 'ranger']['parts'][number]
 const lookup = new Map<ModelName, Pack>()
 for (const pack of Object.values(packs)) for (const name of pack.parts) lookup.set(name, pack)
 

@@ -71,6 +71,21 @@ describe('room messages', () => {
     })
   })
 
+  it('keeps the second trigger and hand state through a room update', () => {
+    const game = new Game(options)
+    const trigger = parseInput('{"dual":true,"altTap":true}', input())
+    const packet = parseInput('{"altFire":true}', trigger)
+    expect(packet).toMatchObject({ dual: true, altTap: true, altFire: true })
+    game.inputs[0] = packet
+    game.step(1 / 60)
+    const received = parseRoomMessage(updateFrame(game.state, game.shots), session)
+    expect(received).toMatchObject({
+      state: { players: [{ dual: true, offhand: { triggerDown: true } }, {}] },
+      shots: [{ kind: 'pistol', offhand: true }],
+    })
+    expect(received).toEqual({ state: game.state, shots: game.shots })
+  })
+
   it('accepts a join followed by updates for the assigned player', () => {
     expect(parseRoomMessage(joined)).toMatchObject(session)
     expect(parseRoomMessage(frame, session)).toMatchObject({
@@ -136,8 +151,8 @@ describe('room messages', () => {
       joined.replace(layout.identity.hash, 'outdated'),
       joined.replace('skyfall-isles', 'ember-canyon'),
       joined.replace('"mode":0', '"mode":1'),
-      joined.replace('"protocol":2', '"protocol":1'),
-      joined.replace('"version":1', '"version":2'),
+      joined.replace(`"protocol":${roomVersion}`, '"protocol":0'),
+      joined.replace(`"version":${layout.identity.version}`, '"version":0'),
     ]) {
       expect(parseRoomMessage(text)).toBeUndefined()
     }
@@ -173,6 +188,10 @@ describe('room messages', () => {
       { p: { ...pilot.p, y: null } },
       { ride: state.vehicles.length },
       { triggerDown: undefined },
+      { offhand: { ...pilot.offhand, reload: null } },
+      { twinCell: { ...pilot.twinCell, vent: 'ready' } },
+      { dual: true, ride: 0 },
+      { dual: true, slots: [{ ...primary, kind: 'rocket' }, secondary] },
     ]) {
       const players = [{ ...pilot, ...change }, other]
       const packet = JSON.stringify({ state: { ...dynamicState(state), players }, shots: [] })

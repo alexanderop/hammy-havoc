@@ -1,9 +1,9 @@
-import { clamp, pt, type State, type Point, type Input, type Block } from './arena.ts'
+import { clamp, pt, replaceMain, type State, type Point, type Input, type Block } from './arena.ts'
 import { basinHeight } from './basinLayout.ts'
 
 import { passport, valleySites, liftHeight, syncLift } from './valleySites.ts'
 import { basinRoads } from './basinRoads.ts'
-import { gear, equip } from './equipment.ts'
+import { gear } from './equipment.ts'
 import { newWave, tickWave } from './saucers.ts'
 import { wildlife, tickWildlife, tickTractor } from './wildlife.ts'
 
@@ -255,10 +255,7 @@ function attractions(s: State, v: Valley, blocks: Block[], inputs: Input[], dt: 
       card.color = prizes[Math.floor(v.clock * 11) % prizes.length]
       card.toast = 'Cosmic glow · 30 seconds'
     } else if (key === 'wreck') {
-      p.slots[p.slot] = equip('sniper')
-      p.reload = 0
-      p.swapTime = 0.28
-      p.zoom = false
+      replaceMain(p, 'sniper')
       card.toast = 'Comet recovered'
       v.wreck = v.clock + 25
     } else {

@@ -42,6 +42,10 @@ describe('motion tracker', () => {
     other.p.x = 36
     other.v.x = 3
     expect(contact(me, other)).toBeUndefined()
+    other.dual = true
+    other.offhand.cool = 0.1
+    expect(contact(me, other)).toBe('edge')
+    other.offhand.cool = 0
     other.sprint = true
     expect(contact(me, other)).toBe('edge')
     other.p.x = 37

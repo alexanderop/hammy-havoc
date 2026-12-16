@@ -1,22 +1,13 @@
 import * as T from 'three'
 import { diveRadius, sweepRadius } from './crownwing'
 import { paint, texture } from './surface'
-import { bloom, gear, type Weapon } from './equipment'
+import { bloom, gear, heatsUp, type Heated } from './equipment'
+import { emitters, EnergyField } from './energyField'
 import { sound, tone } from './audio'
 import { spatialMix } from './soundscape'
-import type { Shot, Point } from './arena'
+import { handCell, type Shot, type Point, type Orb, type Pilot } from './arena'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
-const tip: Record<Weapon, number> = {
-  rocket: 1.76,
-  flux: 0.74,
-  bloom: 1.25,
-  pulse: 1.42,
-  pistol: 0.72,
-  shotgun: 1.47,
-  sniper: 2.04,
-  sword: 0,
-}
 function flare(star: boolean) {
   const c = paint(256)
   c.translate(128, 128)
@@ -75,6 +66,11 @@ export class Effects {
     expand: number
   }[] = []
   private queue: Shot[] = []
+  private field: EnergyField
+  private venting: (Heated | undefined)[] = []
+  private spool = [0, 0]
+  private dual = false
+  private rebounds = new Set<number>()
   private next = 0
   private tmp = new T.Color()
   constructor(
@@ -82,6 +78,7 @@ export class Effects {
     private id: number,
     private inWater: (x: number, z: number) => boolean,
   ) {
+    this.field = new EnergyField(scene)
     this.sparks.frustumCulled = false
     this.sparks.count = 0
     this.sparks.setColorAt(0, this.tmp)
@@ -147,9 +144,56 @@ export class Effects {
   push(s: Shot) {
     this.queue.push(s)
   }
+  projectiles(
+    orbs: Orb[],
+    pilots: Pilot[],
+    camera: T.PerspectiveCamera,
+    hand: T.Group,
+    yaw: number,
+    dt: number,
+    left: T.Group,
+  ) {
+    const me = pilots[this.id]
+    this.dual = me.dual
+    for (const i of [0, 1]) {
+      const offhand = i === 1
+      const active = me.slots[offhand ? 1 - me.slot : me.slot].kind
+      if ((offhand && !me.dual) || me.dead || me.ride >= 0 || !heatsUp(active)) {
+        this.venting[i] = undefined
+        continue
+      }
+      const cell = handCell(me, active, offhand)
+      this.spool[i] = cell.charge
+      const pan = offhand ? -0.46 : me.dual ? 0.46 : 0.18
+      const ventHand = offhand ? left : hand
+      if (cell.vent && this.venting[i] !== active) {
+        sound('vent', 0.39, pan, active === 'aurora' ? 1.15 : active === 'meteor' ? 0.76 : 0.93)
+        if (ventHand.visible) {
+          const port = ventHand.localToWorld(emitters[active].clone().multiplyScalar(0.47))
+          this.field.puff(port, 0xcbeafa, 0.18, 0.37)
+        }
+      } else if (this.venting[i] === active && !cell.vent) {
+        sound('latch', 0.24, pan)
+        tone(420, 0.11, 790, 0.03)
+      }
+      this.venting[i] = cell.vent ? active : undefined
+    }
+    for (const id of this.rebounds) if (!orbs.some((o) => o.id === id)) this.rebounds.delete(id)
+    for (const o of orbs) {
+      if (o.kind !== 'meteor' || o.attached !== -2 || this.rebounds.has(o.id)) continue
+      this.rebounds.add(o.id)
+      const mix = spatialMix(o.p.x - camera.position.x, o.p.z - camera.position.z, yaw, false)
+      sound('rebound', o.owner === this.id ? 0.4 : mix.volume, mix.pan)
+      this.flash(this.ring, vec(o.p), gear.meteor.color, 0.18, 0.16, 0.91, 4).quaternion.copy(
+        camera.quaternion,
+      )
+    }
+    this.field.update(orbs, me, camera, hand, dt, pilots)
+  }
   private emit(s: Shot, camera: T.PerspectiveCamera, hand: T.Group, yaw: number) {
     const local = s.id === this.id,
       incoming = s.hit === this.id
+    const detonation = s.kind === 'meteor' && s.extra && s.hit < 0
     const burst = s.kind === 'pop' || s.kind === 'jelly',
       slash = s.kind === 'melee' || s.kind === 'sword'
     const from = vec(s.start),
@@ -173,18 +217,33 @@ export class Effects {
     const mix = spatialMix(from.x - camera.position.x, from.z - camera.position.z, yaw, incoming)
     if (!s.extra) {
       const close = local && !burst
-      const volume = close ? 0.6 : burst ? Math.min(0.86, mix.volume * 2.7) : mix.volume
+      const pan = s.offhand ? -0.47 : this.dual ? 0.47 : 0
+      const volume = close
+        ? this.dual
+          ? 0.49
+          : 0.6
+        : burst
+          ? Math.min(0.86, mix.volume * 2.7)
+          : mix.volume
+      const flame = s.kind === 'dragon'
       sound(
         s.charged ? 'discharge' : (s.mount ?? s.kind),
-        volume,
-        close ? 0 : mix.pan,
-        close ? 1 : 0.92,
+        flame ? volume * 0.65 : s.kind === 'aurora' ? volume * 0.76 : volume,
+        close ? pan : mix.pan,
+        close
+          ? s.kind === 'aurora'
+            ? 0.93 + 0.21 * this.spool[s.offhand ? 1 : 0]
+            : s.offhand
+              ? 0.956
+              : 1
+          : 0.92,
       )
       if (s.mount === 'mech' && slash)
         sound('sword', volume * 0.88, close ? 0 : mix.pan, s.kind === 'sword' ? 0.7 : 0.86)
-      if (close && !slash) sound('latch', 0.105, -0.18, 1.3, 0.04)
-      if (!slash && volume > 0.13)
-        sound(s.mount ?? s.kind, volume * 0.11, close ? -0.48 : -mix.pan, 0.69, 0.095)
+      if (close && !slash && !flame) sound('latch', 0.105, pan || -0.18, 1.3, 0.04)
+      // Keep remote automatic volleys to one voice per pulse, even in a full room.
+      if (!slash && !flame && (close || s.kind !== 'aurora') && volume > 0.13)
+        sound(s.mount ?? s.kind, volume * 0.11, close ? -(pan || 0.48) : -mix.pan, 0.69, 0.095)
     }
     if (local && (s.hit >= 0 || s.chomp) && !incoming && (!s.extra || s.ko || s.crack)) {
       sound('hit', 0.38, 0, s.critical ? 1.42 : 1)
@@ -235,7 +294,26 @@ export class Effects {
       return
     }
     const blossom = s.kind === 'bloom' && s.crystals === bloom.threshold
-    if (s.kind === 'flux' && s.extra) {
+    if (detonation) {
+      sound('meteorBurst', Math.min(0.64, mix.volume * 2.1), mix.pan)
+      this.flash(this.plane, to, '#e3ffc7', 0.27, 4, 1, 1.6, this.star).quaternion.copy(
+        camera.quaternion,
+      )
+      this.flash(this.ring, to, color, 0.31, 0.65, 1, 5.2).rotation.x = -Math.PI / 2
+      this.field.puff(to, 0x9bd654, 3.6, 0.74)
+    } else if (s.extra && (s.kind === 'aurora' || s.kind === 'dragon' || s.kind === 'meteor')) {
+      if (!incoming && s.kind === 'aurora') {
+        this.flash(this.plane, to, '#a7ebff', 0.15, 0.84, 0.94, 1, this.star).quaternion.copy(
+          camera.quaternion,
+        )
+        this.field.puff(to, 0x72beff, 0.91, 0.27)
+      } else if (!incoming && s.kind === 'dragon' && s.hit < 0) {
+        this.field.puff(to, 0x403748, 1.19, 0.71)
+        this.flash(this.plane, to, '#ff9836', 0.17, 1.07, 0.93, 1, this.glow).quaternion.copy(
+          camera.quaternion,
+        )
+      }
+    } else if (s.kind === 'flux' && s.extra) {
       const size = s.charged ? 2.36 : 0.72
       this.flash(this.plane, to, color, 0.19, size, 0.92, 1.6, this.star).quaternion.copy(
         camera.quaternion,
@@ -259,18 +337,42 @@ export class Effects {
       }
     } else if (s.kind !== 'pop' && s.kind !== 'jelly' && s.kind !== 'melee' && s.kind !== 'sword') {
       const fp = local && hand.visible
-      if (fp) hand.localToWorld(from.set(0, s.kind === 'rocket' ? 0.276 : 0.086, -tip[s.kind]))
+      if (fp) hand.localToWorld(from.copy(emitters[s.kind]))
       const width = s.kind === 'sniper' ? 0.054 : s.kind === 'shotgun' ? 0.011 : 0.022
       if (!s.extra) {
-        const size = fp ? (s.kind === 'shotgun' ? 0.48 : s.kind === 'rocket' ? 0.425 : 0.31) : 1.24
+        const size = fp
+          ? s.kind === 'shotgun'
+            ? 0.48
+            : s.kind === 'rocket' || s.kind === 'meteor'
+              ? 0.425
+              : 0.31
+          : 1.24
         if (s.kind === 'rocket' && fp) {
           const wave = this.flash(this.ring, from, '#ffe7a4', 0.145, 0.081, 0.44, 2.1)
           wave.quaternion.copy(camera.quaternion)
         }
-        const flare = this.flash(this.plane, from, color, 0.098, size, 0.92, 0.6, this.star)
+        const flare = this.flash(
+          this.plane,
+          from,
+          color,
+          0.098,
+          size,
+          0.92,
+          0.6,
+          s.kind === 'dragon' ? this.glow : this.star,
+        )
         flare.quaternion.copy(camera.quaternion)
         flare.rotateZ(Math.random() * 6)
-        const core = this.flash(this.plane, from, '#fffada', 0.065, size * 0.54, 1, 0.6, this.glow)
+        const core = this.flash(
+          this.plane,
+          from,
+          s.kind === 'meteor' || s.kind === 'aurora' ? '#ccffff' : '#fffada',
+          0.065,
+          size * 0.54,
+          1,
+          0.6,
+          this.glow,
+        )
         core.quaternion.copy(camera.quaternion)
         if (fp) {
           this.light.position
@@ -280,7 +382,7 @@ export class Effects {
           this.light.intensity = 0.145
         }
       }
-      if (s.kind === 'rocket' || s.kind === 'bloom' || s.kind === 'flux') return
+      if (s.kind === 'rocket' || s.kind === 'bloom' || s.kind === 'flux' || heatsUp(s.kind)) return
       const length = from.distanceTo(to)
       if (length > 0.1) {
         const mid = from.clone().lerp(to, 0.5)
@@ -322,17 +424,19 @@ export class Effects {
       }
     }
     if (incoming) return
-    const power = blossom
-      ? 3.8
-      : burst && !s.extra
-        ? 5
-        : s.ko
-          ? 2.15
-          : s.crack
-            ? 1.8
-            : s.hit >= 0
-              ? 1.1
-              : 0.65
+    const power = detonation
+      ? 4.1
+      : blossom
+        ? 3.8
+        : burst && !s.extra
+          ? 5
+          : s.ko
+            ? 2.15
+            : s.crack
+              ? 1.8
+              : s.hit >= 0
+                ? 1.1
+                : 0.65
     const wet = to.y < 0.03 && this.inWater(to.x, to.z)
     const tint =
       s.kind === 'bloom' || s.kind === 'flux'
@@ -347,7 +451,7 @@ export class Effects {
                 ? '#62f4ff'
                 : color
     to.lerp(from, Math.min(0.25, 0.12 / Math.max(0.01, from.distanceTo(to))))
-    if (blossom || !s.extra || s.crack || s.ko) {
+    if (detonation || blossom || !s.extra || s.crack || s.ko) {
       if (local && !burst && !slash && s.hit < 0)
         sound(wet ? 'splash' : 'impact', wet ? 0.25 : 0.14, mix.pan, 0.88, 0.045)
       if (wet) this.ripple(to)
@@ -358,7 +462,8 @@ export class Effects {
         wave.quaternion.copy(camera.quaternion)
       }
     }
-    const count = !blossom && s.extra && !s.crack && !s.ko ? 2 : Math.ceil(10 * power)
+    const count =
+      !detonation && !blossom && s.extra && !s.crack && !s.ko ? 2 : Math.ceil(10 * power)
     for (let i = 0; i < count && this.particles.length < limit; i++) {
       const v = new T.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 5 + power)
       if (to.y < 0.3) v.y = Math.abs(v.y)
@@ -377,7 +482,7 @@ export class Effects {
       })
     }
   }
-  update(dt: number, camera: T.PerspectiveCamera, hand: T.Group, yaw: number) {
+  update(dt: number, camera: T.PerspectiveCamera, hand: T.Group, yaw: number, left: T.Group) {
     this.light.intensity *= Math.exp(-dt * 38)
     for (const f of this.pool) {
       if (!f.mesh.visible) continue
@@ -394,7 +499,7 @@ export class Effects {
       p.p.addScaledVector(p.v, dt)
     }
     this.particles = this.particles.filter((p) => p.age < p.life && p.p.y > -0.08)
-    for (const s of this.queue) this.emit(s, camera, hand, yaw)
+    for (const s of this.queue) this.emit(s, camera, s.offhand ? left : hand, yaw)
     this.queue.length = 0
     this.sparks.count = this.particles.length
     this.particles.forEach((p, i) => {

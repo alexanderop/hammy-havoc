@@ -1,7 +1,13 @@
-import { square, squareKit } from '../square.ts'
+import { square, squareKit, supplies } from '../square.ts'
 import { type ArenaDefinition } from '../definition.ts'
+const stock = supplies('aurora', 7, 7)
 export const neon: ArenaDefinition = {
   ...square,
+  version: 3,
+  pickups(pad, radius) {
+    stock(pad, radius)
+    for (const sign of [-1, 1]) pad('pulse', 4 * sign, -4 * sign)
+  },
   id: 'neon-heights',
   name: 'Neon Heights',
   theme: 2,

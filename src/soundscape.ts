@@ -16,6 +16,12 @@ const profiles = {
   bloom: [385, 1830, 0.054, 0.21, 0.14],
   blossom: [84, 1050, 0.28, 0.91, 0.68],
   flux: [285, 1330, 0.07, 0.31, 0.17],
+  aurora: [244, 896, 0.115, 0.28, 0.085],
+  meteor: [72, 383, 0.255, 0.58, 0.38],
+  rebound: [341, 1240, 0.083, 0.26, 0.16],
+  meteorBurst: [48, 710, 0.31, 1.08, 0.86],
+  dragon: [84, 0, 0.165, 0.24, 1],
+  vent: [124, 545, 0.27, 0.91, 0.64],
   discharge: [99, 625, 0.19, 0.58, 0.39],
   sword: [198, 764, 0.16, 0.43, 0.22],
   shield: [294, 2190, 0.078, 0.38, 0.68],
@@ -64,9 +70,26 @@ export function renderCue(cue: Cue, rate: number) {
     const gritTail = (low * 3 + mid * 0.28) * Math.exp((-t * 4.9) / duration)
     const shards = glass ? Math.sin(rad * ring * t * 1.41 + 4 * mid) * Math.cos(311 * t) * 0.35 : 0
     const snap = Math.exp((-t * 2.7) / decay)
-    const value =
+    let value =
       (body * 0.52 + whine * (sweep ? 0.32 : 0.17) + air * grit * 1.4) * snap +
       (gritTail * grit + shards * Math.exp((-t * 6) / duration)) * (sweep ? 1 : 0.47)
+    if (cue === 'aurora' || cue === 'meteor' || cue === 'rebound') {
+      // The blue pulse chirps down, while the much heavier pod rings upward.
+      const pitch =
+        cue === 'meteor' ? 0.4 * t + 0.87 * t * t : 0.48 * t + 0.02 * (1 - Math.exp(-74 * t))
+      const cavity = Math.sin(rad * pitch * ring + 1.5 * body)
+      value += 0.42 * cavity * Math.exp((-t * 1.8) / decay)
+    } else if (cue === 'meteorBurst') {
+      value += (low * 2.8 + mid * 0.22) * Math.exp(-t * 4.7) + whine * Math.exp(-t * 15) * 0.16
+    } else if (cue === 'dragon') {
+      // Successive plumes overlap. Give them a soft attack so they blend into one roar.
+      const breath = Math.min(1, t / 0.031) * Math.exp(-t * 9)
+      value = (low * 3.9 + mid * 0.37 + body * 0.14) * breath
+    } else if (cue === 'vent') {
+      const pressure = Math.exp(-t * 4.3)
+      const valve = Math.sin(rad * ring * (0.32 * t + 0.073 * (1 - Math.exp(-12 * t))))
+      value = ((noise - low) * 0.56 + valve * 0.16 + mid * 0.38) * pressure
+    }
     out[i] = Math.tanh(1.68 * value) * attack * Math.min(1, (out.length - i) / (rate * 0.012))
     previous = noise
   }

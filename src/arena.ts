@@ -13,7 +13,18 @@ import { arenaRadius, defaultPlayers } from './roster.ts'
 import { arenaDefinition } from './maps/registry.ts'
 import { edgeStarts } from './maps/definition.ts'
 import { lookCount } from './catalog.ts'
-import { commands, coolFlux, equip, type Weapon, type Bomb, type Slot } from './equipment.ts'
+import {
+  canPair,
+  commands,
+  coolFlux,
+  equip,
+  heatsUp,
+  readyHand,
+  type Weapon,
+  type Bomb,
+  type Slot,
+  type Heated,
+} from './equipment.ts'
 export type Point = { x: number; y: number; z: number }
 export type Block = {
   launch?: Point
@@ -74,6 +85,7 @@ export const input = () => ({
   descend: false,
   dash: false,
   fire: false,
+  altFire: false,
   first: false,
   zoom: false,
   ...commands(),
@@ -83,7 +95,8 @@ export type Pad = { kind: Weapon | 'refill'; p: Point; wait: number }
 export type Orb = {
   id: number
   owner: number
-  kind: Bomb | 'rocket' | 'bloom' | 'flux'
+  kind: Bomb | 'rocket' | 'bloom' | 'flux' | Heated
+  offhand?: boolean
   charged?: boolean
   seek?: number
   p: Point
@@ -94,6 +107,7 @@ export type Orb = {
 }
 export type Shot = {
   kind: Weapon | Bomb | 'melee'
+  offhand?: boolean
   charged?: boolean
   crystals?: number
   clash?: boolean
@@ -218,9 +232,13 @@ export function pilot(
     dead: 0,
     immune: 1.5,
     flux: coolFlux(),
-    cool: 0,
-    triggerDown: false,
-    bufferedFire: 0,
+    aurora: coolFlux(),
+    meteor: coolFlux(),
+    dragon: coolFlux(),
+    twinCell: coolFlux(),
+    ...readyHand(),
+    dual: false,
+    offhand: readyHand(),
     dash: 0,
     dance: 0,
     dashHeld: false,
@@ -235,7 +253,6 @@ export function pilot(
     zoom: false,
     slots,
     slot: 0,
-    reload: 0,
     swapTime: 0,
     meleeTime: 0,
     throwTime: 0,
@@ -243,6 +260,34 @@ export function pilot(
   }
 }
 export type Pilot = ReturnType<typeof pilot>
+
+// Keep the main copy in the usual per-kind field. When the slots match, the
+// spare cell belongs to the second copy even while it is stowed.
+export function handCell(p: Pilot, kind: 'flux' | Heated, left: boolean) {
+  return left && p.slots[0].kind === kind && p.slots[1].kind === kind ? p.twinCell : p[kind]
+}
+
+export function stowOffhand(p: Pilot) {
+  p.dual = false
+  // Keep the remaining cooldown even if a player toggles back immediately.
+  p.offhand.reload = p.offhand.bufferedFire = 0
+  if (p.slots[1 - p.slot].kind === 'flux') handCell(p, 'flux', true).charge = 0
+}
+
+export function replaceMain(p: Pilot, kind: Weapon) {
+  const old = p.slots[p.slot].kind
+  const other = p.slots[1 - p.slot].kind
+  if (old === other && old !== kind && (old === 'flux' || old === 'aurora')) {
+    p[old] = p.twinCell
+    p.twinCell = coolFlux()
+  }
+  if (kind === 'flux' || heatsUp(kind)) p[kind] = coolFlux()
+  p.slots[p.slot] = equip(kind)
+  if (!canPair(kind, other)) stowOffhand(p)
+  p.swapTime = 0.28
+  p.reload = 0
+  p.zoom = false
+}
 export const rushing = (p: Pilot) => p.dash > 1.91
 export function standingRanger(p: Pilot) {
   return p.ride < 0

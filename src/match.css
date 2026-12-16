@@ -875,6 +875,12 @@
 .shotgun .sight {
   width: clamp(82px, 14vh, 165px);
 }
+.dragon .sight {
+  width: clamp(72px, 11.5vh, 128px);
+}
+.meteor .sight {
+  width: clamp(62px, 10vh, 106px);
+}
 .sniper .sight,
 .pistol .sight {
   width: clamp(42px, 6.6vh, 74px);
@@ -1257,5 +1263,25 @@
   }
   .visor .kit {
     width: 41%;
+  }
+}
+.visor .pair-hint {
+  float: left;
+  color: #a7faff;
+}
+.visor .pickup.restock {
+  margin-top: max(42px, 48rem);
+}
+.action.blast span {
+  font: 700 16px var(--bold);
+}
+.action.off-blast {
+  left: 6%;
+  right: auto;
+  bottom: calc(24% + 132px);
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .action.off-blast {
+    bottom: calc(24% + 115px);
   }
 }

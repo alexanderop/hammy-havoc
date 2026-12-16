@@ -315,13 +315,13 @@ test('the cove opens in first person and remembers a camera change', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('the Locker rotates all eight gear designs and returns to the pilot', async ({ page }) => {
+test('the Locker rotates all eleven gear designs and returns to the pilot', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
     if (msg.type() === 'error' || msg.text().includes('Using procedural')) errors.push(msg.text())
   })
-  const models = ['suit', 'gear', 'ranger'].map((name) =>
+  const models = ['suit', 'gear', 'ranger', 'prism'].map((name) =>
     page.waitForResponse(
       (response) => response.url().includes('/' + name + '-') && response.url().endsWith('.glb'),
     ),
@@ -338,6 +338,9 @@ test('the Locker rotates all eight gear designs and returns to the pilot', async
     'Starbloom',
     'Flux Pistol',
     'Nova Sword',
+    'Aurora Blaster',
+    'Meteor Lobber',
+    'Dragonfruit',
   ]) {
     await expect(page.getByText(name, { exact: true })).toBeVisible()
     await page.getByLabel(name + ' • Drag or use arrow keys to rotate').press('ArrowLeft')
@@ -346,7 +349,7 @@ test('the Locker rotates all eight gear designs and returns to the pilot', async
   await expect(page.getByText('Pulse Carbine', { exact: true })).toBeVisible()
   for (const response of await Promise.all(models)) expect(response.ok()).toBe(true)
   await button(page, 'Previous gear').click()
-  await expect(page.getByText('Nova Sword', { exact: true })).toBeVisible()
+  await expect(page.getByText('Dragonfruit', { exact: true })).toBeVisible()
   await button(page, 'Idle').click()
   await expect(page.getByLabel(/Reef Ranger · Reef · Classic • Drag/)).toBeVisible()
   expect(errors).toEqual([])

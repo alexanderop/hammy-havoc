@@ -34,7 +34,9 @@ export const goals = [
 export const tutorial = [
   ['W A S D', 'Move'],
   ['Mouse', 'Look & aim'],
-  ['Left click', 'Fire • hold for rapid fire'],
+  ['Left click / F', 'Fire • hold for rapid fire'],
+  ['X', 'Dual wield • press again to stow'],
+  ['Right click / T', 'Fire second weapon while paired'],
   ['Space', 'Tap to hop • hold for a jet burst'],
   ['Shift', 'Tap to dash • hold forward to sprint'],
   ['Right click / Z', 'Zoom • hold / toggle'],

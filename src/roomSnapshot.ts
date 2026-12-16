@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { weapons } from './equipment.ts'
+import { canPair, weapons } from './equipment.ts'
 import { rides, seats, type Ride } from './vehicles.ts'
 import { maxPlayers, minPlayers } from './roster.ts'
 import { integer, skinIndex } from './validation.ts'
@@ -21,6 +21,8 @@ const swing = v.object({
   clash: v.exactOptional(bool),
 })
 
+const cell = v.object({ charge: number, heat: number, vent: number })
+const hand = { cool: number, reload: number, triggerDown: bool, bufferedFire: number }
 const player = v.object({
   id: playerId,
   skin: skinIndex,
@@ -45,10 +47,14 @@ const player = v.object({
   score: number,
   dead: number,
   immune: number,
-  flux: v.object({ charge: number, heat: number, vent: number }),
-  cool: number,
-  triggerDown: bool,
-  bufferedFire: number,
+  twinCell: cell,
+  flux: cell,
+  aurora: cell,
+  meteor: cell,
+  dragon: cell,
+  ...hand,
+  dual: bool,
+  offhand: v.object(hand),
   dash: number,
   dance: v.optional(v.pipe(number, v.minValue(0)), 0),
   dashHeld: bool,
@@ -63,7 +69,6 @@ const player = v.object({
   zoom: bool,
   slots: v.strictTuple([slot, slot]),
   slot: integer(0, 1),
-  reload: number,
   swapTime: number,
   meleeTime: number,
   nova: v.optional(swing, () => undefined),
@@ -123,8 +128,9 @@ const vehicle = v.pipe(
 const orb = v.object({
   id: number,
   owner: playerId,
-  kind: v.picklist(['pop', 'jelly', 'rocket', 'bloom', 'flux']),
+  kind: v.picklist(['pop', 'jelly', 'rocket', 'bloom', 'flux', 'aurora', 'meteor', 'dragon']),
   charged: v.exactOptional(bool),
+  offhand: v.exactOptional(bool),
   seek: v.exactOptional(number),
   p: point,
   v: point,
@@ -141,7 +147,7 @@ export const shot = v.object({
   hit: number,
   ko: bool,
   ...v.entriesFromList(
-    ['charged', 'clash', 'crack', 'critical', 'extra', 'chomp'],
+    ['offhand', 'charged', 'clash', 'crack', 'critical', 'extra', 'chomp'],
     v.exactOptional(bool),
   ),
   crystals: v.exactOptional(number),
@@ -243,6 +249,7 @@ export const snapshot = v.pipe(
       state.players.every(
         (pilot, index) =>
           pilot.id === index &&
+          (!pilot.dual || (pilot.ride < 0 && canPair(pilot.slots[0].kind, pilot.slots[1].kind))) &&
           pilot.ride < state.vehicles.length &&
           (pilot.nova?.opponent === undefined || pilot.nova.opponent < count) &&
           pilot.team === (state.ctf ? index % 2 : -1),

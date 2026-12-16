@@ -1,4 +1,4 @@
-import { fluxBolt, ventLift } from './fluxPistol'
+import { fluxBolt } from './fluxPistol'
 import { CrystalField } from './starbloom'
 import { details } from './valleyDetails'
 import { skyEvents } from './skyEvents'
@@ -17,11 +17,9 @@ import type { RidgeGate } from './basinLayout'
 import { wingAngle } from './kestrelView'
 import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { crew, rides, openSeat, seatNames, boardingRange } from './vehicles'
-import { charging, healthPercent, shieldPercent } from './vitals'
+import { healthPercent, shieldPercent } from './vitals'
 import { compileArena } from './maps/compiler'
 import { novaMotion } from './novaMotion'
-import { bashMotion, pipMotion, pipSeat } from './gearMotion'
-import { fireflyMotion, sealAt } from './fireflyMotion'
 import { rangerFit } from './rangerFit'
 import { danceCamera } from './dance'
 import { footfall } from './footfall'
@@ -30,8 +28,10 @@ import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
 import { hamster, distantPilot } from './hamster'
-import { armory, padModel, paws, orbModel } from './models'
-import { gear, weapons, type Weapon } from './equipment'
+import { padModel, orbModel } from './models'
+import { FirstPersonRig } from './firstPerson'
+import { pairedFlight } from './energyField'
+import { gear, type Weapon } from './equipment'
 import { world } from './world'
 import {
   camera,
@@ -49,90 +49,6 @@ import { sound, tone } from './audio'
 import { Effects } from './effects'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
-// Framing and support-hand contact are authored independently for each rig.
-interface Pose {
-  x: number
-  y: number
-  z: number
-  tilt: number
-  turn: number
-  roll: number
-  palm: [number, number, number]
-}
-const poses: Record<Weapon, Pose> = {
-  rocket: {
-    x: 0.246,
-    y: -0.131,
-    z: -0.538,
-    tilt: 0.042,
-    turn: 0.231,
-    roll: 0.022,
-    palm: [-0.249, -0.266, -0.71],
-  },
-  flux: {
-    x: 0.132,
-    y: -0.113,
-    z: -0.385,
-    tilt: 0.055,
-    turn: 0.242,
-    roll: 0.08,
-    palm: [-0.108, -0.21, 0.013],
-  },
-  bloom: {
-    x: 0.181,
-    y: -0.128,
-    z: -0.49,
-    tilt: -0.072,
-    turn: 0.22,
-    roll: 0.052,
-    palm: [-0.135, -0.174, -0.433],
-  },
-  pulse: {
-    x: 0.168,
-    y: -0.142,
-    z: -0.411,
-    tilt: 0.097,
-    turn: 0.217,
-    roll: 0.066,
-    palm: [-0.165, -0.18, -0.56],
-  },
-  pistol: {
-    x: 0.108,
-    y: -0.1,
-    z: -0.357,
-    tilt: 0.087,
-    turn: 0.217,
-    roll: 0.093,
-    palm: [-0.101, -0.241, 0.047],
-  },
-  shotgun: {
-    x: 0.178,
-    y: -0.149,
-    z: -0.417,
-    tilt: 0.092,
-    turn: 0.232,
-    roll: 0.119,
-    palm: [-0.19, -0.168, -0.574],
-  },
-  sniper: {
-    x: 0.165,
-    y: -0.163,
-    z: -0.411,
-    tilt: 0.1,
-    turn: 0.205,
-    roll: 0.042,
-    palm: [-0.133, -0.173, -0.515],
-  },
-  sword: {
-    x: 0.237,
-    y: -0.126,
-    z: -0.38,
-    tilt: -1.19,
-    turn: 0.095,
-    roll: -0.155,
-    palm: [0, 0, 0],
-  },
-}
 export class View {
   scene = new T.Scene()
   zoom = new Zoom()
@@ -171,21 +87,17 @@ export class View {
   private diveLook = 0
   private dash = 0
   private jet = false
-  private timeSinceShot = 1
-  private lastShot?: Shot['kind']
-  private roll = 0
+  private right: FirstPersonRig
+  private left: FirstPersonRig
+  private pairTravel = 0
   private lastPitch = 0
   private pitchLag = 0
-  private previousReload = 0
   private readonly expansive: boolean
   private readonly crowded: boolean
   private readonly sceneryCount: number
   private readonly deck = new DeckMotion()
   private readonly coastal: boolean
   private readonly inWater: (x: number, z: number) => boolean
-  recoil = 0
-  hands = armory(true)
-  private gloves: ReturnType<typeof paws>
   private destroyed = false
   fleet: ReturnType<typeof vehicleModel>[] = []
   private distant: T.Group[] = []
@@ -195,9 +107,7 @@ export class View {
   padLabels: { name: string; x: number; y: number; color: string }[] = []
   private previousMelee = 0
   private lastNovaAge = Infinity
-  private fluxStage = 0
   private lastGear?: Weapon
-  private bashHit = false
   constructor(
     public canvas: HTMLCanvasElement,
     config: Options,
@@ -230,22 +140,13 @@ export class View {
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens, this.crystals.mesh)
     const paint = armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1)
-    this.gloves = paws(paint)
-    this.hands.group.add(this.gloves.group)
+    this.right = new FirstPersonRig(paint, false)
+    this.left = new FirstPersonRig(paint, true)
+    this.lens.add(this.right.group, this.left.group)
     prepareRanger(() => {
       if (this.destroyed) return
-      this.hands.refreshPulse()
-      this.hands.group.remove(this.gloves.group)
-      dispose(this.gloves.group)
-      this.gloves = paws(paint)
-      this.hands.group.add(this.gloves.group)
-    })
-    this.lens.add(this.hands.group)
-    // Bake the detailed models before play. First swaps and pickups used to
-    // build their geometry and vertex occlusion inside the frame callback.
-    for (const kind of weapons) this.hands.prepare(kind)
-    this.hands.group.traverse((child) => {
-      if (child instanceof T.Mesh) child.castShadow = false
+      this.right.refresh()
+      this.left.refresh()
     })
     this.resize()
     window.addEventListener('resize', this.resize)
@@ -268,22 +169,9 @@ export class View {
   }
   shot(shot: Shot) {
     this.effects.push(shot)
-    if (shot.id !== this.id || shot.extra || shot.kind === 'pop' || shot.kind === 'jelly') return
-    this.bashHit = shot.kind === 'melee' && (shot.hit >= 0 || !!shot.chomp)
-    this.lastShot = shot.kind
-    this.timeSinceShot = 0
-    this.roll = (Math.random() - 0.5) * 0.064
-    this.recoil = {
-      rocket: 1.75,
-      sniper: 1.55,
-      shotgun: 1.35,
-      pistol: 0.89,
-      flux: shot.charged ? 1.26 : 0.48,
-      bloom: 0.28,
-      pulse: 0.56,
-      sword: 0,
-      melee: 0,
-    }[shot.kind]
+    if (shot.id !== this.id) return
+    if (shot.offhand) this.left.shot(shot)
+    else this.right.shot(shot)
   }
   draw(state: State, view: Input, dt: number, time: number, shieldImpact: number) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
@@ -298,7 +186,7 @@ export class View {
       me.dance && !ride && !me.dead
         ? danceCamera(me, view.yaw, this.blocks, this.lens.aspect)
         : undefined
-    const disabled = !!(dance || ride || me.dead || state.winner >= 0)
+    const disabled = !!(dance || ride || me.dead || me.dual || state.winner >= 0)
     this.zoom.advance(active, me.zoom, dt, disabled)
     const zoom = this.zoom.amount
     if (this.zoom.aiming !== wasAiming && !disabled && sight.pitch) {
@@ -362,7 +250,6 @@ export class View {
     const phase = deck?.phase ?? movement?.phase ?? 0
     const slide = deck?.slide ?? 0
     const lean = deck?.lean ?? 0
-    const lift = deck?.lift ?? 0
     this.lens.position.copy(vec(eye))
     this.lens.position.y += (deck?.offset ?? -impact * 0.115) * (1 - zoom)
     const boost = mech
@@ -382,11 +269,8 @@ export class View {
       (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : Math.min(1, dt * 10))
     this.lens.updateProjectionMatrix()
     // Place the main kick in the hand rig. Keep the camera close to the aim ray.
-    const age = this.timeSinceShot,
-      strength = this.recoil
-    const recoil = strength * Math.exp(-age * 17) * Math.cos(age * 24)
-    const settle = strength * Math.sin(age * 31) * Math.exp(-age * 12)
-    this.timeSinceShot += dt
+    const recoil = me.dual ? (this.right.kick + this.left.kick) * 0.78 : this.right.kick
+    const bank = this.right.bank + (me.dual ? this.left.bank : 0)
     this.pitchLag = T.MathUtils.clamp(
       (this.pitchLag + view.pitch - this.lastPitch) * Math.exp(-dt * 13),
       -0.07,
@@ -401,17 +285,13 @@ export class View {
         ? -ride.steer * mech.wings * 0.056
         : airframe
           ? -airframe.bank * 0.061
-          : (1 - zoom) *
-            (-0.024 * sway + recoil * this.roll * 0.23 - lean * (0.012 + slide * 0.01)),
+          : (1 - zoom) * (-0.024 * sway + bank * 0.23 - lean * (0.012 + slide * 0.01)),
     )
 
     if (dance) {
       this.lens.position.copy(vec(dance.eye))
       this.lens.lookAt(vec(dance.focus))
     }
-    const fp = this.hands.group
-    const punch = bashMotion(active, me.meleeTime)
-    const cut = nova?.cut ?? 0
     if (!ride && !me.dead && nova) {
       if (this.lastGear !== 'sword' && me.slots[me.slot].ammo) {
         tone(215, 0.22, 945, 0.047, 'triangle')
@@ -419,26 +299,10 @@ export class View {
       }
       if (me.nova && me.nova.age < this.lastNovaAge) sound('boost', 0.32, 0.25, 1.33)
     }
-    const stage = active === 'flux' && !ride && !me.dead ? Math.floor(me.flux.charge * 6) : 0
-    if (stage > this.fluxStage) {
-      tone(220 + stage * 80, 0.16, 360 + stage * 80, 0.034, 'triangle')
-      if (stage === 6) sound('shield', 0.28, 0.14, 1.53)
-    }
-    this.fluxStage = stage
     this.lastGear = active
     this.lastNovaAge = me.nova?.age ?? Infinity
-    const sprint = deck?.sprint ?? 0
     if (me.meleeTime > this.previousMelee && !ride && !me.dead) sound('boost', 0.17, 0.22, 1.58)
     this.previousMelee = me.meleeTime
-    fp.visible = !dance && !ride && me.first && (sight.open || zoom < 1) && !me.dead
-    if (fp.visible) {
-      const restore = charging(me)
-      this.gloves.shield(
-        restore ? 0.69 : shieldImpact,
-        !me.shield && !restore,
-        restore ? shieldPercent(me) / 100 : -1,
-      )
-    }
     if (!me.dead && !ride) {
       if (me.dash > this.dash || (me.jet && !this.jet)) sound('boost', 0.32)
       if (deck) {
@@ -461,265 +325,29 @@ export class View {
             0.93 + Math.random() * 0.1,
           )
       }
-      if (me.reload > this.previousReload) sound('latch', 0.32, -0.32, 0.68)
-      const duration = gear[active].reload
-      const snap =
-        duration * (active === 'rocket' ? 1 - sealAt : active === 'pistol' ? 1 - pipSeat : 0.31)
-      if (
-        active === 'pistol' &&
-        me.reload &&
-        this.previousReload > duration * 0.23 &&
-        me.reload <= duration * 0.23 &&
-        !me.slots[me.slot].ammo
-      )
-        sound('latch', 0.32, 0.18, 1.36)
-      if (
-        active === 'bloom' &&
-        me.reload &&
-        this.previousReload > duration * 0.56 &&
-        me.reload <= duration * 0.56
-      ) {
-        tone(410, 0.31, 1080, 0.046)
-        sound('bloom', 0.28, 0.14, 1.43, 0.19)
-      }
-      if (active === 'rocket' && me.reload) {
-        if (this.previousReload > duration * 0.73 && me.reload <= duration * 0.73)
-          sound('latch', 0.42, -0.47, 0.54)
-        if (this.previousReload > snap && me.reload <= snap) {
-          sound('impact', 0.19, -0.12, 1.52)
-          tone(320, 0.18, 720, 0.024)
-        }
-      }
-      if (this.previousReload > snap && me.reload <= snap && me.reload)
-        sound('latch', 0.45, -0.26, 0.83)
     }
-    this.previousReload = me.reload
     this.jet = me.jet
     this.dash = me.dash
-    fp.scale.setScalar(0.24)
-    const reload = me.reload ? 1 - me.reload / gear[active].reload : 0
-    const shotAge = this.lastShot === active ? age : Infinity
-    const launcher = active === 'rocket' ? fireflyMotion(reload, shotAge) : undefined
-    const ammo = me.slots[me.slot].ammo
-    const pip =
-      active === 'pistol' ? pipMotion(reload, shotAge, ammo === 0, me.swapTime) : undefined
-    const cant = launcher || pip ? 0 : Math.sin(Math.PI * reload) ** 0.72
-    const lower =
-      0.048 * cant +
-      (launcher || pip ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
-      (pip ? pip.draw * 0.178 : me.swapTime * 0.56)
-    this.hands.show(
-      active,
-      ammo,
+    this.pairTravel = T.MathUtils.clamp(this.pairTravel + dt * (me.dual ? 4.8 : -6.4), 0, 1)
+    const pair = this.pairTravel ** 2 * (3 - 2 * this.pairTravel)
+    const frame = {
+      me,
       time,
-      (nova?.flash ?? 0) + (nova && !ammo ? 0 : punch.drive),
-      reload,
-      shotAge,
-      me.swapTime,
-      me.flux,
-    )
-    const pistol = active === 'pistol' || active === 'flux',
-      sword = active === 'sword'
-    const pose = poses[active],
-      portrait = Math.max(0, 1 - this.lens.aspect)
-    const { grip, support } = this.gloves
-    grip.rotation.set(sword ? 0.52 : -0.12, sword ? -0.61 : 0, sword ? 0.65 : 0.35)
-    grip.position.set(
-      sword ? 0.017 : pistol ? 0.061 : 0.115,
-      sword ? -0.15 : -0.22,
-      sword ? -0.007 : pistol ? 0.112 : 0.18,
-    )
-    support.visible = true
-    support.rotation.set(-0.29 - 0.62 * cant, 0.16, -0.55 - 0.22 * cant)
-    support.position.set(
-      pose.palm[0] - 0.24 * cant,
-      pose.palm[1] - 0.14 * Math.sin(Math.PI * reload * 2),
-      pose.palm[2] + (pistol ? 0.18 : 0.61) * cant,
-    )
-    if (launcher) {
-      const { reach, x, y, z, twist } = launcher
-      grip.position.y = -0.365
-      support.position.set(
-        pose.palm[0] - 0.235 * reach + x,
-        pose.palm[1] + 0.292 * reach + y,
-        pose.palm[2] + 0.565 * reach + z,
-      )
-      support.rotation.set(
-        -0.36 - 0.055 * reach,
-        0.16 - 0.26 * reach,
-        -0.55 - 0.025 * reach + twist * 0.52,
-      )
+      dt,
+      zoom,
+      pair,
+      aspect: this.lens.aspect,
+      impact,
+      shieldImpact,
+      pitchLag: this.pitchLag,
+      sway,
+      deck,
+      visible: !dance && !ride && me.first && (sight.open || zoom < 1) && !me.dead,
     }
-    if (pip) {
-      const { reach, pull, flip, seat } = pip
-      support.position.set(
-        pose.palm[0] - 0.078 * pull - 0.09 * flip,
-        pose.palm[1] -
-          0.209 * reach -
-          0.64 * pull +
-          0.013 * seat +
-          0.269 * flip -
-          0.78 * punch.drive,
-        pose.palm[2] + 0.072 * reach + 0.11 * pull + 0.124 * flip,
-      )
-      support.rotation.set(
-        -0.29 - 0.15 * pull,
-        0.16 - 0.22 * reach,
-        -0.55 - 0.13 * pull + 0.34 * flip,
-      )
-    }
-    const run = (deck?.stride ?? 0) * (1 - zoom)
-    const breath = Math.sin(time * 2.15) * 0.0017
-    const handRecoil = launcher?.recoil ?? pip?.kick ?? recoil
-    fp.position.set(
-      Math.min(pose.x, (launcher ? 0.225 : sword ? 0.167 : 0.143) * this.lens.aspect) -
-        cut * 0.298 +
-        (0.007 + 0.006 * sprint) * run * Math.sin(phase) -
-        0.039 * sprint -
-        0.012 * lean -
-        0.018 * slide -
-        0.026 * sway -
-        0.047 * cant +
-        recoil * this.roll * 0.17,
-      pose.y -
-        0.054 * portrait -
-        lower +
-        0.004 * run * Math.cos(phase * 2) -
-        0.029 * slide -
-        0.033 * sprint -
-        0.012 * lift -
-        0.026 * impact +
-        breath -
-        0.17 * this.pitchLag +
-        0.005 * settle,
-      pose.z +
-        handRecoil * (launcher ? 0.076 : 0.036) +
-        settle * 0.01 +
-        0.035 * cant +
-        0.025 * slide,
-    )
-    fp.rotation.set(
-      pose.tilt +
-        handRecoil * (launcher ? 0.113 : pistol ? 0.213 : 0.105) +
-        settle * 0.045 -
-        lower * 2.2 +
-        0.04 * lift -
-        0.06 * slide +
-        0.12 * sprint +
-        cant * 0.09 -
-        this.pitchLag * 0.59,
-      pose.turn - 0.15 * portrait + cut * 0.11 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
-      cut * 0.95 -
-        pose.roll -
-        0.026 * run * Math.sin(phase) +
-        0.76 * cant +
-        0.19 * slide +
-        0.3 * sprint -
-        0.06 * lean +
-        recoil * this.roll * 1.6 -
-        0.23 * impact,
-    )
-    if (active === 'flux') {
-      const lift = ventLift(me.flux.vent)
-      const hum = me.flux.charge
-      // Keep the growing core outside the sight, including portrait zoom.
-      fp.position.y += 0.018 * lift - hum * (0.008 + 0.038 * portrait + 0.021 * zoom)
-      fp.position.x += 0.028 * lift + hum * (0.057 * portrait + 0.032 * zoom)
-      fp.rotation.x += 0.19 * lift + 0.006 * hum * Math.sin(time * 47)
-      fp.rotation.z -= 0.36 * lift + 0.085 * hum
-      support.position.x -= 0.49 * lift
-      support.position.y -= 0.078 * lift
-      support.rotation.z += 0.9 * lift
-    }
-    if (active === 'bloom') {
-      const snap = Math.max(0, 1 - shotAge / 0.125)
-      fp.position.y += 0.079 * cant + 0.003 * snap
-      fp.rotation.z += -0.51 * cant + (ammo % 2 ? 1 : -1) * 0.037 * snap
-      fp.rotation.x += 0.093 * cant
-    }
-    if (launcher) {
-      const { recoil: push, lift: brace, snap } = launcher
-      // Roll out to expose the pod. Keep the nose below the reticle.
-      fp.rotation.x += -0.17 * brace + 0.047 * snap
-      fp.rotation.y += 0.08 * brace - 0.038 * push
-      fp.rotation.z += -0.39 * brace - 0.072 * push + 0.092 * snap
-      fp.position.x += 0.011 * push + 0.016 * brace - 0.022 * snap
-      fp.position.y += 0.017 * push + 0.026 * brace - 0.02 * snap
-      fp.position.z += 0.043 * brace
-    }
-    if (pip) {
-      const { turn, kick, flip, seat, draw } = pip
-      fp.position.x += -0.007 * turn - 0.005 * flip + 0.009 * kick + 0.055 * draw
-      fp.position.y += 0.107 * turn + 0.014 * seat + 0.007 * kick
-      fp.position.z += -0.041 * turn - 0.015 * flip
-      fp.rotation.x += 0.49 * turn + 0.115 * flip - 0.095 * seat
-      fp.rotation.y += 0.39 * turn - 0.43 * flip
-      fp.rotation.z += -0.55 * turn + 0.69 * flip + 0.039 * kick - 0.54 * draw
-    }
-    if (nova) {
-      const { coil, drop, block } = nova
-      fp.position.x += 0.069 * coil - 0.09 * drop + 0.07 * block + 0.041 * portrait * (1 - cut)
-      fp.position.y += 0.055 * coil + 0.106 * cut - 0.151 * drop
-      fp.position.z += 0.045 * coil - 0.096 * cut + 0.022 * drop
-      fp.rotation.x += 0.42 * cut + 0.19 * coil - 0.54 * drop
-      fp.rotation.z +=
-        -0.49 * coil + 0.24 * drop - 0.38 * sprint + 0.21 * cut - 0.46 * portrait * (1 - cut)
-      grip.rotation.z -= 0.74 * cut + 0.28
-    }
-    if (me.meleeTime) {
-      const { wind, drive, follow, pitch, yaw, roll } = punch
-      fp.position.x +=
-        0.062 * wind - (pistol ? 0.153 : sword ? 0.068 : 0.102) * drive - 0.08 * follow
-      fp.position.y +=
-        -0.084 * wind + (pistol ? 0.12 : sword ? 0.073 : 0.097) * drive + 0.041 * follow
-      fp.position.z += 0.038 * wind - (pistol ? 0.16 : 0.106) * drive
-      // A hit checks the hands sharply. A miss completes the full sweep.
-      const stop = this.bashHit ? Math.exp(-age * 18) * Math.sin(38 * age) : 0
-      fp.position.z += 0.063 * stop
-      fp.rotation.x += pitch - 0.089 * stop
-      fp.rotation.y += yaw
-      fp.rotation.z += roll
-      // Counter-rotate the wrists so the forearms still lead off the bottom edge.
-      grip.rotation.x -= pitch * 0.77
-      grip.rotation.z -= roll * 0.65
-      support.rotation.z -= roll * 0.65
-    }
-    if (zoom && pistol) {
-      fp.position.x -= zoom * 0.041
-      fp.position.y += zoom * 0.027
-      fp.position.z -= zoom * 0.122
-      fp.rotation.y -= zoom * 0.072
-    } else if (zoom) {
-      // Shoulder the carbine and shotgun. Lift the other rigs into the sight
-      // line, then clear the glass as the visor takes over.
-      const rise = Math.sin(zoom * Math.PI)
-      fp.position.x *= 1 - zoom
-      fp.rotation.y *= 1 - zoom
-      fp.rotation.z *= 1 - zoom
-      fp.position.y += rise * 0.028
-      if (sight.open) {
-        fp.position.y += zoom * (active === 'pulse' ? 0.008 : 0.004)
-        fp.position.z -= zoom * 0.038
-      } else {
-        fp.position.y -= zoom * zoom * 0.3
-        fp.rotation.x -= zoom * zoom * 0.38
-      }
-    }
-    if (nova) {
-      // The free gauntlet balances the swing independently of the blade.
-      const undo = fp.quaternion.clone().invert()
-      support.position
-        .set(
-          -Math.min(0.135, 0.135 * this.lens.aspect) + 0.014 * run * Math.sin(phase),
-          -0.172 - 0.106 * sprint - 0.068 * cut - 0.112 * punch.drive + 0.042 * nova.coil + breath,
-          -0.401 - 0.06 * nova.coil,
-        )
-        .sub(fp.position)
-        .applyQuaternion(undo)
-        .multiplyScalar(1 / fp.scale.x)
-      support.rotation.set(-0.49, 0.12, -0.56 + 0.07 * run)
-      support.quaternion.premultiply(undo)
-    }
+    this.right.draw(frame)
+    this.left.draw(frame)
+    const fp = this.right.group
+    const left = this.left.group
     this.lens.updateMatrixWorld()
     if (state.systems || state.ctf) {
       this.markers ??= objectives(this.scene, state)
@@ -743,7 +371,12 @@ export class View {
       this.chomp ??= chompView(this.scene)
       this.chomp(state.chomp, time, vec(state.chomp.p).distanceTo(vec(me.p)))
     }
-    this.effects.update(dt, this.lens, fp, view.yaw)
+    const orbs =
+      me.dual && fp.visible && state.orbs.length > 0
+        ? state.orbs.map((o) => pairedFlight(o, me, fp, left))
+        : state.orbs
+    this.effects.projectiles(orbs, state.players, this.lens, fp, view.yaw, dt, left)
+    this.effects.update(dt, this.lens, fp, view.yaw, left)
     this.padLabels = []
     if (!ride && !me.dead && !me.zoom)
       for (const { entry } of this.gates) {
@@ -872,9 +505,15 @@ export class View {
         y: 50 - 50 * screen.y,
       })
     })
-    this.crystals.update(state.orbs, me.first ? me.id : undefined)
-    for (const orb of state.orbs) {
-      if (orb.kind === 'bloom') continue
+    this.crystals.update(orbs, me.first ? me.id : undefined)
+    for (const orb of orbs) {
+      if (
+        orb.kind === 'bloom' ||
+        orb.kind === 'aurora' ||
+        orb.kind === 'meteor' ||
+        orb.kind === 'dragon'
+      )
+        continue
       let mesh = this.orbs.get(orb.id)
       if (!mesh) {
         mesh =
@@ -891,6 +530,13 @@ export class View {
       if (orb.kind === 'flux') mesh.group.visible = this.lens.position.distanceTo(vec(orb.p)) > 0.85
       mesh.group.position.copy(vec(orb.p))
       mesh.update(orb.time, orb.attached !== -1)
+      if (orb.kind === 'flux' && orb.owner === me.id) {
+        mesh.group.scale.setScalar(
+          me.dual && fp.visible
+            ? Math.min(1, this.lens.position.distanceTo(mesh.group.position) * 0.35)
+            : 1,
+        )
+      }
     }
     for (const [id, mesh] of this.orbs)
       if (!state.orbs.some((o) => o.id === id)) {
@@ -944,8 +590,7 @@ export class View {
       animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
       const distanceSquared = pos.distanceToSquared(this.lens.position)
       // Individual gear is a few pixels wide at the far end of the valley.
-      model.held.group.visible =
-        !p.dance && !mount && (local || distanceSquared < (46 * detailScale) ** 2)
+      model.equipment.visible = local || distanceSquared < (46 * detailScale) ** 2
       if (mount) {
         model.group.rotation.y = -yaw
         model.group.scale.setScalar(

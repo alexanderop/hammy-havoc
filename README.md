@@ -47,7 +47,7 @@ The GitHub Pages edition includes the Locker and bot matches on all seven arenas
 Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScript rules. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
 - Cycle Ranger colors with the arrows or click the portrait to open the Locker. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
-- Open **Locker → Gear** to inspect all eight models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
+- Open **Locker → Gear** to inspect all eleven models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
 - Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
 - Press **B** while standing still or tap the music note on touchscreens to start [Heartbeat](Ranger-Heartbeat.mp4). Your camera turns to face you and other players see the dance. The beat plays locally. Press **B** again, move, or use equipment to stop and return to your previous view.
@@ -155,6 +155,16 @@ For a quick ride together, create an online room and take the Riptide driver sea
 
 ## Arena equipment
 
+[Watch all three new pickups in first person with sound](Prism-Showcase.mp4). Open **Locker → Gear** and go back one slot for Dragonfruit, two for Meteor Lobber or three for Aurora Blaster.
+
+| Pickup | Where to find it | How it plays |
+| --- | --- | --- |
+| **Aurora Blaster** | Skyfall Isles by the center lane, Neon Heights on the stair platforms, Sunspire Basin on the low road | A stream of blue pulses speeds up as you hold fire. It strips shields quickly. |
+| **Meteor Lobber** | The low rock shelves in Tidebreak Cove and the outer ends of the high bridges in Sunspire Basin | Green orbs arc down and burst. An early contact with scenery can skip once. |
+| **Dragonfruit** | The inside corners of Ember Canyon and Switchyard, the side lockers at Splash Club, and the central rocks in Sunspire Basin | A short, widening flame leaves embers on the other pilot for 0.8 seconds. |
+
+Each pickup appears on both sides of the map. Press **E** or tap the pickup prompt. The arc around the reticle tracks heat. A full arc forces a cooling break. Press **Q** to switch gear while it vents. The digits on the model track the remaining shots.
+
 The red and gold **Firefly Launcher** appears on two red-orange pads along the central approach. Its rockets travel through the scene and burst on impact. Nearby pilots and vehicles take splash damage, including the player who fired. Cover blocks the blast.
 
 Press **V** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
@@ -169,15 +179,21 @@ You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one stic
 
 | Key | Action |
 | --- | --- |
-| Q or scroll wheel | Switch slots |
-| R | Reload the active slot |
-| Right mouse or Z | Hold or toggle zoom, up to 4× on the sniper |
+| X | Dual wield or stow the second weapon |
+| Right click or T while paired | Fire the left hand |
+| Q or scroll wheel | Switch slots and stow the second weapon |
+| R | Reload each equipped weapon that needs it |
+| Right mouse or Z while solo | Hold or toggle zoom, up to 4× on the sniper |
 | G | Throw the current grenade |
 | H | Switch between bounce and sticky |
 | C | Strike with the equipped weapon, even when empty |
 | Left click or F | Fire, or lunge with the sword |
 
-The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All eight weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+Press **X** at spawn to pair the Pulse Carbine and Pip Pistol. Hold **F** or left click for the carbine and tap **T** or right click for each pistol shot. Each hand has its own ammo, recoil and reload. The two colored arcs show rounds left, energy or reload progress. On touch screens tap **Dual**, then use the two fire buttons. Tap **Solo** to stow the second weapon.
+
+Mix any two of **Pulse Carbine**, **Pip Pistol**, **Flux Pistol**, **Starbloom** and **Aurora Blaster**. To carry two copies of any of these five, equip one and press **X** on a matching pad. This replaces your backup. Each Flux Pistol or Aurora Blaster charges and vents independently. Press **E** to restock instead. Find extra Pip Pistols on Skyfall Isles, Pulse Carbines on Neon Heights and both on Sunspire Basin. Swap, melee, throw a grenade or board a vehicle to leave dual wielding. Zoom is available with one weapon drawn.
+
+The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All eleven weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
 
 Pick up the lime **Flux Pistol** with **E**. Four quick taps that land break a full shield. Hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **Q** to follow up while the pistol cools. **R** refills the cell.
 

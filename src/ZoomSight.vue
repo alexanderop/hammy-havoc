@@ -89,6 +89,23 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
             <path d="M184 0H152L146 -4H120" />
             <path d="M155 -101L172 -84" stroke-width="5" stroke-dasharray="3 3" />
           </template>
+          <template v-else-if="kind === 'aurora'">
+            <path d="M75 -109 Q175 -94 188 0 Q175 94 75 109" opacity=".58" />
+            <path d="M151 -78 Q181 -56 190 -16 M190 16 Q181 56 151 78" stroke-width="3" />
+            <path d="M184 -26 Q168 0 184 26 M166 0H120" stroke-width="2" />
+            <path d="M167 -39 Q179 0 167 39" stroke-width="5" stroke-dasharray="2 6" />
+          </template>
+          <template v-else-if="kind === 'meteor'">
+            <path d="M64 -112 H158 L208 -62 V62 L158 112 H64" opacity=".6" />
+            <path d="M138 -117 H160 L213 -64 V-34 M213 34 V64 L160 117 H138" stroke-width="4" />
+            <path d="M205 0H132 M177 -26V26 M182 13H172 M182 -13H172" stroke-width="1.5" />
+            <path d="M176 40L153 63H140 M176 60L153 83H140" stroke-width="3" />
+          </template>
+          <template v-else-if="kind === 'dragon'">
+            <path d="M105 -107 Q200 -96 244 0 Q200 96 105 107" opacity=".65" />
+            <path d="M198 -54L232 0 198 54 M190 -40L215 0 190 40" stroke-width="3" />
+            <path d="M209 0 H134 M194 -7V7 M174 -5V5 M154 -3V3" />
+          </template>
           <template v-else>
             <path d="M108 -106 Q231 -93 254 -22M254 22Q231 93 108 106" opacity=".66" />
             <path d="M205 -76Q247 -54 259 -19M259 19Q247 54 205 76" stroke-width="4" />
@@ -163,7 +180,12 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
         <path
           v-for="i in gear[kind].size"
           :key="i"
-          :d="'M' + (69 + ((i - 1) * 45) / gear[kind].size) + ' 14h' + (45 / gear[kind].size - 0.9)"
+          :d="
+            'M' +
+            (69 + ((i - 1) * 45) / gear[kind].size) +
+            ' 14h' +
+            (45 / gear[kind].size - Math.min(0.9, 9 / gear[kind].size))
+          "
           stroke-width="3"
           :opacity="i <= ammo ? 1 : 0.2"
         />

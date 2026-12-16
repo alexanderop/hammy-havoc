@@ -8,7 +8,13 @@ export function contact(me: Pilot, other: Pilot) {
   const distance = Math.hypot(me.p.x - other.p.x, me.p.z - other.p.z)
   if (distance > alertRange) return
   if (allied(me, other)) return distance <= detectionRange ? 'friendly' : undefined
-  const loud = other.sprint || rushing(other) || other.jet || other.cool > 0 || other.ride >= 0
+  const loud =
+    other.sprint ||
+    rushing(other) ||
+    other.jet ||
+    other.cool > 0 ||
+    (other.dual && other.offhand.cool > 0) ||
+    other.ride >= 0
   if (distance > detectionRange) return loud ? 'edge' : undefined
   return loud || Math.hypot(other.v.x, other.v.y, other.v.z) > 0.5 ? 'hostile' : undefined
 }

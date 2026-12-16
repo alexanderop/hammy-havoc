@@ -21,7 +21,8 @@ import { fluxPreview, ventLift } from './fluxPistol'
 import { pipMotion, pipPreview } from './gearMotion'
 import { fireflyMotion, fireflyPreview } from './fireflyMotion'
 import { equipmentModel } from './arsenal'
-import { gear, weapons } from './equipment'
+import { prismPreview, ventPose } from './prism'
+import { gear, heatsUp, weapons } from './equipment'
 const props = defineProps<{ skin: number; name: string; idle?: boolean }>()
 const canvas = ref<HTMLCanvasElement>()
 const failed = ref(false)
@@ -134,6 +135,15 @@ function draw(now: number) {
       preview.rotation.y += 0.67 * Math.sin(t * 1.72)
       preview.rotation.z += 0.14 * Math.sin(t * 2.15)
       equipment.update(gear.sword.size, t, glint, 0, Infinity, draw)
+    } else if (heatsUp(current.value)) {
+      const kind = current.value
+      const { ammo, age, cell, reload } = prismPreview(kind, t)
+      const vent = ventPose(kind, cell.vent)
+      const kick = Math.max(0, 1 - age / (kind === 'meteor' ? 0.28 : 0.09)) ** 2
+      preview.position.x += (kind === 'meteor' ? 0.14 : 0.036) * kick
+      preview.rotation.z += 0.08 * kick + 0.18 * vent
+      preview.rotation.x -= 0.41 * vent + 0.32 * Math.sin(reload * Math.PI)
+      equipment.update(ammo, t, 0, reload, age, 0, cell)
     } else if (current.value === 'flux') {
       const { ammo, age, cell } = fluxPreview(t)
       preview.rotation.z += 0.18 * Math.max(0, 1 - age / 0.18)
