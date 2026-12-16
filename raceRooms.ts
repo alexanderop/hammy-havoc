@@ -1,0 +1,123 @@
+import { randomInt } from 'node:crypto'
+import { WebSocket, WebSocketServer } from 'ws'
+import { controls, driver, race, step, type Race, type Controls } from './src/race/simulation.ts'
+import { parseAction, parseJoin, type Frame } from './src/race/protocol.ts'
+
+type Room = {
+  room: string
+  clients: Map<WebSocket, number>
+  host: number
+  state: Race
+  inputs: Controls[]
+  started: boolean
+  closedAt: number
+}
+function broadcast(room: Room) {
+  const { state, host, started } = room
+  for (const [socket, id] of room.clients) {
+    if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 64_000) continue
+    const frame: Frame = { room: room.room, id, host, state, started }
+    socket.send(JSON.stringify(frame))
+  }
+}
+
+export function raceRooms() {
+  const rooms = new Map<string, Room>()
+  const server = new WebSocketServer({ noServer: true, maxPayload: 512 })
+  server.on('connection', (ws) => {
+    let room: Room | undefined,
+      id = -1
+    const idle = setTimeout(() => ws.close(), 12_000)
+    ws.on('error', () => ws.terminate())
+    ws.on('message', (data) => {
+      try {
+        const text = Buffer.isBuffer(data) ? data.toString('utf8') : ''
+        if (room) {
+          const action = parseAction(text)
+          if (action === 'start') {
+            if (room.host === id && !room.started) {
+              room.started = true
+              broadcast(room)
+            }
+          } else if (room.started) {
+            action.use ||= room.inputs[id].use
+            room.inputs[id] = action
+          }
+          return
+        }
+        const { room: requested, level, name, skin, car } = parseJoin(text)
+        let code = requested
+        if (!code) {
+          if (rooms.size >= 100) {
+            ws.close(4000, 'Race server full.')
+            return
+          }
+          do {
+            code = Array.from(
+              { length: 5 },
+              () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)],
+            ).join('')
+          } while (rooms.has(code))
+          rooms.set(code, {
+            room: code,
+            clients: new Map(),
+            host: 0,
+            state: race(level),
+            inputs: [],
+            started: false,
+            closedAt: 0,
+          })
+        }
+        const target = rooms.get(code)
+        if (!target || target.started) {
+          ws.close(4001, 'Room not found or race already started.')
+          return
+        }
+        id = target.state.drivers.findIndex((p) => p.bot)
+        if (id === -1) {
+          ws.close(4002, 'The grid is full.')
+          return
+        }
+        clearTimeout(idle)
+        room = target
+        const taken = room.state.drivers.some((q) => q.id !== id && q.name === name)
+        const display = taken ? name.slice(0, 11) + ' #' + (id + 1) : name
+        room.state.drivers[id] = driver(id, { name: display, skin, car }, false)
+        room.inputs[id] = controls()
+        room.clients.set(ws, id)
+        broadcast(room)
+      } catch {
+        ws.close(4003, 'Invalid race message.')
+      }
+    })
+    ws.on('close', () => {
+      clearTimeout(idle)
+      if (!room) return
+      room.clients.delete(ws)
+      if (room.clients.size === 0) {
+        rooms.delete(room.room)
+        return
+      }
+      if (id === room.host) room.host = Math.min(...room.clients.values())
+      if (room.started) room.state.drivers[id].bot = true
+      else room.state.drivers[id] = driver(id)
+      broadcast(room)
+    })
+  })
+  const timer = setInterval(() => {
+    for (const room of rooms.values()) {
+      if (!room.started) continue
+      step(room.state, room.inputs)
+      for (const input of room.inputs) if (input) input.use = false
+      step(room.state, room.inputs)
+      broadcast(room)
+      if (!room.closedAt && [...room.clients.values()].every((id) => room.state.drivers[id].finish))
+        room.closedAt = room.state.time + 4
+      if (room.state.time > 600 || (room.closedAt && room.state.time >= room.closedAt)) {
+        for (const ws of room.clients.keys()) ws.close(1000, 'Race ended.')
+      }
+    }
+  }, 1000 / 30)
+  server.once('close', () => clearInterval(timer))
+  return server
+}

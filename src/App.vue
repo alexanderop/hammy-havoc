@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crosshair,
+  Gauge,
   Scan,
   Flag,
   Users,
@@ -52,6 +53,7 @@ import { teamRosterSize } from './flags'
 import { saved } from './savedSettings'
 import { minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
 import { tone, announce, calls, stopAnnouncer } from './audio'
+const Slipstream = defineAsyncComponent(() => import('./race/Slipstream.vue'))
 const MapWorkshop = defineAsyncComponent(() => import('./MapWorkshop.vue'))
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
 const Match = defineAsyncComponent(() => import('./Match.vue'))
@@ -73,6 +75,7 @@ const params = new URLSearchParams(location.search)
 const editing = ref(params.has('editor'))
 const initialMode = params.get('mode')
 const flags = initialMode === 'ctf'
+const racing = ref(initialMode === 'race')
 const config = reactive<Options>({
   map:
     arenaSlot(params.get('map') ?? '') ??
@@ -133,6 +136,10 @@ watch(sensitivity, (v) => localStorage.setItem('sensitivity', String(v)))
 function cycle(key: 'map' | 'level', i: number) {
   const n = { map: maps.length, level: difficulty.length }[key]
   config[key] = (config[key] + i + n) % n
+}
+function openRace() {
+  close()
+  racing.value = true
 }
 function openJoin() {
   config.gunner = false
@@ -203,7 +210,7 @@ function previewCall(index: number) {
   if (preview.value) void announce(preview.value, () => previewCall(index + 1))
 }
 function escape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !playing.value) {
+  if (e.key === 'Escape' && !playing.value && !racing.value) {
     if (overlay.value) close()
     else page.value = 'Play'
   }
@@ -216,8 +223,18 @@ async function fullscreen() {
 }
 </script>
 <template>
+  <Slipstream
+    v-if="racing"
+    :name="config.name"
+    :skin="config.skin"
+    :muted="muted"
+    :music="music"
+    :online="roomsAvailable"
+    @sound="sound"
+    @exit="racing = false"
+  />
   <MapWorkshop
-    v-if="editing"
+    v-else-if="editing"
     :config="{ ...config }"
     :sensitivity="sensitivity"
     @close="editing = false"
@@ -258,6 +275,7 @@ async function fullscreen() {
         >
           <component :is="tab.icon" />{{ tab.name }}
         </button>
+        <button class="race-link" @click="openRace"><Gauge />Slipstream</button>
       </nav>
       <div class="tools">
         <button :aria-label="muted ? 'Enable sound' : 'Mute sound'" @click="sound">

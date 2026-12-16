@@ -1023,3 +1023,8 @@ input {
   width: 15rem;
   height: 15rem;
 }
+.race-link {
+  color: #ffe668;
+  background: linear-gradient(110deg, transparent 4%, #291f60e6 4% 96%, transparent 96%);
+  filter: drop-shadow(0 3rem #6b51ff);
+}

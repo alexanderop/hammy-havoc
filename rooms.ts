@@ -1,3 +1,4 @@
+import { raceRooms } from './raceRooms.ts'
 import { parseClientMessage, parseInput, welcomeFrame, updateFrame } from './src/roomProtocol.ts'
 import { dropFlag } from './src/flags.ts'
 import { joinHostVehicle, dismount } from './src/vehicles.ts'
@@ -10,9 +11,12 @@ import { Game, input, joinPlayer } from './src/game.ts'
 type Room = { game: Game; clients: Map<WebSocket, number>; finished: number }
 export function attach(server: Server | Http2SecureServer) {
   const rooms = new Map<string, Room>()
+  const races = raceRooms()
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 })
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (req.url === '/arena')
+    if (req.url === '/race')
+      races.handleUpgrade(req, socket, head, (ws) => races.emit('connection', ws, req))
+    else if (req.url === '/arena')
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req))
   })
   wss.on('connection', (ws) => {
@@ -114,5 +118,6 @@ export function attach(server: Server | Http2SecureServer) {
   server.once('close', () => {
     clearInterval(clock)
     wss.close()
+    races.close()
   })
 }

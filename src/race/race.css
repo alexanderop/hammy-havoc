@@ -1,0 +1,700 @@
+.slipstream {
+  position: relative;
+  overflow: hidden;
+  height: 100dvh;
+  background: #0a0923;
+  isolation: isolate;
+  font:
+    800 21rem 'Nunito Sans',
+    sans-serif;
+  user-select: none;
+  touch-action: none;
+  --glass: linear-gradient(112deg, #0c102cf5, #17153fe8);
+  --race-font: italic 900 32rem/1 var(--bold);
+  --gold: #ffe141;
+  --cyan: #62fff3;
+  & canvas,
+  .garage-bg,
+  .race-cover,
+  .race-hud,
+  &::after {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  &::after {
+    content: '';
+    pointer-events: none;
+    transition: box-shadow 0.16s;
+  }
+  &.boosting::after {
+    box-shadow: inset 0 0 74rem #32edff96;
+  }
+  &.damaged::after {
+    box-shadow: inset 0 0 97rem #ff355695;
+  }
+  .garage-bg {
+    background:
+      linear-gradient(0deg, #080820f5, transparent 25%),
+      linear-gradient(115deg, #09071ee8 1%, transparent 42%, #0a0a23c9 69%, #08091ec4);
+  }
+  .race-back,
+  .race-pause {
+    position: absolute;
+    background: #100f30d4;
+    padding: 12rem 22rem;
+    border-radius: 12rem;
+    font-size: 20rem;
+  }
+  .race-back {
+    left: 4%;
+    top: 4%;
+  }
+  .course-brand {
+    position: absolute;
+    left: 5%;
+    top: 13%;
+    text-shadow: 0 3rem 10rem #100d39;
+    transform: rotate(-3deg);
+  }
+  .course-brand small,
+  .race-panel small,
+  .best {
+    display: flex;
+    align-items: center;
+    gap: 14rem;
+    text-transform: uppercase;
+    letter-spacing: 3rem;
+    font: 700 21rem var(--bold);
+    color: var(--cyan);
+  }
+  .course-brand i {
+    height: 3rem;
+    width: 42rem;
+    background: var(--cyan);
+  }
+  .course-brand h1 {
+    font: italic 900 113rem/0.93 var(--bold);
+    letter-spacing: -4rem;
+    margin: 2rem 0 18rem -6rem;
+    text-transform: uppercase;
+    filter: drop-shadow(0 6rem #5835e0);
+    -webkit-text-stroke: 9rem #0c0c33;
+    paint-order: stroke fill;
+  }
+  .course-brand h1 span {
+    color: var(--gold);
+  }
+  .course-brand b {
+    font: var(--race-font);
+    text-transform: uppercase;
+    margin-right: 18rem;
+  }
+  .course-brand > span {
+    font-size: 19rem;
+  }
+  .race-settings,
+  .race-panel {
+    width: 485rem;
+    background: var(--glass);
+    padding: 33rem 36rem;
+    border-radius: 24rem;
+    border: 2rem solid #afaaff55;
+    box-shadow:
+      0 25rem 70rem #03051a77,
+      inset 0 2rem #cec8ff3b;
+    backdrop-filter: blur(14px);
+  }
+  .race-settings {
+    position: absolute;
+    right: 5%;
+    top: 48%;
+    transform: translateY(-50%);
+  }
+  .garage-title,
+  .race-difficulty,
+  .race-stats > div,
+  .grid-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & h2 {
+    margin: 0;
+    text-transform: uppercase;
+    font: italic 900 45rem/1 var(--bold);
+    letter-spacing: 0.5rem;
+  }
+  .car-options,
+  .race-modes {
+    display: flex;
+    gap: 8rem;
+    margin: 24rem 0 0;
+  }
+  .car-options button,
+  .race-modes button,
+  .secondary,
+  .race-touch button {
+    background: #9da1fa1e;
+    border: 2rem solid #ffffff20;
+    border-radius: 11rem;
+    font: var(--race-font);
+    font-size: 25rem;
+    flex: 1;
+    padding: 13rem 0;
+  }
+  .car-options button {
+    flex-direction: column;
+    text-transform: uppercase;
+    gap: 7rem;
+  }
+  .car-options button svg {
+    width: 35rem;
+    height: 35rem;
+  }
+  & button[aria-pressed='true'] {
+    color: var(--cyan);
+    border-color: var(--cyan);
+    background: #47f5ef1a;
+  }
+  & p {
+    font-size: 18rem;
+    color: #c1c6ec;
+    line-height: 1.45;
+    margin: 15rem 0;
+  }
+  .race-stats {
+    font: 700 20rem var(--bold);
+    text-transform: uppercase;
+    letter-spacing: 1.6rem;
+  }
+  .race-stats > div {
+    margin: 6rem 0;
+  }
+  .race-stats > div > div,
+  .heat,
+  .race-shield div {
+    width: 75%;
+    transform: skew(-14deg);
+    background: #444269;
+    overflow: hidden;
+    border-radius: 2rem;
+  }
+  .race-stats i,
+  .heat i,
+  .race-shield i {
+    display: block;
+    height: 10rem;
+    background: linear-gradient(90deg, #6862ff, #4afdf0);
+  }
+  .race-modes {
+    border-top: 1rem solid #aba8fc33;
+    padding-top: 23rem;
+  }
+  .race-modes button {
+    font-size: 23rem;
+  }
+  .race-modes svg {
+    width: 24rem;
+  }
+  .race-difficulty {
+    font-size: 19rem;
+    margin: 18rem 0;
+    min-height: 44rem;
+  }
+  .race-difficulty button {
+    background: #ecefff12;
+    padding: 6rem;
+    border-radius: 8rem;
+  }
+  .race-difficulty button:first-of-type {
+    margin-left: auto;
+  }
+  .race-difficulty b {
+    font: var(--race-font);
+    font-size: 26rem;
+    text-align: center;
+    width: 115rem;
+  }
+  .race-difficulty input {
+    background: #090823;
+    padding: 9rem 20rem;
+    width: 200rem;
+    letter-spacing: 5rem;
+    text-align: center;
+    text-transform: uppercase;
+    border-radius: 9rem;
+  }
+  .race-primary {
+    width: 100%;
+    padding: 16rem 0;
+    border-radius: 12rem;
+    color: #171334;
+    background: linear-gradient(#fff26a, #ffcb21);
+    box-shadow:
+      0 5rem #ee872d,
+      inset 0 3rem #fff5b4;
+    text-transform: uppercase;
+    font: var(--race-font);
+  }
+  .race-primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .race-settings [role='alert'] {
+    color: #ff879d;
+    margin-top: 18rem;
+    font-size: 17rem;
+  }
+  .best {
+    margin-top: 24rem;
+    font-size: 17rem;
+    justify-content: center;
+    letter-spacing: 1rem;
+  }
+  .race-keys {
+    position: absolute;
+    bottom: 4.7%;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 29rem;
+    font-size: 18rem;
+    text-shadow: 0 2rem 6rem #07051c;
+  }
+  & kbd {
+    min-width: 32rem;
+    display: inline-block;
+    font: 700 19rem/1 var(--bold);
+    text-transform: uppercase;
+    color: #fff;
+    padding: 6rem 9rem;
+    border: 1rem solid #ffffff7d;
+    box-shadow: 0 2rem #ffffff5d;
+    border-radius: 5rem;
+    background: #1a1c40;
+    margin-right: 8rem;
+  }
+  .race-cover {
+    display: grid;
+    place-items: center;
+    background: #05041a75;
+  }
+  .race-panel {
+    text-align: center;
+    width: 520rem;
+  }
+  .race-panel h2 {
+    margin-bottom: 20rem;
+    font-size: 56rem;
+  }
+  .race-panel small {
+    justify-content: center;
+    margin: 0 0 10rem;
+  }
+  .race-panel .room-code {
+    letter-spacing: 10rem;
+    color: var(--gold);
+  }
+  .race-panel .race-primary,
+  .secondary {
+    margin-top: 16rem;
+  }
+  .secondary {
+    width: 100%;
+    font-size: 23rem;
+  }
+  .grid-row {
+    font-size: 18rem;
+    line-height: 1.85;
+    padding: 2rem 13rem;
+  }
+  .grid-row:nth-child(even) {
+    background: #d5ddff0a;
+  }
+  .grid-row span:first-child {
+    text-align: left;
+    width: 46%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .grid-row span + span {
+    color: #b0b4d7;
+  }
+  .grid-row b {
+    font-variant-numeric: tabular-nums;
+    width: 25%;
+    text-align: right;
+  }
+  .grid-row.you {
+    background: #65ffff22;
+    color: var(--cyan);
+  }
+  .results {
+    justify-items: end;
+    padding-right: 6%;
+    background: linear-gradient(90deg, transparent 40%, #070720aa);
+  }
+  .race-hud {
+    pointer-events: none;
+    font: var(--race-font);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2rem 4rem #1010339e;
+  }
+  .race-hud > div,
+  .track-map,
+  .race-pause {
+    position: absolute;
+  }
+  .race-lap {
+    left: 3%;
+    top: 5%;
+  }
+  .race-lap div,
+  .race-lap span,
+  .race-shield,
+  .equipment > div,
+  .rival {
+    display: flex;
+    align-items: center;
+    background: var(--glass);
+    gap: 10rem;
+    padding: 8rem 18rem;
+    border-radius: 10rem;
+  }
+  .race-lap strong {
+    font-size: 43rem;
+    color: var(--gold);
+  }
+  .race-lap svg {
+    width: 0.9em;
+  }
+  .race-lap span {
+    font-size: 23rem;
+    margin-top: 5rem;
+    justify-content: center;
+  }
+  .race-shield {
+    top: 5%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 314rem;
+    color: #91fff7;
+    font-size: 24rem;
+  }
+  .race-shield.danger {
+    color: #ff5e76;
+  }
+  .race-shield div {
+    flex: 1;
+  }
+  .race-shield i {
+    background: currentColor;
+    height: 12rem;
+  }
+  .race-pause {
+    right: 3%;
+    top: 5%;
+    padding: 12rem;
+    pointer-events: auto;
+  }
+  .track-map {
+    right: 3%;
+    top: 14%;
+    width: 228rem;
+    height: 205rem;
+    filter: drop-shadow(0 3rem 5rem #0008);
+  }
+  .track-map polygon {
+    stroke-width: 17;
+  }
+  .track-map polygon:first-child {
+    stroke-width: 41;
+  }
+  .rival {
+    font: 900 15rem/1 'Nunito Sans';
+    transform: translate(-50%, -100%);
+    background: #0d0e30cf;
+    padding: 7rem 10rem;
+    border-radius: 5rem;
+    gap: 5rem;
+    white-space: nowrap;
+  }
+  .rival i {
+    position: absolute;
+    bottom: -3rem;
+    left: 0;
+    height: 4rem;
+    background: #8efaff;
+  }
+  .rival.locked {
+    color: #ffe355;
+    outline: 2rem solid #ffe355;
+    z-index: 1;
+  }
+  .race-count,
+  .launch-tip,
+  .notice,
+  .equipment {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .race-count,
+  .rank,
+  .velocity,
+  .notice {
+    paint-order: stroke fill;
+    -webkit-text-stroke: 9rem #10112e;
+    filter: drop-shadow(0 5rem #231350);
+  }
+  .race-count {
+    font-size: 152rem;
+    color: var(--gold);
+    top: 21%;
+    animation: rev 0.4s ease-out;
+  }
+
+  .notice,
+  .launch-tip {
+    top: 13%;
+    text-transform: uppercase;
+    font-size: 39rem;
+    color: var(--gold);
+    white-space: nowrap;
+  }
+  .launch-tip {
+    font-size: 24rem;
+    padding: 10rem 18rem;
+    background: #100e2ddb;
+    border-radius: 9rem;
+    color: white;
+  }
+  .rank,
+  .speedometer {
+    bottom: 6%;
+    font-size: 34rem;
+  }
+  .rank {
+    left: 4%;
+  }
+  .rank strong,
+  .velocity strong {
+    font-size: 96rem;
+    color: var(--gold);
+    letter-spacing: -3rem;
+  }
+  .rank sup {
+    font-size: 50rem;
+    letter-spacing: 0;
+  }
+  .speedometer {
+    right: 4%;
+    text-align: right;
+  }
+  .velocity strong {
+    font-size: 77rem;
+    color: white;
+  }
+  .velocity b {
+    font-size: 24rem;
+  }
+  .speed-bar {
+    display: flex;
+    gap: 3rem;
+    background: #0c1032;
+    padding: 5rem;
+    transform: skew(-17deg);
+  }
+  .speed-bar i {
+    width: 7rem;
+    height: 14rem;
+    background: #464568;
+  }
+  .speed-bar .on {
+    background: var(--cyan);
+  }
+  .speed-bar .on.turbo {
+    background: var(--gold);
+  }
+  .speedometer small {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    font-size: 25rem;
+    padding: 5rem 13rem;
+    background: #161338cf;
+    border-radius: 7rem;
+  }
+  .speedometer .charged {
+    color: var(--gold);
+  }
+  .equipment {
+    display: flex;
+    gap: 9rem;
+    bottom: 6%;
+    text-transform: uppercase;
+    font-size: 22rem;
+  }
+  .equipment > div {
+    padding: 11rem 18rem;
+    border: 2rem solid #c1c2ff66;
+  }
+  .pulse-slot svg {
+    color: var(--cyan);
+  }
+  .heat {
+    width: 90rem;
+    margin-top: 5rem;
+  }
+  .heat i {
+    height: 5rem;
+    background: #ff7955;
+  }
+  .core-slot {
+    color: #b3b8d5;
+  }
+  .core-slot.loaded {
+    color: var(--gold);
+    border-color: var(--gold);
+  }
+  .core-slot kbd {
+    font-size: 16rem;
+    margin: 0;
+  }
+  .race-touch {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .race-touch {
+      display: flex;
+      position: absolute;
+      bottom: 3%;
+      width: 96%;
+      left: 2%;
+      gap: 8rem;
+    }
+    .race-touch button {
+      flex: none;
+      padding: 12rem 16rem;
+      min-width: 50px;
+      height: 53px;
+      background: #0a0b32bd;
+      font-size: max(22rem, 14px);
+    }
+    .race-touch button[aria-pressed='true'] {
+      background: #163859;
+      color: var(--cyan);
+      border-color: var(--cyan);
+    }
+    .race-touch button:nth-child(4) {
+      margin-left: auto;
+    }
+    .rank,
+    .speedometer,
+    .equipment {
+      bottom: 19%;
+    }
+  }
+  @media (max-aspect-ratio: 7/6) {
+    .race-settings {
+      padding: 21rem 28rem;
+      bottom: 3%;
+      width: min(90vw, 540px);
+      left: 50%;
+      top: auto;
+      transform: translateX(-50%);
+    }
+    .race-keys {
+      display: none;
+    }
+    .race-panel {
+      padding: 28rem;
+      width: 90vw;
+    }
+
+    .race-settings h2 {
+      font-size: 38rem;
+    }
+    .race-settings p,
+    .race-settings .race-stats,
+    .race-settings .race-difficulty,
+    .race-settings .race-difficulty b {
+      font-size: 23rem;
+      margin: 9rem 0;
+    }
+    .car-options button,
+    .race-modes button,
+    .race-primary,
+    .secondary {
+      font-size: 26rem;
+      padding: 10rem 0;
+    }
+    .race-modes,
+    .car-options {
+      margin-top: 12rem;
+    }
+    .race-modes {
+      padding-top: 12rem;
+    }
+    .race-panel p,
+    .grid-row {
+      font-size: 21rem;
+    }
+    .course-brand {
+      top: 8%;
+      left: 6%;
+    }
+    .race-back {
+      top: 1.5%;
+      font-size: 21rem;
+      padding: 6rem 12rem;
+    }
+    .course-brand h1 {
+      font-size: 80rem;
+    }
+    .course-brand small,
+    .course-brand > span {
+      font-size: 15rem;
+    }
+    .course-brand b {
+      font-size: 23rem;
+    }
+    .race-shield {
+      width: 205rem;
+    }
+    .race-lap {
+      font-size: 20rem;
+    }
+    .race-lap strong {
+      font-size: 30rem;
+    }
+    .track-map {
+      width: 151rem;
+      top: 10%;
+      height: 151rem;
+    }
+    .equipment {
+      bottom: 13%;
+    }
+    .rank,
+    .speedometer {
+      bottom: 21%;
+    }
+    .race-touch button {
+      min-width: 0;
+      flex: 1;
+      padding: 0 3px;
+      font-size: 13px;
+      height: 48px;
+    }
+  }
+}
+
+@keyframes rev {
+  from {
+    transform: translateX(-50%) scale(1.38);
+    opacity: 0.2;
+  }
+}

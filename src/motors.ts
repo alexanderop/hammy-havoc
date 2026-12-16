@@ -383,9 +383,7 @@ export function distantVehicle(kind: Ride) {
   s.finish(root)
   return root
 }
-export function vehicleModel(kind: Ride) {
-  if (kind === 'mech') return crownwing()
-  if (kind === 'plane') return kestrel()
+export function groundModel(kind: 'buggy' | 'skimmer') {
   const group = new T.Group(),
     body = new T.Group(),
     shadow = footfall().mesh
@@ -447,6 +445,12 @@ export function vehicleModel(kind: Ride) {
     body.add(mesh)
     return mesh
   })
+  return { group, body, shadow, wheels, turret, plumes, hover }
+}
+export function vehicleModel(kind: Ride) {
+  if (kind === 'mech') return crownwing()
+  if (kind === 'plane') return kestrel()
+  const { group, body, wheels, turret, plumes, hover } = groundModel(kind)
   return {
     group,
     update(
