@@ -1,3 +1,4 @@
+import type { Rules } from './customRules.ts'
 import { newReport } from './report.ts'
 import type { Ride, Seat, Vehicle } from './vehicles.ts'
 import { nearby } from './spatial.ts'
@@ -77,7 +78,7 @@ export const aim = (yaw: number, pitch: number) =>
 export const coreRadius = 24
 export const detectionRange = 24
 export const zone = 5.5
-export const targets = [10, 30, 3, 6, 25, 10]
+export { targets } from './customRules.ts'
 export const input = () => ({
   forward: 0,
   right: 0,
@@ -306,6 +307,7 @@ export type State = {
   chomp?: Chomp
   systems?: BasinSystem[]
   ctf?: FlagMatch
+  rules?: Rules
   teamScores?: [number, number]
   fiesta?: boolean
   radius: number

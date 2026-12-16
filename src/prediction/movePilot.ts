@@ -56,8 +56,10 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     !i.zoom &&
     !p.reload &&
     !(p.dual && (i.altFire || p.offhand.reload))
-  const speed = (p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) / Math.max(1, magnitude)
-  jetThrust(p, thrust, dt, state.valley?.event === 'gravity')
+  const speed =
+    ((p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) * ((state.rules?.speed ?? 100) / 100)) /
+    Math.max(1, magnitude)
+  jetThrust(p, thrust, dt, state.rules?.lowGravity || state.valley?.event === 'gravity')
   const { radius, depth } = state
   const pos = p.p
   const stepHeight = !p.jet && p.v.y <= 0 ? 0.245 : 0

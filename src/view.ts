@@ -587,7 +587,16 @@ export class View {
       model.group.position.copy(pos)
       const mount = state.vehicles[p.ride]
       const yaw = mount && p.seat !== 'gunner' ? mount.yaw : local ? view.yaw : p.yaw
-      animate(model, model.motion, mount ? { ...p, v: pt() } : p, dt, time, yaw)
+      animate(
+        model,
+        model.motion,
+        mount ? { ...p, v: pt() } : p,
+        dt,
+        time,
+        yaw,
+        false,
+        state.rules?.respawn,
+      )
       const distanceSquared = pos.distanceToSquared(this.lens.position)
       // Individual gear is a few pixels wide at the far end of the valley.
       model.equipment.visible = local || distanceSquared < (46 * detailScale) ** 2
@@ -605,7 +614,7 @@ export class View {
         !sandBlocks(state, me.p, p.p) &&
         !mount?.mech &&
         mount?.kind !== 'plane' &&
-        (!p.dead || p.dead > 2.28) &&
+        (!p.dead || p.dead > (state.rules?.respawn ?? 2.7) - 0.42) &&
         (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (model.distant) {
         const useDistant = distanceSquared > ((this.highRefresh ? 46 : 62) * detailScale) ** 2

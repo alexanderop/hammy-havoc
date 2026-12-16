@@ -98,7 +98,7 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
     c.scores[team]++
     notice(c, teams[team] + ' scored · ' + scorer.name)
     reset(stolen)
-    if (c.scores[team] >= capturesToWin || c.overtime) s.winner = team
+    if (c.scores[team] >= (s.rules?.target ?? capturesToWin) || c.overtime) s.winner = team
   }
   if (s.time > 0 || s.winner !== -1) return
   if (c.scores[0] !== c.scores[1]) s.winner = c.scores[0] > c.scores[1] ? 0 : 1

@@ -1,3 +1,4 @@
+import { standardRules } from '../src/customRules'
 import { describe, expect, it } from 'vitest'
 import { Matchmaker, grace } from '../matchmaker'
 import { joinRequest, parseRoomMessage } from '../src/roomProtocol'
@@ -218,4 +219,57 @@ it('routes team signals only to the sender and allies, including after a seat re
   expect(resumed.party).toEqual(message)
   expect(enemy.messages).toHaveLength(before)
   expect(enemy.frames.length).toBeGreaterThan(0)
+})
+
+describe('custom game lobbies', () => {
+  it('allows only the host to change valid rules, resets countdown and keeps rules for rematches', () => {
+    const host = new Client(),
+      guest = new Client()
+    const games = new Matchmaker()
+    const arena = games.join(host, joinRequest(config, 'party'), 1)!
+    games.join(guest, joinRequest({ ...config, name: 'Guest', room: host.seat.room }), 2)
+    const ready = sendNotice({ ready: true, vote: 0 })
+    arena.receive(host, ready, 3)
+    arena.receive(guest, ready, 4)
+    const rules = { ...standardRules(0), target: 5, seconds: 60, lowGravity: true } as const
+    arena.receive(guest, sendNotice({ rules }), 5)
+    arena.receive(host, sendNotice({ rules: { ...rules, target: 75 } }), 6)
+    expect(guest.party).toMatchObject({ rules: standardRules(0), countdown: 3 })
+    arena.receive(host, sendNotice({ rules }), 7)
+    expect(guest.party).toMatchObject({
+      rules,
+      countdown: 0,
+      members: [{ ready: false }, { ready: false }],
+    })
+    arena.tick(3100)
+    expect(arena.game.options.map).toBe(coast)
+    for (const now of [3200, 6500]) {
+      arena.receive(host, ready, now)
+      arena.receive(guest, ready, now)
+      arena.tick(now + 3001)
+      expect(arena.game.state).toMatchObject({ rules, time: 60 })
+      expect(arena.game.options.map).toBe(0)
+      arena.game.state.time = 0
+      arena.tick(now + 3050)
+      expect(host.party).toMatchObject({ rules, countdown: 0 })
+    }
+    arena.receive(host, sendNotice({ rules: standardRules(0) }), 9700)
+    arena.receive(host, ready, 9701)
+    arena.receive(guest, ready, 9702)
+    arena.tick(13_000)
+    expect(arena.game.options.rules).toBeUndefined()
+    expect(arena.game.state.time).toBe(180)
+  })
+  it('keeps quick play rematches standard even if the first player requests custom rules', () => {
+    const host = new Client()
+    const rules = { ...standardRules(0), target: 3 }
+    const room = new Matchmaker().join(host, joinRequest({ ...config, rules }, 'quick'), 1)!
+    room.game.state.time = 0
+    room.tick(20)
+    expect(host.party).not.toHaveProperty('rules')
+    room.receive(host, sendNotice({ rules }), 30)
+    room.receive(host, sendNotice({ ready: true, vote: coast }), 40)
+    room.tick(3100)
+    expect(room.game.options.rules).toBeUndefined()
+  })
 })

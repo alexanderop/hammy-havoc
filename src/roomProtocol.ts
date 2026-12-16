@@ -1,3 +1,4 @@
+import { ruleSchema, scoreChoices } from './customRules.ts'
 import * as v from 'valibot'
 import { clamp, type Input, type Shot, type State } from './arena.ts'
 import { rostersFor, deathmatchMode, fiestaMode } from './matchRules.ts'
@@ -11,7 +12,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 6
+export const roomVersion = 7
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -56,6 +57,7 @@ const join = v.pipe(
     gunner: button,
     play: v.exactOptional(v.picklist(['quick', 'party'])),
     ticket: v.exactOptional(resumeTicket),
+    rules: v.exactOptional(ruleSchema),
   }),
 )
 
@@ -75,10 +77,14 @@ const controls = v.pipe(
 )
 
 export function parseClientMessage(text: string) {
-  const { gunner, map, name, players, mode, room, skin, play, ticket } = v.parse(join, text)
+  const { gunner, map, name, players, mode, room, skin, play, ticket, rules } = v.parse(join, text)
   const settings = { map, name, players, mode, room, skin }
   if (!room && !arenaDefinition(map).modes.includes(mode)) throw new Error('Unsupported map mode')
   const options: Options = { ...settings, online: true, level: 1 }
+  if (rules && !room && play !== 'quick') {
+    if (!scoreChoices(mode).includes(rules.target)) throw new Error('Unsupported score target')
+    options.rules = rules
+  }
   return { options, gunner, play, ticket }
 }
 
@@ -101,6 +107,7 @@ const options = v.object({
   mode: modeIndex,
   room: v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/)),
   level: v.literal(1),
+  rules: v.exactOptional(ruleSchema),
   online: v.literal(true),
 })
 
@@ -131,7 +138,7 @@ export function joinRequest(config: Options, play?: Play, ticket?: string) {
 // Complete game state before binary delta encoding. A skipped send requires a keyframe.
 // Slot order is part of the compatibility fingerprint agreed on at join.
 export function dynamicState(state: State) {
-  const { systems, vehicles, pads, ...rest } = state
+  const { systems, vehicles, pads, rules: _rules, ...rest } = state
   return {
     ...rest,
     pads: pads.map((pad) => pad.wait),
@@ -180,6 +187,7 @@ function restore(frame: v.InferOutput<typeof snapshot>, session: Session): State
     return
   return {
     ...rest,
+    ...(session.options.rules && { rules: session.options.rules }),
     pads: pads.map((wait, i) => ({ ...layout.pads[i], wait })),
     vehicles: vehicles.map((vehicle, i) => ({
       ...vehicle,
@@ -200,6 +208,7 @@ export function parseRoomMessage(data: unknown, session?: Session): RoomMessage 
   const result = v.safeParse(welcome, data, { abortEarly: true })
   if (!result.success) return
   const { options, id, version, hash } = result.output
+  if (options.rules && !scoreChoices(options.mode).includes(options.rules.target)) return
   const definition = arenaDefinition(options.map)
   if (definition.version !== version || !definition.modes.includes(options.mode)) return
   if (!rostersFor(options.mode).includes(options.players)) return

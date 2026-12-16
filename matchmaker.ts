@@ -1,3 +1,4 @@
+import { standardRules, sameRules, scoreChoices, type Rules } from './src/customRules.ts'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { Game, input, joinPlayer } from './src/game.ts'
@@ -54,6 +55,7 @@ export class ArenaRoom {
   private round = 1
   private lobbySince = 0
   private locked = false
+  private rules: Rules
   private history: Party['history'] = []
   private eventIndex = 0
   private countdown = 0
@@ -66,6 +68,7 @@ export class ArenaRoom {
     waiting: boolean,
     now: number,
   ) {
+    this.rules = opts.rules ?? standardRules(opts.mode)
     this.game = new Game(opts)
     this.game.onPing = this.sendPing
     if (waiting) this.lobbySince = now || 1
@@ -128,6 +131,7 @@ export class ArenaRoom {
     const { mode, players, map } = this.game.options
     const message = sendNotice({
       kind: 'party',
+      ...(!this.listed && { rules: this.rules }),
       history: this.history,
       locked: this.locked,
       reserved: this.reserved.size,
@@ -143,7 +147,9 @@ export class ArenaRoom {
   private nextRound() {
     const map = winningMap(Array.from(this.clients.values(), (m) => m.vote))
     this.history = []
-    this.game = new Game({ ...this.game.options, map })
+    const { rules: _previous, ...options } = this.game.options
+    const custom = !sameRules(this.rules, standardRules(options.mode))
+    this.game = new Game({ ...options, map, ...(custom && { rules: this.rules }) })
     this.game.onPing = this.sendPing
     this.round++
     this.lobbySince = this.startAt = this.countdown = 0
@@ -261,6 +267,19 @@ export class ArenaRoom {
         if (m.chatTimes.length >= 4) return
         m.chatTimes.push(now)
         this.record(m, 'chat', ballot.chat)
+        this.broadcastLobby(now)
+        return
+      }
+      if ('rules' in ballot) {
+        if (
+          this.listed ||
+          this.clients.keys().next().value !== ws ||
+          !scoreChoices(this.game.options.mode).includes(ballot.rules.target) ||
+          sameRules(this.rules, ballot.rules)
+        )
+          return
+        this.rules = ballot.rules
+        for (const member of this.clients.values()) member.ready = false
         this.broadcastLobby(now)
         return
       }

@@ -1,3 +1,4 @@
+import { goal, targets, type Rules } from './customRules.ts'
 export { maps, coast, basin } from './maps/registry.ts'
 // Appearance IDs are persisted and sent over the wire. The first six rows
 // belong to the original Ranger helmets. Each row has ten paint slots.
@@ -39,14 +40,7 @@ export {
   invasionMode,
   modes,
 } from './matchRules.ts'
-export const goals = [
-  'First to 10 knockouts wins.',
-  'Hold the center alone for 30 seconds.',
-  'Steal their flag and bring it home. First to 3.',
-  'Look up! First to down six saucers wins.',
-  'First team to 25 knockouts wins.',
-  'Two random picks each life. First to 10 knockouts.',
-]
+export const goals = targets.map((_, mode) => goal(mode))
 export const tutorial = [
   ['W A S D', 'Move'],
   ['Mouse', 'Look & aim'],
@@ -76,6 +70,7 @@ export const tutorial = [
   ['Esc', 'Pause / menu'],
 ]
 export interface Options {
+  rules?: Rules
   players: number
   map: number
   mode: number

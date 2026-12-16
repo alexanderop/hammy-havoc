@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CustomGame from './CustomGame.vue'
+import { standardRules, sameRules, goal, type Rules } from './customRules'
 import { achievements, unlocks } from './report'
 import type { Pilot } from './arena'
 import { ref, shallowRef, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
@@ -119,6 +121,28 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 )
+const variants = reactive(new Map<number, Rules>())
+const rules = computed(() => variants.get(config.mode) ?? standardRules(config.mode))
+function cycleBots(step: number) {
+  const values = [0, 1, 2] as const
+  applyRules({
+    ...rules.value,
+    bots: values[(rules.value.bots + step + values.length) % values.length],
+  })
+}
+function applyRules(next: Rules) {
+  variants.set(config.mode, next)
+}
+const gameOptions = computed(() => {
+  const options = { ...config, level: rules.value.bots }
+  if (
+    !options.room &&
+    play.value !== 'quick' &&
+    !sameRules(rules.value, standardRules(options.mode))
+  )
+    options.rules = { ...rules.value }
+  return options
+})
 const teams = computed(() => isTeamMode(config.mode))
 watch(
   teams,
@@ -166,9 +190,8 @@ watch(
   (v) => localStorage.setItem('rangerLook', String(v)),
 )
 watch(sensitivity, (v) => localStorage.setItem('sensitivity', String(v)))
-function cycle(key: 'map' | 'level', i: number) {
-  const n = { map: maps.length, level: difficulty.length }[key]
-  config[key] = (config[key] + i + n) % n
+function cycleMap(i: number) {
+  config.map = (config.map + i + maps.length) % maps.length
 }
 function openRace() {
   close()
@@ -315,7 +338,7 @@ async function fullscreen() {
     />
     <Match
       v-else
-      :config="{ ...config }"
+      :config="gameOptions"
       :sensitivity="sensitivity"
       @exit="exit"
       :play="play"
@@ -411,16 +434,24 @@ async function fullscreen() {
           >
         </h3>
         <div class="map" :style="{ backgroundImage: 'url(' + artRoot + selected.preview + ')' }">
-          <button aria-label="Previous map" @click="cycle('map', -1)"><ChevronLeft /></button>
+          <button aria-label="Previous map" @click="cycleMap(-1)"><ChevronLeft /></button>
           <button class="map-name" @click="overlay = 'Choose map'">
             {{ maps[config.map] }}
             <span class="dots"
               ><i v-for="(_, i) in maps" :class="{ on: config.map === i }" :key="i"></i
             ></span>
           </button>
-          <button aria-label="Next map" @click="cycle('map', 1)"><ChevronRight /></button>
+          <button aria-label="Next map" @click="cycleMap(1)"><ChevronRight /></button>
         </div>
-        <h3><Gamepad2 />Game Mode</h3>
+        <h3>
+          <Gamepad2 />Game Mode
+          <CustomGame
+            :mode="config.mode"
+            :rules="rules"
+            :online="config.online"
+            @apply="applyRules"
+          />
+        </h3>
         <div class="modes">
           <button
             v-for="i in selected.modes"
@@ -428,7 +459,7 @@ async function fullscreen() {
             :class="{ selected: config.mode === i }"
             @click="config.mode = i"
             :aria-pressed="config.mode === i"
-            :title="goals[i]"
+            :title="config.mode === i ? goal(i, rules.target) : goals[i]"
           >
             <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Orbit
               v-else-if="i === invasionMode"
@@ -446,9 +477,11 @@ async function fullscreen() {
                 ? config.players / 2 +
                   ' vs ' +
                   config.players / 2 +
-                  (config.mode === ctfMode ? ' · First to 3 flags' : ' · First to 25 KOs')
+                  ' · First to ' +
+                  rules.target +
+                  (config.mode === ctfMode ? (rules.target === 1 ? ' flag' : ' flags') : ' KOs')
                 : config.mode === fiestaMode
-                  ? 'New gear every life · First to 10'
+                  ? 'New gear every life · First to ' + rules.target
                   : config.online
                     ? 'Bots fill open slots'
                     : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
@@ -475,10 +508,10 @@ async function fullscreen() {
         <div class="difficulty" v-if="!config.online">
           <h3><Bot />Bot Difficulty</h3>
           <div>
-            <button aria-label="Lower difficulty" @click="cycle('level', -1)">
+            <button aria-label="Lower difficulty" @click="cycleBots(-1)">
               <ChevronLeft /></button
-            >{{ difficulty[config.level]
-            }}<button aria-label="Higher difficulty" @click="cycle('level', 1)">
+            >{{ difficulty[rules.bots]
+            }}<button aria-label="Higher difficulty" @click="cycleBots(1)">
               <ChevronRight />
             </button>
           </div>

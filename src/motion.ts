@@ -215,6 +215,7 @@ export function animate(
   clock: number,
   yaw = p.yaw,
   showcase = false,
+  respawn = 2.7,
 ) {
   m.advance(p, dt, yaw)
   const { body, bubble, group } = rig
@@ -222,7 +223,7 @@ export function animate(
   const { air, landing, dash, forward, right, turn, flinch } = m
   const impact = sin(PI * landing) * landing
   const hit = sin(flinch * PI)
-  const dead = p.dead ? unit((2.7 - p.dead) / 0.42) : 0
+  const dead = p.dead ? unit((respawn - p.dead) / 0.42) : 0
   const active = p.slots[p.slot].kind
   const sword = active === 'sword'
   const punch = bashMotion(active, p.meleeTime)

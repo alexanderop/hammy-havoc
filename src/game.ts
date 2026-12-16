@@ -147,7 +147,8 @@ export class Game {
       radius,
       depth,
       players,
-      time: ctf ? 360 : 180,
+      ...(options.rules && { rules: options.rules }),
+      time: options.rules?.seconds ?? (ctf ? 360 : 180),
       winner: -1,
       owner: -1,
       feed: '',
@@ -189,8 +190,8 @@ export class Game {
     }
   }
   bot(p: Pilot, dt: number) {
-    const skill = botSkill[this.options.level],
-      t = (this.state.ctf ? 360 : 180) - this.state.time + p.id * 4
+    const skill = botSkill[this.options.rules?.bots ?? this.options.level],
+      t = (this.state.rules?.seconds ?? (this.state.ctf ? 360 : 180)) - this.state.time + p.id * 4
     const i = input(),
       eye = add(p.p, pt(0, rangerFit.camera))
     const foes = this.state.players
@@ -432,7 +433,7 @@ export class Game {
     if (s.ctf) return updateFlags(s, this.blocks, dt)
     if (s.teamScores) {
       const [red, blue] = s.teamScores
-      if (Math.max(red, blue) >= targets[deathmatchMode] || s.time <= 0)
+      if (Math.max(red, blue) >= (s.rules?.target ?? targets[deathmatchMode]) || s.time <= 0)
         s.winner = red === blue ? -2 : red > blue ? 0 : 1
       return
     }
@@ -444,7 +445,7 @@ export class Game {
       if (s.owner >= 0) s.players[s.owner].score += dt
     }
     const [first, second] = standings(s)
-    if (first.score >= targets[this.options.mode] || s.time <= 0)
+    if (first.score >= (s.rules?.target ?? targets[this.options.mode]) || s.time <= 0)
       s.winner = first.score === second.score && first.kos === second.kos ? -2 : first.id
   }
 }

@@ -161,7 +161,7 @@ export class ArenaBots {
     m.nextPlan -= dt
     const ride = s.vehicles[p.ride]
     // Give the smaller arenas an opening on foot before bots compete for rides.
-    if (!order && !flags && !ride && !s.systems && s.time > 172) return i
+    if (!order && !flags && !ride && !s.systems && s.time > (s.rules?.seconds ?? 180) - 8) return i
     // Keep flag carriers and defenders on their objective. Other bots
     // investigate a teammate's last sighting without tracking hidden players.
     const rally =
@@ -263,7 +263,7 @@ export class ArenaBots {
       ride.kind === 'buggy' &&
       !rider &&
       !carrier &&
-      s.time > 357.8 &&
+      s.time > (s.rules?.seconds ?? 360) - 2.2 &&
       s.players.some((q) => q !== p && allied(q, p) && q.ride < 0 && gap(q.p, p.p) < 9)
     )
       return i
@@ -340,7 +340,7 @@ export class ArenaBots {
             ? home + 1
             : home
     // Let a human get into the driver's seat before committing to the solo hovercraft.
-    if (wing && !partner.bot && partner.ride < 0 && s.time > 358.6) {
+    if (wing && !partner.bot && partner.ride < 0 && s.time > (s.rules?.seconds ?? 360) - 1.4) {
       i.take = i.fly = false
       i.forward = i.right = 0
       return i

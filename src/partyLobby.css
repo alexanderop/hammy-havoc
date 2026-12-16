@@ -503,7 +503,7 @@ select {
   }
   .topline {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
     gap: 8px;
     padding: 0;
     border: none;
@@ -513,7 +513,7 @@ select {
     height: 34px;
   }
   .sharing {
-    grid-column: span 2;
+    grid-column: 1 / -1;
     width: 100%;
     justify-content: space-between;
     gap: 4px;
@@ -555,7 +555,15 @@ select {
     grid-column: 1/-1;
   }
 }
+@media (min-width: 600px) and (max-width: 735px) {
+  .topline:has(.rules-trigger) h2 {
+    display: none;
+  }
+}
 @media (max-width: 360px) {
+  .topline:has(.rules-trigger) h2 {
+    font-size: 23px;
+  }
   .deck {
     gap: 6px;
   }

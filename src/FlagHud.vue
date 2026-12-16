@@ -9,10 +9,11 @@ const props = defineProps<{
   scores: number[]
   me: Pilot
   clock: string
+  target: number
 }>()
 const objective = computed(() => {
   const { ctf, me } = props
-  if (!ctf) return 'Team Deathmatch · First to 25'
+  if (!ctf) return 'Team Deathmatch · First to ' + props.target
   const home = ctf.flags[me.team],
     enemy = ctf.flags[1 - me.team]
   if (ctf.notice > 0) return ctf.message
@@ -24,7 +25,7 @@ const objective = computed(() => {
   if (home.carrier >= 0) return 'Flag stolen · Intercept carrier'
   if (enemy.carrier >= 0) return 'Escort your carrier'
   if (enemy.dropped) return 'Pick up their flag · ' + Math.ceil(enemy.dropped) + 's'
-  return 'Steal the ' + teams[1 - me.team] + ' flag'
+  return 'Steal the ' + teams[1 - me.team] + ' flag · First to ' + props.target
 })
 </script>
 <template>

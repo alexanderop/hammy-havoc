@@ -48,7 +48,8 @@ import ZoomSight from './ZoomSight.vue'
 import type { ArenaDefinition } from './maps/definition'
 import { compileArena, type Layout } from './maps/compiler'
 import { arenaDefinition } from './maps/registry'
-import { type Options, goals, modes, maps, tutorial } from './catalog'
+import { goal } from './customRules'
+import { type Options, modes, maps, tutorial } from './catalog'
 import { handCell, type Pilot } from './arena'
 import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
@@ -1009,13 +1010,16 @@ onUnmounted(() => {
       <FlagHud
         v-if="scores"
         :scores="scores"
+        :target="options.rules?.target ?? targets[options.mode]"
         :ctf="state.ctf"
         :me="me"
         :clock="course ? '∞' : clock"
       />
       <div v-else-if="!course" class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
-        ><span>{{ Math.floor(me.score) }} / {{ targets[options.mode] }}</span>
+        ><span
+          >{{ Math.floor(me.score) }} / {{ options.rules?.target ?? targets[options.mode] }}</span
+        >
       </div>
       <div class="objective" v-if="options.mode === 1 && !course">{{ zoneText }}</div>
       <div v-if="ribbon" class="ribbon" role="status" aria-label="Combat medal">
@@ -1480,7 +1484,10 @@ onUnmounted(() => {
         <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : 'B to stop' }}</span>
       </div>
       <div class="tip" v-else-if="!me.dead && showTip && !pad && !nearby && !ride">
-        <strong>{{ draft?.name ?? maps[options.map] }} · {{ goals[options.mode] }}</strong>
+        <strong
+          >{{ draft?.name ?? maps[options.map] }} ·
+          {{ goal(options.mode, options.rules?.target) }}</strong
+        >
         <span v-if="poolCourt">Run onto the gold springboards to cross the pool</span>
         <span v-else-if="canyon"
           >← Crownwing mech · Left of base · {{ touch ? 'Tap Pilot' : 'E to pilot' }}</span
@@ -1692,7 +1699,7 @@ onUnmounted(() => {
             {{ state.players.length }} players
           </p>
           <template v-else>
-            <p>{{ modes[options.mode] }} · {{ goals[options.mode] }}</p>
+            <p>{{ modes[options.mode] }} · {{ goal(options.mode, options.rules?.target) }}</p>
             <p>
               {{ draft?.name ?? maps[options.map] }} · {{ state.players.length }} players ·
               {{ state.radius * 2 }} × {{ state.depth * 2 }}

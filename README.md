@@ -48,6 +48,14 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 
 The browser and race server share the fixed-step simulation in `src/race/simulation.ts`. Your fastest race time stays in this browser, separate from arena stats. Run `pnpm exec vitest run tests/slipstream.test.ts` for race logic and `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for lobby, room and touch journeys.
 
+## Custom games
+
+Choose an arena mode and open **Custom game** next to **Game Mode**. Set a score target, time limit (1–10 minutes), respawn delay (1, 2.7, 5 or 10 seconds), bot difficulty, run speed (75–150%) and pilot gravity. Score targets use the mode’s own units, including flags, saucers or seconds in the zone. Capture the Flag retains its one-minute overtime on a tie.
+
+Choose **Standard** to reset the mode, **Blitz** for a one-minute sprint with fast respawns, **Moon bounce** for low gravity and 150% speed, or **Endurance** for ten minutes against hard bots. Adjust any setting before selecting **Apply rules**.
+
+Settings apply to **Bots**, **Instant room** and **Create room**. The setup screen remembers choices separately for each mode until the page reloads. **Quick Play** always uses standard rules. In the party lobby, everyone can inspect the settings. Only the current host can edit them, including before a rematch. Changing rules clears everyone’s ready status and cancels the countdown. Map votes and rematches keep the room’s rules.
+
 ## Team Deathmatch and Fiesta
 
 Choose either mode on any of the seven maps with bots, Quick Play or a private room.

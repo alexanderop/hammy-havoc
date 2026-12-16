@@ -272,7 +272,7 @@ export class Combat {
     q.offhand.triggerDown = false
     q.flux.charge = 0
     q.nova = undefined
-    q.dead = 2.7
+    q.dead = this.state.rules?.respawn ?? 2.7
     q.ride = -1
     q.cockpit = false
     q.seat = 'driver'

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CustomGame from './CustomGame.vue'
 import { computed, onUnmounted, ref } from 'vue'
 import {
   ArrowLeft,
@@ -20,7 +21,8 @@ import RangerBadge from './RangerBadge.vue'
 import LockerPilot from './LockerPilot.vue'
 import PartyChat from './PartyChat.vue'
 import { arenas, maps } from './maps/registry'
-import { modes, goals } from './catalog'
+import { modes } from './catalog'
+import { goal } from './customRules'
 import { winningMap, type Party, type Seat, type LobbyAction } from './party'
 
 const props = defineProps<{ party: Party; seat: Seat; rematch: boolean; offline: boolean }>()
@@ -80,6 +82,15 @@ function choose(event: Event) {
           <ArrowLeft />
         </button>
         <h2>{{ rematch ? 'Play again' : 'Party lobby' }}</h2>
+        <CustomGame
+          v-if="party.rules"
+          :mode="party.mode"
+          :rules="party.rules"
+          party
+          :guest="!host"
+          :offline="offline"
+          @apply="emit('action', { rules: $event })"
+        />
         <div class="sharing">
           <button
             v-if="!rematch || party.locked"
@@ -130,7 +141,7 @@ function choose(event: Event) {
           <span><MapPin /> {{ party.countdown ? 'Up next' : 'Leading vote' }}</span>
           <strong>{{ maps[leader] }}</strong>
           <b>{{ modes[party.mode] }}</b>
-          <p>{{ goals[party.mode] }}</p>
+          <p>{{ goal(party.mode, party.rules?.target) }}</p>
         </div>
         <label
           >Vote for an arena

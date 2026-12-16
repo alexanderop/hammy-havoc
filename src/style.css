@@ -994,6 +994,10 @@ input {
   margin-top: 0;
 }
 @media (max-aspect-ratio: 9/10) {
+  .hero:has(+ .right .setup) {
+    bottom: 56%;
+    height: min(34dvh, 85vw);
+  }
   .setup .map {
     height: 118rem;
   }
