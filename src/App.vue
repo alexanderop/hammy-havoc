@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import { achievements, unlocks } from './report'
+import type { Pilot } from './arena'
 import { ref, shallowRef, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
 import {
   GraduationCap,
+  Medal,
+  Shuffle,
+  Swords,
+  Lock,
   Orbit,
   Gamepad2,
   Shirt,
@@ -24,7 +30,7 @@ import {
   Play,
   Square,
   PawPrint,
-  Map,
+  Map as MapIcon,
   Globe,
   Maximize,
   Pencil,
@@ -32,6 +38,9 @@ import {
 } from '@lucide/vue'
 import {
   ctfMode,
+  deathmatchMode,
+  fiestaMode,
+  isTeamMode,
   coast,
   basin,
   maps,
@@ -82,6 +91,12 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   playing = ref(false)
 const editing = ref(params.has('editor'))
 const initialMode = params.get('mode')
+const linkedModes = new Map([
+  ['tdm', deathmatchMode],
+  ['ctf', ctfMode],
+  ['fiesta', fiestaMode],
+  ['invasion', invasionMode],
+])
 const flags = initialMode === 'ctf'
 const racing = ref(initialMode === 'race')
 const config = reactive<Options>({
@@ -89,7 +104,7 @@ const config = reactive<Options>({
     arenaSlot(params.get('map') ?? '') ??
     (initialMode === 'invasion' || flags || params.get('map') === 'sunspire' ? basin : coast),
   players: saved('matchPlayers'),
-  mode: flags ? ctfMode : initialMode === 'invasion' ? invasionMode : 0,
+  mode: linkedModes.get(initialMode ?? '') ?? 0,
   level: 1,
   skin: saved('rangerLook'),
   name: saved('nickname'),
@@ -104,7 +119,7 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 )
-const teams = computed(() => config.mode === ctfMode)
+const teams = computed(() => isTeamMode(config.mode))
 watch(
   teams,
   (value) => {
@@ -203,10 +218,24 @@ function start(code = '', style?: PlayStyle) {
   issue.value = ''
   tone(380, 0.32, 1100, 0.11)
 }
-function record(kos: number, won: boolean) {
+const collected = reactive(
+  new Set(
+    Object.keys(achievements).filter((key) => localStorage.getItem('earned.' + key) === 'yes'),
+  ),
+)
+const unlocked = ref<string[]>([])
+function record(player: Pilot, won: boolean) {
+  const { kos } = player
   stats.matches++
   stats.kos += kos
   if (won) stats.wins++
+  unlocked.value = unlocks(player, won, stats.matches, stats.kos).filter(
+    (key) => !collected.has(key),
+  )
+  for (const key of unlocked.value) {
+    collected.add(key)
+    localStorage.setItem('earned.' + key, 'yes')
+  }
   Object.assign(localStorage, {
     matches: String(stats.matches),
     kos: String(stats.kos),
@@ -290,6 +319,7 @@ async function fullscreen() {
       :sensitivity="sensitivity"
       @exit="exit"
       :play="play"
+      :unlocked="unlocked"
       @record="record"
     />
   </template>
@@ -375,7 +405,7 @@ async function fullscreen() {
           </button>
         </div>
         <h3>
-          <Map />Map
+          <MapIcon />Map
           <span class="arena-size" aria-live="polite"
             >Auto · {{ halfWidth * 2 }} × {{ arenaDepth(halfWidth, config.map) * 2 }}</span
           >
@@ -402,6 +432,8 @@ async function fullscreen() {
           >
             <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Orbit
               v-else-if="i === invasionMode"
+            /><Swords v-else-if="i === deathmatchMode" /><Shuffle
+              v-else-if="i === fiestaMode"
             /><Flag v-else fill="currentColor" />{{ modes[i]
             }}<b v-if="config.mode === i"><Check /></b>
           </button>
@@ -411,10 +443,15 @@ async function fullscreen() {
             <h3><Users />Players</h3>
             <span>{{
               teams
-                ? config.players / 2 + ' vs ' + config.players / 2 + ' · First to 3 flags'
-                : config.online
-                  ? 'Bots fill open slots'
-                  : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
+                ? config.players / 2 +
+                  ' vs ' +
+                  config.players / 2 +
+                  (config.mode === ctfMode ? ' · First to 3 flags' : ' · First to 25 KOs')
+                : config.mode === fiestaMode
+                  ? 'New gear every life · First to 10'
+                  : config.online
+                    ? 'Bots fill open slots'
+                    : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
             }}</span>
           </section>
           <div>
@@ -544,6 +581,9 @@ async function fullscreen() {
           <div class="stat">
             <Crosshair />Knockouts <span>{{ stats.kos }}</span>
           </div>
+          <button class="join" @click="overlay = 'Achievements'">
+            <Medal />Achievements · {{ collected.size }} / {{ Object.keys(achievements).length }}
+          </button>
           <p>Completed matches on this device</p>
         </template>
       </section>
@@ -555,6 +595,26 @@ async function fullscreen() {
       <section role="dialog" aria-modal="true" :aria-label="overlay" class="panel extra modal">
         <button class="close" aria-label="Close" @click="close"><X /></button>
         <h2>{{ overlay }}</h2>
+        <template v-if="overlay === 'Achievements'">
+          <p>
+            {{ collected.size }} of {{ Object.keys(achievements).length }} earned on this device.
+            Finish a round to save new awards.
+          </p>
+          <div
+            v-for="([name, goal], key) in achievements"
+            :key="key"
+            class="achievement"
+            :class="{ earned: collected.has(key) }"
+          >
+            <Medal v-if="collected.has(key)" aria-label="Earned" /><Lock
+              v-else
+              aria-label="Locked"
+            />
+            <div>
+              <strong>{{ name }}</strong><span>{{ goal }}</span>
+            </div>
+          </div>
+        </template>
         <template v-if="overlay === 'Controls'">
           <div class="keys" v-for="[key, action] in tutorial" :key="key">
             <kbd>{{ key }}</kbd>{{ action }}
@@ -618,7 +678,7 @@ async function fullscreen() {
         </form>
         <p v-if="issue && overlay === 'Connection'">{{ issue }}</p>
         <template v-if="overlay === 'Choose map'">
-          <button class="join" @click="openWorkshop"><Map />Map workshop</button>
+          <button class="join" @click="openWorkshop"><MapIcon />Map workshop</button>
           <button
             v-for="(m, i) in maps"
             :key="m"

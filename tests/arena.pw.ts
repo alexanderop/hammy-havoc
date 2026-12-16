@@ -432,8 +432,9 @@ test('online KOs announce only the local player’s highest award in one update'
   await page.goto('/')
   await button(page, 'Online').click()
   await button(page, 'Instant room').click()
-  await expect(page.getByRole('status')).toContainText('Double Kill')
-  await expect(page.getByRole('status')).toContainText('×2')
+  const announcer = page.getByRole('status').filter({ hasText: 'Double Kill' })
+  await expect(announcer).toContainText('×2')
+  await expect(page.getByRole('status', { name: 'Combat medal' })).toContainText('Double KO')
   await expect(page.locator('body')).toHaveAttribute('data-speech', 'double-kill.mp3')
 })
 

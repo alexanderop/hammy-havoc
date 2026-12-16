@@ -1,3 +1,4 @@
+import { newReport } from './report.ts'
 import type { Ride, Seat, Vehicle } from './vehicles.ts'
 import { nearby } from './spatial.ts'
 import type { NovaSwing } from './novaMotion.ts'
@@ -18,6 +19,7 @@ import {
   commands,
   coolFlux,
   equip,
+  weapons,
   heatsUp,
   readyHand,
   type Weapon,
@@ -75,7 +77,7 @@ export const aim = (yaw: number, pitch: number) =>
 export const coreRadius = 24
 export const detectionRange = 24
 export const zone = 5.5
-export const targets = [10, 30, 3, 6]
+export const targets = [10, 30, 3, 6, 25, 10]
 export const input = () => ({
   forward: 0,
   right: 0,
@@ -219,11 +221,12 @@ export function pilot(
     bot,
     p: { ...start },
     v: pt(),
-    yaw: Math.atan2(-x, z),
+    yaw: Math.atan2(-x, z) || 0,
     pitch: -0.14,
     ...fullVitals(),
     team: -1,
     kos: 0,
+    report: newReport(),
     warp: 0,
     charge: 0,
     ride: -1,
@@ -303,6 +306,8 @@ export type State = {
   chomp?: Chomp
   systems?: BasinSystem[]
   ctf?: FlagMatch
+  teamScores?: [number, number]
+  fiesta?: boolean
   radius: number
   depth: number
   time: number
@@ -345,11 +350,20 @@ export function camera(p: Pilot, blocks: Block[], chassis?: Point, boom = 7.3) {
   const eye = add(focus, back, trace(focus, back, blocks, distance, 0.25))
   return { eye, dir, focus }
 }
+// Only the authoritative simulation rolls gear. Clients receive the actual slots.
+export function dealFiesta(p: Pilot, previous?: Weapon) {
+  const choices = weapons.filter((kind) => kind !== previous)
+  const primary = choices[Math.floor(Math.random() * choices.length)]
+  const secondaries = weapons.filter((kind) => kind !== primary)
+  p.slots = [equip(primary), equip(secondaries[Math.floor(Math.random() * secondaries.length)])]
+}
 export function joinPlayer(state: State, id: number, skin: number, name: string, start?: Point) {
   if (state.valley) state.valley.passports[id] = passport()
   if (state.ctf) start ??= teamSpawn(state.depth, id)
+  state.orbs = state.orbs.filter((orb) => orb.owner !== id)
   state.players[id] = pilot(id, skin, name, false, state.radius, state.depth, start)
-  if (state.ctf) placeTeammate(state.players[id])
+  if (state.ctf || state.teamScores) placeTeammate(state.players[id], !!state.ctf)
+  if (state.fiesta) dealFiesta(state.players[id])
 }
 export function standings(s: State) {
   return [...s.players].sort((a, b) => a.team - b.team || b.score - a.score || b.kos - a.kos)

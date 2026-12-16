@@ -68,7 +68,7 @@ export class ArenaBots {
     if (!c) {
       if (this.zone) return pt()
       const rival = s.players
-        .filter((q) => q !== p && !q.dead)
+        .filter((q) => q !== p && !allied(q, p) && !q.dead)
         .sort((a, b) => gap(a.p, p.p) - gap(b.p, p.p))[0]
       return rival?.p ?? pt()
     }
@@ -141,7 +141,7 @@ export class ArenaBots {
     return range > 0 && trace(eye, add(pt(), offset, 1 / range), this.blocks, range) >= range - 0.02
   }
 
-  drive(p: Pilot, i: Input, dt: number) {
+  drive(p: Pilot, i: Input, dt: number, order?: Point) {
     const s = this.state,
       flags = s.ctf?.flags
     const m = this.memory.get(p) ?? {
@@ -161,8 +161,12 @@ export class ArenaBots {
     m.nextPlan -= dt
     const ride = s.vehicles[p.ride]
     // Give the smaller arenas an opening on foot before bots compete for rides.
-    if (!flags && !ride && !s.systems && s.time > 172) return i
-    const goal = this.destination(p)
+    if (!order && !flags && !ride && !s.systems && s.time > 172) return i
+    // Keep flag carriers and defenders on their objective. Other bots
+    // investigate a teammate's last sighting without tracking hidden players.
+    const rally =
+      order && !flags?.some((f) => f.carrier === p.id) && !(flags && flags[p.team].carrier >= 0)
+    const goal = rally ? order : this.destination(p)
     const distance = gap(p.p, goal)
     const enemy = s.players
       .filter(
@@ -175,8 +179,16 @@ export class ArenaBots {
           !sandBlocks(s, p.p, q.p),
       )
       .sort((a, b) => gap(p.p, a.p) - gap(p.p, b.p))
-      .find((q) => !ride || this.clearView(p, q))
+      .find((q) => (!ride && !rally) || this.clearView(p, q))
     const carrier = flags?.[1 - p.team].carrier === p.id
+    if (rally && !ride && !enemy && !i.fire) {
+      const dest = this.detour(p, goal, m) ?? goal
+      i.yaw = toward(p.p, dest)
+      i.forward = distance > 2 ? 1 : 0
+      i.right = 0
+      i.take = false
+      return i
+    }
     if (!flags && !ride) {
       if (this.zone && distance > 7 && !i.fire) {
         const waypoint = this.detour(p, goal, m)

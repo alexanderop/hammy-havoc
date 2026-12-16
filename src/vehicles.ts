@@ -98,9 +98,9 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
     const tractor = state.valley?.wild.tractor
     if (tractor?.caught && tractor.index === index) continue
     if (
-      state.ctf &&
+      p.team >= 0 &&
       (state.players.some((q) => q.ride === index && q.team !== p.team) ||
-        ((v.kind === 'plane' || v.mech) && state.ctf.flags.some((f) => f.carrier === p.id)))
+        ((v.kind === 'plane' || v.mech) && state.ctf?.flags.some((f) => f.carrier === p.id)))
     )
       continue
     const deck = v.kind === 'plane' || v.mech ? v.p.y : floorHeight(blocks, p.p.x, p.p.z)

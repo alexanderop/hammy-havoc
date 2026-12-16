@@ -2,6 +2,9 @@
 import { reactive, ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
 import {
   Music2,
+  Medal,
+  MapPin,
+  TriangleAlert,
   Pause,
   Bomb,
   Swords,
@@ -32,7 +35,10 @@ import { nearbyTerminal } from './basinSystems'
 import { simulationHz } from './performance'
 import type { Play } from './roomProtocol'
 import { ArenaConnection } from './arenaConnection'
-import type { Party, Seat } from './party'
+import { Vector3 } from 'three'
+import { medals, medalIds } from './report'
+import RoundReport from './RoundReport.vue'
+import { pingDuration, type TeamPing, type Party, type Seat } from './party'
 import PartyLobby from './PartyLobby.vue'
 import { FootPrediction } from './prediction'
 import { RenderMotion } from './renderMotion'
@@ -82,12 +88,13 @@ const props = defineProps<{
   play?: Play | undefined
   sensitivity: number
   draft?: ArenaDefinition
+  unlocked?: string[]
   mission?: Mission
 }>()
 const emit = defineEmits<{
   exit: [error?: string]
   train: [mission: Mission]
-  record: [kos: number, won: boolean]
+  record: [player: Pilot, won: boolean]
 }>()
 let course: Course | undefined
 let beacon: ReturnType<typeof academyMarker> | undefined
@@ -231,6 +238,10 @@ function wheel() {
 function buttons(e: MouseEvent) {
   // A tap on an overlay button can be followed by a synthetic mouse press.
   if (!live() || (e.type === 'mousedown' && (touch || e.target !== canvas.value))) return
+  if (e.type === 'mousedown' && e.button === 1) {
+    e.preventDefault()
+    tap('KeyP')
+  }
   firing = (e.buttons & 1) !== 0
   const secondary = ride.value?.kind === 'plane' || !!ride.value?.mech
   if (secondary && e.type === 'mousedown' && e.button === 2)
@@ -288,6 +299,50 @@ const chomp = computed(() => {
 const eggDanger = computed(
   () => !!chomp.value?.flight && inSplash(chomp.value.mark, ride.value?.p ?? me.value!.p),
 )
+const scores = computed(() => state.value?.teamScores ?? state.value?.ctf?.scores)
+const signal = shallowRef<{ enemy: boolean; x: number; y: number; label: string }>()
+let ping: TeamPing | undefined
+let pingUntil = 0
+let nextPing = 0
+const cooling = ref(false)
+const targetPoint = new Vector3()
+function receivePing(value: TeamPing) {
+  ping = value
+  const now = performance.now()
+  pingUntil = now + pingDuration * 1000
+  if (value.from === id.value) nextPing = now + 1500
+  tone(value.enemy ? 700 : 420, 0.13, value.enemy ? 350 : 830, 0.055)
+}
+function projectPing(now: number, world: View, s: State, player: Pilot) {
+  cooling.value = now < nextPing
+  if (!ping || now >= pingUntil) {
+    signal.value = undefined
+    return
+  }
+  const { at, enemy, from } = ping
+  const distance = Math.round(targetPoint.copy(at).distanceTo(player.p))
+  targetPoint.y += 0.5
+  targetPoint.project(world.lens)
+  const behind = targetPoint.z > 1 || targetPoint.z < -1
+  const edge = behind
+    ? targetPoint.x > 0
+      ? -1
+      : 1
+    : Math.abs(targetPoint.x) > 0.64
+      ? Math.sign(targetPoint.x)
+      : 0
+  const sender = from === player.id ? 'You' : (s.players[from]?.name ?? 'Team')
+  const label = sender + ' · ' + (enemy ? 'Enemy' : 'Rally') + ' · ' + distance + 'm'
+  signal.value = {
+    enemy,
+    x: edge ? 50 + edge * 23 : clamp(50 + targetPoint.x * 50, 27, 73),
+    y: edge ? 45 : clamp(50 - targetPoint.y * 50 - 3, 28, 70),
+    label: edge < 0 ? '◀ ' + label : edge > 0 ? label + ' ▶' : label,
+  }
+}
+const ribbon = ref('')
+let ribbonUntil = 0
+let lastAwards: number[] = []
 const done = computed(() => !!state.value && state.value.winner !== -1)
 const ranks = computed(() => (state.value ? standings(state.value) : []))
 const clock = computed(() => {
@@ -474,6 +529,7 @@ function update(now: number) {
   control.altFire = held('AltMouse') || held('KeyT')
   control.altTap = pending.has('AltMouse') || pending.has('KeyT')
   control.dance = pending.has('KeyB') && !ride.value && !me.value?.dead
+  control.ping = !course && pending.has('KeyP') && !me.value?.dead && !cooling.value
   control.swap = pending.has('KeyQ')
   control.take = pending.has('KeyE')
   control.descend = ride.value?.kind === 'plane' && held('KeyC')
@@ -537,6 +593,16 @@ function update(now: number) {
     }
   }
   const player = snapshot.players[id.value]
+  if (!course) {
+    const awards = player.report.awards
+    if (awards.some((n, index) => n > (lastAwards[index] ?? 0))) {
+      const fresh = medalIds.filter((_, index) => awards[index] > (lastAwards[index] ?? 0))
+      lastAwards = awards.slice()
+      ribbon.value = fresh.map((key) => medals[key][0]).join(' · ')
+      ribbonUntil = now + 2200
+      tone(610, 0.18, 1080, 0.04)
+    } else if (now > ribbonUntil) ribbon.value = ''
+  }
   damage.advance(player, shots, dt)
   // A single blast can award several KOs. Play just the highest one.
   if (best && !paused.value) {
@@ -644,6 +710,7 @@ function update(now: number) {
       : renderMotion.sampleRoom(snapshot, now)
   if (!game) prediction.apply(scene, snapshot, id.value, control, view.blocks, now)
   labels.value = view.draw(scene, control, dt, now / 1000, damage.impact)
+  if (player.team >= 0) projectPing(now, view, snapshot, player)
   if (course && beacon) mark.value = beacon(course, player, now)
   record(now)
   zoomAmount.value = view.zoom.amount
@@ -684,7 +751,7 @@ function update(now: number) {
     stopEngine()
     suit.reset()
     environment?.listen(false)
-    if (!course) emit('record', player.kos, won(snapshot, id.value))
+    if (!course) emit('record', player, won(snapshot, id.value))
     tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
     return
   }
@@ -692,6 +759,10 @@ function update(now: number) {
 }
 function begin(data: State, layout: Layout) {
   snapshot = data
+  lastAwards = data.players[id.value].report.awards.slice()
+  ribbon.value = ''
+  signal.value = ping = undefined
+  nextPing = 0
   try {
     view = new View(
       canvas.value!,
@@ -756,6 +827,7 @@ onMounted(() => {
   window.addEventListener('pointerup', up)
   if (!props.config.online) {
     game = new Game(options.value, props.draft)
+    game.onPing = receivePing
     if (props.mission) course = new Course(props.mission, game.state)
     begin(game.state, compileArena(game.options, props.draft))
     return
@@ -786,6 +858,7 @@ onMounted(() => {
       }
       begin(data, session.layout)
     },
+    ping: receivePing,
     frame(data, events, ack) {
       if (snapshot) renderMotion.captureRoom(snapshot, data, id.value)
       prediction.reconcile(data, id.value, ack, performance.now())
@@ -919,7 +992,7 @@ onUnmounted(() => {
         v-for="l in labels"
         :key="l.id"
         class="enemy"
-        :class="{ friendly: state.ctf && state.players[l.id]?.team === me.team }"
+        :class="{ friendly: me.team >= 0 && state.players[l.id]?.team === me.team }"
         :style="{ left: l.x + '%', top: l.y + '%' }"
       >
         {{ l.name }}
@@ -933,12 +1006,41 @@ onUnmounted(() => {
         :busy="!!knockout || eggDanger"
         :waypoint="destination ? stops.find((stop) => stop.name === destination) : undefined"
       />
-      <FlagHud v-if="state.ctf" :ctf="state.ctf" :me="me" :clock="course ? '∞' : clock" />
+      <FlagHud
+        v-if="scores"
+        :scores="scores"
+        :ctf="state.ctf"
+        :me="me"
+        :clock="course ? '∞' : clock"
+      />
       <div v-else-if="!course" class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
         ><span>{{ Math.floor(me.score) }} / {{ targets[options.mode] }}</span>
       </div>
       <div class="objective" v-if="options.mode === 1 && !course">{{ zoneText }}</div>
+      <div v-if="ribbon" class="ribbon" role="status" aria-label="Combat medal">
+        <Medal />{{ ribbon }}
+      </div>
+      <button
+        v-if="scores && !course"
+        class="call-button"
+        :disabled="cooling || !!me.dead"
+        aria-label="Ping enemy or location"
+        title="Team ping · P or middle click"
+        @click="tap('KeyP')"
+      >
+        <MapPin /><span v-if="!touch">P</span>
+      </button>
+      <div
+        v-if="signal"
+        role="status"
+        aria-label="Team ping"
+        class="signal"
+        :class="{ hostile: signal.enemy }"
+        :style="{ left: signal.x + '%', top: signal.y + '%' }"
+      >
+        <TriangleAlert v-if="signal.enemy" /><MapPin v-else />{{ signal.label }}
+      </div>
       <button class="pause" aria-label="Pause" @click="pause"><Pause fill="currentColor" /></button>
       <button class="room" v-if="room" @click="copyCode">
         Room {{ room }}<Check v-if="copied" /><Copy v-else />
@@ -1569,7 +1671,7 @@ onUnmounted(() => {
         @exit="emit('exit')"
       />
       <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
-        <section class="panel extra modal">
+        <section class="panel extra modal" :class="{ results: done }">
           <h2>
             {{
               done
@@ -1591,28 +1693,46 @@ onUnmounted(() => {
             {{ state.radius * 2 }} ×
             {{ state.depth * 2 }}
           </p>
-          <p v-if="state.ctf" class="team-result">
-            Red {{ state.ctf.scores[0] }} &nbsp; / &nbsp; {{ state.ctf.scores[1] }} Blue
+          <p v-if="scores" class="team-result">
+            Red {{ scores[0] }} &nbsp; / &nbsp; {{ scores[1] }} Blue
           </p>
-          <div class="rank">
-            <strong>Player</strong><span>KOs</span><span>{{ state.ctf ? 'Flags' : 'Score' }}</span>
-          </div>
-          <div
-            class="rank"
-            v-for="(player, i) in ranks"
-            :key="player.id"
-            :class="{ mine: player.id === id }"
-          >
-            <b v-if="state.ctf" :style="{ color: teamColors[player.team] }"
-              >{{ teams[player.team] }}&nbsp;</b
+          <RoundReport
+            v-if="done"
+            :players="ranks"
+            :id="id"
+            :unlocked="unlocked ?? []"
+            :objective="
+              state.ctf
+                ? 'Flags'
+                : options.mode === 1
+                  ? 'Sec'
+                  : state.valley?.wave.length
+                    ? 'UFOs'
+                    : 'Medals'
+            "
+          />
+          <template v-else>
+            <div class="rank">
+              <strong>Player</strong><span>KOs</span
+              ><span>{{ state.ctf ? 'Flags' : 'Score' }}</span>
+            </div>
+            <div
+              class="rank"
+              v-for="(player, i) in ranks"
+              :key="player.id"
+              :class="{ mine: player.id === id }"
             >
-            <Trophy v-else-if="i === 0" />
-            <RangerBadge :skin="player.skin" labeled /><strong
-              >{{ player.name }}
-              {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
-            ><span>{{ player.kos }}</span
-            ><span>{{ Math.floor(player.score) }}</span>
-          </div>
+              <b v-if="scores" :style="{ color: teamColors[player.team] }"
+                >{{ teams[player.team] }}&nbsp;</b
+              >
+              <Trophy v-else-if="i === 0" />
+              <RangerBadge :skin="player.skin" labeled /><strong
+                >{{ player.name }}
+                {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
+              ><span>{{ player.kos }}</span
+              ><span>{{ Math.floor(player.score) }}</span>
+            </div>
+          </template>
           <template v-if="paused">
             <label v-if="state.valley" class="waypoint-picker"
               >Waypoint

@@ -1,6 +1,16 @@
 export const ctfMode = 2
 export const invasionMode = 3
-export const modes = ['Free for All', 'Zone Control', 'Capture the Flag', 'Invasion']
+export const deathmatchMode = 4
+export const fiestaMode = 5
+export const isTeamMode = (mode: number) => mode === ctfMode || mode === deathmatchMode
+export const modes = [
+  'Free for All',
+  'Zone Control',
+  'Capture the Flag',
+  'Invasion',
+  'Team Deathmatch',
+  'Fiesta',
+]
 // The host fixes the roster for the entire round. Humans replace bots in those
 // slots, so a connection change never moves cover or changes the play area.
 export const minPlayers = 2
@@ -9,7 +19,7 @@ export const defaultPlayers = 4
 
 export function rostersFor(mode: number) {
   const sizes: number[] = []
-  const teams = mode === ctfMode
+  const teams = isTeamMode(mode)
   for (let n = teams ? 4 : minPlayers; n <= maxPlayers; n += teams ? 2 : 1) sizes.push(n)
   return sizes
 }

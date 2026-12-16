@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { ArrowLeft, Download, Upload, Undo2, Plus, Play, Trash2 } from '@lucide/vue'
-import { ctfMode, modes, type Options } from './catalog'
+import { isTeamMode, modes, type Options } from './catalog'
 import { arenaSlot, layouts } from './maps/registry'
 import { compileArena } from './maps/compiler'
 import { inspectLayout } from './maps/inspect'
@@ -58,7 +58,7 @@ const fields = [
 watch(
   mode,
   () => {
-    if (mode.value === ctfMode) players.value = teamRosterSize(players.value)
+    if (isTeamMode(mode.value)) players.value = teamRosterSize(players.value)
   },
   { flush: 'sync' },
 )

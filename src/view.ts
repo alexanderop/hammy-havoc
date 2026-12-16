@@ -44,7 +44,7 @@ import {
   type Point,
   type Input,
 } from './game'
-import { ctfMode, armorColor, type Options } from './catalog'
+import { isTeamMode, armorColor, type Options } from './catalog'
 import { sound, tone } from './audio'
 import { Effects } from './effects'
 
@@ -139,7 +139,7 @@ export class View {
     this.pads = pads.map((pad) => padModel(pad))
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens, this.crystals.mesh)
-    const paint = armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1)
+    const paint = armorColor(config.skin, isTeamMode(config.mode) ? id % 2 : -1)
     this.right = new FirstPersonRig(paint, false)
     this.left = new FirstPersonRig(paint, true)
     this.lens.add(this.right.group, this.left.group)
@@ -556,7 +556,7 @@ export class View {
     for (const p of state.players) {
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
-      const armorTeam = state.ctf ? p.team : -1
+      const armorTeam = p.team
       if (model?.skin !== p.skin || model.armorTeam !== armorTeam) {
         if (model) {
           dispose(model.group)
@@ -623,7 +623,7 @@ export class View {
       const distance = line.length()
       if (
         sandBlocks(state, me.p, p.p) ||
-        distance > (state.ctf && p.team === me.team ? 65 : detectionRange) ||
+        distance > (me.team >= 0 && p.team === me.team ? 65 : detectionRange) ||
         trace(eye, line.normalize(), this.blocks, distance) < distance - 0.1
       )
         continue

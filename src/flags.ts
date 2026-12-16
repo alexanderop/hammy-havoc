@@ -1,3 +1,4 @@
+import { award } from './report.ts'
 import { around } from './spatial.ts'
 import { pt, type Block, type Pilot, type Point, type State } from './arena.ts'
 import { floorHeight } from './basinLayout.ts'
@@ -9,7 +10,7 @@ export const flagReturnTime = 15
 export const side = (id: number) => id % 2
 export const teamRosterSize = (players: number) => Math.max(4, Math.ceil(players / 2) * 2)
 export const allied = (a: Pilot, b: Pilot) => a.team >= 0 && a.team === b.team
-export const won = (s: State, id: number) => s.winner === (s.ctf ? side(id) : id)
+export const won = (s: State, id: number) => s.winner === (s.ctf || s.teamScores ? side(id) : id)
 
 export function createFlags(depth: number, inset: number) {
   const flags = [1, -1].map((sign) => {
@@ -24,9 +25,9 @@ export function teamSpawn(depth: number, id: number) {
   const sign = side(id) ? -1 : 1
   return pt([0, -3.3, 3.3, 6.1][Math.floor(id / 2)] * sign, 0, (depth - 2.8) * sign)
 }
-export function placeTeammate(p: Pilot) {
+export function placeTeammate(p: Pilot, atBase = true) {
   p.team = side(p.id)
-  p.yaw = p.team ? Math.PI : 0
+  if (atBase) p.yaw = p.team ? Math.PI : 0
 }
 function notice(c: FlagMatch, message: string) {
   c.message = message
@@ -93,6 +94,7 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
       continue
     const scorer = s.players[stolen.carrier]
     scorer.score++
+    award(scorer, 'capture')
     c.scores[team]++
     notice(c, teams[team] + ' scored · ' + scorer.name)
     reset(stolen)

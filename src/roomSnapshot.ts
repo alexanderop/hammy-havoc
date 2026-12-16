@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { medalIds } from './report.ts'
 import { canPair, weapons } from './equipment.ts'
 import { rides, seats, type Ride } from './vehicles.ts'
 import { maxPlayers, minPlayers } from './roster.ts'
@@ -23,6 +24,8 @@ const swing = v.object({
 
 const cell = v.object({ charge: number, heat: number, vent: number })
 const hand = { cool: number, reload: number, triggerDown: bool, bufferedFire: number }
+const count = integer(0, 10_000)
+const teamScore = integer(0, 100)
 const player = v.object({
   id: playerId,
   skin: skinIndex,
@@ -39,6 +42,17 @@ const player = v.object({
   broken: number,
   team: integer(-1, 1),
   kos: number,
+  report: v.object({
+    deaths: count,
+    assists: count,
+    dealt: number,
+    taken: number,
+    streak: count,
+    best: count,
+    shots: integer(0, 100_000),
+    hits: integer(0, 100_000),
+    awards: v.pipe(v.array(count), v.length(medalIds.length)),
+  }),
   warp: number,
   charge: number,
   ride: v.pipe(v.number(), v.integer(), v.minValue(-1)),
@@ -237,6 +251,8 @@ export const snapshot = v.pipe(
     feed: text,
     feedTime: number,
     ctf: v.exactOptional(capture),
+    teamScores: v.exactOptional(v.strictTuple([teamScore, teamScore])),
+    fiesta: v.exactOptional(v.literal(true)),
     valley: v.exactOptional(valley),
     chomp: v.exactOptional(chomp),
     systems: v.exactOptional(v.array(number)),
@@ -252,7 +268,7 @@ export const snapshot = v.pipe(
           (!pilot.dual || (pilot.ride < 0 && canPair(pilot.slots[0].kind, pilot.slots[1].kind))) &&
           pilot.ride < state.vehicles.length &&
           (pilot.nova?.opponent === undefined || pilot.nova.opponent < count) &&
-          pilot.team === (state.ctf ? index % 2 : -1),
+          pilot.team === (state.ctf || state.teamScores ? index % 2 : -1),
       ) &&
       state.orbs.every((item) => item.owner < count) &&
       (!state.ctf || state.ctf.flags.every((item) => item.carrier < count)) &&

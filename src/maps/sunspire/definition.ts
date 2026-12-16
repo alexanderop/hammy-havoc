@@ -9,7 +9,7 @@ export const sunspire: ArenaDefinition = {
   version: 4,
   preview: 'map4.webp',
   backdrop: 'map4.webp',
-  modes: [0, 1, 2, 3],
+  modes: [0, 1, 5, 4, 2, 3],
   flagInset: 18,
   features: {
     valley: true,

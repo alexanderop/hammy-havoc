@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Flag } from '@lucide/vue'
+import { Flag, Swords } from '@lucide/vue'
 import { teamColors, teams, type FlagMatch } from './flags'
 import type { Pilot } from './arena'
 
-const props = defineProps<{ ctf: FlagMatch; me: Pilot; clock: string }>()
+const props = defineProps<{
+  ctf?: FlagMatch | undefined
+  scores: number[]
+  me: Pilot
+  clock: string
+}>()
 const objective = computed(() => {
   const { ctf, me } = props
+  if (!ctf) return 'Team Deathmatch · First to 25'
   const home = ctf.flags[me.team],
     enemy = ctf.flags[1 - me.team]
   if (ctf.notice > 0) return ctf.message
@@ -22,7 +28,7 @@ const objective = computed(() => {
 })
 </script>
 <template>
-  <div class="flag-hud" aria-label="Capture the Flag">
+  <div class="flag-hud" :aria-label="ctf ? 'Capture the Flag' : 'Team Deathmatch'">
     <div class="scoreline">
       <div
         v-for="(team, n) in teams"
@@ -30,13 +36,16 @@ const objective = computed(() => {
         :style="{ '--side': teamColors[n] }"
         :class="{ mine: n === me.team }"
       >
-        <Flag :fill="ctf.flags[n].carrier < 0 && !ctf.flags[n].dropped ? 'currentColor' : 'none'" />
+        <Swords v-if="!ctf" /><Flag
+          v-else
+          :fill="ctf.flags[n].carrier < 0 && !ctf.flags[n].dropped ? 'currentColor' : 'none'"
+        />
         <span>{{ team }}{{ n === me.team ? ' · You' : '' }}</span>
-        <b>{{ ctf.scores[n] }}</b>
+        <b>{{ scores[n] }}</b>
       </div>
-      <time>{{ ctf.overtime ? 'OT ' : '' }}{{ clock }}</time>
+      <time>{{ ctf?.overtime ? 'OT ' : '' }}{{ clock }}</time>
     </div>
-    <div class="task" :class="{ alert: ctf.notice > 0 }" role="status">{{ objective }}</div>
+    <div class="task" :class="{ alert: ctf && ctf.notice > 0 }" role="status">{{ objective }}</div>
   </div>
 </template>
 <style scoped>

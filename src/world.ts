@@ -10,7 +10,6 @@ import { surface, paint, texture as canvasTexture } from './surface'
 import { buildings } from './buildings'
 import { cove } from './cove'
 import type { ArenaDefinition } from './maps/definition'
-import { ctfMode, invasionMode } from './catalog'
 import { landscape } from './landscape'
 
 function sky(scene: T.Scene, map: number, scale: number) {
@@ -155,7 +154,7 @@ export function world(scene: T.Scene, layout: Layout) {
   )
   field.position.y = 1.2
   field.visible = mode === 1
-  if (mode === ctfMode || mode === invasionMode) boundary.visible = false
+  if (mode > 1) boundary.visible = false
   scene.add(field)
   scene.environmentIntensity = theme === 2 ? 1.1 : 0.8
   let probe: T.WebGLCubeRenderTarget | undefined

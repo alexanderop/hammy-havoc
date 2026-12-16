@@ -129,6 +129,7 @@ export type Slot = ReturnType<typeof equip>
 // that crosses this point, even when the renderer skips the wind-up.
 export const bash = { duration: 0.82, contact: 0.15, recover: 0.5 } as const
 export const actions = [
+  'ping',
   'dance',
   'fireTap',
   'altTap',
@@ -143,6 +144,7 @@ export const actions = [
   'rocket',
 ] as const
 export const commands = () => ({
+  ping: false,
   dance: false,
   fireTap: false,
   altTap: false,

@@ -1067,22 +1067,66 @@ input {
 }
 
 .setup .modes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 7rem;
 }
 .setup .modes button {
+  grid-column: span 2;
+  height: 52rem;
+  flex-direction: row;
+  gap: 5rem;
   font-size: 19rem;
   letter-spacing: 0;
   line-height: 1.03;
   padding: 3rem;
 }
 .setup .modes button svg {
-  width: 28rem;
-  height: 28rem;
+  width: 21rem;
+  height: 21rem;
+  flex-shrink: 0;
 }
-.setup .modes button b svg {
-  width: 15rem;
-  height: 15rem;
+.setup .modes button b {
+  display: none;
 }
+.setup .modes:has(> :last-child:nth-child(5)) button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+@media (max-aspect-ratio: 9/10) {
+  .setup .modes button {
+    height: 44rem;
+    font-size: 19rem;
+  }
+}
+.right .setup:has(.modes) {
+  padding-block: 19rem;
+}
+.achievement {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #ffffff24;
+  font-size: 14px;
+  color: #bfcee6;
+}
+.achievement svg {
+  flex-shrink: 0;
+  width: 22px;
+}
+.achievement span {
+  font-size: 13px;
+  font-weight: 600;
+}
+.achievement strong,
+.achievement span {
+  display: block;
+}
+.achievement.earned svg,
+.achievement.earned strong {
+  color: var(--yellow);
+}
+
 .race-link {
   color: #ffe668;
   background: linear-gradient(110deg, transparent 4%, #291f60e6 4% 96%, transparent 96%);

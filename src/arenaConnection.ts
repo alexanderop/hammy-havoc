@@ -1,13 +1,21 @@
 import { FrameDecoder } from './net/frames'
 import type { Options } from './catalog'
 import { joinRequest, parseRoomMessage, type Session, type Play } from './roomProtocol'
-import { partyMessage, sendNotice, type LobbyAction, type Party, type Seat } from './party'
+import {
+  partyMessage,
+  sendNotice,
+  type LobbyAction,
+  type Party,
+  type Seat,
+  type TeamPing,
+} from './party'
 import type { Shot, State } from './arena'
 
 type Events = {
   welcome: (session: Session, state: State, resume: boolean) => void
   frame: (state: State, shots: Shot[], ack: number) => void
   lobby: (seat: Seat, party: Party) => void
+  ping: (mark: TeamPing) => void
   status: (message: string) => void
   exit: (reason: string) => void
 }
@@ -75,6 +83,10 @@ export class ArenaConnection {
   private receive(raw: unknown, decoder: FrameDecoder) {
     if (typeof raw === 'string' && raw.startsWith('!')) {
       const message = partyMessage(raw)
+      if (message.kind === 'ping') {
+        if (this.session && message.from % 2 === this.session.id % 2) this.events.ping(message)
+        return
+      }
       if (message.kind === 'seat') {
         this.seat = message
         this.session = undefined

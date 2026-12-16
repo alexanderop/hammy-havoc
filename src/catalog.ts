@@ -31,12 +31,21 @@ export const armorColor = (skin: number, team = -1) =>
   paints[team === -1 ? paintIndex(skin) : 1 + team].hex
 
 export const difficulty = ['Easy', 'Normal', 'Hard']
-export { ctfMode, invasionMode, modes } from './matchRules.ts'
+export {
+  isTeamMode,
+  deathmatchMode,
+  fiestaMode,
+  ctfMode,
+  invasionMode,
+  modes,
+} from './matchRules.ts'
 export const goals = [
   'First to 10 knockouts wins.',
   'Hold the center alone for 30 seconds.',
   'Steal their flag and bring it home. First to 3.',
   'Look up! First to down six saucers wins.',
+  'First team to 25 knockouts wins.',
+  'Two random picks each life. First to 10 knockouts.',
 ]
 export const tutorial = [
   ['W A S D', 'Move'],
@@ -62,6 +71,7 @@ export const tutorial = [
   ['C', 'Quick melee'],
   ['B', 'Heartbeat dance • tap again to stop'],
   ['V', 'Change camera'],
+  ['P / middle click', 'Ping an enemy or location for your team'],
   ['Tab', 'Scoreboard'],
   ['Esc', 'Pause / menu'],
 ]

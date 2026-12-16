@@ -6,7 +6,14 @@ import { joinHostVehicle, dismount } from './src/vehicles.ts'
 import { arenaDefinition } from './src/maps/registry.ts'
 import type { Options } from './src/catalog.ts'
 import { FrameEncoder } from './src/net/frames.ts'
-import { historyLimit, readLobbyAction, sendNotice, winningMap, type Party } from './src/party.ts'
+import {
+  historyLimit,
+  readLobbyAction,
+  sendNotice,
+  winningMap,
+  type Party,
+  type TeamPing,
+} from './src/party.ts'
 import { parseClientMessage, readControls, updateFrame, welcomeFrame } from './src/roomProtocol.ts'
 
 export const grace = 30_000
@@ -60,7 +67,20 @@ export class ArenaRoom {
     now: number,
   ) {
     this.game = new Game(opts)
+    this.game.onPing = this.sendPing
     if (waiting) this.lobbySince = now || 1
+  }
+
+  // The shared delta stream goes to everyone. Keep private team calls out of it.
+  private sendPing = (mark: TeamPing) => {
+    const text = sendNotice(mark)
+    for (const [ws, m] of this.clients)
+      if (
+        m.id % 2 === mark.from % 2 &&
+        ws.readyState === WebSocket.OPEN &&
+        ws.bufferedAmount < 64_000
+      )
+        ws.send(text)
   }
 
   matches(opts: Options) {
@@ -124,6 +144,7 @@ export class ArenaRoom {
     const map = winningMap(Array.from(this.clients.values(), (m) => m.vote))
     this.history = []
     this.game = new Game({ ...this.game.options, map })
+    this.game.onPing = this.sendPing
     this.round++
     this.lobbySince = this.startAt = this.countdown = 0
     this.encoder = new FrameEncoder()
@@ -182,7 +203,7 @@ export class ArenaRoom {
     const ids = [...this.clients.values()].map((m) => m.id)
     for (const seat of this.reserved.values()) ids.push(seat.member.id)
     const open = state.players.filter((p) => !ids.includes(p.id))
-    if (state.ctf) {
+    if (state.ctf || state.teamScores) {
       let balance = 0
       for (const i of ids) balance += i % 2 ? -1 : 1
       const preferred = !gunner && balance > 0 ? 1 : 0

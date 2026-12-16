@@ -39,7 +39,16 @@ const seat = v.object({
   id: slot,
   round: integer(1, 1_000_000),
 })
-const notice = v.pipe(v.string(), v.parseJson(), v.variant('kind', [seat, lobby]))
+const coordinate = v.pipe(v.number(), v.finite(), v.minValue(-500), v.maxValue(500))
+const ping = v.object({
+  kind: v.literal('ping'),
+  from: slot,
+  enemy: v.boolean(),
+  at: v.object({ x: coordinate, y: coordinate, z: coordinate }),
+})
+export type TeamPing = v.InferOutput<typeof ping>
+export const pingDuration = 5
+const notice = v.pipe(v.string(), v.parseJson(), v.variant('kind', [seat, lobby, ping]))
 const action = v.pipe(
   v.string(),
   v.parseJson(),
@@ -58,7 +67,7 @@ export function partyMessage(data: string) {
 export function readLobbyAction(data: string) {
   return v.parse(action, data.slice(1))
 }
-export function sendNotice(message: Party | Seat | LobbyAction) {
+export function sendNotice(message: Party | Seat | LobbyAction | TeamPing) {
   return '!' + JSON.stringify(message)
 }
 

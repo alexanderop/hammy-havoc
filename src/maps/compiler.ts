@@ -1,7 +1,7 @@
 import { type Pad, type Point, pt } from '../arena.ts'
 import { floorHeight } from '../basinLayout.ts'
 import { basinSystems } from '../basinSystems.ts'
-import { ctfMode, type Options } from '../catalog.ts'
+import { isTeamMode, ctfMode, type Options } from '../catalog.ts'
 import { createFlags, teamRosterSize, teamSpawn } from '../flags.ts'
 import { maxPlayers, playerCount } from '../roster.ts'
 import { around, indexTerrain } from '../spatial.ts'
@@ -30,7 +30,7 @@ export function compileArena(
   if (
     !definition.modes.includes(mode) ||
     playerCount(players) !== players ||
-    (mode === ctfMode && teamRosterSize(players) !== players)
+    (isTeamMode(mode) && teamRosterSize(players) !== players)
   )
     throw new Error('Unsupported layout for ' + definition.id)
   const radius = definition.radius(players),

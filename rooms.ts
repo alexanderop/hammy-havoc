@@ -66,7 +66,10 @@ export function attach(
           if (room) clearTimeout(idle)
         }
       } catch {
-        ws.close(4003, 'Invalid game message.')
+        ws.close(
+          4003,
+          room ? 'Invalid game message.' : 'Could not join. Reload the game and try again.',
+        )
       }
     })
     ws.on('close', (code) => {

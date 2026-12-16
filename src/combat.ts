@@ -1,3 +1,5 @@
+import { sandBlocks } from './valley.ts'
+import { CombatLog } from './report.ts'
 import { crownHeight, diveRadius, sweepRadius } from './crownwing.ts'
 import { around } from './spatial.ts'
 import { novaContact, novaReach, novaRecovery } from './novaMotion.ts'
@@ -148,6 +150,15 @@ function swingTarget(p: Pilot, players: Pilot[], blocks: Block[], range: number,
   return target ? { target, point: center(target) } : undefined
 }
 
+export function spot(p: Pilot, state: State, blocks: Block[]) {
+  const { eye, dir, focus } = camera(p, blocks)
+  const { hit, distance } = cast(p, state.players, blocks, eye, focus, dir, state.chomp, 'pulse')
+  if (hit && !sandBlocks(state, p.p, hit.p)) return { at: center(hit), enemy: true }
+  const at = add(eye, dir, hit ? trace(eye, dir, blocks, 80) : distance)
+  at.x = clamp(at.x, -state.radius, state.radius)
+  at.z = clamp(at.z, -state.depth, state.depth)
+  return { at, enemy: false }
+}
 export function sightTarget(
   p: Pilot,
   players: Pilot[],
@@ -242,6 +253,7 @@ function advanceHand(p: Pilot, i: Input, dt: number, interrupted: boolean, left:
   return tapped
 }
 export class Combat {
+  private log = new CombatLog()
   nextId = 0
   private chains = new WeakMap<Pilot, { count: number; remaining: number }>()
   constructor(
@@ -250,9 +262,11 @@ export class Combat {
     public objectiveMode: boolean,
   ) {}
   damage(p: Pilot | undefined, q: Pilot, damage: number, shot: Shot) {
-    if (p && p !== q && allied(p, q)) return
+    if (q.dead || (p && p !== q && allied(p, q))) return
+    const before = q.life + q.shield
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
+    this.log.damage(q, p, before - q.life - q.shield)
     if (q.life > 0) return
     stowOffhand(q)
     q.offhand.triggerDown = false
@@ -266,6 +280,7 @@ export class Combat {
     shot.ko = true
     this.chains.delete(q)
     if (!p) {
+      this.log.knockout(this.state, q, p, shot)
       this.state.feed = 'Major Chomp scrambled ' + q.name + '!'
       this.state.feedTime = 2.6
       return
@@ -280,6 +295,7 @@ export class Combat {
       p.kos++
       if (!this.objectiveMode) p.score++
     }
+    this.log.knockout(this.state, q, p, shot)
     this.state.feed = p === q ? q.name + ' popped!' : p.name + '  KO  ' + q.name
     this.state.feedTime = 2.6
   }
@@ -539,6 +555,7 @@ export class Combat {
       ride.rocketCooldown = rocketReload
     }
     if (!primary) return
+    p.report.shots++
     const side = aim(p.yaw + Math.PI / 2, 0)
     ride.port *= -1
     const start = hover
@@ -563,6 +580,7 @@ export class Combat {
       else if (hull.target) hurtVehicle(this.state, blocks, hull.target, amount)
       else if (result.dinosaur) hurtChomp(this.state, p, amount, shot)
       else if (result.hit) {
+        p.report.hits++
         const shieldDamage = hover ? 15 : 9
         this.damage(p, result.hit, shieldedDamage(result.hit, shieldDamage, amount), shot)
       }
@@ -572,6 +590,7 @@ export class Combat {
     if (ride.heat >= 1) ride.locked = true
   }
   private launchRocket(p: Pilot, origin: Point, goal: Point, start: Point) {
+    p.report.shots++
     const airborne = p.ride >= 0
     this.state.orbs.push({
       id: this.nextId++,
@@ -622,6 +641,7 @@ export class Combat {
     const source = originFor(p, eye, focus, dir)
     const start = add(add(add(focus, side, offhand ? -0.53 : 0.53), up, -0.36), dir, 0.75)
     if (kind === 'bloom' || kind === 'flux' || heatsUp(kind)) {
+      p.report.shots++
       const profile = kind === 'bloom' ? bloom : kind === 'flux' ? flux : heated[kind]
       const lock = cast(p, this.state.players, blocks, source, focus, dir, this.state.chomp, kind)
       const tracking = kind === 'bloom' || charged
@@ -667,6 +687,7 @@ export class Combat {
     }
     const profile = directDamage[kind]
     const count = kind === 'shotgun' ? 9 : 1
+    p.report.shots += count
     for (let n = 0; n < count; n++) {
       const angle = n * 2.4,
         r = Math.sqrt(n / 8) * 0.178
@@ -708,6 +729,7 @@ export class Combat {
       shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit?.shield))
       const amount = shot.critical ? (kind === 'sniper' ? 160 : maxHealth) : profile.pilot
       if (hit) {
+        p.report.hits++
         const damage = 'shield' in profile ? shieldedDamage(hit, profile.shield, amount) : amount
         this.damage(p, hit, damage, shot)
       } else hurtChomp(this.state, p, amount, shot)
@@ -888,6 +910,7 @@ export class Combat {
       o.time = 0
       return
     }
+    if (target >= 0) owner.report.hits++
     if (o.kind === 'aurora' || o.kind === 'dragon') {
       o.time = 0
       if (target === -2) hurtChomp(this.state, owner, impact, shot)
@@ -991,6 +1014,7 @@ export class Combat {
     const rocket = o.kind === 'rocket'
     const lob = o.kind === 'meteor'
     const radius = lob ? meteor.radius : 6
+    let counted = false
     const maximum = lob ? 112 : rocket ? 190 : 160
     const event: Shot = {
       kind: o.kind === 'rocket' ? 'pop' : o.kind,
@@ -1020,6 +1044,10 @@ export class Combat {
       const d = len(sub(center(q), o.p))
       if (d > (lob ? radius : rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
       const shot = { ...event, extra: true, end: center(q) }
+      if (!counted && q !== owner && (lob || rocket)) {
+        owner.report.hits++
+        counted = true
+      }
       const falloff = lob ? 144 - d * 30 : rocket ? 235 - d * 35 : 209 - d * 37
       this.damage(owner, q, Math.round(clamp(falloff, 1, maximum)), shot)
       this.shots.push(shot)
@@ -1038,6 +1066,7 @@ export class Combat {
     }
   }
   tick(dt: number, blocks: Block[]) {
+    this.log.advance(dt)
     // Heat dissipates while equipment is stowed or its user is driving.
     for (const p of this.state.players) coolCells(p, dt)
     for (const pad of this.state.pads) pad.wait = Math.max(0, pad.wait - dt)

@@ -8,7 +8,7 @@ const depth = (radius: number) => radius + 6
 // springboard approaches while growing the perimeter locker galleries.
 export const splash: ArenaDefinition = {
   version: 2,
-  modes: [0, 1, 2],
+  modes: [0, 1, 5, 4, 2],
   id: 'splash-club',
   name: 'Splash Club',
   theme: 'pool',

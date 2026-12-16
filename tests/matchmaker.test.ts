@@ -3,7 +3,7 @@ import { Matchmaker, grace } from '../matchmaker'
 import { joinRequest, parseRoomMessage } from '../src/roomProtocol'
 import { FrameDecoder } from '../src/net/frames'
 import { historyLimit, partyMessage, sendNotice, readLobbyAction } from '../src/party'
-import { coast } from '../src/catalog'
+import { coast, deathmatchMode } from '../src/catalog'
 
 const config = {
   name: 'Taylor',
@@ -191,4 +191,31 @@ describe('arena room lifecycle', () => {
     const recovered = new FrameDecoder().decode(host.frames[1].subarray(4))
     expect(parseRoomMessage(recovered, welcome)?.state).toEqual(arena.game.state)
   })
+})
+
+it('routes team signals only to the sender and allies, including after a seat reconnects', () => {
+  const games = new Matchmaker()
+  const host = new Client(),
+    enemy = new Client(),
+    friend = new Client()
+  const room = games.join(host, joinRequest({ ...config, mode: deathmatchMode, players: 4 }), 0)!
+  const request = { ...config, room: host.seat.room }
+  games.join(enemy, joinRequest(request), 1)
+  games.join(friend, joinRequest(request), 2)
+  expect([host.seat.id, enemy.seat.id, friend.seat.id]).toEqual([0, 1, 2])
+  room.leave(friend, true, 3)
+  const resumed = new Client()
+  games.join(resumed, joinRequest(request, undefined, friend.seat.ticket), 4)
+  const before = enemy.messages.length
+  room.receive(
+    host,
+    JSON.stringify({ ping: true, from: 1, enemy: true, at: { x: 200, y: 200, z: 200 } }),
+    10,
+  )
+  games.tick(34)
+  const message = host.party
+  expect(message).toMatchObject({ kind: 'ping', from: 0, enemy: false })
+  expect(resumed.party).toEqual(message)
+  expect(enemy.messages).toHaveLength(before)
+  expect(enemy.frames.length).toBeGreaterThan(0)
 })

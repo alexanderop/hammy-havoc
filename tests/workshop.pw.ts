@@ -12,7 +12,7 @@ test('edit mirrored cover, validate, save, export and play a private layout', as
   const status = page.getByRole('status')
   await expect(status).toContainText('Layout checks passed')
   await button(page, 'Check all layouts').click()
-  await expect(status).toContainText('Passed all 17 layouts')
+  await expect(status).toContainText('Passed all 27 layouts')
   const x = page.getByLabel('X', { exact: true })
   const picker = page.getByLabel('Import yard file')
   await picker.setInputFiles({

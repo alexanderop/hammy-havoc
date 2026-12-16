@@ -2,7 +2,7 @@
 
 [Play online](https://hammy-havoc-production.up.railway.app/) · [Play with bots](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Host an online game](#host-an-online-game)
 
-Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Choose a pilot in the Locker, pick one of seven arenas and compete in Free for All, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
+Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Choose a pilot in the Locker, pick one of seven arenas and compete in Free for All, Team Deathmatch, Fiesta, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
 
 Choose **Online** to create or join a room. The host sets the roster size from 2 to 8. Bots fill open slots, give way to friends when they join and return when they leave. Choose **Bots** for a local match with adjustable difficulty.
 
@@ -10,7 +10,7 @@ Choose **Online** to create or join a room. The host sets the roster size from 2
 
 Choose **Tutorial** in the lobby or open `/?tutorial`. Start at Splash Club with Coach Sunny or jump straight to any of 12 missions. Follow the gold markers and the current instruction. On a touchscreen, a gold outline marks the control to try.
 
-Learn movement, jet fuel, shields, gear and the four match modes. Practice with each vehicle, find a golden crab and take on Mochi in a short bot duel. The **Field guide** covers gear, radar, map routes, online rooms and scoring.
+Learn movement, jet fuel, shields, gear and four of the six match modes. Practice with each vehicle, find a golden crab and take on Mochi in a short bot duel. The **Field guide** covers gear, radar, map routes, online rooms and scoring.
 
 Press **Esc** or tap **Pause** to review steps, retry, skip or return to Missions. Finished missions earn patches on this device. **Continue** picks the first unfinished mission. Practice runs locally with no time limit and leaves match stats, camera preference and lobby settings alone.
 
@@ -47,6 +47,21 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 - Collect a floating core in an empty slot. Gold **Surge** adds speed, cyan **Aegis** refills your shield and blocks hits, and pink **Nova** hits nearby racers in every direction.
 
 The browser and race server share the fixed-step simulation in `src/race/simulation.ts`. Your fastest race time stays in this browser, separate from arena stats. Run `pnpm exec vitest run tests/slipstream.test.ts` for race logic and `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for lobby, room and touch journeys.
+
+## Team Deathmatch and Fiesta
+
+Choose either mode on any of the seven maps with bots, Quick Play or a private room.
+
+- [Team Deathmatch](https://hammy-havoc-production.up.railway.app/?mode=tdm) pairs Red and Blue in 2v2, 3v3 or 4v4. First to 25 KOs wins. At three minutes the higher score wins, or the game ends in a draw. Friendly fire and self-KOs award no points. A new player taking over a bot slot starts with fresh personal stats and keeps the team's points.
+- [Fiesta](https://hammy-havoc-production.up.railway.app/?mode=fiesta) gives everyone two distinct random gear picks at spawn. Respawning changes your primary. Pickups still work. First to 10 KOs wins, or highest score after three minutes.
+
+In Team Deathmatch and Capture the Flag, press **P**, middle-click or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
+
+## Match reports and achievements
+
+Select any player in the results to see damage dealt and taken, best streak, hits, shots and medals. D means deaths and A means assists. Accuracy counts ranged hits on pilots, with each pellet counted separately and each explosion credited at most once. Melee and thrown grenades are excluded. Damage dealt counts shield and health removed from other pilots. Help a teammate within six seconds of a KO or drive for a scoring passenger to earn an assist.
+
+Each of the 13 combat medals unlocks an achievement on first earning it in a completed match. Six additional milestones reward playing, winning, teamwork and career totals. **Stats → Achievements** shows the collection and requirements. Progress stays in this browser. Training and workshop previews do not count.
 
 ## Play
 
@@ -161,7 +176,7 @@ On the six vehicle maps, two parking areas have an orange **Riptide** and a viol
   - Use **left click** for pulse fire and **right click** to launch one rocket toward the crosshair. Rockets reload in 2.5 seconds, independently of pulse heat. Release boost to fire. On touch screens use the up and down arrows for altitude and tap the rocket icon to launch.
 - All vehicles use a chase camera, have a hull meter and need to cool after sustained fire. A wreck ejects any surviving riders and returns to its parking spot after ten seconds once the spot is clear. On touch screens use the stick, drag to aim, and use the on-screen seat and exit buttons.
 
-For a quick ride together, create an online room and take the Riptide driver seat. Friends can check **Ride with host** when entering the code. The first gets the rear seat and the next gets the passenger seat. If the car is full they start on foot. Choose at least three players for a full crew, or 3v3 or larger in Capture the Flag. In Free for All and Zone Control, riders score individually and bots can pilot Mantas. In Capture the Flag, only teammates can share a vehicle.
+For a quick ride together, create an online room and take the Riptide driver seat. Friends can check **Ride with host** when entering the code. The first gets the rear seat and the next gets the passenger seat. If the car is full they start on foot. Choose at least three players for a full crew, or 3v3 or larger in Capture the Flag. In Free for All and Zone Control, riders score individually and bots can pilot Mantas. In Capture the Flag and Team Deathmatch, only teammates can share a vehicle.
 
 ## Arena equipment
 

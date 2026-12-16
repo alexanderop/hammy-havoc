@@ -14,6 +14,8 @@ import {
   Users,
   X,
 } from '@lucide/vue'
+import { isTeamMode } from './matchRules'
+import { teams, teamColors } from './flags'
 import RangerBadge from './RangerBadge.vue'
 import LockerPilot from './LockerPilot.vue'
 import PartyChat from './PartyChat.vue'
@@ -164,7 +166,11 @@ function choose(event: Event) {
                 ><Crown v-if="i === 0" role="img" aria-label="Host" /><bdi>{{ member.name }}</bdi
                 ><small v-if="member.id === me.id">You</small></strong
               >
-              <span>{{ maps[member.vote] }}</span>
+              <span
+                ><b v-if="isTeamMode(party.mode)" :style="{ color: teamColors[member.id % 2] }"
+                  >{{ teams[member.id % 2] }} · </b
+                >{{ maps[member.vote] }}</span
+              >
             </div>
             <b :class="{ ready: member.ready }"
               ><Check v-if="member.ready" />{{ member.ready ? 'Ready' : 'Waiting' }}</b

@@ -12,8 +12,18 @@ import { playerCount } from './roster.ts'
 import { huntSaucers } from './saucers.ts'
 import type { ArenaDefinition } from './maps/definition.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
-import { invasionMode, ctfMode, paints, paintIndex, type Options } from './catalog.ts'
 import {
+  deathmatchMode,
+  fiestaMode,
+  isTeamMode,
+  invasionMode,
+  ctfMode,
+  paints,
+  paintIndex,
+  type Options,
+} from './catalog.ts'
+import {
+  dealFiesta,
   handCell,
   stowOffhand,
   aim,
@@ -34,7 +44,8 @@ import {
   type Shot,
   type Pilot,
 } from './arena.ts'
-import { Combat, nearestPad } from './combat.ts'
+import { pingDuration, type TeamPing } from './party.ts'
+import { Combat, nearestPad, spot } from './combat.ts'
 import { actions, gear, meteor, dragon } from './equipment.ts'
 export * from './arena.ts'
 // Bot difficulty changes decisions and movement, never equipment stats.
@@ -83,6 +94,9 @@ export class Game {
   gates: RidgeGate[]
   shots: Shot[] = []
   combat: Combat
+  onPing?: (mark: TeamPing) => void
+  private pingCooldown = new WeakMap<Pilot, number>()
+  private orders = new Map<number, { at: Point; remaining: number }>()
   fire(p: Pilot) {
     this.combat.fire(p, this.blocks)
   }
@@ -94,7 +108,9 @@ export class Game {
     if (draft && options.online) throw new Error('Custom layouts are local only')
     const { mode } = options
     const ctf = mode === ctfMode
-    const count = ctf ? teamRosterSize(playerCount(options.players)) : playerCount(options.players)
+    const count = isTeamMode(mode)
+      ? teamRosterSize(playerCount(options.players))
+      : playerCount(options.players)
     this.options = options = { ...options, players: count }
     this.layout = compileArena(options, draft)
     const { radius, depth, gates, starts, blocks, features, flags, systems, vehicles, pads } =
@@ -115,9 +131,10 @@ export class Game {
         starts[i],
       ),
     )
-    if (ctf)
+    if (mode === fiestaMode) for (const p of players) dealFiesta(p)
+    if (isTeamMode(mode))
       for (const p of players) {
-        placeTeammate(p)
+        placeTeammate(p, ctf)
         this.inputs[p.id].yaw = p.yaw
       }
     this.state = {
@@ -125,6 +142,8 @@ export class Game {
       ...(features.chomp && { chomp: majorChomp() }),
       ...(systems && { systems }),
       ...(flags && { ctf: flags }),
+      ...(mode === deathmatchMode && { teamScores: [0, 0] }),
+      ...(mode === fiestaMode && { fiesta: true }),
       radius,
       depth,
       players,
@@ -138,7 +157,7 @@ export class Game {
       pads,
     }
     this.arenaBots = new ArenaBots(this.state, this.blocks, options.mode === 1)
-    this.combat = new Combat(this.state, this.shots, !!options.mode)
+    this.combat = new Combat(this.state, this.shots, mode === 1 || ctf || mode === invasionMode)
   }
   // Check a few reachable landing spots when a shield breaks. Prefer cover
   // from the visible opponent, then the spot with the most separation.
@@ -194,7 +213,9 @@ export class Game {
     const center = Math.hypot(p.p.x, p.p.z)
     // In a long valley, turning back at the edge of the center zone
     // can keep a searching bot out of contact for an entire duel.
-    const hunt = this.state.depth > 80 && !this.options.mode
+    const hunt =
+      this.state.depth > 80 &&
+      (!this.options.mode || !!this.state.teamScores || !!this.state.fiesta)
     const target = foe && (hunt || foe.dist < 34 || center < 8) ? foe.diff : sub(pt(), p.p)
     const lock = this.focus.get(p.id)
     if (!foe?.seen) this.focus.delete(p.id)
@@ -327,7 +348,11 @@ export class Game {
   step(dt: number) {
     const s = this.state
     if (s.winner !== -1) return
+    for (const [team, order] of this.orders)
+      if ((order.remaining -= dt) <= 0) this.orders.delete(team)
     for (const p of s.players) {
+      const remaining = this.pingCooldown.get(p)
+      if (remaining) this.pingCooldown.set(p, Math.max(0, remaining - dt))
       advanceVitals(p, dt)
       // A disconnected pilot can leave a pair drawn. The bot uses one slot.
       if (p.bot && p.dual) stowOffhand(p)
@@ -338,7 +363,12 @@ export class Game {
     this.combat.tick(dt, this.blocks)
     for (const p of s.players) {
       if (p.bot && !p.dead)
-        this.inputs[p.id] = this.arenaBots.drive(p, p.ride >= 0 ? input() : this.bot(p, dt), dt)
+        this.inputs[p.id] = this.arenaBots.drive(
+          p,
+          p.ride >= 0 ? input() : this.bot(p, dt),
+          dt,
+          this.orders.get(p.team)?.at,
+        )
     }
     if (s.valley?.wave.length)
       for (const p of s.players) if (p.bot && !p.dead) huntSaucers(s, p, this.inputs[p.id])
@@ -349,14 +379,16 @@ export class Game {
       if (p.dead) {
         p.dance = 0
         const blocked = this.inputs[p.id]
-        if (blocked) blocked.dance = blocked.dual = blocked.altTap = false
+        if (blocked) blocked.ping = blocked.dance = blocked.dual = blocked.altTap = false
       }
       if (p.dead > 0) {
         p.dead -= dt
         if (p.dead <= 0) {
-          const positions = s.ctf
-            ? this.spawns.filter((_, slot) => slot % 2 === p.team)
-            : this.spawns.slice()
+          const previous = p.slots[0].kind
+          const positions =
+            s.ctf || s.teamScores
+              ? this.spawns.filter((_, slot) => slot % 2 === p.team)
+              : this.spawns.slice()
           const safety = (pos: Point) =>
             Math.min(
               ...s.players
@@ -369,8 +401,10 @@ export class Game {
             p: { ...spawn },
             yaw: Math.atan2(-spawn.x, spawn.z),
             kos: p.kos,
+            report: p.report,
             score: p.score,
           })
+          if (s.fiesta) dealFiesta(p, previous)
         }
         continue
       }
@@ -385,11 +419,23 @@ export class Game {
         if (this.gates.length > 0) crossGate(p, this.gates, s.players)
         this.combat.act(p, i, dt, this.blocks)
       }
+      if (i.ping && p.team >= 0 && !p.dead && !p.bot && !this.pingCooldown.get(p)) {
+        const mark = spot(p, s, this.blocks)
+        this.orders.set(p.team, { at: mark.at, remaining: pingDuration })
+        this.onPing?.({ kind: 'ping', from: p.id, ...mark })
+        this.pingCooldown.set(p, 1.5)
+      }
       if (p.dance || i.dance) updateDance(p, i, dt)
       for (const key of actions) i[key] = false
     }
     for (const p of s.players) recover(p, dt)
     if (s.ctf) return updateFlags(s, this.blocks, dt)
+    if (s.teamScores) {
+      const [red, blue] = s.teamScores
+      if (Math.max(red, blue) >= targets[deathmatchMode] || s.time <= 0)
+        s.winner = red === blue ? -2 : red > blue ? 0 : 1
+      return
+    }
     if (this.options.mode === 1) {
       const inZone = s.players.filter(
         (p) => p.dead <= 0 && p.p.y < 3 && Math.hypot(p.p.x, p.p.z) < zone,

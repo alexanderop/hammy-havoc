@@ -76,7 +76,7 @@ export function supplies(kind: Heated, x: number, z: number, coastal = false) {
 }
 export const square = {
   version: 2,
-  modes: [0, 1, 2],
+  modes: [0, 1, 5, 4, 2],
   radius: squareRadius,
   depth: (radius: number) => radius,
   starts: edgeStarts,
