@@ -1,7 +1,8 @@
 import { detail as modelDetail } from './detail'
-import { armorColor, helmets, helmetIndex } from './catalog'
+import { armorColor, helmets, helmetIndex, isTracker } from './catalog'
 import { rangerFit, torsoBase, hipSocket } from './rangerFit'
 import { decorate } from './helmet'
+import { trackerHelmet, trackerMantle } from './duskTracker'
 import type * as T from 'three'
 import { Plating, visor } from './plating'
 import { pivot } from './sculpt'
@@ -460,9 +461,15 @@ export function ranger(
     })
   const design = helmets[helmetIndex(skin)]
   const sealed = design === 'Classic'
-  const ears = sealed ? sealedHelmet(head, s, paint) : openHelmet(head, s, paint, armorColor(skin))
+  const tracker = isTracker(skin)
+  const ears = tracker
+    ? trackerHelmet(head, detail, paint)
+    : sealed
+      ? sealedHelmet(head, s, paint)
+      : openHelmet(head, s, paint, armorColor(skin))
   const topper = decorate(head, s, design)
   const pack = chest(torso, s, paint)
+  const cape = tracker ? trackerMantle(torso, detail, paint) : undefined
   const claws = sealed ? [] : pincers(pack, s)
   // Separate the hip sockets and flexible undersuit from the chest plates.
   const pelvis = pivot(group, 0, rangerFit.hips)
@@ -614,5 +621,5 @@ export function ranger(
     s.armor(hand)
     return { shoulder, upper, lower, hand }
   })
-  return { topper, pack, claws, ears, pelvis, legs, sleeves }
+  return { topper, pack, claws, ears, pelvis, legs, sleeves, cape }
 }

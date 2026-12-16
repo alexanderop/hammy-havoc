@@ -1,6 +1,6 @@
 export { maps, coast, basin } from './maps/registry.ts'
-// Keep room snapshots compact. The low digit is the paint, the high digit the helmet.
-// Append new helmets in order to preserve saved looks.
+// Appearance IDs are persisted and sent over the wire. The first six rows
+// belong to the original Ranger helmets. Each row has ten paint slots.
 export const paints = [
   { name: 'Reef', hex: '#596d46' },
   { name: 'Coral', hex: '#cc5036' },
@@ -14,12 +14,19 @@ export const paints = [
   { name: 'Graphite', hex: '#414854' },
 ]
 export const helmets = ['Classic', 'Mohawk', 'Crown', 'Sprout', 'Propeller', 'Lucky Duck'] as const
-export const lookCount = paints.length * helmets.length
+const trackerStart = 60
+export const lookCount = trackerStart + paints.length
+export const trackerLook = (color: number) => trackerStart + color
+export const isTracker = (skin: number) => skin >= trackerStart
+export const pilotName = (skin: number) => (isTracker(skin) ? 'Dusk Tracker' : 'Reef Ranger')
 export const rangerLook = (color: number, design: number) => design * paints.length + color
 export const paintIndex = (skin: number) => skin % paints.length
-export const helmetIndex = (skin: number) => Math.floor(skin / paints.length)
+export const helmetIndex = (skin: number) =>
+  isTracker(skin) ? 0 : Math.floor(skin / paints.length)
 export const lookName = (skin: number) =>
-  ['Reef Ranger', paints[paintIndex(skin)].name, helmets[helmetIndex(skin)]].join(' · ')
+  isTracker(skin)
+    ? [pilotName(skin), paints[paintIndex(skin)].name].join(' · ')
+    : [pilotName(skin), paints[paintIndex(skin)].name, helmets[helmetIndex(skin)]].join(' · ')
 export const armorColor = (skin: number, team = -1) =>
   paints[team === -1 ? paintIndex(skin) : 1 + team].hex
 

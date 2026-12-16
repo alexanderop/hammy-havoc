@@ -40,6 +40,9 @@ import {
   paintIndex,
   helmetIndex,
   rangerLook,
+  isTracker,
+  trackerLook,
+  pilotName,
   lookName,
   difficulty,
   modes,
@@ -130,10 +133,18 @@ const tabs = [
   { name: 'Stats', icon: Trophy },
 ]
 const color = computed(() => paintIndex(config.skin))
-const design = computed(() => helmetIndex(config.skin))
+const tracker = computed(() => isTracker(config.skin))
+const design = ref(helmetIndex(config.skin))
+function chooseRanger(helmet: number) {
+  design.value = helmet
+  config.skin = rangerLook(color.value, helmet)
+}
+function chooseColor(i: number) {
+  config.skin = tracker.value ? trackerLook(i) : rangerLook(i, design.value)
+}
 const title = computed(() => lookName(config.skin))
 function cycleColor(step: number) {
-  config.skin = rangerLook((color.value + step + paints.length) % paints.length, design.value)
+  chooseColor((color.value + step + paints.length) % paints.length)
 }
 watch(
   () => config.skin,
@@ -323,7 +334,7 @@ async function fullscreen() {
       </div>
     </header>
     <Academy v-if="page === 'Tutorial'" :missions="missions" @train="train" @play="page = 'Play'" />
-    <section v-else class="hero" aria-label="Reef Ranger preview">
+    <section v-else class="hero" :aria-label="pilotName(config.skin) + ' preview'">
       <div class="pad"><div></div></div>
       <LockerPilot v-if="page === 'Locker'" :name="title" :skin="config.skin" />
       <template v-else>
@@ -336,7 +347,10 @@ async function fullscreen() {
         <button aria-label="Previous color" @click="cycleColor(-1)"><ChevronLeft /></button>
         <button class="skin-name" @click="page = 'Locker'">
           <Shirt /><span
-            >Reef Ranger<small>{{ paints[color].name }} · {{ helmets[design] }}</small></span
+            >{{ pilotName(config.skin)
+            }}<small
+              >{{ paints[color].name }} · {{ tracker ? 'Bounty hunter' : helmets[design] }}</small
+            ></span
           >
         </button>
         <button aria-label="Next color" @click="cycleColor(1)"><ChevronRight /></button>
@@ -462,6 +476,22 @@ async function fullscreen() {
         <button class="back" @click="page = 'Play'"><ArrowLeft />Play</button>
         <h2>{{ page }}</h2>
         <template v-if="page === 'Locker'">
+          <div class="switch pilots" role="group" aria-label="Pilot">
+            <button
+              :class="{ selected: !tracker }"
+              :aria-pressed="!tracker"
+              @click="chooseRanger(design)"
+            >
+              <RangerBadge :skin="rangerLook(color, design)" /> Reef Ranger
+            </button>
+            <button
+              :class="{ selected: tracker }"
+              :aria-pressed="tracker"
+              @click="config.skin = trackerLook(color)"
+            >
+              <RangerBadge :skin="trackerLook(color)" /> Dusk Tracker
+            </button>
+          </div>
           <h3>
             Armor color <span class="look-label">{{ paints[color].name }}</span>
           </h3>
@@ -473,26 +503,32 @@ async function fullscreen() {
               :aria-label="paint.name"
               :style="{ '--paint': paint.hex }"
               :aria-pressed="color === i"
-              @click="config.skin = rangerLook(i, design)"
+              @click="chooseColor(i)"
             >
               <Check v-if="color === i" />
             </button>
           </div>
-          <h3>
-            Helmet <span class="look-label">{{ helmets[design] }}</span>
-          </h3>
-          <div class="helmets" role="group" aria-label="Helmet">
-            <button
-              v-for="(helmet, i) in helmets"
-              :key="helmet"
-              :aria-pressed="design === i"
-              :class="{ selected: design === i }"
-              @click="config.skin = rangerLook(color, i)"
-            >
-              <RangerBadge :skin="rangerLook(color, i)" />{{ helmet }}
-              <b v-if="design === i"><Check /></b>
-            </button>
+          <div v-if="tracker" class="tracker-kit">
+            <RangerBadge :skin="config.skin" />
+            <div><strong>Bounty hunter</strong><span>Brushed steel helm · Split cape</span></div>
           </div>
+          <template v-else>
+            <h3>
+              Helmet <span class="look-label">{{ helmets[design] }}</span>
+            </h3>
+            <div class="helmets" role="group" aria-label="Helmet">
+              <button
+                v-for="(helmet, i) in helmets"
+                :key="helmet"
+                :aria-pressed="design === i"
+                :class="{ selected: design === i }"
+                @click="chooseRanger(i)"
+              >
+                <RangerBadge :skin="rangerLook(color, i)" />{{ helmet }}
+                <b v-if="design === i"><Check /></b>
+              </button>
+            </div>
+          </template>
           <button class="cta" @click="page = 'Play'"><Check />Ready</button>
         </template>
         <template v-else>

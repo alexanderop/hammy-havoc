@@ -2,7 +2,7 @@ import * as T from 'three'
 import { rangerFit, hipSocket, torsoBase } from './rangerFit'
 import { ranger } from './ranger'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { armorColor, helmets, helmetIndex } from './catalog'
+import { armorColor, helmets, helmetIndex, isTracker } from './catalog'
 import { armory } from './models'
 import { pivot, navy } from './sculpt'
 
@@ -30,8 +30,15 @@ export function distantPilot(skin: number, team: number) {
       color: new T.Color(color),
     })
   }
-  plate(head, 0, 0, 0, 0.53, 0.46, 0.5, paint)
-  plate(head, 0, 0, -0.202, 0.485, 0.187, 0.18, '#eaa231')
+  if (isTracker(skin)) {
+    plate(head, 0, 0, 0, 0.53, 0.46, 0.5, '#a4b7ca')
+    plate(head, 0, 0, -0.21, 0.485, 0.16, 0.18, '#071428')
+    plate(head, 0, 0, -0.299, 0.38, 0.032, 0.024, '#48f5ff')
+    plate(chest, 0, 0.81, 0, 0.72, 0.148, 0.68, '#da4b20')
+  } else {
+    plate(head, 0, 0, 0, 0.53, 0.46, 0.5, paint)
+    plate(head, 0, 0, -0.202, 0.485, 0.187, 0.18, '#eaa231')
+  }
   const collar = shoulders - hips
   plate(chest, 0, collar / 2, 0, 0.524, 0.829, 0.397, paint)
   plate(chest, 0, collar, 0, 0.684, 0.334, 0.432, paint)
@@ -51,6 +58,9 @@ export function distantPilot(skin: number, team: number) {
     plate(foot, 0, 0.104 - ankle, -0.05, 0.271, 0.208, 0.43, navy)
     return { upper, lower, thigh, shin, foot }
   })
+  // Keep the cape last so seated pilots can omit it from the draw call.
+  const bodyCount = parts.length
+  if (isTracker(skin)) plate(chest, 0, 0.11, 0.56, 0.94, 1.31, 0.07, '#b34122')
   const mesh = new T.InstancedMesh(
     new RoundedBoxGeometry(1, 1, 1, 1, 0.19),
     new T.MeshPhongMaterial({ shininess: 4, specular: 0x090909 }),
@@ -71,6 +81,7 @@ export function distantPilot(skin: number, team: number) {
   update()
   const torso = new T.Matrix4()
   function pose(rig: ReturnType<typeof hamster>) {
+    mesh.count = rig.cape?.mesh.visible ? parts.length : bodyCount
     rig.body.updateMatrix()
     chest.copy(rig.body.matrix)
     rig.torso.updateMatrix()

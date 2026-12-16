@@ -81,6 +81,59 @@ test('host can close the room, reopen it and hand off to a friend', async ({ pag
   }
 })
 
+test('a saved Dusk Tracker joins a Ranger in the lobby and on both scoreboards', async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  const errors: string[] = []
+  for (const client of [page, guest]) {
+    client.on('pageerror', (error) => errors.push(error.message))
+    client.on('console', (message) => {
+      if (message.text().includes('Shader Error')) errors.push(message.text())
+    })
+  }
+  try {
+    await page.goto('/')
+    await button(page, 'Create room').click()
+    const code = await roomCode(page)
+    await guest.goto(new URL('/', page.url()).href)
+    await button(guest, 'Locker').tap()
+    await button(guest, 'Crown').tap()
+    await button(guest, 'Dusk Tracker').tap()
+    await button(guest, 'Reef Ranger').tap()
+    await expect(button(guest, 'Crown')).toHaveAttribute('aria-pressed', 'true')
+    await button(guest, 'Dusk Tracker').tap()
+    await button(guest, 'Graphite').tap()
+    await button(guest, 'Fly').tap()
+    await expect(guest.getByLabel(/Dusk Tracker · Graphite • Drag/)).toBeVisible()
+    await button(guest, 'Ready').tap()
+    await guest.reload()
+    const name = 'Dusk Tracker · Graphite'
+    await expect(guest.getByRole('img', { name })).toBeVisible()
+    await guest.goto(new URL('/?room=' + code, page.url()).href)
+    await button(guest, 'Join match').tap()
+    for (const client of [page, guest]) {
+      await expect(client.getByRole('img', { name })).toBeVisible()
+      await expect(client.getByRole('img', { name: 'Reef Ranger · Reef · Classic' })).toBeVisible()
+    }
+    await button(guest, 'Ready up').tap()
+    await button(page, 'Ready up').click()
+    for (const client of [page, guest]) {
+      await button(client, 'Pause').click({ timeout: 15_000 })
+      await expect(client.getByRole('img', { name })).toBeVisible()
+      await expect(client.getByRole('img', { name: 'Reef Ranger · Reef · Classic' })).toBeVisible()
+    }
+    expect(errors).toEqual([])
+  } finally {
+    await guest.close()
+  }
+})
+
 test('quick play joins a compatible public game', async ({ page, browser }) => {
   const friend = await browser.newPage()
   try {

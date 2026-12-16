@@ -79,6 +79,7 @@ export function animateRanger(
   const breath = sin(t * (2.38 + 0.14 * sin(p.id * 3.9))) + 0.21 * sin(t * 4.65),
     step = sin(phase),
     impact = sin(PI * landing) * landing
+  r.cape?.animate(t, m, p.ride >= 0)
   if (r.topper) {
     const { mount, design } = r.topper
     if (design === 'Propeller') mount.rotation.y = t * 9 + phase

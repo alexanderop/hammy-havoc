@@ -624,6 +624,32 @@ h2 {
   margin-left: auto;
   color: var(--ice);
 }
+.pilots button {
+  height: 64rem;
+  font-size: 21rem;
+  letter-spacing: 0;
+  gap: 6rem;
+}
+.pilots .ranger-badge {
+  height: 40rem;
+  width: 44rem;
+}
+.tracker-kit {
+  display: flex;
+  align-items: center;
+  gap: 16rem;
+  border-block: 1px solid #92d9ff44;
+  margin: 24rem 0;
+  padding: 18rem 6rem;
+  font-size: 16rem;
+  color: #bedbea;
+}
+.tracker-kit strong {
+  display: block;
+  text-transform: uppercase;
+  font: italic 900 29rem var(--bold);
+  color: var(--ice);
+}
 .paints,
 .helmets {
   display: grid;
@@ -917,11 +943,25 @@ input {
   .right > .extra h2 {
     margin-bottom: 13rem;
   }
+  .pilots button {
+    height: 51rem;
+  }
+  .pilots .ranger-badge {
+    height: 32rem;
+    width: 36rem;
+  }
+  .right .extra:has(.pilots) .cta {
+    height: 62rem;
+    font-size: 34rem;
+  }
+  .right .extra:has(.pilots) h3 {
+    margin-block: 10rem 6rem;
+  }
   .helmets button {
-    height: 101rem;
+    height: 86rem;
   }
   .helmets .ranger-badge {
-    height: 64rem;
+    height: 54rem;
   }
   .helmets {
     gap: 8rem;

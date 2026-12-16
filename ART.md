@@ -5,6 +5,10 @@ The built-in image generation tool used the supplied hamster as reference for th
 
 The [map card](public/art/splash-club.webp) is a render of the [playable court](src/maps/splash/scenery.ts). The pool shader, deck, lockers, signs and decorations are procedural. The [Pool Day screenshots](https://cs16forge.com/maps/fy/fy_pool_day/) were a visual reference for the poolside theme. The layout and scenery are original.
 
+## Dusk Tracker
+
+The [Dusk Tracker model](src/duskTracker.ts) adds a faceted silver fox mask, chest plates, scarf and a split cloth cape to the common pilot rig. The cape moves with stride, turning and flight and hides while seated. The distant model batches the simplified mask and mantle with the body.
+
 ## Reef Ranger
 
 [Suit.blend](art/Suit.blend) contains the armor and two helmet shells. Classic uses the sealed Sentinel shell with a mirrored amber visor and olive Reef paint by default. The other five helmets use the open shell, animated ears and backpack claws. [ranger.ts](src/ranger.ts) attaches the armor to the same joints for the Locker and matches. [plating.ts](src/plating.ts) shapes the reflective glass over each shell.

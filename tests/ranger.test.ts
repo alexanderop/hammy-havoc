@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pilot } from '../src/game'
-import { armorColor, helmets, lookCount, paints, rangerLook } from '../src/catalog'
+import {
+  armorColor,
+  helmets,
+  lookCount,
+  paints,
+  rangerLook,
+  trackerLook,
+  lookName,
+} from '../src/catalog'
 import { Box3, Matrix4, Vector3 } from 'three'
+import { isMesh } from '../src/mesh'
+import { raceCar } from '../src/race/garage'
+import { driver } from '../src/race/simulation'
 import { rangerFit } from '../src/rangerFit'
 import { distantPilot, hamster } from '../src/hamster'
 import { animate, Motion } from '../src/motion'
@@ -54,6 +65,61 @@ describe('Reef Ranger', () => {
       dispose(rig.group)
     }
   })
+  it('appends Tracker colors without moving any saved Ranger looks', () => {
+    expect(rangerLook(9, 5)).toBe(59)
+    for (const [i, paint] of paints.entries()) {
+      const skin = trackerLook(i)
+      expect(skin).toBe(60 + i)
+      expect(lookName(skin)).toBe('Dusk Tracker · ' + paint.name)
+      expect(armorColor(skin)).toBe(paint.hex)
+      expect(armorColor(skin, 0)).toBe(paints[1].hex)
+      expect(armorColor(skin, 1)).toBe(paints[2].hex)
+      expect(pilot(0, skin, 'Tracker', false).skin).toBe(skin)
+    }
+  })
+
+  it('pins the Tracker cape to the collar, lifts it in flight and hides it in vehicles', () => {
+    const skin = trackerLook(9)
+    const rig = hamster(skin, 0.39)
+    const far = distantPilot(skin, -1)
+    const p = pilot(0, skin, 'Tracker', false)
+    const motion = new Motion()
+    expect(rig.head.getObjectByName('Tracker mask')).toBeDefined()
+    expect(rig.head.getWorldPosition(new Vector3()).y).toBeCloseTo(rangerFit.helmet)
+    const cape = rig.torso.getObjectByName('Tracker cape')
+    if (!isMesh(cape)) throw new TypeError('Missing cape')
+    const cloth = cape.geometry.getAttribute('position')
+    const pinned = new Vector3().fromBufferAttribute(cloth, 0)
+    const hem = cloth.getZ(cloth.count - 1)
+    p.jet = true
+    p.v.y = 8
+    for (let i = 0; i < 30; i++) animate(rig, motion, p, 1 / 60, i / 60)
+    expect(new Vector3().fromBufferAttribute(cloth, 0)).toEqual(pinned)
+    expect(cloth.getZ(cloth.count - 1)).toBeGreaterThan(hem + 0.5)
+    far.pose(rig)
+    expect(far.instanceMatrix.array.every(Number.isFinite)).toBe(true)
+    const standing = far.count
+    p.ride = 0
+    animate(rig, motion, p, 1 / 60, 1)
+    expect(cape.visible).toBe(false)
+    far.pose(rig)
+    expect(far.count).toBe(standing - 1)
+    p.ride = -1
+    animate(rig, motion, p, 1 / 60, 2)
+    expect(cape.visible).toBe(true)
+    far.pose(rig)
+    expect(far.count).toBe(standing)
+    dispose(far)
+    dispose(rig.group)
+  })
+
+  it('wears the mask without trailing a cape through the Slipstream cockpit', () => {
+    const car = raceCar(driver(0, { name: 'Tracker', skin: trackerLook(3), car: 'interceptor' }))
+    expect(car.root.getObjectByName('Tracker mask')?.visible).toBe(true)
+    expect(car.root.getObjectByName('Tracker cape')?.visible).toBe(false)
+    dispose(car.root)
+  })
+
   it('keeps the same standing height when the distant model takes over', () => {
     const far = distantPilot(0, -1)
     const bounds = new Box3().setFromObject(far, true)

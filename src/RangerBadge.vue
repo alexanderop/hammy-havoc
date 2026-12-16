@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { armorColor, helmets, helmetIndex, lookName } from './catalog'
+import { armorColor, helmets, helmetIndex, isTracker, lookName } from './catalog'
 const props = defineProps<{ skin: number; labeled?: boolean }>()
 const paint = computed(() => armorColor(props.skin))
 const helmet = computed(() => helmets[helmetIndex(props.skin)])
@@ -18,7 +18,18 @@ const helmet = computed(() => helmets[helmetIndex(props.skin)])
     stroke-linejoin="round"
     stroke-linecap="round"
   >
-    <g v-if="helmet === 'Classic'">
+    <g v-if="isTracker(skin)">
+      <path d="M17 51 9 10 35 25H61L87 10 79 51Z" fill="#8095ad" />
+      <path d="M17 34 15 21 32 34H64L81 21 79 34Z" :fill="paint" />
+      <path d="M14 56 48 62 82 56 75 73 44 82 19 74Z" fill="#db592b" />
+      <path d="M10 41 22 21 39 13H57L74 21 86 41 76 61 48 74 20 61Z" fill="#a2b7c8" />
+      <path d="M23 27 37 19H59L73 27 48 34Z" :fill="paint" />
+      <path d="M14 32 48 40 82 32 75 52 48 59 21 52Z" fill="#0b1628" />
+      <path d="M23 41 40 47M73 41 56 47" fill="none" stroke="#55f7fa" stroke-width="5" />
+      <path d="M30 56 48 51 66 56 48 70Z" fill="#495968" />
+      <path d="M42 59H54" stroke="#effaff" />
+    </g>
+    <g v-else-if="helmet === 'Classic'">
       <path :fill="paint" d="M12 38 21 22 36 15H60L75 22 84 38V61L67 72 56 79H40L29 72 12 61Z" />
       <path d="M23 39 34 19H62L73 39 48 34Z" fill="#192d36" opacity=".55" />
       <path :fill="paint" d="M32 30 39 14H57L64 30 48 27Z" />

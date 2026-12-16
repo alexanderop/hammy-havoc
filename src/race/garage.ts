@@ -123,6 +123,7 @@ function seated(skin: number, buggy: boolean) {
     limb.thigh.visible = limb.shin.visible = limb.foot.visible = limb.hip.visible = false
   }
   pilot.pelvis.visible = pilot.pack.visible = false
+  if (pilot.cape) pilot.cape.mesh.visible = false
   for (const [i, arm] of pilot.sleeves.entries()) {
     const x = (i ? 1 : -1) * 0.38
     arm.upper.position.set(x, 1.5, 0)

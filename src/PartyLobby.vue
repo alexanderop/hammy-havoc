@@ -158,7 +158,7 @@ function choose(event: Event) {
             :key="member.id"
             :class="{ self: member.id === me.id }"
           >
-            <RangerBadge :skin="member.skin" />
+            <RangerBadge :skin="member.skin" labeled />
             <div class="identity">
               <strong
                 ><Crown v-if="i === 0" role="img" aria-label="Host" /><bdi>{{ member.name }}</bdi

@@ -2,7 +2,7 @@
 
 [Play online](https://hammy-havoc-production.up.railway.app/) · [Play with bots](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Host an online game](#host-an-online-game)
 
-Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Customize your Reef Ranger, pick one of seven arenas and compete in Free for All, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
+Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Choose a pilot in the Locker, pick one of seven arenas and compete in Free for All, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
 
 Choose **Online** to create or join a room. The host sets the roster size from 2 to 8. Bots fill open slots, give way to friends when they join and return when they leave. Choose **Bots** for a local match with adjustable difficulty.
 
@@ -104,9 +104,11 @@ Choose **Invasion** on Sunspire or open `/?mode=invasion`. The first player to d
 
 The [Sunspire roadmap](SUNSPIRE-ROADMAP.md) lists all 33 features, the original estimates and remaining playtest questions.
 
-## Reef Ranger
+## Pilots
 
-The Reef Ranger is the only playable pilot. Mix ten armor colors with six helmets in the Locker for 60 looks. Try Classic, Mohawk, Crown, Sprout, Propeller or Lucky Duck. Your browser saves the combination. Older costume saves start with Reef paint and the Classic helmet.
+Open **Locker** and select **Reef Ranger** or **Dusk Tracker**. Both pilots have ten armor colors and share the same movement, hitbox and abilities. Your browser saves your selection.
+
+Reef Ranger has six helmet options. Dusk Tracker is a bounty hunter with a silver fox mask, cyan optics and a split cape that lifts during runs and flight. Use **Run** and **Fly** in the Locker, then drag the preview to see the back.
 
 Press V during a match to switch between the gloves and the full third-person view. Everyone in a room can choose their own look. Capture the Flag uses red and blue armor, with your paint on the ear trim. The scoreboard shows each player's chosen colors and helmet.
 
