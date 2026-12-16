@@ -1,7 +1,7 @@
 import { ruleSchema } from './customRules.ts'
 import * as v from 'valibot'
 import { maps } from './maps/registry.ts'
-import { integer, modeIndex, rosterSize, skinIndex } from './validation.ts'
+import { integer, modeIndex, rosterSize, skinIndex, renameAction } from './validation.ts'
 import { maxPlayers } from './matchRules.ts'
 
 const slot = integer(0, maxPlayers - 1)
@@ -59,6 +59,7 @@ const action = v.pipe(
     v.strictObject({ chat: text }),
     v.strictObject({ locked: v.boolean() }),
     v.strictObject({ rules: ruleSchema }),
+    renameAction,
   ]),
 )
 export type Party = v.InferOutput<typeof lobby>

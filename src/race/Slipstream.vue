@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlayerName from '../PlayerName.vue'
 import { ref, shallowRef, computed, onMounted, onUnmounted, triggerRef } from 'vue'
 import {
   ArrowLeft,
@@ -46,7 +47,7 @@ const props = defineProps<{
   music: boolean
   online: boolean
 }>()
-const emit = defineEmits<{ exit: []; sound: [] }>()
+const emit = defineEmits<{ exit: []; sound: []; rename: [name: string] }>()
 const canvas = ref<HTMLCanvasElement>()
 const car = ref<Car>(chassis.find((c) => c === localStorage.getItem('raceCar')) ?? 'buggy')
 const level = ref(1)
@@ -96,6 +97,16 @@ let frame = 0,
   lastSend = 0
 let latest: Race | undefined
 let reverse = false
+function rename(name: string) {
+  if (socket) {
+    if (socket.readyState !== WebSocket.OPEN) return
+    socket.send(JSON.stringify({ rename: name }))
+  } else {
+    state.value.drivers[id.value].name = name
+    triggerRef(state)
+  }
+  emit('rename', name)
+}
 function choose(next: Car) {
   car.value = next
   localStorage.setItem('raceCar', next)
@@ -326,6 +337,7 @@ onUnmounted(() => {
       <div class="race-settings">
         <div class="garage-title">
           <h2>Choose your ride</h2>
+          <PlayerName v-if="phase === 'garage'" :name="name" compact @rename="rename" />
           <button aria-label="Toggle race sound" @click="emit('sound')">
             <VolumeX v-if="muted" /><Volume2 v-else />
           </button>
@@ -409,6 +421,7 @@ onUnmounted(() => {
       <section class="race-panel">
         <small>Share your room code</small>
         <h2 class="room-code">{{ code }}</h2>
+        <PlayerName :name="me.name" online @rename="rename" />
         <div v-for="q in state.drivers" :key="q.id" class="grid-row" :class="{ you: q.id === id }">
           <span>{{ q.name }} {{ q.id === id ? '· YOU' : '' }}</span
           ><span>{{ specs[q.car].name }}</span
@@ -445,6 +458,7 @@ onUnmounted(() => {
       <div v-if="paused" class="race-cover">
         <section class="race-panel">
           <h2>{{ socket ? 'Race in progress' : 'Paused' }}</h2>
+          <PlayerName :name="me.name" :online="!!socket" @rename="rename" />
           <p>
             WASD or arrows to drive. Hold Shift through a turn, release when the sparks change
             color. Tap Shift on takeoff for a barrel roll and landing boost.

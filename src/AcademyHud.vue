@@ -58,6 +58,7 @@ const next = order.find((m) => localStorage.getItem(earnedKey(m)) !== 'yes')
           >{{ step.title }}
         </div>
       </template>
+      <slot />
       <p>{{ mission.tip }}</p>
       <button v-if="!course.complete" class="cta" @click="$emit('resume')">Resume</button>
       <button v-else-if="next" class="cta" @click="$emit('train', next)">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlayerName from './PlayerName.vue'
 import { reactive, ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
 import {
   Music2,
@@ -94,6 +95,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   exit: [error?: string]
+  rename: [name: string]
   train: [mission: Mission]
   record: [player: Pilot, won: boolean]
 }>()
@@ -413,6 +415,13 @@ function resume() {
   last = performance.now()
   reset()
   lock()
+}
+function rename(name: string) {
+  if (game) {
+    game.state.players[id.value].name = name
+    state.value = { ...game.state }
+  } else socket?.lobbyAction({ rename: name })
+  emit('rename', name)
 }
 function keydown(e: KeyboardEvent) {
   if (lobby.value) return
@@ -913,6 +922,7 @@ onUnmounted(() => {
     :rematch="rematch"
     @exit="emit('exit')"
     :offline="!!connectionStatus"
+    @rename="rename"
     @action="socket?.lobbyAction($event)"
   />
   <div v-if="connectionStatus" role="status" class="reconnecting">{{ connectionStatus }}</div>
@@ -1676,7 +1686,9 @@ onUnmounted(() => {
         @resume="resume"
         @train="emit('train', $event)"
         @exit="emit('exit')"
-      />
+      >
+        <PlayerName :name="me.name" @rename="rename" />
+      </AcademyHud>
       <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
         <section class="panel extra modal" :class="{ results: done }">
           <h2>
@@ -1741,7 +1753,14 @@ onUnmounted(() => {
               <RangerBadge :skin="player.skin" labeled /><strong
                 >{{ player.name }}
                 {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
-              ><span>{{ player.kos }}</span
+              ><PlayerName
+                v-if="paused && player.id === id"
+                :name="player.name"
+                compact
+                :online="!!room"
+                :disabled="!!connectionStatus"
+                @rename="rename"
+              /><span>{{ player.kos }}</span
               ><span>{{ Math.floor(player.score) }}</span>
             </div>
           </template>

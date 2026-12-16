@@ -1,3 +1,4 @@
+import { availableName, cleanName } from '../src/names'
 import { describe, expect, it } from 'vitest'
 import { lookCount } from '../src/catalog'
 import { defaultPlayers } from '../src/roster'
@@ -39,4 +40,11 @@ describe('saved settings', () => {
     expect(saved('matchPlayers', data)).toBe(8)
     expect(saved('wins', data)).toBe(16)
   })
+})
+
+it('keeps duplicate names distinct without splitting emoji', () => {
+  expect(availableName('Sparrow', 1, ['Sparrow', 'Sparrow 2'])).toBe('Sparrow 3')
+  expect(availableName('abcdefghijk🌍', 1, ['abcdefghijk🌍'])).toBe('abcdefghijk 2')
+  expect(cleanName('abcdefghijklm🌍')).toBe('abcdefghijklm')
+  expect(cleanName('  Star\u202Efox  ')).toBe('Starfox')
 })

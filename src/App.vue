@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
+import { cleanName, nameLimit } from './names'
 import { standardRules, sameRules, goal, type Rules } from './customRules'
 import { achievements, unlocks } from './report'
 import type { Pilot } from './arena'
@@ -218,10 +220,13 @@ function selectMap(i: number) {
 function buttonTone(event: MouseEvent) {
   if (event.target instanceof Element && event.target.closest('button')) tone()
 }
+function rename(name: string) {
+  config.name = cleanName(name) || 'Hammy'
+  localStorage.setItem('nickname', config.name)
+}
 function close() {
   stopPreview()
-  config.name = config.name.trim() || 'Hammy'
-  localStorage.setItem('nickname', config.name)
+  rename(config.name)
   overlay.value = ''
 }
 const lesson = shallowRef<Mission>()
@@ -316,6 +321,7 @@ async function fullscreen() {
     :muted="muted"
     :music="music"
     :online="roomsAvailable"
+    @rename="rename"
     @sound="sound"
     @exit="racing = false"
   />
@@ -323,6 +329,7 @@ async function fullscreen() {
     v-else-if="editing"
     :config="{ ...config }"
     :sensitivity="sensitivity"
+    @rename="rename"
     @close="editing = false"
   />
   <template v-else-if="playing">
@@ -333,6 +340,7 @@ async function fullscreen() {
       :mission="lesson"
       :config="practiceOptions(config, lesson)"
       :sensitivity="sensitivity"
+      @rename="rename"
       @exit="exit"
       @train="train"
     />
@@ -340,6 +348,7 @@ async function fullscreen() {
       v-else
       :config="gameOptions"
       :sensitivity="sensitivity"
+      @rename="rename"
       @exit="exit"
       :play="play"
       :unlocked="unlocked"
@@ -396,6 +405,7 @@ async function fullscreen() {
           <span>Preview in 3D</span>
         </button>
       </template>
+      <PlayerName profile :name="config.name" @rename="rename" />
       <div class="skin-picker">
         <button aria-label="Previous color" @click="cycleColor(-1)"><ChevronLeft /></button>
         <button class="skin-name" @click="page = 'Locker'">
@@ -658,7 +668,7 @@ async function fullscreen() {
         </template>
         <template v-if="overlay === 'Settings'">
           <label
-            >Player name<input v-model="config.name" maxlength="14" @keydown.enter="close"
+            >Player name<input v-model="config.name" :maxlength="nameLimit" @keydown.enter="close"
           /></label>
           <label
             >Look sensitivity · {{ sensitivity }}%<input
@@ -693,6 +703,9 @@ async function fullscreen() {
           <button class="cta" @click="close">Done</button>
         </template>
         <form v-if="overlay === 'Join room'" @submit.prevent="start(join)">
+          <label
+            >Player name<input v-model="config.name" :maxlength="nameLimit" autocomplete="nickname"
+          /></label>
           <label
             >Room code<input
               required

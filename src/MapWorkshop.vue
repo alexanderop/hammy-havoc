@@ -12,7 +12,7 @@ import { teamRosterSize } from './flags'
 
 const Match = defineAsyncComponent(() => import('./Match.vue'))
 const props = defineProps<{ config: Options; sensitivity: number }>()
-defineEmits<{ close: [] }>()
+defineEmits<{ close: []; rename: [name: string] }>()
 const key = 'hammy.yard.v1'
 const notice = ref('')
 function load() {
@@ -202,7 +202,14 @@ function exit(error = '') {
 }
 </script>
 <template>
-  <Match v-if="playing" :config="config" :draft="draft" :sensitivity="sensitivity" @exit="exit" />
+  <Match
+    v-if="playing"
+    :config="config"
+    :draft="draft"
+    :sensitivity="sensitivity"
+    @exit="exit"
+    @rename="$emit('rename', $event)"
+  />
   <main v-else class="workshop">
     <div class="bar">
       <button aria-label="Back to lobby" @click="$emit('close')"><ArrowLeft /></button>

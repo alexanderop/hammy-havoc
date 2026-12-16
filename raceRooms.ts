@@ -1,3 +1,4 @@
+import { availableName } from './src/names.ts'
 import { randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { controls, driver, race, step, type Race, type Controls } from './src/race/simulation.ts'
@@ -39,6 +40,15 @@ export function raceRooms() {
               room.started = true
               broadcast(room)
             }
+          } else if ('rename' in action) {
+            const drivers = room.state.drivers
+            drivers[id].name = availableName(
+              action.rename,
+              id,
+              drivers.filter((p) => p.id !== id).map((p) => p.name),
+              ' #',
+            )
+            if (!room.started) broadcast(room)
           } else if (room.started) {
             action.use ||= room.inputs[id].use
             room.inputs[id] = action
@@ -80,8 +90,12 @@ export function raceRooms() {
         }
         clearTimeout(idle)
         room = target
-        const taken = room.state.drivers.some((q) => q.id !== id && q.name === name)
-        const display = taken ? name.slice(0, 11) + ' #' + (id + 1) : name
+        const display = availableName(
+          name,
+          id,
+          room.state.drivers.filter((q) => q.id !== id).map((q) => q.name),
+          ' #',
+        )
         room.state.drivers[id] = driver(id, { name: display, skin, car }, false)
         room.inputs[id] = controls()
         room.clients.set(ws, id)

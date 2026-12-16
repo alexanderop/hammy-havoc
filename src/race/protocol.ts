@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { integer, playerName, skinIndex } from '../validation.ts'
+import { integer, playerName, renameAction, skinIndex } from '../validation.ts'
 import { chassis, gridSize, powers, type Race } from './simulation.ts'
 
 const json = v.pipe(v.string(), v.parseJson())
@@ -23,7 +23,7 @@ const buttons = v.object({
   steer: v.pipe(number, v.minValue(-1), v.maxValue(1)),
   ...v.entriesFromList(['gas', 'brake', 'fire', 'use', 'drift'], v.boolean()),
 })
-const action = v.pipe(json, v.union([v.literal('start'), buttons]))
+const action = v.pipe(json, v.union([v.literal('start'), renameAction, buttons]))
 const participant = v.object({
   id: slot,
   name: playerName,

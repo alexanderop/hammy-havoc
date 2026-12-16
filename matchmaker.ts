@@ -1,3 +1,4 @@
+import { availableName } from './src/names.ts'
 import { standardRules, sameRules, scoreChoices, type Rules } from './src/customRules.ts'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket } from 'ws'
@@ -166,6 +167,12 @@ export class ArenaRoom {
     for (const [ws, member] of this.clients) this.welcome(ws, member)
   }
 
+  private displayName(preferred: string, id: number) {
+    const taken = this.game.state.players.filter((p) => p.id !== id).map((p) => p.name)
+    for (const { member } of this.reserved.values()) taken.push(member.name)
+    return availableName(preferred, id, taken)
+  }
+
   join(ws: Peer, request: ReturnType<typeof parseClientMessage>, now: number) {
     const { options: opts, gunner, ticket } = request
     const { game } = this
@@ -220,9 +227,7 @@ export class ArenaRoom {
       ws.close(4002, 'This room is full.')
       return false
     }
-    const name = state.players.some((p) => p.id !== id && p.name === opts.name)
-      ? opts.name.slice(0, 12) + ' ' + (id + 1)
-      : opts.name
+    const name = this.displayName(opts.name, id)
     release(game, id)
     joinPlayer(state, id, opts.skin, name, game.spawns[id])
     if (gunner && opts.room) joinHostVehicle(state, id)
@@ -259,9 +264,17 @@ export class ArenaRoom {
   receive(ws: Peer, text: string, now: number) {
     const m = this.clients.get(ws)
     if (!m) return
-    if (this.lobbySince) {
-      if (!text.startsWith('!')) return
+    if (text.startsWith('!')) {
       const ballot = readLobbyAction(text)
+      if ('rename' in ballot) {
+        const name = this.displayName(ballot.rename, m.id)
+        if (m.name === name) return
+        m.name = name
+        this.game.state.players[m.id].name = name
+        this.broadcastLobby(now)
+        return
+      }
+      if (!this.lobbySince) return
       if ('chat' in ballot) {
         m.chatTimes = m.chatTimes.filter((time) => now - time < 3000)
         if (m.chatTimes.length >= 4) return
@@ -297,7 +310,7 @@ export class ArenaRoom {
       this.broadcastLobby(now)
       return
     }
-    if (text.startsWith('!')) return
+    if (this.lobbySince) return
     const { seq, next } = readControls(text, this.game.inputs[m.id])
     if (seq && seq <= m.seq) return
     m.seq = seq

@@ -273,3 +273,63 @@ describe('custom game lobbies', () => {
     expect(room.game.options.rules).toBeUndefined()
   })
 })
+
+describe('changing player names', () => {
+  it('updates chat and scores in place, keeps an interrupted seat and carries the name into rematches', () => {
+    const host = new Client(),
+      guest = new Client()
+    const rooms = new Matchmaker()
+    const room = rooms.join(host, joinRequest(config, 'party'), 1)!
+    const request = { ...config, room: host.seat.room, name: 'Bee' }
+    rooms.join(guest, joinRequest(request), 2)
+    const ready = sendNotice({ ready: true, vote: 0 })
+    room.receive(guest, ready, 3)
+    room.receive(guest, sendNotice({ rename: '  Nova  ' }), 4)
+    room.receive(guest, sendNotice({ chat: 'Hi' }), 5)
+    expect(host.party).toMatchObject({
+      members: [{ name: 'Taylor' }, { name: 'Nova', ready: true, vote: 0 }],
+    })
+    const party = host.party
+    if (party.kind !== 'party') throw new Error('Missing party')
+    expect(party.history.at(-1)).toMatchObject({ name: 'Nova', text: 'Hi', kind: 'chat' })
+    room.receive(host, ready, 6)
+    room.tick(3010)
+    const player = room.game.state.players[guest.seat.id]
+    player.kos = 4
+    room.receive(guest, sendNotice({ rename: 'Sky' }), 3020)
+    expect(room.game.state.players[guest.seat.id]).toBe(player)
+    expect(player).toMatchObject({ name: 'Sky', kos: 4, bot: false })
+    room.leave(guest, true, 3030)
+    room.receive(host, sendNotice({ rename: 'Sky' }), 3040)
+    expect(room.game.state.players[0].name).toBe('Sky 1')
+    const returned = new Client()
+    rooms.join(returned, joinRequest(request, undefined, guest.seat.ticket), 3050)
+    expect(returned.seat.id).toBe(guest.seat.id)
+    expect(room.game.state.players[returned.seat.id]).toMatchObject({
+      name: 'Sky',
+      kos: 4,
+      bot: false,
+    })
+    room.game.state.time = 0
+    room.tick(3100)
+    room.receive(returned, sendNotice({ rename: 'Moon' }), 3101)
+    room.receive(returned, ready, 3102)
+    room.receive(host, ready, 3103)
+    room.tick(6200)
+    expect(room.game.state.players[returned.seat.id]).toMatchObject({
+      name: 'Moon',
+      kos: 0,
+      bot: false,
+    })
+  })
+  it('rejects attempts to rename another player and invalid names', () => {
+    for (const action of [
+      { rename: 'Sky', id: 0 },
+      { rename: '  ' },
+      { rename: 'W'.repeat(15) },
+      { rename: '\u202E' },
+    ]) {
+      expect(() => readLobbyAction('!' + JSON.stringify(action))).toThrow()
+    }
+  })
+})

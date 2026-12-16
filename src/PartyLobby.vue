@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
 import { computed, onUnmounted, ref } from 'vue'
 import {
@@ -26,7 +27,7 @@ import { goal } from './customRules'
 import { winningMap, type Party, type Seat, type LobbyAction } from './party'
 
 const props = defineProps<{ party: Party; seat: Seat; rematch: boolean; offline: boolean }>()
-const emit = defineEmits<{ action: [action: LobbyAction]; exit: [] }>()
+const emit = defineEmits<{ action: [action: LobbyAction]; exit: []; rename: [name: string] }>()
 const me = computed(() => props.party.members.find((m) => m.id === props.seat.id))
 const host = computed(() => props.party.members[0]?.id === props.seat.id)
 const leader = computed(() => winningMap(props.party.members.map((m) => m.vote)))
@@ -183,6 +184,14 @@ function choose(event: Event) {
                 >{{ maps[member.vote] }}</span
               >
             </div>
+            <PlayerName
+              v-if="member.id === me.id"
+              :name="me.name"
+              compact
+              online
+              :disabled="offline"
+              @rename="emit('rename', $event)"
+            />
             <b :class="{ ready: member.ready }"
               ><Check v-if="member.ready" />{{ member.ready ? 'Ready' : 'Waiting' }}</b
             >

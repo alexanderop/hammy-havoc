@@ -48,6 +48,12 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 
 The browser and race server share the fixed-step simulation in `src/race/simulation.ts`. Your fastest race time stays in this browser, separate from arena stats. Run `pnpm exec vitest run tests/slipstream.test.ts` for race logic and `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for lobby, room and touch journeys.
 
+## Player names
+
+Select the pencil by your name on the Play screen, in a party lobby, or on your own row in the pause menu. You can also edit your name when joining with a code, in Settings, and in Slipstream. Save with Enter or **Save name**. Escape cancels the edit.
+
+Your preferred name stays in this browser. If a name is taken, the room adds a number for that session. Renaming keeps your seat, team, score and ready status. Previous chat messages keep their original names.
+
 ## Custom games
 
 Choose an arena mode and open **Custom game** next to **Game Mode**. Set a score target, time limit (1–10 minutes), respawn delay (1, 2.7, 5 or 10 seconds), bot difficulty, run speed (75–150%) and pilot gravity. Score targets use the mode’s own units, including flags, saucers or seconds in the zone. Capture the Flag retains its one-minute overtime on a tie.
