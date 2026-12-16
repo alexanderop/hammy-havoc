@@ -14,6 +14,32 @@ Choose **Online** to create or join a room. The host sets the roster size from 2
 
 The [original music video](https://www.youtube.com/watch?v=wagn8Wrmzuc&t=102s) plays on the left and the Reef Ranger dances on the right. To try Heartbeat in a match, stand still and press **B** or tap the music note. The in-game dance has its own beat.
 
+## Slipstream
+
+Choose **Slipstream** in the lobby or open `/?mode=race` to race on **Aurora Run**. This 2.38 km orbital circuit has a high crossing over the opening straight, banked turns, three jumps and stretches without guardrails. The first racer across the line after three laps wins. Your Ranger wears the outfit from the Locker.
+
+[Watch the 53-second gameplay montage](Slipstream-Aurora-Run.mp4). It combines three recorded races with scripted inputs and the original Aurora Run score.
+
+Pick the armored **Riptide**, quick-launch **Manta** or high-speed **Vortex**. Choose Solo for seven bots, or **Host → Create room** for a private grid. Friends choose **Join** on the same server and enter the five-character code before the host starts. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
+
+| Action | Keyboard or mouse | Standard gamepad |
+| --- | --- | --- |
+| Drive and brake | W / S or up / down | RT / LT |
+| Steer | A / D or left / right | Left stick |
+| Drift or roll | Shift | RB |
+| Fire pulse bolts | Space or left click | X |
+| Use a core | E | B |
+| Look back | C | LB |
+
+Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down. Escape or the pause button opens the menu. Solo races pause while the menu is open. Online races keep running.
+
+- Accelerate when the countdown reaches 1 for a launch boost. Follow the line of a rival to build a slipstream, or ride across the orange arrows for an immediate boost.
+- Hold drift as you steer into a bend. Release on blue sparks for a boost, or wait for gold for a longer one. Tap drift after launching from a blue ramp to roll and boost on landing.
+- Pulse bolts aim at the marked rival. Give the heat bar time to cool between bursts. Breaking a shield spins the rival out and gives them a short recovery window. Boosted contact also damages shields.
+- Collect a floating core in an empty slot. Gold **Surge** adds speed, cyan **Aegis** refills your shield and blocks hits, and pink **Nova** hits nearby racers in every direction.
+
+The browser and race server share the fixed-step simulation in `src/race/simulation.ts`. Your fastest race time stays in this browser, separate from arena stats. Run `pnpm exec vitest run tests/slipstream.test.ts` for race logic and `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for lobby, room and touch journeys.
+
 ## Play
 
 The GitHub Pages edition includes the Locker and bot matches on all seven arenas. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
@@ -169,7 +195,7 @@ Run `pnpm build` then `pnpm start` from this folder. The Node process serves bot
 
 Choose **Online → Create room**. The round starts immediately. Share the five-character code and the game URL. Friends choose **Online → Join with room code** on the same server. Bot difficulty in rooms is Normal. An online menu leaves the match running. Rooms close when everyone leaves or the round ends.
 
-For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for /arena to that process. Static hosting supports bot matches only. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
+For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for `/arena` and `/race` to that process. Static hosting supports bot matches only. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
 
 ## Checking frame rate
 
