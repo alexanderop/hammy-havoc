@@ -16,7 +16,12 @@ const { smoothstep } = T.MathUtils
 
 // Keep samples in world space so the wake describes the actual path,
 // including a turn or a sudden stop. Reuse the strip and its history.
-function wingVapor(group: T.Group, craft: T.Group, side: number) {
+export function wingVapor(
+  group: T.Group,
+  craft: T.Group,
+  side: number,
+  anchor = new T.Vector3(side * 2.94, 0.196, 1.79),
+) {
   const count = 21
   const path = Array.from({ length: count }, () => ({ p: new T.Vector3(), time: -1, strength: 0 }))
   const geo = new T.BufferGeometry(),
@@ -54,7 +59,7 @@ function wingVapor(group: T.Group, craft: T.Group, side: number) {
       return
     }
     strip.visible = true
-    craft.localToWorld(tip.set(side * 2.94, 0.196, 1.79))
+    craft.localToWorld(tip.copy(anchor))
     if (time - last > 0.34 || tip.distanceToSquared(path[head].p) > 36) {
       for (const sample of path) {
         sample.p.copy(tip)

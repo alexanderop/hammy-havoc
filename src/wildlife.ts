@@ -46,7 +46,13 @@ function bounce(s: State, mark: Point, r: number, blocks: Block[]) {
     p.v.z += clamp(p.p.z - mark.z, -2, 2) * 8
   }
   for (const v of s.vehicles) {
-    if (v.wait || v.kind === 'plane' || dist(mark, v.p) > r + 1 || Math.abs(mark.y - v.p.y) > 3)
+    if (
+      v.wait ||
+      v.mech ||
+      v.kind === 'plane' ||
+      dist(mark, v.p) > r + 1 ||
+      Math.abs(mark.y - v.p.y) > 3
+    )
       continue
     v.v.x += clamp(v.p.x - mark.x, -2, 2) * 7
     v.v.z += clamp(v.p.z - mark.z, -2, 2) * 7

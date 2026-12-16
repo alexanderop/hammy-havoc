@@ -1,4 +1,5 @@
 import { flightState, flyKestrel, flightCeiling } from './kestrel.ts'
+import { crownHeight, crownState, driveCrown } from './crownwing.ts'
 import { around } from './spatial.ts'
 export { flightCeiling } from './kestrel.ts'
 import { airstrips, floorHeight, turbineAngle, turbineHubOffset } from './basinLayout.ts'
@@ -20,6 +21,7 @@ import {
 export const boardingRange = 3.9
 export const rocketReload = 2.5
 export const rides = {
+  mech: { name: 'Crownwing', hull: 480, radius: 2.45, color: '#67ffdf' },
   plane: { name: 'Kestrel', hull: 190, radius: 3, color: '#62f5ff' },
   buggy: { name: 'Riptide', hull: 310, radius: 2, color: '#ffcb66' },
   skimmer: { name: 'Manta', hull: 210, radius: 1.65, color: '#d9acff' },
@@ -30,6 +32,7 @@ function parked(kind: Ride, home: Point, face: number) {
     kind,
     home,
     face,
+    mech: kind === 'mech' ? crownState() : undefined,
     airframe: kind === 'plane' ? flightState() : undefined,
     p: { ...home },
     yaw: face,
@@ -48,7 +51,7 @@ function parked(kind: Ride, home: Point, face: number) {
 }
 export type Vehicle = ReturnType<typeof parked>
 
-export function fleet(depth: number, aircraft: boolean) {
+export function fleet(depth: number, aircraft: boolean, mech = false) {
   const vehicles: Vehicle[] = []
   for (const sign of [1, -1]) {
     // Small duels have a sheltered off-axis spawn. In three-player arenas
@@ -65,6 +68,11 @@ export function fleet(depth: number, aircraft: boolean) {
   }
   if (aircraft)
     for (const pad of airstrips(depth)) vehicles.push(parked('plane', pt(pad.x, 0, pad.z), pad.yaw))
+  if (mech)
+    for (const sign of [1, -1])
+      vehicles.push(
+        parked('mech', pt(-19 * sign, 0, (depth - 6) * sign), sign === 1 ? 1.55 : 1.55 - Math.PI),
+      )
   return vehicles
 }
 
@@ -91,10 +99,10 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
     if (
       state.ctf &&
       (state.players.some((q) => q.ride === index && q.team !== p.team) ||
-        (v.kind === 'plane' && state.ctf.flags.some((f) => f.carrier === p.id)))
+        ((v.kind === 'plane' || v.mech) && state.ctf.flags.some((f) => f.carrier === p.id)))
     )
       continue
-    const deck = v.kind === 'plane' ? v.p.y : floorHeight(blocks, p.p.x, p.p.z)
+    const deck = v.kind === 'plane' || v.mech ? v.p.y : floorHeight(blocks, p.p.x, p.p.z)
     if (Math.abs(p.p.y - deck) > 2.4) continue
     const delta = sub(v.p, p.p),
       distance = len(delta)
@@ -138,6 +146,7 @@ function clearSpot(
   radius: number,
   except: number,
   flying = false,
+  height = 2.35,
 ) {
   return (
     Math.abs(pos.x) + radius <= state.radius &&
@@ -145,10 +154,10 @@ function clearSpot(
     !around(blocks, pos, flying ? flightReach(radius) : radius).some((b) => {
       if (flying && b.kind === 'turbine') {
         const half = rotorHalfHeight(b, pos, radius)
-        if (half && pos.y < b.h + half && pos.y + 2.35 > b.h - half) return true
+        if (half && pos.y < b.h + half && pos.y + height > b.h - half) return true
       }
       return (
-        (flying ? b.h > pos.y && (!b.bottom || b.bottom < pos.y + 2.35) : !b.bottom) &&
+        (flying ? b.h > pos.y && (!b.bottom || b.bottom < pos.y + height) : !b.bottom) &&
         Math.abs(pos.x - b.x) < b.w / 2 + radius &&
         Math.abs(pos.z - b.z) < b.d / 2 + radius
       )
@@ -157,7 +166,8 @@ function clearSpot(
       (other, i) =>
         i !== except &&
         !other.wait &&
-        Math.abs(pos.y - other.p.y) < 2.35 &&
+        pos.y < other.p.y + (other.mech ? crownHeight : 2.35) &&
+        other.p.y < pos.y + height &&
         Math.hypot(other.p.x - pos.x, other.p.z - pos.z) < rides[other.kind].radius + radius,
     )
   )
@@ -174,11 +184,11 @@ export function dismount(p: Pilot, state: State, blocks: Block[]) {
       rides[v.kind].radius + 0.78,
     )
     if (
-      clearSpot(candidate, state, blocks, 0.55, -1, v.kind === 'plane') &&
+      clearSpot(candidate, state, blocks, 0.55, -1, v.kind === 'plane' || !!v.mech) &&
       !state.players.some((q) => q !== p && !q.dead && len(sub(q.p, candidate)) < 1)
     ) {
       const floor = floorHeight(blocks, candidate.x, candidate.z)
-      candidate.y = v.kind === 'plane' ? Math.max(floor, v.p.y) : floor
+      candidate.y = v.kind === 'plane' || v.mech ? Math.max(floor, v.p.y) : floor
       exit = candidate
       break
     }
@@ -211,12 +221,12 @@ function board(p: Pilot, index: number, seat: Seat) {
   p.meleeTime = p.reload = p.swapTime = p.bufferedFire = p.dash = p.immune = 0
 }
 function placeRider(p: Pilot, v: Vehicle) {
-  p.cockpit = v.kind === 'plane'
+  p.cockpit = v.kind === 'plane' || !!v.mech
   const rear = p.seat === 'gunner'
   p.p = add(v.p, aim(v.yaw, 0), rear ? -1.07 : v.kind === 'skimmer' ? -0.26 : 0.55)
   if (v.kind === 'buggy' && !rear)
     p.p = add(p.p, aim(v.yaw + Math.PI / 2, 0), p.seat === 'driver' ? -0.44 : 0.44)
-  p.p.y += rear ? 1 : 0.46
+  p.p.y += v.mech ? 6.7 : rear ? 1 : 0.46
   p.v = { ...v.v }
 }
 export function joinHostVehicle(state: State, id: number) {
@@ -270,25 +280,26 @@ export function separatePilot(p: Pilot, state: State, blocks: Block[]) {
 }
 // Vertical takeoff with altitude hold. Releasing the controls keeps the
 // aircraft steady for aiming. An empty aircraft settles onto the surface.
-function driveKestrel(
+function driveFlight(
   v: Vehicle,
   input: Input | undefined,
   state: State,
   blocks: Block[],
   dt: number,
 ) {
-  const radius = rides.plane.radius
+  const radius = rides[v.kind].radius,
+    height = v.mech ? crownHeight : 2.35
   let floor = floorHeight(blocks, v.p.x, v.p.z),
     roof = flightCeiling
   for (const b of around(blocks, v.p, flightReach(radius))) {
     if (b.kind === 'turbine') {
       const half = rotorHalfHeight(b, v.p, radius)
       if (half && v.p.y >= b.h) floor = Math.max(floor, b.h + half)
-      else if (half) roof = Math.min(roof, b.h - half - 2.35)
+      else if (half) roof = Math.min(roof, b.h - half - height)
     }
     if (Math.abs(b.x - v.p.x) >= b.w / 2 + radius || Math.abs(b.z - v.p.z) >= b.d / 2 + radius)
       continue
-    if (b.bottom && v.p.y < b.bottom) roof = Math.min(roof, b.bottom - 2.35)
+    if (b.bottom && v.p.y < b.bottom) roof = Math.min(roof, b.bottom - height)
     else floor = Math.max(floor, b.h)
   }
   for (const other of state.vehicles) {
@@ -298,10 +309,11 @@ function driveKestrel(
       Math.hypot(v.p.x - other.p.x, v.p.z - other.p.z) >= radius + rides[other.kind].radius
     )
       continue
-    if (v.p.y > other.p.y) floor = Math.max(floor, other.p.y + 2.35)
-    else roof = Math.min(roof, other.p.y - 2.35)
+    if (v.p.y > other.p.y) floor = Math.max(floor, other.p.y + (other.mech ? crownHeight : 2.35))
+    else roof = Math.min(roof, other.p.y - height)
   }
-  flyKestrel(v, input, floor, roof, dt)
+  if (v.mech) driveCrown(v, input, floor, roof, dt)
+  else flyKestrel(v, input, floor, roof, dt)
 }
 function driveHover(v: Vehicle, input: Input | undefined, dt: number) {
   let target = pt()
@@ -402,16 +414,15 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
     const driver = crew(state, index, 'driver')
     v.disabled = Math.max(0, v.disabled - dt)
     const input = driver && !v.disabled ? inputs[driver.id] : undefined
-    const flying = v.kind === 'plane'
-    const hover = v.kind !== 'buggy'
+    const flying = v.kind === 'plane' || !!v.mech
     v.heat = Math.max(0, v.heat - (v.locked ? 0.48 : 0.22) * dt)
     if (v.heat <= 0.12) v.locked = false
-    if (hover) v.boost = !!input?.dash && input.forward > 0.2 && !v.locked
-    if (flying) {
+    if (!v.mech && v.kind !== 'buggy') v.boost = !!input?.dash && input.forward > 0.2 && !v.locked
+    if (v.airframe) {
       v.rocketCooldown = Math.max(0, v.rocketCooldown - dt)
       if (v.rocketCooldown < 1e-8) v.rocketCooldown = 0
-      driveKestrel(v, input, state, blocks, dt)
     }
+    if (flying) driveFlight(v, input, state, blocks, dt)
     const beam = state.valley?.wild.tractor
     if (!(beam?.caught && beam.index === index)) {
       if (v.kind === 'skimmer') driveHover(v, input, dt)
@@ -419,7 +430,18 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
       for (const axis of ['x', 'z'] as const) {
         if (!v.v[axis]) continue
         const candidate = { ...v.p, [axis]: v.p[axis] + v.v[axis] * dt }
-        if (clearSpot(candidate, state, blocks, spec.radius, index, flying)) v.p = candidate
+        if (
+          clearSpot(
+            candidate,
+            state,
+            blocks,
+            spec.radius,
+            index,
+            flying,
+            v.mech ? crownHeight : 2.35,
+          )
+        )
+          v.p = candidate
         else v.v[axis] = 0
       }
       const ground = floorHeight(blocks, v.p.x, v.p.z)

@@ -83,10 +83,24 @@ const airframe = v.object({
   rollYaw: number,
   canRoll: bool,
 })
+const mech = v.object({
+  clearance: number,
+  windup: number,
+  diving: bool,
+  landed: number,
+  wings: number,
+  stride: number,
+  swing: number,
+  combo: integer(0, 3),
+  chain: number,
+  contact: bool,
+  impact: bool,
+})
 const vehicle = v.pipe(
   v.object({
     kind: ride,
 
+    mech: v.optional(mech, () => undefined),
     airframe: v.optional(airframe, () => undefined),
     p: point,
     yaw: number,
@@ -102,6 +116,7 @@ const vehicle = v.pipe(
     hull: number,
     wait: number,
   }),
+  v.check((item) => (item.kind === 'mech') === !!item.mech),
   v.check((item) => (item.kind === 'plane') === !!item.airframe),
 )
 

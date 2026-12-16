@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { diveRadius, sweepRadius } from './crownwing'
 import { paint, texture } from './surface'
 import { bloom, gear, type Weapon } from './equipment'
 import { sound, tone } from './audio'
@@ -154,17 +155,21 @@ export class Effects {
     const from = vec(s.start),
       to = vec(s.end)
     const color =
-      s.mount === 'skimmer'
-        ? '#fc73ff'
-        : s.mount === 'buggy'
-          ? '#ffcd68'
-          : s.kind === 'pop'
-            ? '#ff8b38'
-            : s.kind === 'jelly'
-              ? '#b076ff'
-              : s.kind === 'melee'
-                ? '#ffe9b2'
-                : gear[s.kind].color
+      s.mount === 'mech'
+        ? s.kind === 'melee'
+          ? '#51ffdb'
+          : '#ffae36'
+        : s.mount === 'skimmer'
+          ? '#fc73ff'
+          : s.mount === 'buggy'
+            ? '#ffcd68'
+            : s.kind === 'pop'
+              ? '#ff8b38'
+              : s.kind === 'jelly'
+                ? '#b076ff'
+                : s.kind === 'melee'
+                  ? '#ffe9b2'
+                  : gear[s.kind].color
     const mix = spatialMix(from.x - camera.position.x, from.z - camera.position.z, yaw, incoming)
     if (!s.extra) {
       const close = local && !burst
@@ -175,6 +180,8 @@ export class Effects {
         close ? 0 : mix.pan,
         close ? 1 : 0.92,
       )
+      if (s.mount === 'mech' && slash)
+        sound('sword', volume * 0.88, close ? 0 : mix.pan, s.kind === 'sword' ? 0.7 : 0.86)
       if (close && !slash) sound('latch', 0.105, -0.18, 1.3, 0.04)
       if (!slash && volume > 0.13)
         sound(s.mount ?? s.kind, volume * 0.11, close ? -0.48 : -mix.pan, 0.69, 0.095)
@@ -191,6 +198,42 @@ export class Effects {
       if (incoming) tone(226, 0.62, 64, 0.08, 'triangle')
     } else if (incoming && !s.extra) sound('shield', 0.44, mix.pan)
     if (burst && s.extra && !s.ko && !s.crack) return
+    if (s.mount === 'mech' && !s.extra) {
+      const angle = Math.atan2(from.x - to.x, from.z - to.z)
+      if (s.kind === 'melee') return
+      const radius = burst ? diveRadius : sweepRadius
+      const life = burst ? 0.52 : 0.32
+      for (let j = 0; j < 3; j++) {
+        const wave = this.flash(
+          this.ring,
+          from,
+          j === 1 ? '#feffdc' : color,
+          life,
+          radius * (0.41 - j * 0.045),
+          0.92,
+          1.8,
+        )
+        wave.rotation.set(
+          -Math.PI / 2 + (burst ? 0 : 0.12 + j * 0.055),
+          angle,
+          Math.PI / 2 - 1.05,
+          'YXZ',
+        )
+        wave.position.y += j * 0.24
+        wave.scale.z = j === 1 ? 1.4 : 4
+      }
+      sound('pop', local ? 0.7 : mix.volume, mix.pan, burst ? 0.68 : 1)
+      if (burst) {
+        for (let i = 0; i < 24; i++) {
+          const a = (i * Math.PI) / 12
+          const at = from.clone().add(new T.Vector3(5 * Math.cos(a), 0, 5 * Math.sin(a)))
+          const ray = this.flash(this.line, at, i % 2 ? color : '#62ffdc', 0.36, 0.28, 0.84, 0.35)
+          ray.rotation.set(1.05, -a + Math.PI / 2, 0, 'YXZ')
+          ray.scale.z = 3 + (i % 3) * 1.6
+        }
+      }
+      return
+    }
     const blossom = s.kind === 'bloom' && s.crystals === bloom.threshold
     if (s.kind === 'flux' && s.extra) {
       const size = s.charged ? 2.36 : 0.72
@@ -255,7 +298,7 @@ export class Effects {
         }
       }
       if (s.hit === -1 && length > (s.kind === 'shotgun' ? 12.4 : 79)) return
-    } else if (slash) {
+    } else if (slash && s.mount !== 'mech') {
       const m = this.flash(this.arc, from, color, 0.21, 1.56, 0.84, 0.35)
       m.rotation.order = 'YXZ'
       m.rotation.set(-1.38, Math.atan2(from.x - to.x, from.z - to.z), 0.51)

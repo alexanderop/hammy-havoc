@@ -36,9 +36,19 @@ Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScrip
 
 - Touch the enemy flag to steal it. Follow the **Home** marker back to your stand. Your own flag must be home to score.
 - A knockout or disconnect drops the flag. A defender can touch it to return it, an attacker can pick it back up, and an unattended flag returns in 15 seconds.
-- Drive through a flag with a Riptide or Manta to collect it. Kestrels can escort carriers, but cannot transport flags. Friendly fire is disabled for teammates and their occupied vehicles.
+- Drive through a flag with a Riptide or Manta to collect it. Kestrel and Crownwing pilots must exit to carry a flag. Friendly fire is disabled for teammates and their occupied vehicles.
 - The HUD marks teammates in mint and shows when to intercept or escort a carrier. Hold **Tab** for teams, captures and knockouts.
 - In online rooms, human players normally join the less populated team. The ride-with-host option requests the host’s side when a slot is open. Bots fill vacant slots and can drive, operate a turret, switch seats and fly.
+
+## Crownwing
+
+On **Sunspire Basin**, walk left from either base spawn to the jade mech with gold antlers. Press **E** or tap **Pilot** to climb in. Each base has one Crownwing.
+
+- Move with **WASD** and steer with the mouse. **Shift** boosts on land or in flight.
+- Tap **Space** for a leap. Hold it to spread the wings and glide. Boost and glide share a heat gauge.
+- Press **C** or **right-click** while airborne to dive. The ground seal shows the area below you. A direct landing hits hardest.
+- Crownwing carries **Dawnstar**, a greatsword with a winged guard. Hold **Fire** for a diagonal cut, a rising return and a full-circle Cyclone finisher.
+- On touch, use **↑** to leap or glide and **↓** to dive. Exit with **E** or the on-screen exit control.
 
 ## Sunspire shortcuts and barriers
 

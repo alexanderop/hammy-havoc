@@ -69,7 +69,7 @@ export function compileArena(
   const { features } = definition
   const gates = features.gates?.(radius) ?? []
   const systems = features.barriers ? basinSystems(depth, radius) : undefined
-  const vehicles = features.onFoot ? [] : fleet(depth, !!features.aircraft)
+  const vehicles = features.onFoot ? [] : fleet(depth, !!features.aircraft, features.mech)
   const flags = mode === ctfMode ? createFlags(depth, definition.flagInset) : undefined
   const starts = flags
     ? Array.from({ length: maxPlayers }, (_, id) => teamSpawn(depth, id))

@@ -1,4 +1,6 @@
 import { detail } from './detail'
+import { distantDawnstar } from './dawnstar'
+import { crownwing } from './crownwingView'
 import { kestrel } from './kestrelView'
 import { hardSurface } from './finish'
 import { basinHeight } from './basinLayout'
@@ -355,6 +357,18 @@ export function distantVehicle(kind: Ride) {
       s.cylinder(k * 0.89, 0, 0, 0.46, 3.2, graphite, 0.46, 7).rotation.x = Math.PI / 2
       s.box(k * 1.14, 0.42, 1.04, 0.13, 1.25, 0.66, coral).rotation.z = -k * 0.4
     }
+  } else if (kind === 'mech') {
+    distantDawnstar(s)
+    s.box(0, 5.4, 0, 3.2, 3.3, 1.9, '#087a70')
+    s.box(0, 7.8, -1, 1.6, 1.7, 1.5, graphite)
+    s.box(0, 6.1, -1.23, 1.2, 1.2, 0.44, light).rotation.z = Math.PI / 4
+    for (const k of both) {
+      s.box(k, 2.1, 0, 1.32, 4.2, 1.6, '#075962')
+      s.box(k * 2.35, 5.2, -0.98, 1.37, 4.1, 1.5, '#087a70')
+      s.box(k * 1.1, 8.52, -0.93, 0.35, 2.2, 0.38, amber).rotation.z = -k * 0.78
+      s.cylinder(k * 2.38, 5.8, 1.66, 0.74, 7.7, graphite, 1.36, 6).rotation.z = k * 0.1
+      s.box(k * 2.53, 5.8, 2.56, 0.31, 7.3, 0.21, light).rotation.z = k * 0.11
+    }
   } else if (kind === 'buggy') {
     s.box(0, 0.92, 0, 2.35, 0.8, 4, coral)
     s.box(0, 1.65, 0.21, 1.91, 0.73, 1.88, graphite)
@@ -370,6 +384,7 @@ export function distantVehicle(kind: Ride) {
   return root
 }
 export function vehicleModel(kind: Ride) {
+  if (kind === 'mech') return crownwing()
   if (kind === 'plane') return kestrel()
   const group = new T.Group(),
     body = new T.Group(),

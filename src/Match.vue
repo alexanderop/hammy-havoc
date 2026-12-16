@@ -186,9 +186,10 @@ function buttons(e: MouseEvent) {
   // A tap on an overlay button can be followed by a synthetic mouse press.
   if (!live() || (e.type === 'mousedown' && (touch || e.target !== canvas.value))) return
   firing = (e.buttons & 1) !== 0
-  const plane = ride.value?.kind === 'plane'
-  if (plane && e.type === 'mousedown' && e.button === 2) pending.add('Rocket')
-  if (!plane && e.buttons & 2) keys.add('Aim')
+  const secondary = ride.value?.kind === 'plane' || !!ride.value?.mech
+  if (secondary && e.type === 'mousedown' && e.button === 2)
+    pending.add(ride.value?.mech ? 'KeyC' : 'Rocket')
+  if (!secondary && e.buttons & 2) keys.add('Aim')
   else keys.delete('Aim')
   if (e.type === 'mousedown' && e.button === 0) pending.add('KeyF')
 }
@@ -415,7 +416,7 @@ function update(now: number) {
   control.grenade = pending.has('KeyG')
   control.changeBomb = pending.has('KeyH')
   control.reload = pending.has('KeyR')
-  control.jump = !ride.value && pending.has('Space')
+  control.jump = (!ride.value || !!ride.value.mech) && pending.has('Space')
   control.fly = held('Space')
   control.fire = firing || held('KeyF')
   control.fireTap = pending.has('KeyF')
@@ -485,6 +486,26 @@ function update(now: number) {
       sound('latch', 0.5)
       toggleZoom.value = false
     }
+    if (vehicle.mech) {
+      const m = vehicle.mech,
+        last = ride.value?.mech
+      if (last) {
+        if (m.windup && !last.windup) sound('latch', 0.48, -0.1, 0.58)
+        if (last.windup && !m.windup && vehicle.v.y > 0) {
+          sound('boost', 0.62, 0, 0.67)
+          tone(117, 0.45, 660, 0.06, 'triangle')
+        }
+        if (m.diving && !last.diving) tone(615, 0.36, 51, 0.085, 'triangle')
+        if (m.landed > last.landed) sound('pop', 0.48, 0, 0.62)
+        if (Math.floor(m.stride / Math.PI) !== Math.floor(last.stride / Math.PI)) {
+          sound('step', 0.51, Math.cos(m.stride) * 0.32, 0.55)
+          sound('latch', 0.21, 0, 0.58, 0.034)
+        }
+      } else {
+        tone(74, 0.68, 296, 0.09, 'triangle')
+        sound('latch', 0.58, 0.3, 0.72, 0.18)
+      }
+    }
     if (vehicle.boost && !ride.value?.boost) sound('boost', 0.34)
     if (
       vehicle.airframe &&
@@ -526,7 +547,9 @@ function update(now: number) {
     crystalCount.value = snapshot.orbs.filter(
       (o) => o.kind === 'bloom' && o.attached === target,
     ).length
-  } else onTarget.value = underSight(aiming, snapshot.players, view.blocks, snapshot.chomp)
+  } else
+    onTarget.value =
+      !vehicle?.mech && underSight(aiming, snapshot.players, view.blocks, snapshot.chomp)
   // Render between simulation ticks. Keep live look input and hit detection
   // on the authoritative state, including during camera and weapon changes.
   const scene = interpolateLocal
@@ -553,7 +576,11 @@ function update(now: number) {
       },
     }),
     ...(snapshot.chomp && { chomp: { ...snapshot.chomp } }),
-    vehicles: snapshot.vehicles.map((v) => ({ ...v, airframe: v.airframe && { ...v.airframe } })),
+    vehicles: snapshot.vehicles.map((v) => ({
+      ...v,
+      mech: v.mech && { ...v.mech },
+      airframe: v.airframe && { ...v.airframe },
+    })),
     players: snapshot.players.map((p) => ({ ...p })),
   }
   showTip.value = now - started < 4500
@@ -802,6 +829,7 @@ onUnmounted(() => {
         </svg>
         <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
           <g
+            v-if="!ride?.mech"
             :opacity="active.kind === 'bloom' || active.kind === 'flux' ? 1 : 1 - zoomAmount"
             :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
             class="brackets"
@@ -887,7 +915,9 @@ onUnmounted(() => {
           <strong
             ><span v-if="ride.braking" class="braking">Brake · </span
             >{{
-              Math.round(Math.hypot(ride.v.x, ride.airframe ? ride.v.y : 0, ride.v.z) * 3.6)
+              Math.round(
+                Math.hypot(ride.v.x, ride.airframe || ride.mech ? ride.v.y : 0, ride.v.z) * 3.6,
+              )
             }}
             km/h</strong
           >
@@ -910,7 +940,30 @@ onUnmounted(() => {
             <b v-if="!touch && nextSeat === mate.seat">Q</b>
           </div>
         </div>
-        <template v-if="ride.kind === 'plane'">
+        <template v-if="ride.mech">
+          <div class="rocket-status" :class="{ ready: !ride.mech.diving }">
+            <Swords />
+            {{
+              ride.mech.diving
+                ? 'Skyfall'
+                : ride.mech.windup
+                  ? 'Launching'
+                  : ride.mech.clearance > 2
+                    ? 'Wings open'
+                    : ride.boost
+                      ? 'Overdrive'
+                      : 'Grounded'
+            }}
+            <strong v-if="ride.mech.chain">{{
+              ['', 'Sweep I', 'Sweep II', 'Cyclone'][ride.mech.combo]
+            }}</strong>
+            <strong v-else>{{ Math.round(ride.mech.clearance) }} m</strong>
+          </div>
+          <div v-if="!touch">Hold fire · Dawnstar combo / Shift · Boost / E · Exit</div>
+          <div v-if="!touch">Space · Leap & glide / C or right click · Dive</div>
+          <div v-else>Dawnstar · Hold ↑ to glide · ↓ to dive</div>
+        </template>
+        <template v-else-if="ride.kind === 'plane'">
           <div
             class="rocket-status"
             :class="{ ready: !ride.disabled && !ride.rocketCooldown && !ride.boost }"
@@ -1068,11 +1121,13 @@ onUnmounted(() => {
       <div class="tip" v-else-if="!me.dead && showTip && !pad && !nearby && !ride">
         <strong>{{ draft?.name ?? maps[options.map] }} · {{ goals[options.mode] }}</strong>
         <span v-if="poolCourt">Run onto the gold springboards to cross the pool</span>
-        <span v-else-if="!touch">{{
-          canyon
-            ? 'E board · Cyan sky ports · Find three golden crabs · B dance'
-            : 'Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera · B dance'
-        }}</span>
+        <span v-else-if="canyon"
+          >← Crownwing mech · Left of base · {{ touch ? 'Tap Pilot' : 'E to pilot' }}</span
+        >
+        <span v-else-if="!touch"
+          >Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera · B
+          dance</span
+        >
         <span v-else>Drag to aim · Tap ↑ to jump · Hold to fly</span>
       </div>
       <template v-if="touch">
@@ -1139,15 +1194,15 @@ onUnmounted(() => {
           <Crosshair />
         </button>
         <button
-          v-if="ride?.kind === 'plane'"
+          v-if="ride?.kind === 'plane' || ride?.mech"
           class="action toss"
-          aria-label="Descend"
+          :aria-label="ride?.mech ? 'Dive' : 'Descend'"
           @pointerdown="touchKey($event, 'KeyC')"
         >
           <ArrowDown />
         </button>
         <button
-          v-if="!ride || ride.kind === 'plane'"
+          v-if="!ride || ride.kind === 'plane' || ride.mech"
           class="action fly"
           :class="{ depleted: !ride && me.jetLocked && me.fuel < 100 }"
           aria-label="Fly"

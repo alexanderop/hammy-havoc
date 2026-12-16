@@ -7,6 +7,7 @@ import type { Vehicle } from './vehicles'
 type Moving = {
   dance?: number
   nova?: Pilot['nova']
+  mech?: Vehicle['mech']
   airframe?: Vehicle['airframe']
   p: Point
   yaw?: number
@@ -17,6 +18,7 @@ type Moving = {
 type Pose = Point & {
   dance: number
   swingAge: number | undefined
+  mech?: Vehicle['mech']
   airframe?: Vehicle['airframe']
   yaw: number
   ride: number | undefined
@@ -43,6 +45,7 @@ export class RenderMotion {
       this.previous.set(key, pose)
     }
     pose.dance = item.dance ?? 0
+    if (item.mech) pose.mech = { ...item.mech }
     if (item.airframe) pose.airframe = { ...item.airframe }
     pose.swingAge = item.nova?.age
     pose.x = item.p.x
@@ -93,8 +96,13 @@ export class RenderMotion {
     // Teleports and respawns should appear immediately.
     const distance = dx * dx + dy * dy + dz * dz
     if (
-      distance > 4 ||
-      (!item.airframe && !item.nova && !item.dance && !distance && (item.yaw ?? 0) === from.yaw)
+      distance > (item.mech || (item.ride !== undefined && item.ride >= 0) ? 25 : 4) ||
+      (!item.mech &&
+        !item.airframe &&
+        !item.nova &&
+        !item.dance &&
+        !distance &&
+        (item.yaw ?? 0) === from.yaw)
     )
       return item
     const p = { x: from.x + dx * alpha, y: from.y + dy * alpha, z: from.z + dz * alpha }
@@ -107,6 +115,15 @@ export class RenderMotion {
       // Keep the hand and blade on the same timeline as the approaching body.
       const age = from.swingAge + (item.nova.age - from.swingAge) * alpha
       return { ...item, p, yaw, nova: { ...item.nova, age } }
+    }
+    if (item.mech && from.mech) {
+      const mech = { ...item.mech }
+      for (const key of ['wings', 'stride', 'clearance', 'landed', 'windup', 'swing'] as const) {
+        if ((key === 'swing' || key === 'landed' || key === 'windup') && mech[key] > from.mech[key])
+          continue
+        mech[key] = from.mech[key] + (mech[key] - from.mech[key]) * alpha
+      }
+      return { ...item, p, yaw, mech }
     }
     if (item.airframe && from.airframe) {
       const airframe = { ...item.airframe }

@@ -2,6 +2,7 @@
 // replayed at slightly different rates to keep automatic bursts from phasing.
 const profiles = {
   rocket: [68, 420, 0.32, 0.79, 1],
+  mech: [59, 485, 0.22, 0.72, 0.68],
   buggy: [110, 703, 0.074, 0.31, 0.83],
   plane: [165, 1160, 0.115, 0.38, 0.32],
   skimmer: [183, 1320, 0.12, 0.38, 0.32],
@@ -33,7 +34,8 @@ export const cues = Object.keys(profiles) as readonly Cue[]
 export function renderCue(cue: Cue, rate: number) {
   const [base, ring, decay, duration, grit] = profiles[cue]
   const out = new Float32Array(Math.ceil(rate * duration))
-  const sweep = cue === 'rocket' || cue === 'discharge' || cue === 'sword' || cue === 'boost'
+  const sweep =
+    cue === 'mech' || cue === 'rocket' || cue === 'discharge' || cue === 'sword' || cue === 'boost'
   const glass =
     cue === 'bloom' || cue === 'blossom' || cue === 'crack' || cue === 'shield' || cue === 'jelly'
   const hollow = cue === 'splash' || cue === 'step' || cue === 'boost'

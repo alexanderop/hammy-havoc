@@ -22,6 +22,7 @@ export interface ArenaDefinition {
   features: {
     onFoot?: boolean
     aircraft?: boolean
+    mech?: boolean
     valley?: boolean
     chomp?: boolean
     barriers?: boolean

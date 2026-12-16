@@ -62,7 +62,9 @@ function touching(a: Point, b: Point) {
 export function updateFlags(s: State, blocks: Block[], dt: number) {
   const c = s.ctf!
   c.notice = Math.max(0, c.notice - dt)
-  const ready = s.players.filter((p) => !p.dead && s.vehicles[p.ride]?.kind !== 'plane')
+  const ready = s.players.filter(
+    (p) => !p.dead && !s.vehicles[p.ride]?.mech && s.vehicles[p.ride]?.kind !== 'plane',
+  )
   // Resolve both returns before checking either team's capture.
   for (const [team, flag] of c.flags.entries()) {
     if (flag.carrier >= 0) {

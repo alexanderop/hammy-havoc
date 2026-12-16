@@ -46,6 +46,8 @@ export const tutorial = [
   ['Shift in vehicle', 'Boost • pauses pilot fire'],
   ['Space / C in Kestrel', 'Climb / descend'],
   ['Right click in Kestrel', 'Launch a rocket'],
+  ['Space in Crownwing', 'Leap • hold to glide'],
+  ['C / right click', 'Crownwing dive • hold fire to combo'],
   ['R', 'Reload'],
   ['G / H', 'Throw / switch grenade'],
   ['C', 'Quick melee'],

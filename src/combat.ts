@@ -1,3 +1,4 @@
+import { crownHeight, diveRadius, sweepRadius } from './crownwing.ts'
 import { around } from './spatial.ts'
 import { novaContact, novaReach, novaRecovery } from './novaMotion.ts'
 import { rangerFit } from './rangerFit.ts'
@@ -28,6 +29,11 @@ import {
   type Orb,
   type Pad,
 } from './arena.ts'
+
+// The tall hull protects its seated pilot, from the ankles to the crown.
+function hullPoint(v: Vehicle, at: Point) {
+  return add(v.p, pt(0, v.mech ? clamp(at.y - v.p.y, 1, crownHeight - 1) : 1))
+}
 
 const center = (p: Pilot) => add(p.p, pt(0, pilotCenterHeight(p)))
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z
@@ -336,6 +342,20 @@ export class Combat {
     let target: Vehicle | undefined
     for (const [index, v] of this.state.vehicles.entries()) {
       if (v.wait || p.ride === index || this.friendlyRide(p, index)) continue
+      if (v.mech) {
+        const { x, y, z } = v.p
+        const near = trace(
+          source,
+          dir,
+          [{ x, z, w: 3.9, d: 3.9, bottom: y, h: y + crownHeight }],
+          distance,
+        )
+        if (near < distance && clear(source, add(source, dir, near), blocks)) {
+          target = v
+          distance = near
+        }
+        continue
+      }
       const center = add(v.p, pt(0, 0.98))
       const delta = sub(center, source),
         along = dot(delta, dir)
@@ -348,8 +368,63 @@ export class Combat {
     }
     return { target, distance }
   }
+  private crownStrike(p: Pilot, ride: Vehicle, blocks: Block[]) {
+    const m = ride.mech!
+    if (!m.contact && !m.impact) return
+    const radial = m.impact || m.combo === 3
+    const reach = m.impact ? diveRadius : sweepRadius
+    const from = add(ride.p, pt(0, m.impact ? 0.85 : 3.2))
+    const dir = aim(ride.yaw, 0)
+    const event: Shot = {
+      id: p.id,
+      mount: 'mech',
+      kind: m.impact ? 'pop' : radial ? 'sword' : 'melee',
+      start: from,
+      end: add(from, dir, reach),
+      hit: -1,
+      ko: false,
+    }
+    this.shots.push(event)
+    const strength = (to: Point) => {
+      const delta = sub(to, from)
+      const gap = Math.hypot(delta.x, delta.z)
+      if (
+        gap > reach ||
+        Math.abs(delta.y) > (m.impact ? 5 : 6) ||
+        (!radial && dot(dir, delta) < gap * 0.18) ||
+        !clear(from, to, blocks)
+      )
+        return 0
+      return m.impact ? Math.round(170 - gap * 6) : radial ? 96 : 72
+    }
+    for (const q of this.state.players) {
+      if (q === p || q.dead || q.immune || q.ride >= 0 || allied(p, q)) continue
+      const end = center(q),
+        damage = strength(end)
+      if (!damage) continue
+      const shot = { ...event, end, extra: true }
+      this.damage(p, q, damage, shot)
+      this.shots.push(shot)
+      q.v.y = m.impact ? 17 : radial ? 11 : 6
+    }
+    for (const [index, v] of this.state.vehicles.entries()) {
+      if (v.wait || index === p.ride || this.friendlyRide(p, index)) continue
+      const damage = strength(hullPoint(v, from))
+      if (damage) hurtVehicle(this.state, blocks, v, damage)
+    }
+    for (const u of this.state.valley?.wave ?? []) {
+      const damage = u.hp && strength(u.p)
+      if (damage) tagSaucer(this.state, p, u, damage)
+    }
+    const chomp = this.state.chomp
+    if (chomp && !chomp.wait) {
+      const damage = strength(chompCenter(chomp))
+      if (damage) hurtChomp(this.state, p, damage, event)
+    }
+  }
   mounted(p: Pilot, i: Input, blocks: Block[]) {
     const ride = this.state.vehicles[p.ride]
+    if (ride.mech) return this.crownStrike(p, ride, blocks)
     if (!canShoot(p, ride) || (ride.boost && p.seat !== 'gunner')) return
     const rocket = ride.kind === 'plane' && i.rocket && !ride.rocketCooldown
     const primary = i.fire && !p.cool && !ride.locked
@@ -642,7 +717,7 @@ export class Combat {
     else if (wall >= distance) {
       const hull = vehicles.find(
         (v, i) =>
-          !v.wait && !this.friendlyRide(owner, i) && len(sub(add(v.p, pt(0, 1)), o.p)) < 1.55,
+          !v.wait && !this.friendlyRide(owner, i) && len(sub(hullPoint(v, o.p), o.p)) < 1.55,
       )
       const craft = valley?.wave.find((v) => v.hp && len(sub(v.p, o.p)) < 2.6)
       if (hull) {
@@ -738,7 +813,7 @@ export class Combat {
           !v.wait &&
           index !== o.launchRide &&
           !this.friendlyRide(this.state.players[o.owner], index) &&
-          len(sub(add(v.p, pt(0, 1)), o.p)) < 1.6,
+          len(sub(hullPoint(v, o.p), o.p)) < 1.6,
       )
     )
       o.time = 0
@@ -763,7 +838,13 @@ export class Combat {
         hurtChomp(this.state, owner, Math.round((rocket ? 190 : 160) * (1 - d / 6)), event)
     }
     for (const q of this.state.players) {
-      if (q.dead || q.immune || (owner !== q && allied(q, owner))) continue
+      if (
+        this.state.vehicles[q.ride]?.mech ||
+        q.dead ||
+        q.immune ||
+        (owner !== q && allied(q, owner))
+      )
+        continue
       const d = len(sub(center(q), o.p))
       if (d > (rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
       const shot = { ...event, extra: true, end: center(q) }
@@ -777,7 +858,7 @@ export class Combat {
     }
     for (const [index, v] of this.state.vehicles.entries()) {
       if (this.friendlyRide(owner, index)) continue
-      const body = add(v.p, pt(0, 1)),
+      const body = hullPoint(v, o.p),
         d = len(sub(body, o.p))
       if (d < 6 && clear(o.p, body, blocks))
         hurtVehicle(this.state, blocks, v, Math.round((rocket ? 315 : 148) * (1 - d / 6)))
