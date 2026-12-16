@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('the lobby loops Bring Them Home and gives the intro exclusive audio', async ({ page }) => {
+test('the lobby loops Bring Them Home and stops during a match', async ({ page }) => {
   await page.goto('/')
   const track = page.getByLabel('Bring Them Home')
   await page.getByRole('button', { name: 'Stats' }).click()
@@ -14,15 +14,18 @@ test('the lobby loops Bring Them Home and gives the intro exclusive audio', asyn
   await page.getByRole('button', { name: 'Enable sound' }).click()
   await expect(track).toHaveJSProperty('paused', false)
   await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: 'Lobby & campaign music on' }).click()
+  await page.getByRole('button', { name: 'Lobby music on' }).click()
   await expect(track).toHaveJSProperty('paused', true)
   await page.reload()
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(track).toHaveJSProperty('paused', true)
-  await page.getByRole('button', { name: 'Lobby & campaign music off' }).click()
+  await page.getByRole('button', { name: 'Lobby music off' }).click()
   await expect(track).toHaveJSProperty('paused', false)
-  await page.getByRole('button', { name: 'Replay campaign intro' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Bots', exact: true }).click()
+  await page.getByRole('button', { name: 'Start Match' }).click()
   await expect(track).toHaveCount(0)
-  await page.getByRole('button', { name: 'Skip intro' }).click()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Leave match' }).click()
   await expect(track).toHaveJSProperty('paused', false)
 })

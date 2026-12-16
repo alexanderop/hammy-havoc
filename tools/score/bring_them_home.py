@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy==2.5.5", "scipy==1.18.1"]
 # ///
-"""Bring Them Home • Starfall, orbital escape. Run with uv run, with ffmpeg on PATH."""
+"""Bring Them Home • Hammy Havoc lobby music. Run with uv run, with ffmpeg on PATH."""
 
 import subprocess
 from pathlib import Path
@@ -72,7 +72,7 @@ FLIGHT = [
     [(69, 6), (72, 3), (71, 3)],
     [(66, 6), (63, 4), (0, 2)],
 ]
-# Port Marigold's four phrases, stretched across eight bars.
+# Four piano phrases, stretched across eight bars.
 HOME = [67, 71, 74, 79, 78, 74, 71, 69, 64, 67, 71, 76, 74, 71, 69, 67]
 
 
@@ -282,7 +282,7 @@ def write(path, audio):
             "-metadata",
             "title=Bring Them Home",
             "-metadata",
-            "album=Hammy Havoc - Starfall",
+            "album=Hammy Havoc",
             str(path),
         ],
         input=audio.astype("<f4").tobytes(),

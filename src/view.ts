@@ -13,16 +13,12 @@ import { syncWalls } from './basinSystems'
 import { RenderScale } from './performance'
 import { Zoom, sights } from './zoom'
 import { optics } from './optics'
-import { ship, podZ, overGap } from './shipLayout'
-import { novaCamera } from './princess'
-import type { NovaSpeech } from './novaSpeech'
-import { CampaignView } from './campaignView'
-import { ridgeGates, type RidgeGate } from './basinLayout'
+import type { RidgeGate } from './basinLayout'
 import { wingAngle } from './kestrelView'
 import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
-import { arenaRadius, arenaDepth } from './roster'
+import { compileArena } from './maps/compiler'
 import { novaMotion } from './novaMotion'
 import { bashMotion, pipMotion, pipSeat } from './gearMotion'
 import { fireflyMotion, sealAt } from './fireflyMotion'
@@ -36,12 +32,10 @@ import * as T from 'three'
 import { hamster, distantPilot } from './hamster'
 import { armory, padModel, paws, orbModel } from './models'
 import { gear, weapons, type Weapon } from './equipment'
-import { makePads } from './combat'
 import { world } from './world'
 import {
   camera,
   detectionRange,
-  terrain,
   trace,
   pt,
   add,
@@ -50,10 +44,9 @@ import {
   type Point,
   type Input,
 } from './game'
-import { basin, coast, ctfMode, armorColor, type Options } from './catalog'
+import { ctfMode, armorColor, type Options } from './catalog'
 import { sound, tone } from './audio'
 import { Effects } from './effects'
-import { inlet } from './cove'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
 // Framing and support-hand contact are authored independently for each rig.
@@ -160,8 +153,6 @@ export class View {
   blocks
   private readonly optics: ReturnType<typeof optics>
   private effects: Effects
-  speaker: number | undefined
-  private campaign?: CampaignView
   private details?: ReturnType<typeof details>
   private skyEvents?: ReturnType<typeof skyEvents>
   private wildlife?: ReturnType<typeof wildlifeView>
@@ -170,7 +161,6 @@ export class View {
   private chomp?: ReturnType<typeof chompView>
   private markers?: ReturnType<typeof objectives>
   objectives: Marker[] = []
-  private link?: ReturnType<typeof novaCamera>
   private scale = new RenderScale()
   private lastShadow = -Infinity
   private lastReflection = -Infinity
@@ -186,11 +176,12 @@ export class View {
   private lastPitch = 0
   private pitchLag = 0
   private previousReload = 0
+  private readonly expansive: boolean
   private readonly crowded: boolean
   private readonly sceneryCount: number
-  private readonly aboard: boolean
   private readonly deck = new DeckMotion()
   private readonly coastal: boolean
+  private readonly inWater: (x: number, z: number) => boolean
   recoil = 0
   hands = armory(true)
   private gloves: ReturnType<typeof paws>
@@ -210,45 +201,31 @@ export class View {
     public canvas: HTMLCanvasElement,
     config: Options,
     public id: number,
+    layout = compileArena(config),
   ) {
-    this.effects = new Effects(
-      this.scene,
-      id,
-      config.map === coast ? arenaRadius(config.players) : 0,
-    )
-    this.crowded = !config.campaign && config.map === basin && config.players >= 6
-    this.coastal = config.map === coast
-    this.aboard = config.map === ship
-    if (this.aboard) {
-      this.link = novaCamera()
-    }
+    const { definition, radius, depth, blocks, gates, pads } = layout
+    this.coastal = definition.theme === 'cove'
+    this.inWater = (x, z) => (definition.water?.(x, z, radius) ?? 0) > 0
+    this.effects = new Effects(this.scene, id, this.inWater)
+    this.expansive = Math.max(radius, depth) > 80
+    this.crowded = this.expansive && config.players >= 6
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: false,
       powerPreference: 'high-performance',
     })
-    this.optics = optics(this.aboard, this.renderer)
+    this.optics = optics(this.renderer)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
-    const radius = arenaRadius(config.players, config.map)
-    if (config.map === basin) {
-      this.lens.far = 520
-      this.gates = ridgeGates(radius)
-    }
-    this.blocks = terrain(config.map, radius, !!config.campaign)
-    this.arena = world(this.scene, config.map, this.blocks, config.mode, radius)
+    this.lens.far = Math.max(
+      definition.theme === 'basin' ? 520 : 190,
+      Math.ceil(Math.hypot(radius, depth) * 2 + 20),
+    )
+    this.gates = gates
+    this.blocks = blocks
+    this.arena = world(this.scene, layout)
     this.sceneryCount = this.scene.children.length
-    if (config.campaign)
-      this.campaign = new CampaignView(
-        this.scene,
-        config.map,
-        radius,
-        arenaDepth(radius, config.map),
-        this.blocks,
-        this.effects,
-        config.campaign.mission,
-      )
-    this.pads = makePads(this.blocks, config.map, radius).map((pad) => padModel(pad))
+    this.pads = pads.map((pad) => padModel(pad))
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens, this.crystals.mesh)
     const paint = armorColor(config.skin, config.mode === ctfMode ? id % 2 : -1)
@@ -274,8 +251,13 @@ export class View {
   }
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
-    // Reserve headroom for the full team and valley scenery on high-refresh screens.
-    const pixels = this.crowded && this.highRefresh ? 940_000 : this.scale.pixelBudget
+    // Reserve headroom for the additional water pass or large terrain on fast displays.
+    const pixels =
+      (this.expansive || this.coastal) && this.highRefresh
+        ? this.crowded
+          ? 820_000
+          : 1_080_000
+        : this.scale.pixelBudget
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, 1.5, Math.sqrt(pixels / (w * h))) * this.scale.value,
     )
@@ -302,14 +284,7 @@ export class View {
       melee: 0,
     }[shot.kind]
   }
-  draw(
-    state: State,
-    view: Input,
-    dt: number,
-    time: number,
-    speech?: NovaSpeech,
-    frame?: HTMLElement,
-  ) {
+  draw(state: State, view: Input, dt: number, time: number) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
     if (state.systems) syncWalls(this.blocks, state.systems)
     if (this.scale.advance(dt)) this.resize()
@@ -319,10 +294,10 @@ export class View {
     const sight = sights[active]
     const wasAiming = this.zoom.aiming
     const dance =
-      me.dance && !ride && !me.dead && !state.campaign?.rescued
+      me.dance && !ride && !me.dead
         ? danceCamera(me, view.yaw, this.blocks, this.lens.aspect)
         : undefined
-    const disabled = !!(dance || ride || me.dead || state.campaign?.rescued || state.winner >= 0)
+    const disabled = !!(dance || ride || me.dead || state.winner >= 0)
     this.zoom.advance(active, me.zoom, dt, disabled)
     const zoom = this.zoom.amount
     if (this.zoom.aiming !== wasAiming && !disabled && sight.pitch) {
@@ -370,8 +345,6 @@ export class View {
     const lift = deck?.lift ?? 0
     this.lens.position.copy(vec(eye))
     this.lens.position.y += (deck?.offset ?? -impact * 0.115) * (1 - zoom)
-    const rescueTime = state.campaign?.rescued ?? 0
-    const reveal = T.MathUtils.smoothstep(rescueTime, 0, 0.87)
     const boost = driving
       ? Math.min(10, Math.hypot(ride.v.x, ride.v.z) * 0.36)
       : airframe
@@ -411,23 +384,6 @@ export class View {
       this.lens.position.copy(vec(dance.eye))
       this.lens.lookAt(vec(dance.focus))
     }
-    // Keep the first-person perspective while lowering the hands to see Nova.
-    if (this.aboard && state.campaign?.stage === 3 && state.campaign.roomTime < 0.72) {
-      const t = state.campaign.roomTime
-      const jolt = Math.exp(-5 * t)
-      this.lens.rotation.z += Math.sin(t * 46) * 0.045 * jolt
-      this.lens.position.y += Math.sin(t * 33) * 0.15 * jolt
-    }
-    if (reveal) {
-      const offset = new T.Vector3(0, 1.96, podZ + 0.38).sub(this.lens.position)
-      const yaw = Math.atan2(offset.x, -offset.z) - me.yaw
-      const pitch = Math.atan2(offset.y, Math.hypot(offset.x, offset.z))
-      this.lens.rotation.set(
-        T.MathUtils.lerp(me.pitch, pitch, reveal),
-        -me.yaw - reveal * Math.atan2(Math.sin(yaw), Math.cos(yaw)),
-        0,
-      )
-    }
     const fp = this.hands.group
     const punch = bashMotion(active, me.meleeTime)
     const cut = nova?.cut ?? 0
@@ -449,7 +405,7 @@ export class View {
     const sprint = deck?.sprint ?? 0
     if (me.meleeTime > this.previousMelee && !ride && !me.dead) sound('boost', 0.17, 0.22, 1.58)
     this.previousMelee = me.meleeTime
-    fp.visible = !dance && !ride && me.first && (sight.open || zoom < 1) && !me.dead && reveal < 1
+    fp.visible = !dance && !ride && me.first && (sight.open || zoom < 1) && !me.dead
     if (fp.visible) {
       const restore = charging(me)
       this.gloves.shield(
@@ -461,7 +417,9 @@ export class View {
     if (!me.dead && !ride) {
       if (me.dash > this.dash || (me.jet && !this.jet)) sound('boost', 0.32)
       if (deck) {
-        const wet = this.coastal && me.p.y < 0.15 && inlet(me.p.x, me.p.z, state.radius) > 0
+        const wet = me.p.y < 0.15 && this.inWater(me.p.x, me.p.z)
+        if (wet && (deck.footstep || deck.landing))
+          this.effects.ripple(me.p, deck.landing ? 0.36 : 0.18)
         if (deck.takeoff) {
           sound('step', 0.21, 0, 1.06)
           sound('boost', 0.09, 0, 1.9)
@@ -522,7 +480,6 @@ export class View {
       active === 'pistol' ? pipMotion(reload, shotAge, ammo === 0, me.swapTime) : undefined
     const cant = launcher || pip ? 0 : Math.sin(Math.PI * reload) ** 0.72
     const lower =
-      0.33 * reveal +
       0.048 * cant +
       (launcher || pip ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
       (pip ? pip.draw * 0.178 : me.swapTime * 0.56)
@@ -746,6 +703,8 @@ export class View {
     if (state.valley && state.chomp) {
       this.parade ??= parade(this.scene)
       this.parade(state)
+    }
+    if (state.valley) {
       this.landmarks ??= landmarks(this.scene, state.radius)
       this.landmarks(state, this.id, this.lens)
       this.details ??= details(this.scene, state.radius)
@@ -774,6 +733,14 @@ export class View {
             y: 50 - 50 * screen.y,
           })
       }
+    // Match detail to projected size at a 900px, 72-degree reference view.
+    // Wide driving views need fewer fine parts. Zoom restores their range.
+    const relativeSize =
+      (this.canvas.height * Math.tan(Math.PI / 5)) /
+      (900 * Math.tan((this.lens.fov * Math.PI) / 360))
+    const detailScale =
+      this.zoom.power *
+      (this.expansive && this.highRefresh ? T.MathUtils.clamp(relativeSize, 0.7, 1) : 1)
     state.vehicles.forEach((v, index) => {
       let model = this.fleet[index]
       if (!model) {
@@ -793,10 +760,12 @@ export class View {
         })
       }
       // Parked planes have no active flight effects or moving surfaces.
-      const detailRange = v.airframe && !v.airframe.clearance && !v.boost ? 52 : 86
+      const detailRange =
+        v.airframe && !v.airframe.clearance && !v.boost ? 52 : this.highRefresh ? 62 : 86
       const far =
-        !!state.valley &&
-        this.lens.position.distanceToSquared(v.p) > (detailRange * this.zoom.power) ** 2
+        this.expansive &&
+        this.lens.position.distanceToSquared(v.p) >
+          Math.max(v.airframe ? 52 : 0, detailRange * detailScale) ** 2
       const hidden = sandBlocks(state, me.p, v.p)
       if (far && !this.distant[index]) {
         this.distant[index] = distantVehicle(v.kind)
@@ -849,9 +818,9 @@ export class View {
     state.pads.forEach((pad, i) => {
       const { base, model, halo } = this.pads[i]
       base.visible =
-        !state.valley ||
+        !this.expansive ||
         !this.highRefresh ||
-        this.lens.position.distanceToSquared(pad.p) < (65 * this.zoom.power) ** 2
+        this.lens.position.distanceToSquared(pad.p) < (65 * detailScale) ** 2
       if (!base.visible) return
       model.visible = halo.visible = !pad.wait
       if (pad.wait) return
@@ -863,11 +832,6 @@ export class View {
         model.visible = false
       if (ride || dist > (this.coastal && pad.kind !== 'rocket' ? 5 : 15) || dist < 2.1 || me.zoom)
         return
-      if (this.aboard) {
-        const delta = vec(add(pad.p, pt(0, 1))).sub(this.lens.position)
-        const distance = delta.length()
-        if (trace(eye, delta.normalize(), this.blocks, distance) < distance - 0.02) return
-      }
       const screen = vec(add(pad.p, pt(0, pad.kind === 'sword' ? 3.2 : 1.75))).project(this.lens)
       if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 0.93 || Math.abs(screen.y) > 0.83) return
       const spec = pad.kind === 'refill' ? { name: 'Resupply', color: '#65ffbe' } : gear[pad.kind]
@@ -913,10 +877,7 @@ export class View {
       y: number
       immune: boolean
     }[] = []
-    if (this.campaign)
-      labels.push(...this.campaign.draw(state, this.lens, dt, speech, this.speaker))
     for (const p of state.players) {
-      if (p.species) continue
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
       const armorTeam = state.ctf ? p.team : -1
@@ -937,7 +898,7 @@ export class View {
           skin: p.skin,
           motion: new Motion(),
           contact: footfall(),
-          distant: !local && state.valley ? distantPilot(p.skin, armorTeam) : undefined,
+          distant: !local && this.expansive ? distantPilot(p.skin, armorTeam) : undefined,
         }
         for (const slot of p.slots) model.held.prepare(slot.kind)
         this.scene.add(model.group, model.contact.mesh)
@@ -954,7 +915,7 @@ export class View {
       const distanceSquared = pos.distanceToSquared(this.lens.position)
       // Individual gear is a few pixels wide at the far end of the valley.
       model.held.group.visible =
-        !p.dance && !mount && (local || distanceSquared < (46 * this.zoom.power) ** 2)
+        !p.dance && !mount && (local || distanceSquared < (46 * detailScale) ** 2)
       if (mount) {
         model.group.rotation.y = -yaw
         model.group.scale.setScalar(
@@ -964,7 +925,6 @@ export class View {
         if (mount.kind === 'skimmer') model.group.position.y += 0.084 * Math.sin(3 * time)
       }
       model.contact.place(p, model.motion, this.blocks, model.legs)
-      if (this.aboard && overGap(p.p.z)) model.contact.mesh.visible = false
       if (mount) model.contact.mesh.visible = false
       model.group.visible =
         !sandBlocks(state, me.p, p.p) &&
@@ -972,7 +932,7 @@ export class View {
         (!p.dead || p.dead > 2.28) &&
         (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (model.distant) {
-        const useDistant = distanceSquared > (62 * this.zoom.power) ** 2
+        const useDistant = distanceSquared > ((this.highRefresh ? 46 : 62) * detailScale) ** 2
         model.distant.visible = useDistant && model.group.visible
         if (model.distant.visible) {
           model.group.visible = false
@@ -1035,19 +995,15 @@ export class View {
     if (reflect) this.lastReflection = time
     this.renderer.shadowMap.autoUpdate = shadows
     this.arena.update(time, this.lens, this.renderer, reflect)
-    if (reflect) this.campaign?.reflect(this.lens, this.renderer)
     this.optics.render(this.scene, this.lens, this.scale.value, this.scale.highRefresh)
-    if (speech && frame) this.link?.draw(this.renderer, frame, speech)
     return labels
   }
   destroy() {
     this.destroyed = true
     window.removeEventListener('resize', this.resize)
     this.arena.dispose?.()
-    this.campaign?.dispose()
     this.optics.dispose()
     this.effects.dispose()
-    this.link?.dispose()
     dispose(this.scene)
     this.renderer.dispose()
   }

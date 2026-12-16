@@ -1,8 +1,10 @@
 # Hammy Havoc
 
-[Play now](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Campaign](https://alexanderop.github.io/hammy-havoc/?campaign) · [Orbital escape](https://alexanderop.github.io/hammy-havoc/?escape)
+[Play with bots](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Host an online game](#host-an-online-game)
 
-Three.js and Vue arena game with one customizable Reef Ranger, five arenas, four competitive modes, the twelve-mission Starfall adventure and the original alien rescue. Choose 2–8 total players in the lobby. Solo play fills the other slots with bots. In an online room, each friend replaces a bot and leaving restores a bot.
+Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Customize your Reef Ranger, pick one of seven arenas and compete in Free for All, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
+
+Choose **Online** to create or join a room. The host sets the roster size from 2 to 8. Bots fill open slots, give way to friends when they join and return when they leave. Choose **Bots** for a local match with adjustable difficulty.
 
 ## Judas × Heartbeat
 
@@ -14,7 +16,7 @@ The [original music video](https://www.youtube.com/watch?v=wagn8Wrmzuc&t=102s) p
 
 ## Play
 
-The GitHub Pages edition includes all five arenas with bots, the campaign and the Locker. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
+The GitHub Pages edition includes the Locker and bot matches on all seven arenas. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
 
 Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScript rules. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
@@ -25,6 +27,8 @@ Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScrip
 - Press **B** while standing still or tap the music note on touchscreens to start [Heartbeat](Ranger-Heartbeat.mp4). Your camera turns to face you and other players see the dance. The beat plays locally. Press **B** again, move, or use equipment to stop and return to your previous view.
 - Keep **Space** or the touch **Fly** button held after takeoff for up to 1.5 seconds of jetpack thrust. Tap just before landing to jump again or just after stepping off a ledge to catch yourself. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
 - Touch players use the left stick to move, swipe to aim, and use the crosshair to fire. Tap the up arrow to jump or hold it to fly. Tap the chevrons to dash or keep them pressed while moving forward to sprint.
+
+[Bring Them Home](Bring-Them-Home.mp3) plays in the lobby after the first click, tap or key press if autoplay is blocked. Use **Settings → Lobby music** to mute it independently of match audio. The [score and renderer](tools/score/README.md) generate the loop and the full recording.
 
 ## Capture the Flag
 
@@ -52,59 +56,9 @@ Start a match on **Sunspire Basin**, open **Pause → Waypoint** and pick one of
 - Watch for warning rings near **Gorilla Gulch** and moving sand when players cluster on the outer roads. At **King Clack Lake**, the giant crab briefly grabs visitors and retreats underwater.
 - **Basin radio** announces events. Follow meteor smoke or the delivery robot to find a supply crate. Look for an eclipse, a rolling dust front and a tornado that lifts empty buggies. Free for All also has a 12-second low-gravity window. The jetpack still uses fuel.
 
-Choose **Invasion** on Sunspire or open `/?mode=invasion`. The first player to down six saucers wins. Red circles warn of a pulse that launches anyone standing below a saucer. Knockouts only break ties at the three-minute limit. This mode is separate from the solo campaign.
+Choose **Invasion** on Sunspire or open `/?mode=invasion`. The first player to down six saucers wins. Red circles warn of a pulse that launches anyone standing below a saucer. Knockouts only break ties at the three-minute limit.
 
 The [Sunspire roadmap](SUNSPIRE-ROADMAP.md) lists all 33 features, the original estimates and remaining playtest questions.
-
-## Starfall · The Aurelia campaign
-
-Choose **Starfall** in the lobby or open `/?starfall`. Begin with **Another Beautiful Morning** to meet Pip and learn your way around the port. The [four-act campaign guide](STARFALL.md) contains spoilers. **Campaign** still opens the original alien rescue with its own save.
-
-The mission map lets you play any chapter, continue from its last checkpoint or replay a finished mission. For a direct start use `/?starfall=1` through `/?starfall=12`. The shortcut `/?marigold` also opens the first chapter. Progress stays in this browser. Each mission has three gold postcards. Find six, twelve and eighteen to unlock new shuttle and HUD colors. Read the cards again on the mission map.
-
-[Listen to the Port Marigold cast](Marigold-Voices.mp3). The campaign includes English voices and subtitles. Click, tap or press a movement key to enable audio on a direct visit. The sound switch mutes the voices. Music and the competitive announcer have separate controls.
-
-### Getting around
-
-- **WASD** moves, **Shift** boosts, **E** interacts and **Esc** pauses. Click the scene to use the mouse or turn with the arrow keys. Press **F** to face your destination. From mission 02, hold **F** while moving to follow the route.
-- **W/S** drives and reverses the buggy. **A/D** steers. Use **Space** to jump or climb. In flight, release thrust to descend. The gold marker guides you to the next hoop.
-- In the harbour, reunite the hatchling with its family and jet to the lighthouse. Tune the radio with **← / →** until all ten signal bars light up. Press **E** to receive a message. Leaving mid-flight or during the radio check resumes at the launch pad.
-- From the islands onward, pick a route at a fork. Find the three mint signals at rescue sites in any order, then return to the gold marker. Use **Q** or hold the mouse button to pulse collectors. Face a collector for a stronger pulse. Move out of red circles.
-- At a console use **1–4** or **← / →** and **E**. **R** replays a memory sequence. Outside consoles, **R** retries the current section. Replaying a mission keeps its postcards.
-- On touchscreens, drag on the left to move and the right to look. Tap prompts and hold the on-screen flight, guide or pulse controls.
-
-## Alien campaign
-
-Choose **Campaign** to board the Starfall in first person and rescue Princess Nova from the aliens. A new run opens with [the royal convoy ambush](public/film/starfall.mp4). Press **Esc** or choose **Skip intro** to go straight to the airlock. You can pause the film with Space or the on-screen control. If your browser blocks automatic playback, choose **Play intro**.
-
-Resuming a saved run or retrying a room skips the movie. **Settings → Replay campaign intro** plays it without changing your checkpoint.
-
-The captain and Princess Nova speak over the radio, with subtitles even when sound is muted. The lobby's Announcer switch controls competitive callouts separately. If you enter directly at `/?campaign`, click the arena to enable audio and capture the mouse.
-
-Listen for the aliens between transmissions. Skitters warn one another and scatter when a leader falls. Wraiths bank into low passes. A Titan raises its arms before a shockwave. The voices follow the speaker in stereo and the captions stay on when you mute the game.
-
-Each compartment has a different way forward. The radio and the objective in the upper left tell you what to do. Passing through a blast door resupplies you and saves your progress.
-
-1. Clear the **Airlock**. Press Shift or tap Dash to crash into a scout or reflect incoming plasma. A successful hit shortens the cooldown, so you can chain dashes. Steer during a slide, push back to brake or dash in the air to stop a fall. Watch for Skitters crouching before a leap, especially while you reload.
-2. Choose a **Cryo Bay** passage. The left ring gives you Arc, which chains a dash hit to a nearby alien. The right ring gives you Guard, which restores shields on a hit or parry. Pass the next door to save the upgrade.
-3. Shoot both orange locks in **Engineering**. Time each overload to catch nearby aliens in the discharge.
-4. In **Hull Breach**, hold Space or the touch flight button while moving across the gap. Fly through the glowing ring to launch toward Security and refill your shields. Release to land. An emergency tether brings you back if you fall.
-5. Defeat the Titan in **Security**. Jump over its shockwave or dash into it to send it back.
-6. In the **Hangar**, defeat the guards and the squad dropped by the alien ship. Once a red circle locks onto your position, bait the Titan into it and dash clear before the countdown ends. Approach the front of Nova’s pod to free her.
-
-7. Launch the shuttle in **Orbital escape**. Steer with WASD, arrows or the mouse. Fly through blue rings for speed and shields. Missing an opening in a red field costs 40% of your shield. Hold Space or click to fire at interceptors, then break both shield drones and the carrier core. Shift rolls through incoming plasma. With touch, drag to steer and double tap to roll. The shuttle fires automatically on touch devices.
-
-The shuttle saves at the start of each of three sectors. You can try it separately at `/?escape` without changing the campaign save.
-
-[**Bring Them Home**](Bring-Them-Home.mp3) plays in the lobby and during the shuttle escape. If the lobby opens quietly, click, tap or press a key to start playback. Use **Settings → Lobby & campaign music** to turn it off without muting sound effects. Listen for the Port Marigold melody on piano at 1:01. The [score and renderer](tools/score/README.md) generate both the in-game loop and the full track.
-
-The music changes with the action and drops under voices. Turn it off independently in Settings. Death restarts the current encounter. The pause menu lets you retry, restart or leave. Selecting **Campaign** again resumes your last compartment or flight sector in this browser. Finishing the rescue resets your next run to the airlock.
-
-Select **Outdoor missions** from the campaign menu or open `/?invasion` to play the original missions. They have a separate save. Clear each squad to advance automatically.
-
-- **Low Tide** starts on Tidebreak Cove. Green Skitters scatter when their squad takes a loss. Purple Wraiths strafe above the inlet.
-- **Dust Run** crosses Sunspire Basin. The Manta lets one pilot drive and fire. The first Titan guards the far outpost.
-- **Blackout** runs along the east side of Neon Heights to a final Titan encounter in the courtyard. Watch for the orange ring and use the jetpack to clear it.
 
 ## Reef Ranger
 
@@ -114,9 +68,13 @@ Press V during a match to switch between the gloves and the full third-person vi
 
 ## Arena routes
 
-The player count sets the map size before each match. On the four square maps, duels use a 60 × 60 arena, the default four-player layout is 84 × 84, and eight players get 116 × 116. The game remembers your preferred count. Larger layouts add flanking routes, cover and pickup pads around the central arena. The host sets the online room size for the entire round, so the terrain stays put when friends join or leave.
+The player count sets the map size before each match. On the five square maps, duels use a 60 × 60 arena, the default four-player layout is 84 × 84, and eight players get 116 × 116. The game remembers your preferred count. Larger layouts add flanking routes, cover and pickup pads around the central arena. The host sets the online room size for the entire round, so the terrain stays put when friends join or leave.
 
-The radar shows opponents within 24 units. Nameplates also require a clear view. Flying above the cover can reveal opponents sooner.
+The **bottom-left motion tracker** points the way you face. The white rim tick marks north. Within 24 m, red dots show moving or firing opponents, and mint squares show teammates. Small arrows indicate players above or below you. Sprinting, dashing, flying, firing or riding a vehicle can give away your direction on the rim out to 36 m. Stand still on foot to drop off enemy radar. Nameplates still require a clear view.
+
+**Splash Club** is a compact, vehicle-free pool arena. Open `/?map=splash-club` or `/?map=splash-club&mode=ctf` for Capture the Flag. Run through the shallow lanes for the shortest crossing or flank through the locker galleries. Climb the tiled stairs and step onto a gold springboard to launch across the pool. You can also run underneath either board. The court grows from 40 × 52 for a duel to 44 × 56 for four players and 52 × 64 for eight.
+
+**Switchyard** is a freight terminal with paired container stacks, loading stairs and wide outer lanes. Open `/?map=switchyard` to play it. Choose **Map workshop** in the map picker or open `/?editor` to move cover, check ground routes and test a private draft with bots. See [Making maps](MAPS.md) to add a reviewed layout to the game.
 
 **Sunspire Basin** is a long sandstone valley. Pick it after Tidebreak Cove or open `/?map=sunspire` to preselect it. The field grows from 172 × 236 for a duel to 192 × 256 with four players and 232 × 296 with eight. The red and blue outposts mark the ends of the valley.
 
@@ -141,11 +99,11 @@ The reticle flashes orange when its center ray reaches a vulnerable opponent. A 
 
 With sound enabled, incoming hits take priority over distant fights. Left and right follow your camera. You can hear footsteps change to splashes in the shallows, and the loudest sounds briefly push the ambient audio into the background. The lobby sound toggle controls all game audio.
 
-Open **Settings → Preview** beside **Announcer** to hear the six voice lines. Each KO gives you five seconds to earn the next call. The sequence goes from Kill to Double Kill, Multi Kill, Ultra Kill, Unstoppable and finally Total Havoc for six or more. Dying resets the count. Only your own KOs trigger the voice in solo and online matches. If you knock out multiple opponents at once, you hear the highest call. Switch **Announcer** off to keep the on-screen callouts and other sounds.
+Open **Settings → Preview** beside **Announcer** to hear the six voice lines. Each KO gives you five seconds to earn the next call. The sequence goes from Kill to Double Kill, Multi Kill, Ultra Kill, Unstoppable and finally Total Havoc for six or more. Dying resets the count. Only your own KOs trigger the voice in local and online matches. If you knock out multiple opponents at once, you hear the highest call. Switch **Announcer** off to keep the on-screen callouts and other sounds.
 
 ## Vehicles
 
-Two parking areas on each map have an orange **Riptide** and a violet **Manta**. Look for their colored diamonds on the radar. Walk up to a vehicle and press **E** or tap the boarding prompt. Press **E** again to exit. If a pickup is within reach it takes priority.
+On the six vehicle maps, two parking areas have an orange **Riptide** and a violet **Manta**. Look for their colored diamonds on the radar. Walk up to a vehicle and press **E** or tap the boarding prompt. Press **E** again to exit. If a pickup is within reach it takes priority.
 
 - **Riptide** seats three. Board in order as driver, rear gunner and front passenger. The gunner controls the rear turret independently. The passenger can look around and carry the flag. Press **Q** or tap the seat button to take an open position. An empty driver seat takes priority.
 - Hold **W** to drive toward the camera heading, **S** to brake and reverse, and **A/D** to steer to either side. Release the throttle to coast. Hold **Space** or the touch **Brake** button while turning to swing the tail out, then release to regain traction. Hold **Shift** to boost.
@@ -165,13 +123,13 @@ The red and gold **Firefly Launcher** appears on two red-orange pads along the c
 
 Press **V** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
 
-Each pilot starts with **90 shield and 60 health**. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
+Each pilot starts with **90 shield and 60 health**. The blue bar at the top center tracks your shield. A smaller health bar appears below it when you’re hurt, low on shield or recharging. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
 
 A flash at the edge of the visor shows the direction of a hit. Watch for an amber warning at low shield and a red pulse when it breaks. The pilot calls out a break and recovery when the radio is free. Turn off **Announcer** in Settings to silence pilot reactions and awards while keeping warning tones. The shield icon beside the critical health warning shows how long until the shield starts to recharge.
 
-Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit seven and knocks them out on hit eleven. The Pip Pistol breaks it on hit four. A precision hit can finish the duel on hit five, or seven body hits will do it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
+Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit ten and knocks them out on hit fifteen. The Pip Pistol breaks it on hit six. A precision hit can finish the duel on hit seven, or nine body hits will do it. For both starting weapons and mounted primary fire, the shield absorbs the entire hit that breaks it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
 
-You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one sticky grenade. You can carry two weapons. Colored diamonds on the radar mark the shared equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The blue-violet Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill reserves and grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
+You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one sticky grenade. You can carry two weapons. On desktop, small colored diamonds on the radar mark nearby equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The blue-violet Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill reserves and grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
 
 | Key | Action |
 | --- | --- |
@@ -183,11 +141,11 @@ You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one stic
 | C | Strike with the equipped weapon, even when empty |
 | Left click or F | Fire, or lunge with the sword |
 
-The **Pip Pistol** fires once per tap. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All eight weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All eight weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
 
-Pick up the lime **Flux Pistol** with **E**. Tap fire for a quick bolt or hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **Q** to follow up while the pistol cools. **R** refills the cell.
+Pick up the lime **Flux Pistol** with **E**. Four quick taps that land break a full shield. Hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **Q** to follow up while the pistol cools. **R** refills the cell.
 
-Look for the pink **Starbloom** pads on the flanks, near the bases in Sunspire Basin or in the ship’s Cryo Bay. Press **E** to pick one up. When the seven brackets turn orange, hold fire. Each crystal curves toward the opponent you aimed at. Pink diamonds show how many are stuck. Land seven within 1.15 seconds for a burst that can knock out a fully shielded Ranger. A late dash or a turn behind cover can break tracking. Each petal on the model holds three shots. Press **R** to grow them back.
+Look for the pink **Starbloom** pads on the flanks or near the bases in Sunspire Basin. Press **E** to pick one up. When the eight brackets turn orange, hold fire. Each crystal curves toward the opponent you aimed at. Pink diamonds show how many are stuck. Land eight within 1.15 seconds for a burst that can knock out a fully shielded Ranger. A late dash or a turn behind cover can break tracking. Each petal on the model holds three shots. Press **R** to grow them back.
 
 The **Nova Sword** starts with six charges. Its brackets turn orange and point inward when a lunge is available. Press fire to commit to a short dash and sweep. Opponents can sidestep or move behind cover before contact. Only a connected strike spends a charge. Two opposing swings can clash and bounce apart without draining either sword. When the light goes out, **C** still works.
 
@@ -201,11 +159,11 @@ Run `pnpm build` then `pnpm start` from this folder. The Node process serves bot
 
 Choose **Online → Create room**. The round starts immediately. Share the five-character code and the game URL. Friends choose **Online → Join with room code** on the same server. Bot difficulty in rooms is Normal. An online menu leaves the match running. Rooms close when everyone leaves or the round ends.
 
-For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for /arena to that process. Static hosting alone supports only solo play. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
+For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for /arena to that process. Static hosting supports bot matches only. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
 
 ## Checking frame rate
 
-Press **F3** during a match or shuttle flight to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
+Press **F3** during a match to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
 
 When the browser delivers high-refresh frames, the game automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
 
@@ -215,21 +173,21 @@ Online rooms broadcast 30 updates per second. The renderer buffers about 50 ms o
 
 [Compare Ranger footwork](Ranger-Footwork.mp4) in a 60 FPS replay of the same walk, jog, run, lateral cuts and squad stop. The close and distant models share the same poses. Each pilot has a consistent stride timing and lead foot.
 
-At high refresh, matches cap the internal image at 1.28 megapixels (0.94 in Sunspire arena matches with six or more players), stagger shadows and reflections, and reduce contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
+At high refresh, matches cap the internal image at 1.28 megapixels (1.08 in Tidebreak and Sunspire, or 0.82 in Sunspire with six or more players), stagger shadows and reflections, and reduce contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
 
 ### Running the 120 FPS regression test
 
 Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the production game and runs the same performance cases included in `pnpm e2e`. Use `pnpm exec playwright install chromium` to install the test browser if needed.
 
 - Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
-- After warm-up, each of the five arenas, the Starfall opening and the shuttle gets six seconds of scripted play. The tests move, fire, zoom and swap in matches and steer through gates in flight. A separate Sunspire 4v4 case boards a vehicle and drives with seven active bots.
+- After warm-up, each of the seven arenas gets six seconds of scripted movement, firing, zooming and equipment swaps. A separate Sunspire 4v4 case boards a vehicle and drives with seven active bots.
 - The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Every rolling 120-frame window must finish in one second or less. At least 99% of frames must finish within 8.33 ms (1/120 s), and every measured frame must stay within the previous 16.67 ms budget (1/60 s). The test rejects software rendering. Other workloads and OS pauses can affect the result.
 - Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
 - The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.
 
 ## Verification
 
-Valibot checks multiplayer messages and saved settings at runtime. The server bounds movement and keeps quick button presses until the next simulation step. The client closes the connection if a room sends a malformed snapshot. Invalid saved values fall back individually so a broken preference leaves valid checkpoints intact.
+Valibot checks multiplayer messages and saved settings at runtime. The server bounds movement and keeps quick button presses until the next simulation step. The client closes the connection if a room sends a malformed snapshot. Invalid saved values fall back individually so one broken preference leaves the others intact.
 
 - `pnpm check` runs formatting checks, linting, type checking and the unit tests. The Pages workflow runs these checks before publishing.
 - `pnpm format:check` checks the source, tests and configuration with Prettier. Use `pnpm format` to apply the formatting.

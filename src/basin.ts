@@ -6,7 +6,7 @@ import { basinFloor } from './basinFloor'
 import { basinCliffs } from './basinCliffs'
 import { ring, Shapes } from './shapes'
 import { paint, texture } from './surface'
-import { airstrips, basinDepth, ridgeGates } from './basinLayout'
+import { airstrips, type RidgeGate } from './basinLayout'
 import type { Block } from './arena'
 
 // The moon and its inclined bands are painted in sky space. Pale clouds
@@ -63,7 +63,8 @@ function basinSky(scene: T.Scene, r: number) {
       )
   }
   const sky = new T.Mesh(new T.SphereGeometry(475, 80, 54), material)
-  sky.renderOrder = -15
+  // Let opaque scenery reject covered fragments before shading the planet.
+  sky.renderOrder = 20
   const sun = new T.DirectionalLight('#fff0d6', 2.52)
   sun.position.set(-r * 0.76, r * 1.35, r * 0.62)
   sun.castShadow = true
@@ -85,9 +86,9 @@ function basinSky(scene: T.Scene, r: number) {
   return { dome: sky, texture: clouds, ground: '#916444' }
 }
 
-function gates(scene: T.Scene, r: number) {
+export function gateScenery(scene: T.Scene, links: RidgeGate[]) {
   const rotors: T.Group[] = []
-  for (const gate of ridgeGates(r)) {
+  for (const gate of links) {
     const hue = gate.sign === 1 ? '#ff6439' : '#5fbcff'
     for (const point of [gate.entry, gate.exit]) {
       const source = point === gate.entry
@@ -154,7 +155,7 @@ function gates(scene: T.Scene, r: number) {
   }
   return rotors
 }
-function landingPads(scene: T.Scene, depth: number) {
+export function landingPads(scene: T.Scene, depth: number) {
   const sign = paint(768, 192)
   sign.fillStyle = '#102536'
   sign.fillRect(0, 0, 768, 192)
@@ -212,21 +213,20 @@ function landingPads(scene: T.Scene, depth: number) {
   }
 }
 
-export function sunspire(scene: T.Scene, blocks: Block[], radius: number) {
-  const sky = basinSky(scene, basinDepth(radius))
-  basinFloor(scene, blocks, radius)
-  basinCliffs(scene, blocks, radius)
+export function sunspire(scene: T.Scene, blocks: Block[], radius: number, depth: number) {
+  const sky = basinSky(scene, depth)
+  const updateFloor = basinFloor(scene, blocks, radius)
+  const updateCliffs = basinCliffs(scene, blocks, radius)
   basinTunnels(scene, blocks)
-  basinBases(scene, blocks, basinDepth(radius))
-  landingPads(scene, basinDepth(radius))
-  const rotors = gates(scene, radius)
+  basinBases(scene, blocks, depth)
   const windFarm = basinWorks(scene, blocks)
   return {
     sky,
     update(time: number, camera: T.Camera) {
       sky.dome.position.copy(camera.position)
+      updateFloor(camera)
+      updateCliffs(camera)
       windFarm(time)
-      for (const rotor of rotors) rotor.rotation.y = time * 1.35
     },
   }
 }

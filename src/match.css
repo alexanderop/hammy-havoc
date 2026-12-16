@@ -258,49 +258,6 @@
     height: 100px;
   }
 }
-.radar {
-  position: absolute;
-  top: 3%;
-  left: 2%;
-  width: 145rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 3rem solid #b1dcffb8;
-  box-shadow: 0 3rem 10rem #00194760;
-  background: repeating-radial-gradient(circle, #193460d6 0 22rem, #b8e4ffb0 23rem 24rem);
-  overflow: hidden;
-}
-.room ~ .radar {
-  top: 11%;
-}
-.radar div {
-  position: absolute;
-  inset: 0;
-}
-.radar i {
-  position: absolute;
-  translate: -50% -50%;
-  width: 10rem;
-  height: 10rem;
-  border-radius: 50%;
-  background: #ff5658;
-  box-shadow: 0 0 0 1.6rem white;
-}
-.radar .you {
-  left: 50%;
-  top: 50%;
-  background: var(--ice);
-  width: 16rem;
-  height: 16rem;
-  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
-  z-index: 2;
-}
-.radar .center {
-  height: 20rem;
-  width: 20rem;
-  background: #ffe05666;
-  box-shadow: 0 0 0 2rem var(--yellow);
-}
 .knockout {
   position: absolute;
   left: 50%;
@@ -404,13 +361,6 @@
   translate: -50%;
   border: 5rem solid transparent;
   border-top-color: currentColor;
-}
-.radar .pin {
-  width: 7rem;
-  height: 7rem;
-  rotate: 45deg;
-  border-radius: 0;
-  box-shadow: 0 0 0 1rem #0a113a;
 }
 .pickup,
 .reload {
@@ -578,6 +528,8 @@
 
 /* Shared first-person and shoulder camera display. */
 .visor {
+  --radar-size: clamp(105px, min(12vw, 21vh), 178px);
+  --utility-left: calc(max(3.4%, env(safe-area-inset-left)) + var(--radar-size) + 18px);
   --hud: #b1f8ff;
   --line: #87f5ffb8;
   font-family: 'Nunito Sans', sans-serif;
@@ -620,7 +572,8 @@
   padding: 0;
 }
 .visor .match-info {
-  top: calc(3.8% + 28px);
+  top: auto;
+  bottom: 5%;
   font:
     800 max(11px, 15rem) 'Nunito Sans',
     sans-serif;
@@ -637,13 +590,17 @@
   font: inherit;
 }
 .visor .objective {
-  top: 10%;
+  top: auto;
+  bottom: calc(5% + 26px);
   font-size: max(12px, 16rem);
 }
 .visor .tip {
   font-size: max(11px, 15rem);
   left: 50%;
-  bottom: 3%;
+  bottom: calc(5% + 65px);
+  width: min(52%, 640px);
+  white-space: normal;
+  text-align: center;
   background: linear-gradient(90deg, transparent, #081c2c82 15% 85%, transparent);
   padding: 7rem 40rem;
 }
@@ -653,44 +610,8 @@
   right: auto;
 }
 .visor .room {
-  left: 7%;
+  left: calc(2% + 50px);
   font-size: max(12px, 17rem);
-}
-.visor .radar {
-  width: clamp(90px, 9vw, 155px);
-  right: 3.3%;
-  left: auto;
-  top: 5%;
-  border: 1px solid var(--line);
-  background:
-    conic-gradient(from -33deg, #8cedff40 0deg 66deg, transparent 66deg),
-    linear-gradient(90deg, transparent 49.5%, #8fe9ff42 50%, transparent 50.5%),
-    linear-gradient(transparent 49.5%, #8fe9ff42 50%, transparent 50.5%),
-    radial-gradient(
-      circle,
-      #0c3049ba 0 34%,
-      #9ee3fd9c 35%,
-      #04213ac9 36% 60%,
-      #6cdaed73 61%,
-      #072034a1 62%
-    );
-  box-shadow:
-    inset 0 0 18px #1387ad93,
-    0 0 3px #135a7980;
-}
-.visor .radar i {
-  width: 5px;
-  height: 5px;
-  box-shadow: 0 0 3px #ff5757;
-}
-.visor .radar .you {
-  width: 10px;
-  height: 10px;
-}
-.visor .radar .pin {
-  width: 3px;
-  height: 3px;
-  box-shadow: none;
 }
 .visor .feed {
   top: 30%;
@@ -730,7 +651,7 @@
 }
 .visor .bomb {
   position: fixed;
-  left: 3.4%;
+  left: var(--utility-left);
   bottom: 5%;
   border: none;
   color: var(--hud);
@@ -739,7 +660,7 @@
 .visor .abilities {
   white-space: nowrap;
   bottom: calc(5% + 36px);
-  left: 3.4%;
+  left: var(--utility-left);
   right: auto;
   padding: 0;
   font-size: max(12px, 16rem);
@@ -751,14 +672,16 @@
   filter: drop-shadow(0 1px 2px #132033);
 }
 @media (pointer: coarse), (max-width: 740px) {
+  .visor {
+    --radar-size: clamp(60px, min(19vw, 18vh), 92px);
+    --utility-left: calc(3% + var(--radar-size) + 10px);
+  }
   .visor .pause {
     left: auto;
     right: 2%;
     top: 1%;
   }
-  .visor .match-info {
-    top: 7%;
-  }
+
   .visor .silhouette {
     display: none;
   }
@@ -775,13 +698,12 @@
   }
   .visor .bomb {
     bottom: 2%;
-    left: 3%;
   }
   .visor .abilities {
-    left: 3%;
-    bottom: 7%;
+    bottom: calc(2% + 29px);
   }
   .visor .tip {
+    width: 90%;
     top: 21%;
     bottom: auto;
     padding: 4px 12px;
@@ -791,27 +713,12 @@
     font-size: 10px;
     padding: 4px;
   }
-  .visor .objective {
-    top: 12%;
-  }
-  .visor .radar {
-    top: 12%;
-  }
 }
 @media (pointer: coarse) and (orientation: landscape) {
   .visor .touchkit {
     top: auto;
     bottom: 2%;
     right: 34%;
-  }
-  .visor .abilities {
-    bottom: 11%;
-  }
-  .visor .match-info {
-    top: 8%;
-  }
-  .visor .objective {
-    top: 14%;
   }
 }
 
@@ -895,18 +802,6 @@
   border-radius: 6px;
   padding: 10px;
   font-size: 15px;
-}
-.visor .radar::after {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(#b1f8ff99 0 1.1deg, transparent 1.1deg 15deg);
-  mask: radial-gradient(circle, transparent 64%, #000 65%);
-}
-.visor .radar .pin {
-  width: 4px;
-  height: 4px;
 }
 .visor .enemy {
   font: 700 clamp(13px, 1.3vw, 19px) var(--bold);
@@ -1015,7 +910,8 @@
   .visor .match-info {
     font-size: 12px;
     gap: 8px;
-    top: calc(3% + 18px);
+    top: calc(3% + 24px);
+    bottom: auto;
     padding: 0 15px;
   }
   .visor .match-info strong {
@@ -1031,7 +927,9 @@
     height: 4px;
   }
   .visor .objective {
-    top: calc(3% + 29px);
+    top: calc(3% + 41px);
+    bottom: auto;
+    padding: 0;
   }
 }
 .onTarget .sight .brackets {
@@ -1040,13 +938,6 @@
 }
 .onTarget .sight circle {
   fill: #ff724c;
-}
-.visor .radar .car-pin {
-  width: 7px;
-  height: 7px;
-  border-radius: 1px;
-  transform: rotate(45deg);
-  box-shadow: 0 0 0 1px #04182a;
 }
 .visor .vehicle-prompt,
 .visor .dashboard {
@@ -1167,7 +1058,7 @@
 }
 @media (pointer: coarse) and (orientation: landscape) {
   .visor .dashboard {
-    left: 2%;
+    left: var(--utility-left);
     right: auto;
     translate: none;
   }
@@ -1201,224 +1092,11 @@
   background: radial-gradient(ellipse at center, transparent 16%, #47faff44 49%, #94fffad6 78%);
   mix-blend-mode: screen;
 }
-.campaign-menu .eyebrow {
-  color: var(--ice);
-  letter-spacing: 0.15em;
-  font: 700 max(14px, 19rem) var(--bold);
-  text-transform: uppercase;
-}
-.mission-path {
-  display: flex;
-  justify-content: center;
-  gap: 7rem;
-  margin: 20rem 0;
-}
-.mission-path span {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45em;
-  border-bottom: 3px solid currentColor;
-  padding: 0.58em 0.14em;
-  color: #8195ae;
-  background: #04193693;
-  font: 700 max(13px, 19rem) var(--bold);
-}
-.mission-path .reached {
-  color: #7dffcf;
-}
-.campaign-menu .mission-path {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.radio-line {
-  position: absolute;
-  pointer-events: none;
-  bottom: 4%;
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: max-content;
-  max-width: min(54vw, 650px);
-  text-align: center;
-  gap: 3px;
-  background: linear-gradient(90deg, transparent, #040e1edd 10% 90%, transparent);
-  padding: 0.5em 2em;
-  font:
-    800 clamp(13px, 1.12vw, 18px)/1.35 'Nunito Sans',
-    sans-serif;
-  color: #f3faff;
-  text-shadow: 0 1px 3px #020617;
-}
-.radio-line strong {
-  display: flex;
-  align-items: center;
-  gap: 1em;
-  font: 700 1em var(--bold);
-  color: #82f6ff;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-.radio-line.alien .skitter {
-  color: #baff68;
-}
-.radio-line.alien .wraith {
-  color: #c6a9ff;
-}
-.radio-line.alien .titan {
-  color: #ff995a;
-}
-.radio-line.nova strong {
-  color: #ffc1e1;
-}
-.radio-line i {
-  width: 2px;
-  height: 0.9em;
-  background: currentColor;
-  box-shadow:
-    4px 0 0 -0.3px,
-    -4px 0 0 -0.3px,
-    8px 0 0 -0.7px,
-    -8px 0 0 -0.7px;
-}
-.arena:has(.radio-line) .guide {
-  bottom: 22%;
-}
-@media (max-width: 680px) {
-  .radio-line {
-    max-width: 74vw;
-    bottom: 2%;
-    padding: 0.4em 1.4em;
-  }
-}
-.arena.rescued > :not(canvas, .nova-link, .radio-line, .veil, .pause, .ops) {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.4s;
-}
-/* The frame also defines the second camera's WebGL viewport. */
-.visor {
-  --feed-w: clamp(150px, min(18vw, 32vh), 296px);
-  --feed-top: 4%;
-}
-.nova-link {
-  position: absolute;
-  right: 2.6%;
-  top: var(--feed-top);
-  width: var(--feed-w);
-  aspect-ratio: 4/3;
-  visibility: hidden;
-  pointer-events: none;
-  box-shadow:
-    0 0 0 1px #ffbce8bc,
-    0 0 0 4px #0a162ea3,
-    0 7px 22px #08071866,
-    inset 0 0 22px #21113588;
-  background: repeating-linear-gradient(#edceff0c 0 1px, transparent 1px 4px);
-  font: 700 clamp(11px, 1vw, 16px)/1.2 var(--bold);
-  color: white;
-  text-shadow: 0 1px 1px #190c27;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  z-index: 2;
-}
-.transmitting .nova-link {
-  visibility: visible;
-}
-.nova-link::before,
-.nova-link::after {
-  content: '';
-  position: absolute;
-  width: 14%;
-  height: 15%;
-  border-color: #ffe8fa;
-  border-style: solid;
-}
-.nova-link::before {
-  left: -2px;
-  top: -2px;
-  border-width: 2px 0 0 2px;
-}
-.nova-link::after {
-  right: -2px;
-  bottom: -2px;
-  border-width: 0 2px 2px 0;
-}
-.nova-link .live,
-.nova-link .callsign {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-  background: #160e2dd1;
-  padding: 0.23em 0.52em;
-}
-.nova-link .live {
-  top: 5%;
-  left: 4%;
-  font-size: 0.84em;
-  border-radius: 2px;
-}
-.nova-link .live i {
-  width: 0.56em;
-  height: 0.56em;
-  border-radius: 50%;
-  background: #ff75ad;
-  box-shadow: 0 0 7px #ff7096;
-}
-.nova-link .callsign {
-  bottom: 0;
-  left: 0;
-  color: #ffc9ec;
-  border-left: 3px solid #ff88bb;
-  padding-right: 1.15em;
-  clip-path: polygon(0 0, 85% 0, 100% 100%, 0 100%);
-}
-.visor.transmitting .radar {
-  top: calc(var(--feed-top) + var(--feed-w) * 0.75 + 14px);
-}
-@media (pointer: coarse), (max-width: 740px) {
-  .visor {
-    --feed-w: clamp(98px, min(24vw, 34vh), 181px);
-    --feed-top: calc(1% + 50px);
-  }
-  .nova-link {
-    font-size: 10px;
-  }
-  .nova-link .callsign {
-    display: none;
-  }
-}
-@media (max-height: 490px) and (pointer: fine) {
-  .visor {
-    --feed-w: 112px;
-  }
-  .visor.transmitting .radar {
-    width: 64px;
-  }
-}
-@media (pointer: coarse) and (orientation: landscape) {
-  .visor {
-    --feed-w: min(calc(24vw - 52px), 30vh, 181px);
-    --feed-top: 3%;
-  }
-  .nova-link {
-    right: calc(2% + 52px);
-  }
-}
-
 .visor .enemy.friendly {
   color: #8effec;
 }
 .visor .enemy.friendly:after {
   border-top-color: #6bffe1;
-}
-.visor .radar i.friendly {
-  background: #70ffde;
-  box-shadow: 0 0 4px #72ffdd;
 }
 .visor .map-marker {
   position: absolute;
@@ -1506,13 +1184,6 @@
   white-space: nowrap;
   font-size: clamp(15px, 1.56vw, 24px);
 }
-.visor .radar .chomp-pin {
-  width: 9px;
-  height: 9px;
-  background: #adff48;
-  border: 1px solid #263410;
-  box-shadow: 0 0 6px #9cff39;
-}
 @media (max-width: 560px) {
   .visor .chomp {
     top: 110px;
@@ -1522,7 +1193,7 @@
 
 .dance-status {
   position: absolute;
-  bottom: 4%;
+  bottom: calc(5% + 60px);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -1548,5 +1219,43 @@
 @media (pointer: coarse) and (orientation: landscape) {
   .dance-status {
     bottom: 15%;
+  }
+}
+
+@media (pointer: fine) and (min-width: 741px) and (max-width: 1020px) {
+  .visor .bomb small {
+    display: none;
+  }
+  .visor .abilities {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .visor .tip {
+    width: 46%;
+  }
+}
+@media (pointer: fine) and (min-width: 741px) and (max-width: 875px) {
+  .visor .abilities {
+    flex-direction: column;
+    gap: 1px;
+  }
+}
+@media (max-width: 380px) {
+  .visor .room {
+    gap: 2px;
+    letter-spacing: 0;
+  }
+  .visor .room svg {
+    width: 12px;
+  }
+  .visor .abilities {
+    gap: 3px;
+  }
+  .visor .abilities svg,
+  .visor .bomb svg {
+    width: 14px;
+  }
+  .visor .kit {
+    width: 41%;
   }
 }

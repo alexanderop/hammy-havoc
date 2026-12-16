@@ -1,6 +1,10 @@
 # Art
 The built-in image generation tool used the supplied hamster as reference for the costume art. WebP exports live in public/art. File 0 is the crab. Files 1 to 4 are the four quadrants of the costume sheet. Maps 0 to 2 are the three strips of the arena illustration.
 
+## Splash Club
+
+The [map card](public/art/splash-club.webp) is a render of the [playable court](src/maps/splash/scenery.ts). The pool shader, deck, lockers, signs and decorations are procedural. The [Pool Day screenshots](https://cs16forge.com/maps/fy/fy_pool_day/) were a visual reference for the poolside theme. The layout and scenery are original.
+
 ## Reef Ranger
 
 [Suit.blend](art/Suit.blend) contains the armor and two helmet shells. Classic uses the sealed Sentinel shell with a mirrored amber visor and olive Reef paint by default. The other five helmets use the open shell, animated ears and backpack claws. [ranger.ts](src/ranger.ts) attaches the armor to the same joints for the Locker and matches. [plating.ts](src/plating.ts) shapes the reflective glass over each shell.
@@ -59,7 +63,6 @@ The editable files keep each moving part under a named empty at its game pivot. 
 | [Gear](art/Gear.blend) | [gear.glb](src/assets/gear.glb) | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova |
 | [Suit](art/Suit.blend) | [suit.glb](src/assets/suit.glb) | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack |
 | [Fleet](art/Fleet.blend) | [fleet.glb](src/assets/fleet.glb) | Riptide chassis, wheel and pod, plus the Manta |
-| [Creatures](art/Creatures.blend) | [creatures.glb](src/assets/creatures.glb) | Skitter, Wraith and Titan body parts, including the Wraith wings |
 | [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor |
 
 ### Editing and exporting
@@ -126,66 +129,13 @@ The [Xbox multiplayer reveal](https://www.youtube.com/watch?v=W18OP8BZc6I) and a
 
 [Major Chomp](Sunspire-Chomp.jpg) is an original articulated T. rex. The [character model](src/chompView.ts) uses a transparent helmet, separate jaw, pressure suit, boots and a swaying tail. The [arena simulation](src/chomp.ts) controls patrol, egg landings and hatching. The screenshot uses a staged room snapshot in the game renderer.
 
-Sunspire Basin uses original procedural sandstone walls, arches, outposts, tunnel lighting, ridge gates and a ringed planet. The grass banks and road crests share a height function with the match simulation. The environment reuses the sky, stone, sand and vegetation credited under Tidebreak Cove. The map selector shows the expanded valley rendered with its sandstone crossings, steel bridges, turning turbines and outer circuit. The bridges, vegetation and turbine rotors are generated locally in Three.js. The [Kestrel on the pad](Sunspire-Kestrel.jpg) and [flight over the valley](Sunspire-Flight.jpg) are gameplay captures. The Kestrel shares the orbital shuttle mesh and adds retractable landing gear and atmospheric flight animation.
+Sunspire Basin uses original procedural sandstone walls, arches, outposts, tunnel lighting, ridge gates and a ringed planet. The grass banks and road crests share a height function with the match simulation. The environment reuses the sky, stone, sand and vegetation credited under Tidebreak Cove. The map selector shows the expanded valley rendered with its sandstone crossings, steel bridges, turning turbines and outer circuit. The bridges, vegetation and turbine rotors are generated locally in Three.js. The [Kestrel on the pad](Sunspire-Kestrel.jpg) and [flight over the valley](Sunspire-Flight.jpg) are gameplay captures. The [Kestrel](src/kestrelView.ts) uses a [shuttle mesh](src/shuttle.ts) with retractable landing gear and atmospheric flight animation.
 
 [Halopedia’s overview](https://www.halopedia.org/CE%3ABlood_Gulch) and gameplay frames from [Big Team Battle](https://www.youtube.com/watch?v=sR-9oAo6nLA) and [XboxConnect](https://www.youtube.com/watch?v=z9HQ6my-arQ) informed the long sightlines, rolling grassland and vehicle routes. The arena layout and artwork were built for Hammy Havoc.
-
-
-## Alien campaign
-
-The Skitter, Wraith and Titan attach [Blender meshes](art/Creatures.blend) to their [articulated Three.js rigs](src/aliens.ts). Each species has its own armor, movement, charge display, plasma color and synthesized sound. The carrier, escorts and beacons use procedural geometry and animated materials. The three outdoor missions use existing Hammy Havoc landscapes with new encounter routes. The squad reactions take inspiration from the discussion of readable AI in [Bungie’s GDC presentation](https://halo.bungie.org/misc/gdc.2002.haloai/talk.html?page=12).
-
-## Starfall Rescue
-
-[The royal convoy ambush](public/film/starfall.mp4) is an original 26.5-second opening film. The camera moves from a wide convoy shot to Nova’s distress call and the Ranger’s cockpit. The pacing references the [orbital opening of The Pillar of Autumn](https://www.halopedia.org/Pillar_of_Autumn_%28Halo%3A_Combat_Evolved_level%29) and the [boarding sequence in Warship Gbraakon](https://www.halopedia.org/Warship_Gbraakon).
-
-The 636 frames were rendered offline in Three.js using the game’s orbital sky, shuttle, carrier, Titan, Reef Ranger and Princess Nova rigs. The convoy, rotating containment field, cockpit and title sequence were staged for the film. Four new Qwen3-TTS VoiceDesign recordings accompany the original score and synthesized flight effects. Nova’s mouth follows the speech amplitude. The MP4 contains the complete stereo mix. Turning off campaign music uses the synchronized dialogue and effects in `public/film/voices.mp3`. Captions follow the video clock in `src/CampaignIntro.vue`.
-
-The ship, orbital sky, moving doors, cryo tanks, reactor, rescue pod and Princess Nova are original procedural models and textures. Nova uses the game's hamster face rig. The captain and princess deliver eight original English lines synthesized locally with Qwen3-TTS VoiceDesign. The clips have radio filtering and are bundled with the game. No live speech service is required.
-
-[Listen to the captain and Nova](Starfall-Radio.mp3).
-
-The mix of tight interior passages, elevated walkways and open combat bays draws on storyboard frames from Star Marshal’s [opening ship sequence](https://www.youtube.com/watch?v=KevvNtOuEFo&t=770s) and [alien ship sequence](https://www.youtube.com/watch?v=KevvNtOuEFo&t=4490s). The Starfall route, collapsing bridge, dropship, reactor locks and encounter objectives were created for this campaign.
-
-## Princess Nova
-
-The rescue pod and the live portrait share the animated model in src/princess.ts. A second camera draws her calls above the radar. The mouth follows the recorded speech using 25 Hz amplitude samples in src/novaSpeech.ts. If a voice clip changes, update its samples and timing in src/radio.ts. Muted calls follow the subtitle clock.
-
-[Watch the Cryo Bay transmission](Princess-Nova.mp4)
-
-## Starfall · Across Aurelia
-
-The [chapter scripts](src/voyage/chapters.ts) drive the [routes](src/voyage/routes.ts), [terrain](src/voyage/terrain.ts), [sky](src/voyage/sky.ts) and [story scenes](src/voyage/scenes.ts). Three.js draws the fleet, rotating exhibits, island chain, city blackout and moving trains in real time. Port Marigold supplies the harbour for the evacuation, the museum and the homecoming.
-
-Missions 02–12 add 69 English performances in `public/announcer/voyage-*.mp3`. Qwen3-TTS Base used locally generated synthetic character references. FFmpeg processed the clips. The [dialogue list](src/voyage/dialogue.ts) contains the subtitles and situational reactions. The museum reuses Pip’s original greeting so the sound of the loop repeats exactly. All voices ship with the game.
-
-The [radio mixer](src/voyage/sound.ts) combines the campaign score, the harbour melody, environmental sound and vehicle effects. The last chapter uses [Bring Them Home](Bring-Them-Home.mp3).
-
-## Port Marigold voices
-
-The [cast sampler](Marigold-Voices.mp3) features six of the mission’s 15 original lines. The cast was generated locally with Qwen3-TTS VoiceDesign. Qwen3-TTS Base used synthetic takes of Pip and the market keeper as references for additional lines. Bramble uses the rescue captain’s voice direction. FFmpeg added the radio sound and a low, delayed second voice for the unknown signal.
-
-The game plays the finished `public/announcer/marigold-*.mp3` clips through the shared audio mixer. Pip and the market keeper use the same animated mouth as Nova. Their jaws follow the level of the decoded audio over a 40 ms window. Subtitles remain available with sound off.
-
-## Alien squad
-
-The Skitter, Wraith and Titan have 26 original English lines voiced locally with Qwen3-TTS VoiceDesign. Each species uses a different voice direction and pitch layering. The game plays the bundled MP3s offline. [The movement preview](Alien-Squad.mp4) stages three encounters with the game renderer, with a separate sound mix using those voices and the game's effects.
-
-## Starfall score
-
-The three original 32-second stereo layers in `public/score` were synthesized locally. Orbital provides the chords and bass, Pursuit adds percussion and Crown carries the melody. The game starts them together and varies their levels as you play.
-
-[The Cryo Bay fork](Starfall-Cryo.jpg) · [The hangar strike](Starfall-Hangar.jpg)
 
 ## Sunspire wildlife and landmarks
 
 The [hatchlings and saucers](src/parade.ts), [wildlife](src/wildlifeView.ts), [landmarks](src/landmarks.ts), [sky events](src/skyEvents.ts) and [roadside details](src/valleyDetails.ts) are original procedural models and animations. The [Lab 07 recording](public/announcer/hatchery.mp3) uses an original script, synthesized locally with the macOS Samantha voice and processed in FFmpeg for the radio effect.
-
-## Boarding and orbital escape
-
-[Boarding impact](Starfall-Boarding.jpg), [wreckage run](Starfall-Orbit.jpg) and [carrier blockade](Starfall-Blockade.jpg) are live gameplay captures.
-
-The ship windows and shuttle flight share two original textures created with the built-in image generator and encoded as WebP. `public/art/veil.webp` is the distant nebula. `public/art/tide.webp` wraps around the ocean world. The shaders in `src/orbitSky.ts` draw the atmosphere, night lights, ringed planet and sunrise. Three.js renders the shuttle, station wreckage, asteroids, fleet and energy fields in real time.
 
 ## On-foot movement and suit feedback
 

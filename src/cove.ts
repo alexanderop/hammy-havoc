@@ -1,3 +1,5 @@
+import { inlet } from './maps/tidebreak/definition'
+import { around } from './spatial.ts'
 import { relay } from './relay'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -9,17 +11,10 @@ function photo(name: string, loaded?: () => void) {
   const map = new T.TextureLoader().load('art/' + name + '.webp', loaded)
   map.colorSpace = T.SRGBColorSpace
   map.wrapS = map.wrapT = T.MirroredRepeatWrapping
-  map.anisotropy = 8
+  map.anisotropy = 4
   return map
 }
 const { sin, cos, abs, PI } = Math
-// Positive inside the tidal pool. Keep in sync with the surf shader.
-export function inlet(x: number, z: number, radius: number) {
-  const edge = radius - 10 + 1.8 * sin(x * 0.4) + 1.2 * sin(x * 0.83 + 0.9)
-  const sides = radius * 0.76 - abs(x) + 2.5 * sin(z * 0.23) + sin(z * 0.71)
-  return Math.min(edge - z, sides, radius * 0.79 + z + 2.7 * sin(x * 0.32))
-}
-
 function daylight(scene: T.Scene, loaded: () => void, scale: number) {
   const ambient = new T.HemisphereLight(0xc0e2ff, 0xe9c9a0, 0.96)
   const sun = new T.DirectionalLight(0xffedcd, 3.08)
@@ -47,6 +42,7 @@ function daylight(scene: T.Scene, loaded: () => void, scale: number) {
     new T.SphereGeometry(164, 96, 60),
     new T.MeshBasicMaterial({ map: pano, color: 0xe6f4ff, side: T.BackSide, fog: false }),
   )
+  sky.renderOrder = 20
   scene.add(sky)
   for (const item of [sky, sun, ambient]) item.layers.enable(1)
   return sky
@@ -70,7 +66,7 @@ function beach(scene: T.Scene, blocks: Block[], radius: number) {
     )
     uv.setXY(i, x * 0.29 + 0.093 * cos(z * 1.7 + x * 0.4), z * 0.29 + 0.13 * sin(x + z * 0.5))
     let ao = 1
-    for (const b of blocks) {
+    for (const b of around(blocks, { x, z }, 1.65)) {
       const dist = Math.hypot(
         Math.max(0, abs(x - b.x) - b.w / 2),
         Math.max(0, abs(z - b.z) - b.d / 2),
@@ -96,6 +92,7 @@ function beach(scene: T.Scene, blocks: Block[], radius: number) {
       shininess: 18,
     }),
   )
+  sandBank.renderOrder = 10
   sandBank.receiveShadow = true
   scene.add(sandBank)
 }
@@ -140,7 +137,8 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
         .replace(
           '#include <map_fragment>',
           `
-        vec3 weights=pow(abs(normalize(stoneNormal)),vec3(4.));
+        vec3 weights=stoneNormal*stoneNormal;
+        weights*=weights;
         weights/=dot(weights,vec3(1.));
         vec3 st=stonePos*vec3(.27,.34,.27);
         st.y+=.08*sin(st.x*3.+st.z*2.);

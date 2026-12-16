@@ -1,3 +1,4 @@
+import { nearby } from './spatial.ts'
 import {
   add,
   aim,
@@ -140,7 +141,7 @@ function openRoute(s: State, blocks: Block[], index: number, a: Point, b: Point)
     x2 < s.radius &&
     z > -s.depth &&
     z2 < s.depth &&
-    !blocks.some(
+    !nearby(blocks, x, z, x2, z2).some(
       (h) => h.x + h.w / 2 > x && h.x - h.w / 2 < x2 && h.z + h.d / 2 > z && h.z - h.d / 2 < z2,
     ) &&
     !s.vehicles.some(

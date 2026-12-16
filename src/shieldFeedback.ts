@@ -1,6 +1,6 @@
 import type { Pilot } from './arena'
 import { charging, healing, maxHealth, maxShield, shieldRate } from './vitals'
-import { announce, shieldSweep, sound, tone, voiceTime } from './audio'
+import { announce, shieldSweep, sound, tone, voicePlaying } from './audio'
 
 export const critical = (p: Pilot) => !p.shield && p.life <= maxHealth * 0.4
 
@@ -52,7 +52,7 @@ export class ShieldFeedback {
       tone(1230, 0.31, 1580, 0.024)
     }
     if (!healing(prev) && healing(p)) tone(480, 0.37, 740, 0.04)
-    // Let dialogue and awards finish. Never queue a warning to play later.
+    // Let voice lines and awards finish. Never queue a warning to play later.
     const line = broken
       ? 'breach'
       : injured
@@ -63,7 +63,7 @@ export class ShieldFeedback {
           ? 'safe'
           : undefined
     if (full) this.exposed = false
-    if (line && !busy && now >= this.nextVoice && voiceTime() === undefined) {
+    if (line && !busy && now >= this.nextVoice && !voicePlaying()) {
       this.nextVoice = now + (line === 'breach' ? 1350 : 2400)
       void announce('pilot-' + line)
     }

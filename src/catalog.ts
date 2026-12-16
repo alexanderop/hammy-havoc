@@ -1,14 +1,4 @@
-import type { Core } from './starfall.ts'
-
-export const maps = [
-  'Skyfall Isles',
-  'Ember Canyon',
-  'Neon Heights',
-  'Tidebreak Cove',
-  'Sunspire Basin',
-]
-export const coast = 3
-export const basin = 4
+export { maps, coast, basin } from './maps/registry.ts'
 // Keep room snapshots compact. The low digit is the paint, the high digit the helmet.
 // Append new helmets in order to preserve saved looks.
 export const paints = [
@@ -34,9 +24,7 @@ export const armorColor = (skin: number, team = -1) =>
   paints[team === -1 ? paintIndex(skin) : 1 + team].hex
 
 export const difficulty = ['Easy', 'Normal', 'Hard']
-export const ctfMode = 2
-export const invasionMode = 3
-export const modes = ['Free for All', 'Zone Control', 'Capture the Flag', 'Invasion']
+export { ctfMode, invasionMode, modes } from './matchRules.ts'
 export const goals = [
   'First to 10 knockouts wins.',
   'Hold the center alone for 30 seconds.',
@@ -66,14 +54,7 @@ export const tutorial = [
   ['Tab', 'Scoreboard'],
   ['Esc', 'Pause / menu'],
 ]
-export type Checkpoint = {
-  mission: number
-  stage: number
-  kos?: number
-  core?: Core | undefined
-}
 export interface Options {
-  campaign?: Checkpoint
   players: number
   map: number
   mode: number

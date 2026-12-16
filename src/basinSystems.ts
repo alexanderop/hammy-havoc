@@ -1,5 +1,6 @@
 import { pt, type Block, type Input, type Pilot, type State } from './arena.ts'
 import { floorHeight } from './basinLayout.ts'
+import { indexTerrain, namedBlock } from './spatial.ts'
 
 export const barrierDuration = 10
 export const barrierCooldown = 20
@@ -8,7 +9,15 @@ export function basinSystems(depth: number, radius: number) {
     sign,
     timer: 0,
     terminal: pt(sign * 5, 0, sign * (depth * 0.56 + 4)),
-    wall: { kind: 'screen' as const, x: 0, z: sign * depth * 0.56, w: 13, h: 6, d: 0.6 },
+    wall: {
+      id: sign === 1 ? 'south-barrier' : 'north-barrier',
+      kind: 'screen' as const,
+      x: 0,
+      z: sign * depth * 0.56,
+      w: 13,
+      h: 6,
+      d: 0.6,
+    },
     launch: pt(0, 0, sign * (depth - 32)),
     portal: pt(sign * radius * 0.9, 0, sign * depth * 0.36),
   }))
@@ -22,9 +31,11 @@ export function nearbyTerminal(p: Pilot, s: State) {
 // The simulation, bot steering and client-side camera use identical active walls.
 export function syncWalls(blocks: Block[], systems: BasinSystem[]) {
   for (const g of systems) {
-    const index = blocks.findIndex((b) => b.kind === 'screen' && b.z === g.wall.z)
-    if (g.timer > barrierCooldown && index === -1) blocks.push(g.wall)
-    else if (g.timer <= barrierCooldown && index !== -1) blocks.splice(index, 1)
+    const active = namedBlock(blocks, g.wall.id)
+    if (g.timer > barrierCooldown && !active) blocks.push(g.wall)
+    else if (g.timer <= barrierCooldown && active) blocks.splice(blocks.indexOf(active), 1)
+    else continue
+    indexTerrain(blocks)
   }
 }
 export function tickSystems(s: State, blocks: Block[], inputs: Input[], dt: number) {
@@ -37,7 +48,9 @@ export function tickSystems(s: State, blocks: Block[], inputs: Input[], dt: numb
     if (!g || g.timer) continue
     i.take = false
     const inside = (at: typeof p.p, r: number) =>
-      at.y < g.wall.h && Math.abs(at.x) < 6.5 + r && Math.abs(at.z - g.wall.z) < 0.3 + r
+      at.y < g.wall.h &&
+      Math.abs(at.x - g.wall.x) < g.wall.w / 2 + r &&
+      Math.abs(at.z - g.wall.z) < g.wall.d / 2 + r
     // Never materialize a barrier around a player, vehicle or loose flag.
     if (
       s.players.some((q) => !q.dead && inside(q.p, 0.65)) ||

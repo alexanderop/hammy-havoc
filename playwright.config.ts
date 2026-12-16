@@ -7,7 +7,12 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:3912',
     viewport: { width: 960, height: 620 },
-    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+    launchOptions: {
+      args:
+        process.platform === 'darwin'
+          ? ['--enable-gpu', '--use-angle=metal']
+          : ['--enable-unsafe-swiftshader'],
+    },
   },
   webServer: { command: 'pnpm start', port: 3912, env: { PORT: '3912' } },
 })

@@ -1,29 +1,22 @@
 import { novaTravel } from './novaMotion.ts'
+import { around } from './spatial.ts'
 import { rangerFit } from './rangerFit.ts'
 import { jetCeiling, jetThrust, jump, ledgeGrace, refuel } from './jetpack.ts'
 import { newValley, tickValley, sandBlocks } from './valley.ts'
 import { majorChomp } from './chomp.ts'
 import { ArenaBots } from './arenaBots.ts'
-import {
-  createFlags,
-  teamRosterSize,
-  placeTeammate,
-  updateFlags,
-  allied,
-  teamSpawn,
-} from './flags.ts'
-import { tickSystems, basinSystems, crossSystems } from './basinSystems.ts'
-import { ship, overGap, breach } from './shipLayout.ts'
-import { Campaign } from './campaign.ts'
-import { rushing } from './starfall.ts'
-import { missions } from './encounters.ts'
-import { crossGate, ridgeGates, floorHeight, type RidgeGate } from './basinLayout.ts'
-import { fleet, moveFleet, separatePilot } from './vehicles.ts'
+import { teamRosterSize, placeTeammate, updateFlags, allied } from './flags.ts'
+import { tickSystems, crossSystems } from './basinSystems.ts'
+import { crossGate, floorHeight, type RidgeGate } from './basinLayout.ts'
+import { moveFleet, separatePilot } from './vehicles.ts'
 import { advanceVitals, recover, maxShield } from './vitals.ts'
-import { arenaDepth, arenaRadius, playerCount } from './roster.ts'
+import { playerCount } from './roster.ts'
 import { huntSaucers } from './saucers.ts'
-import { invasionMode, ctfMode, basin, paints, paintIndex, type Options } from './catalog.ts'
+import type { ArenaDefinition } from './maps/definition.ts'
+import { compileArena, type Layout } from './maps/compiler.ts'
+import { invasionMode, ctfMode, paints, paintIndex, type Options } from './catalog.ts'
 import {
+  rushing,
   aim,
   add,
   sub,
@@ -35,9 +28,7 @@ import {
   zone,
   targets,
   pilot,
-  spawnPoints,
   standings,
-  terrain,
   type Block,
   type Input,
   type Point,
@@ -45,7 +36,7 @@ import {
   type Shot,
   type Pilot,
 } from './arena.ts'
-import { Combat, makePads, nearestPad } from './combat.ts'
+import { Combat, nearestPad } from './combat.ts'
 import { actions, gear } from './equipment.ts'
 export * from './arena.ts'
 // Bot difficulty changes decisions and movement, never equipment stats.
@@ -84,7 +75,7 @@ function updateDance(p: Pilot, i: Input, dt: number) {
 }
 
 export class Game {
-  private arenaBots?: ArenaBots
+  private arenaBots: ArenaBots
   private focus = new Map<number, { target: number; since: number }>()
   blocks: Block[]
   state: State
@@ -92,32 +83,27 @@ export class Game {
   spawns: Point[]
   gates: RidgeGate[]
   shots: Shot[] = []
-  campaign?: Campaign
   combat: Combat
   fire(p: Pilot) {
     this.combat.fire(p, this.blocks)
   }
-  constructor(public options: Options) {
-    if (options.campaign && !options.online) {
-      options = this.options = {
-        ...options,
-        players: 4,
-        mode: 0,
-        map: missions[options.campaign.mission].map,
-      }
-    }
-    if (options.mode === invasionMode && options.map !== basin)
-      options = this.options = { ...options, map: basin }
-    const ctf = options.mode === ctfMode
-    if (ctf)
-      options = this.options = { ...options, players: teamRosterSize(playerCount(options.players)) }
-    const count = playerCount(options.players)
-    const radius = arenaRadius(count, options.map)
-    const depth = arenaDepth(radius, options.map)
-    this.gates = options.map === basin ? ridgeGates(radius) : []
-    this.spawns = spawnPoints(radius, depth).map(([x, z]) => pt(x, 0, z))
+  readonly layout: Layout
+  constructor(
+    public options: Options,
+    draft?: ArenaDefinition,
+  ) {
+    if (draft && options.online) throw new Error('Custom layouts are local only')
+    const { mode } = options
+    const ctf = mode === ctfMode
+    const count = ctf ? teamRosterSize(playerCount(options.players)) : playerCount(options.players)
+    this.options = options = { ...options, players: count }
+    this.layout = compileArena(options, draft)
+    const { radius, depth, gates, starts, blocks, features, flags, systems, vehicles, pads } =
+      this.layout
+    this.gates = gates
+    this.spawns = starts
+    this.blocks = blocks
     this.inputs = Array.from({ length: count }, input)
-    this.blocks = terrain(options.map, radius, !!options.campaign)
     const names = [options.name, 'Mochi', 'Pip', 'Waffles', 'Bean', 'Peanut', 'Boba', 'Toast']
     const players = Array.from({ length: count }, (_, i) =>
       pilot(
@@ -127,21 +113,19 @@ export class Game {
         i !== 0,
         radius,
         depth,
+        starts[i],
       ),
     )
     if (ctf)
       for (const p of players) {
-        placeTeammate(p, depth)
+        placeTeammate(p)
         this.inputs[p.id].yaw = p.yaw
       }
     this.state = {
-      ...(options.map === basin &&
-        !options.campaign && {
-          valley: newValley(radius, count, options.mode === invasionMode),
-          chomp: majorChomp(),
-          systems: basinSystems(depth, radius),
-        }),
-      ...(ctf && { ctf: createFlags(depth, options.map === basin) }),
+      ...(features.valley && { valley: newValley(radius, count, options.mode === invasionMode) }),
+      ...(features.chomp && { chomp: majorChomp() }),
+      ...(systems && { systems }),
+      ...(flags && { ctf: flags }),
       radius,
       depth,
       players,
@@ -150,18 +134,12 @@ export class Game {
       owner: -1,
       feed: '',
       feedTime: 0,
-      vehicles: fleet(depth, options.map),
+      vehicles,
       orbs: [],
-      pads: makePads(this.blocks, options.map, radius),
+      pads,
     }
-    if (!options.campaign)
-      this.arenaBots = new ArenaBots(this.state, this.blocks, options.mode === 1)
+    this.arenaBots = new ArenaBots(this.state, this.blocks, options.mode === 1)
     this.combat = new Combat(this.state, this.shots, !!options.mode)
-    if (options.campaign && !options.online) {
-      this.campaign = new Campaign(this.state, this.blocks, options, this.combat)
-      this.inputs[0].yaw = this.state.players[0].yaw
-      this.inputs[0].pitch = -0.06
-    }
   }
   // Check a few reachable landing spots when a shield breaks. Prefer cover
   // from the visible opponent, then the spot with the most separation.
@@ -217,7 +195,7 @@ export class Game {
     const center = Math.hypot(p.p.x, p.p.z)
     // In a long valley, turning back at the edge of the center zone
     // can keep a searching bot out of contact for an entire duel.
-    const hunt = this.options.map === basin && !this.options.mode
+    const hunt = this.state.depth > 80 && !this.options.mode
     const target = foe && (hunt || foe.dist < 34 || center < 8) ? foe.diff : sub(pt(), p.p)
     const lock = this.focus.get(p.id)
     if (!foe?.seen) this.focus.delete(p.id)
@@ -320,38 +298,17 @@ export class Game {
     }
     return i
   }
-  // Carry speed through a turn, but let a counter-strafe cut a slide short.
-  // Steering rotates the remaining velocity, so it can't create speed at a wall.
-  private steerRush(p: Pilot, motion: Point, dt: number) {
-    const speed = Math.hypot(p.v.x, p.v.z)
-    if (speed < 0.1 || len(motion) < 0.08) return
-    const along = p.v.x * motion.x + p.v.z * motion.z
-    const across = p.v.x * motion.z - p.v.z * motion.x
-    const angle = Math.atan2(across, along)
-    if (Math.abs(angle) > 2.45) {
-      const brake = Math.exp(-dt * 18)
-      p.v.x *= brake
-      p.v.z *= brake
-      return
-    }
-    const turn = clamp(angle, -dt * 6.2, dt * 6.2)
-    const x = p.v.x
-    p.v.x = x * Math.cos(turn) - p.v.z * Math.sin(turn)
-    p.v.z = x * Math.sin(turn) + p.v.z * Math.cos(turn)
-  }
   move(p: Pilot, i: Input, dt: number) {
     p.yaw = i.yaw
     p.pitch = i.pitch
     const motion = add(add(pt(), aim(i.yaw, 0), i.forward), aim(i.yaw + Math.PI / 2, 0), i.right)
-    const boarding = this.options.map === ship && !p.bot
-    const outside = this.options.map === ship && overGap(p.p.z)
     const floor = floorHeight(this.blocks, p.p.x, p.p.z)
-    const player = !p.bot && !p.species
-    const clearance = p.species ? 2.2 : rangerFit.height
+    const player = !p.bot
+    const clearance = rangerFit.height
     const magnitude = len(motion)
-    let support = outside ? -12 : floor
+    let support = floor
     if (player && i.jump) {
-      for (const b of this.blocks) {
+      for (const b of around(this.blocks, p.p, 0.519)) {
         if (
           b.h <= p.p.y &&
           Math.abs(p.p.x - b.x) < b.w / 2 + 0.519 &&
@@ -368,29 +325,17 @@ export class Game {
       const d = len(motion) > 0.05 ? motion : aim(p.yaw, 0)
       p.v.x = (d.x * 32) / len(d)
       p.v.z = (d.z * 32) / len(d)
-      if (boarding && p.v.y < 0) p.v.y = 0
     }
     p.dashHeld = i.dash
     p.sprint =
       player && i.dash && i.forward > 0.35 && !rushing(p) && !i.fire && !i.zoom && !p.reload
-    const speed =
-      (p.species === 'titan' ? 3.5 : p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) / Math.max(1, magnitude)
+    const speed = (p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) / Math.max(1, magnitude)
     jetThrust(p, thrust, dt, this.state.valley?.event === 'gravity')
     const { radius, depth } = this.state
     const pos = p.p
     const stepHeight = !p.jet && p.v.y <= 0 ? 0.245 : 0
-    let accel =
-      p.species === 'titan' ? 5 : p.species === 'wraith' ? 6 : p.intent === 'evade' ? 19 : 13
-    if (boarding) {
-      // The breach slingshot has its own launch direction. Preserve its impulse.
-      if (p.dash >= 2.04 && !p.warp) this.steerRush(p, motion, dt)
-      if (rushing(p)) {
-        const braking = p.v.x * motion.x + p.v.z * motion.z < 0
-        accel = braking ? 25 : 8
-      } else if (airborne) {
-        accel = len(motion) < 0.05 ? 5 : 15
-      } else accel = len(motion) < 0.05 ? 28 : 22
-    } else if (player) {
+    let accel = 13
+    if (player) {
       // Ground reversals bite quickly. Coasting in air carries the takeoff
       // velocity, with enough steering to correct a jump before landing.
       const neutral = magnitude < 0.05
@@ -409,53 +354,55 @@ export class Game {
       const extent = a === 'x' ? radius : depth
       const step = swing && advance ? swing[a] * advance : p.v[a] * dt
       pos[a] = clamp(pos[a] + step, -extent + 0.55, extent - 0.55)
-      for (const b of this.blocks) {
+      let obstacles = around(this.blocks, pos, 0.52)
+      for (let n = 0; n < obstacles.length; n++) {
+        const b = obstacles[n]
         if (Math.abs(pos.x - b.x) >= b.w / 2 + padX || Math.abs(pos.z - b.z) >= b.d / 2 + padZ)
           continue
         const limit = (a === 'x' ? b.w : b.d) / 2 + 0.52
         if ((!b.bottom || pos.y + clearance > b.bottom + 1e-6) && pos.y + stepHeight < b.h) {
           pos[a] = b[a] + Math.sign(pos[a] - b[a] || 1) * limit
           p.v[a] = 0
+          // A correction can cross a cell. The touched block is on the new
+          // footprint too, so resume directly after it in authoring order.
+          const next = around(this.blocks, pos, 0.52)
+          if (next !== obstacles) {
+            n = next.indexOf(b)
+            obstacles = next
+          }
         }
       }
     }
-    const gap = this.options.map === ship && overGap(pos.z)
-    if (outside && !gap && pos.y < -0.2) {
-      // A missed jump must not let the player walk through the side of the hull.
-      pos.z = pos.z >= breach.near ? breach.near - 0.01 : breach.far + 0.01
-      p.v.z = 0
-    }
-    let ground =
-      this.options.map === ship && overGap(pos.z) ? -12 : floorHeight(this.blocks, pos.x, pos.z)
+    let ground = floorHeight(this.blocks, pos.x, pos.z)
     if (floor > 0 && pos.y === floor && !p.jet && ground < floor) pos.y = ground
     // Preserve the fall when a pilot ejects above jetpack height.
     let ceiling = Math.max(jetCeiling, pos.y)
-    for (const b of this.blocks) {
+    let board: Block | undefined
+    for (const b of around(this.blocks, pos, 0.519)) {
       if (Math.abs(pos.x - b.x) >= b.w / 2 + 0.519 || Math.abs(pos.z - b.z) >= b.d / 2 + 0.519)
         continue
       if (b.bottom && pos.y < b.bottom) ceiling = Math.min(ceiling, b.bottom - clearance)
-      else ground = Math.max(ground, b.h)
+      else {
+        ground = Math.max(ground, b.h)
+        if (b.launch && Math.abs(pos.x - b.x) <= b.w / 2 && Math.abs(pos.z - b.z) <= b.d / 2)
+          board = b
+      }
     }
     pos.y = clamp(pos.y + p.v.y * dt, ground, ceiling)
     if (pos.y === ground || pos.y === ceiling) p.v.y = 0
-    if (!gap && pos.y === ground) {
+    if (board?.launch && pos.y === ground && ground === board.h && !p.warp) {
+      p.v = { ...board.launch }
+      p.jumpGrace = p.jumpBuffer = 0
+      p.warp = 0.55
+      p.dash = 2.26
+    } else if (pos.y === ground) {
       if (player) p.jumpGrace = ledgeGrace
       refuel(p, thrust, dt)
-    }
-    if (this.options.map === ship && !p.bot && pos.y < -4) {
-      // Emergency tether restores the takeoff position without replaying the fight.
-      p.p = pt(-5, 0, breach.near + 3)
-      p.v = pt()
-      p.warp = 0.5
     }
   }
   step(dt: number) {
     const s = this.state
     if (s.winner !== -1) return
-    if (s.campaign?.rescued) {
-      this.campaign?.update(dt)
-      return
-    }
     for (const p of s.players) {
       advanceVitals(p, dt)
       if (!p.bot || p.dead) this.focus.delete(p.id)
@@ -463,11 +410,10 @@ export class Game {
     tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
     tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
-    if (this.arenaBots)
-      for (const p of s.players) {
-        if (p.bot && !p.dead)
-          this.inputs[p.id] = this.arenaBots.drive(p, p.ride >= 0 ? input() : this.bot(p, dt), dt)
-      }
+    for (const p of s.players) {
+      if (p.bot && !p.dead)
+        this.inputs[p.id] = this.arenaBots.drive(p, p.ride >= 0 ? input() : this.bot(p, dt), dt)
+    }
     if (s.valley?.wave.length)
       for (const p of s.players) if (p.bot && !p.dead) huntSaucers(s, p, this.inputs[p.id])
     moveFleet(s, this.inputs, this.blocks, dt)
@@ -478,12 +424,11 @@ export class Game {
         p.dance = 0
         if (this.inputs[p.id]) this.inputs[p.id].dance = false
       }
-      if (this.campaign && p.dead) continue
       if (p.dead > 0) {
         p.dead -= dt
         if (p.dead <= 0) {
           const positions = s.ctf
-            ? [0, 2, 4, 6].map((slot) => teamSpawn(s.depth, slot + p.team))
+            ? this.spawns.filter((_, slot) => slot % 2 === p.team)
             : this.spawns.slice()
           const safety = (pos: Point) =>
             Math.min(
@@ -503,15 +448,7 @@ export class Game {
         continue
       }
       for (const k of ['cool', 'immune', 'dash', 'warp'] as const) p[k] = Math.max(0, p[k] - dt)
-      if (p.species && this.campaign) {
-        if (!s.players[0].dead) {
-          this.move(p, this.campaign.steer(p, dt), dt)
-          separatePilot(p, s, this.blocks)
-        }
-        continue
-      }
-      const i = p.bot && !this.arenaBots ? this.bot(p, dt) : this.inputs[p.id]
-      if (this.options.map === ship) i.first = true
+      const i = this.inputs[p.id]
       if (p.ride >= 0) this.combat.mounted(p, i, this.blocks)
       else {
         this.move(p, i, dt)
@@ -522,16 +459,6 @@ export class Game {
       }
       if (p.dance || i.dance) updateDance(p, i, dt)
       for (const key of actions) i[key] = false
-    }
-    if (this.campaign) {
-      recover(s.players[0], dt)
-      const hero = s.players[0]
-      this.campaign.update(dt)
-      if (hero !== s.players[0]) {
-        this.inputs[0].yaw = s.players[0].yaw
-        this.inputs[0].pitch = s.players[0].pitch
-      }
-      return
     }
     for (const p of s.players) recover(p, dt)
     if (s.ctf) return updateFlags(s, this.blocks, dt)

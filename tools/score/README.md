@@ -1,6 +1,6 @@
 # Bring Them Home
 
-[Listen to the complete cue](../../Bring-Them-Home.mp3) or launch the shuttle at `/?escape` to hear the [game loop](../../public/score/bring-them-home.mp3). The game only loads the rendered loop. Campaign music and master mute both apply.
+[Listen to the complete cue](../../Bring-Them-Home.mp3) or open the lobby to hear the [game loop](../../public/score/bring-them-home.mp3). The lobby music and master mute settings both apply.
 
 Run `uv run tools/score/bring_them_home.py` from the repository root with FFmpeg (including libmp3lame) on PATH. The first render downloads about 122 MB of individual instrument notes into `~/.cache/hammy-havoc`. The two MP3s are overwritten on each render. The build and the game need neither Python nor the cache.
 
@@ -8,11 +8,11 @@ Run `uv run tools/score/bring_them_home.py` from the repository root with FFmpeg
 
 | Time | Cue |
 | --- | --- |
-| 0:00 | Low strings and drums launch the shuttle. Horns enter in bar three. |
+| 0:00 | Low strings and drums open the piece. Horns enter in bar three. |
 | 0:15 | Violins take the call up an octave. |
-| 0:31 | Trumpet and choir answer over the blockade. |
+| 0:31 | Trumpet and choir answer the strings. |
 | 0:46 | Strings carry the theme into open sky. |
-| 1:01 | Piano recalls [Port Marigold](../../src/PortMarigold.vue). |
+| 1:01 | Piano plays the melody in octaves. |
 | 1:17 | Low brass and rising violins bring back the chase. |
 | 1:32 | The full ensemble plays the call. |
 | 1:48 | The closing phrase turns back toward E minor. |

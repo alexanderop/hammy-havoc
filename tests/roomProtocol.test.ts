@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { basin, ctfMode, maps, modes } from '../src/catalog'
+import { basin, ctfMode, modes } from '../src/catalog'
+import { syncWalls } from '../src/basinSystems'
+import { syncLift, valleySites } from '../src/valleySites'
+import { namedBlock } from '../src/spatial'
 import { Game, input } from '../src/game'
-import { parseClientMessage, parseInput, parseRoomMessage } from '../src/roomProtocol'
-import { defaultPlayers, maxPlayers } from '../src/roster'
+import {
+  parseClientMessage,
+  parseInput,
+  parseRoomMessage,
+  dynamicState,
+  joinRequest,
+  roomVersion,
+  welcomeFrame,
+  updateFrame,
+} from '../src/roomProtocol'
+import { layouts } from '../src/maps/registry'
+import { defaultPlayers } from '../src/roster'
 
 describe('room messages', () => {
-  const { options, state } = new Game({
+  const host = new Game({
     players: 2,
     name: 'Pip',
     map: 0,
@@ -15,16 +28,18 @@ describe('room messages', () => {
     room: 'ABCDE',
     online: true,
   })
-  const session = { options, id: 0 }
-  const joined = JSON.stringify({ ...session, state })
-  const frame = JSON.stringify({ state, shots: [] })
+  const { options, state, layout } = host
+  const session = { options, id: 0, layout }
+  const joined = welcomeFrame(host, 0)
+  const frame = updateFrame(state, [])
 
   it('only accepts client-controlled lobby settings', () => {
     const request = JSON.stringify({
       ...options,
       name: '  ABCDEFGHIJKLMNO ',
       players: 2.5,
-      map: -1,
+      map: 'skyfall-isles',
+      protocol: roomVersion,
       skin: '4',
       mode: modes.length,
       gunner: true,
@@ -36,7 +51,11 @@ describe('room messages', () => {
       options: { ...options, name: 'ABCDEFGHIJKLMN', players: defaultPlayers },
       gunner: true,
     })
-    expect(parseClientMessage('{}').options).toMatchObject({ name: 'Hammy', room: '' })
+    expect(parseClientMessage(joinRequest(options)).options).toEqual(options)
+    expect(() => parseClientMessage('{}')).toThrow()
+    expect(() =>
+      parseClientMessage(JSON.stringify({ protocol: roomVersion, map: 'missing' })),
+    ).toThrow()
   })
 
   it('bounds movement, clears held controls and preserves taps until the next tick', () => {
@@ -60,33 +79,85 @@ describe('room messages', () => {
     })
   })
 
-  it('round-trips an eight-player room on every map and mode, including bots without targets', () => {
-    for (const map of maps.keys()) {
-      for (const mode of modes.keys()) {
-        const game = new Game({ ...options, players: maxPlayers, map, mode })
-        const room = { options: game.options, id: 0 }
-        const welcome = JSON.stringify({ ...room, state: game.state })
-        expect(parseRoomMessage(welcome)).toEqual(JSON.parse(welcome))
-        for (const player of game.state.players) player.immune = 1
-        game.step(1 / 60)
-        game.step(1 / 60)
-        const update = JSON.stringify({ state: game.state, shots: game.shots })
-        expect(parseRoomMessage(update, room)).toEqual(JSON.parse(update))
-      }
+  it.each([...layouts()])('round-trips map $map, mode $mode, $players players', (selection) => {
+    const game = new Game({ ...options, ...selection })
+    const room = parseRoomMessage(welcomeFrame(game, 0))
+    if (!room || !('options' in room)) throw new Error('Rejected welcome')
+    expect(room.options).toEqual(game.options)
+    expect(JSON.stringify(room.state.pads)).toEqual(JSON.stringify(game.state.pads))
+    for (const player of game.state.players) player.immune = 1
+    game.step(1 / 60)
+    game.step(1 / 60)
+    const update = updateFrame(game.state, game.shots)
+    const received = parseRoomMessage(update, room)
+    expect(received).toEqual({ state: game.state, shots: game.shots })
+    expect(update.length).toBeLessThan(
+      JSON.stringify({ state: game.state, shots: game.shots }).length,
+    )
+  })
+
+  it('restores a late join and a skipped update with moving terrain', () => {
+    const game = new Game({ ...options, map: basin })
+    game.step(1 / 60)
+    const { state: live, blocks } = game
+    const base = valleySites(live.radius).mine.y
+    live.systems![0].timer = 29
+    live.valley!.clock = 5
+    live.pads[0].wait = 7
+    syncWalls(blocks, live.systems!)
+    syncLift(blocks, live.valley!.clock, base)
+    const room = parseRoomMessage(welcomeFrame(game, 1))
+    if (!room || !('layout' in room)) throw new Error('Rejected late join')
+    const client = room.layout.blocks
+    syncWalls(client, room.state.systems!)
+    syncLift(client, room.state.valley!.clock, base)
+    expect(room.state).toEqual(live)
+    expect(client).toEqual(blocks)
+    live.systems![0].timer = 0
+    live.valley!.clock = 12
+    live.pads[0].wait = 0
+    syncWalls(blocks, live.systems!)
+    syncLift(blocks, live.valley!.clock, base)
+    expect(namedBlock(client, 'south-barrier')).toBeDefined()
+    const frame = parseRoomMessage(updateFrame(live, []), room)
+    if (!frame) throw new Error('Rejected update')
+    syncWalls(client, frame.state.systems!)
+    syncLift(client, frame.state.valley!.clock, base)
+    expect(frame.state).toEqual(live)
+    expect(client).toEqual(blocks)
+    for (const change of [{ pads: [] }, { vehicles: [] }, { systems: [1] }]) {
+      const bad = JSON.stringify({ state: { ...dynamicState(live), ...change }, shots: [] })
+      expect(parseRoomMessage(bad, room)).toBeUndefined()
+    }
+  })
+
+  it('rejects a stale client or layout before the first frame', () => {
+    for (const text of [
+      joined.replace(layout.identity.hash, 'outdated'),
+      joined.replace('skyfall-isles', 'ember-canyon'),
+      joined.replace('"mode":0', '"mode":1'),
+      joined.replace('"protocol":2', '"protocol":1'),
+      joined.replace('"version":1', '"version":2'),
+    ]) {
+      expect(parseRoomMessage(text)).toBeUndefined()
     }
   })
 
   it('rejects frames before the join, repeated joins and missing player slots', () => {
     expect(parseRoomMessage(frame)).toBeUndefined()
     expect(parseRoomMessage(joined, session)).toBeUndefined()
-    expect(parseRoomMessage(frame, { options, id: state.players.length })).toBeUndefined()
+    expect(parseRoomMessage(frame, { ...session, id: state.players.length })).toBeUndefined()
     expect(parseRoomMessage(JSON.stringify({ options, state, id: -1 }))).toBeUndefined()
   })
 
   it('rejects a snapshot incompatible with the room on join or mid-match', () => {
     for (const change of [{ map: basin }, { mode: ctfMode }, { players: 4 }]) {
-      const room = { id: 0, options: { ...options, ...change } }
-      const welcome = JSON.stringify({ ...room, state })
+      const other = new Game({ ...options, ...change })
+      const room = { id: 0, options: other.options, layout: other.layout }
+      const welcome = welcomeFrame(other, 0).replace(
+        JSON.stringify(dynamicState(other.state)),
+        JSON.stringify(dynamicState(state)),
+      )
       expect(parseRoomMessage(welcome)).toBeUndefined()
       expect(parseRoomMessage(frame, room)).toBeUndefined()
     }
@@ -104,14 +175,18 @@ describe('room messages', () => {
       { triggerDown: undefined },
     ]) {
       const players = [{ ...pilot, ...change }, other]
-      const packet = JSON.stringify({ state: { ...state, players }, shots: [] })
+      const packet = JSON.stringify({ state: { ...dynamicState(state), players }, shots: [] })
       expect(parseRoomMessage(packet, session)).toBeUndefined()
     }
   })
 
   it('rejects incomplete or malformed snapshots', () => {
-    expect(parseRoomMessage(JSON.stringify({ state, shots: [{}] }), session)).toBeUndefined()
-    expect(parseRoomMessage(JSON.stringify({ state, shots: {} }), session)).toBeUndefined()
+    expect(
+      parseRoomMessage(JSON.stringify({ state: dynamicState(state), shots: [{}] }), session),
+    ).toBeUndefined()
+    expect(
+      parseRoomMessage(JSON.stringify({ state: dynamicState(state), shots: {} }), session),
+    ).toBeUndefined()
     expect(parseRoomMessage(JSON.stringify({ state: {}, options, id: 0 }))).toBeUndefined()
     expect(parseRoomMessage(new ArrayBuffer(8))).toBeUndefined()
   })

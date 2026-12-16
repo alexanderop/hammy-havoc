@@ -1,4 +1,4 @@
-import { parseInput } from '../src/roomProtocol'
+import { parseInput, welcomeFrame, updateFrame } from '../src/roomProtocol'
 import { test, expect, type Page } from '@playwright/test'
 import { Game, pt } from '../src/game'
 import { basin } from '../src/catalog'
@@ -16,6 +16,7 @@ test('Invasion is exclusive to Sunspire and can start with bots', async ({ page 
   await expect(button(page, 'Free for All')).toHaveAttribute('aria-pressed', 'true')
   await button(page, 'Previous map').click()
   await button(page, 'Invasion').click()
+  await button(page, 'Bots').click()
   await button(page, 'Start Match').click()
   await expect(page.getByText('Invasion', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('0 / 6', { exact: true })).toBeVisible()
@@ -41,7 +42,7 @@ test('a late join sees the crossing, rides a sky port and collects a personal cr
     name: 'Pip',
     room: 'CROSS',
   })
-  const { state, options } = game
+  const { state } = game
   const p = state.players[0],
     sites = valleySites(state.radius)
   const center = crossing(state, 1)
@@ -51,11 +52,11 @@ test('a late join sees the crossing, rides a sky port and collects a personal cr
   let send: () => void
   await page.routeWebSocket('**/arena', (ws) => {
     let joined = false
-    send = () => ws.send(JSON.stringify({ state, shots: game.shots.splice(0) }))
+    send = () => ws.send(updateFrame(state, game.shots.splice(0)))
     ws.onMessage((data) => {
       if (!joined) {
         joined = true
-        ws.send(JSON.stringify({ state, options, id: 0 }))
+        ws.send(welcomeFrame(game, 0))
         return
       }
       game.inputs[0] = parseInput(data.toString(), game.inputs[0])

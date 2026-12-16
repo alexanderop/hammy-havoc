@@ -2,6 +2,7 @@ import { basinDepth } from './basinLayout.ts'
 import * as T from 'three'
 import { type Block } from './arena'
 import { floorHeight } from './basinLayout'
+import { tileDetail, tileSize } from './terrainTiles'
 import { randomSequence } from './surface'
 
 const { abs, sin, cos, PI, min, max } = Math
@@ -14,7 +15,8 @@ export function sandstone() {
   const stone = new T.TextureLoader().load('art/limestone.webp')
   stone.wrapS = stone.wrapT = T.MirroredRepeatWrapping
   stone.colorSpace = T.SRGBColorSpace
-  stone.anisotropy = 4
+  // Three blended projections already suppress grazing angles.
+  stone.anisotropy = 2
   const material = new T.MeshPhongMaterial({
     map: stone,
     bumpMap: stone,
@@ -40,7 +42,8 @@ export function sandstone() {
           `
       vec3 p=cliffPos;
       vec3 n=normalize(cliffNormal);
-      vec3 w=pow(abs(n),vec3(5.));
+      vec3 w=n*n;
+      w*=w*abs(n);
       w/=dot(w,vec3(1.));
       vec3 st=p*vec3(.195,.285,.195);
       st.xz+=.075*sin(st.zx*2.7+st.y);
@@ -79,6 +82,7 @@ class StoneBatch {
   xyz: number[] = []
   rgb: number[] = []
   indices: number[] = []
+  gravel: number[] = []
   vertex(x: number, y: number, z: number, shade: number) {
     this.xyz.push(x, y, z)
     this.rgb.push(shade, shade, shade)
@@ -107,12 +111,15 @@ class StoneBatch {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
-    g.setIndex(this.indices)
+    g.setIndex(this.indices.concat(this.gravel))
     g.computeVertexNormals()
     const m = new T.Mesh(g, material)
     m.castShadow = cast
     m.receiveShadow = cast
     scene.add(m)
+    if (this.gravel.length > 0)
+      return tileDetail(g, this.indices.length + this.gravel.length, 0, this.indices.length)
+    return undefined
   }
 }
 
@@ -162,9 +169,13 @@ const rubble = [
   [1, 0.43, 1.05],
 ]
 
-export function basinCliffs(scene: T.Scene, blocks: Block[], radius: number): void {
+export function basinCliffs(
+  scene: T.Scene,
+  blocks: Block[],
+  radius: number,
+  material = sandstone(),
+) {
   const rand = randomSequence(11_957)
-  const material = sandstone()
   const scale = radius / 64,
     stretch = basinDepth(radius) / radius
   // Sky-facing formations never enter the shadow pass. Keep them partitioned
@@ -346,8 +357,14 @@ export function basinCliffs(scene: T.Scene, blocks: Block[], radius: number): vo
     batch = new StoneBatch()
   }
 
+  // Keep each outcrop intact. Preserve generation order so splitting the mesh
+  // never changes the random sequence, cliff outline or collision envelope.
+  const tiles = new Map<string, StoneBatch>()
   for (const b of blocks) {
     if (b.kind !== 'rock') continue
+    const key = Math.floor(b.x / tileSize) + ',' + Math.floor(b.z / tileSize)
+    batch = tiles.get(key) ?? new StoneBatch()
+    tiles.set(key, batch)
     crag(b.x, b.z, b.w, b.d, b.h, ledge)
     // Weathered ribs are buried in the sides of each main outcrop.
     // Fan out the talus in small clusters rather than a uniform gravel skirt.
@@ -368,6 +385,7 @@ export function basinCliffs(scene: T.Scene, blocks: Block[], radius: number): vo
       }
       const footX = b.x + (b.w - 0.34) * reach * u
       const footZ = b.z + (b.d - 0.34) * reach * v
+      const gravelStart = batch.indices.length
       for (let j = 0; j < 4; j++) {
         const span = 1 - j * 0.235
         const r = min(1.09, b.h * 0.4) * (0.64 + 0.36 * rand()) * span
@@ -378,7 +396,16 @@ export function basinCliffs(scene: T.Scene, blocks: Block[], radius: number): vo
         const peak = min(b.h - 0.09, bottom + r * (0.64 + 0.57 * rand()))
         if (peak > bottom) crag(px, pz, 1.85 * r, 1.38 * r, peak, rubble, bottom - 0.26)
       }
+      batch.gravel.push(...batch.indices.splice(gravelStart))
     }
   }
-  batch.place(scene, material, true)
+  const updates: ReturnType<typeof tileDetail>[] = []
+  for (const tile of tiles.values()) {
+    const update = tile.place(scene, material, true)
+    if (update) updates.push(update)
+  }
+  return (camera: T.Camera) => {
+    const zoom = camera instanceof T.PerspectiveCamera ? camera.zoom : 1
+    for (const update of updates) update(camera.position, zoom)
+  }
 }

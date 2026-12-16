@@ -1,5 +1,4 @@
 import * as v from 'valibot'
-import { species } from './encounters.ts'
 import { weapons } from './equipment.ts'
 import { rides, seats, type Ride } from './vehicles.ts'
 import { maxPlayers, minPlayers } from './roster.ts'
@@ -22,8 +21,6 @@ const swing = v.object({
   clash: v.exactOptional(bool),
 })
 
-// JSON omits undefined fields. Restore the simulation's required keys when
-// decoding a room, where campaign-only species and intents never occur.
 const player = v.object({
   id: playerId,
   skin: skinIndex,
@@ -42,8 +39,6 @@ const player = v.object({
   kos: number,
   warp: number,
   charge: number,
-  species: v.optional(v.never(), () => undefined),
-  intent: v.optional(v.never(), () => undefined),
   ride: v.pipe(v.number(), v.integer(), v.minValue(-1)),
   cockpit: bool,
   seat: v.picklist(seats),
@@ -91,8 +86,7 @@ const airframe = v.object({
 const vehicle = v.pipe(
   v.object({
     kind: ride,
-    home: point,
-    face: number,
+
     airframe: v.optional(airframe, () => undefined),
     p: point,
     yaw: number,
@@ -111,7 +105,6 @@ const vehicle = v.pipe(
   v.check((item) => (item.kind === 'plane') === !!item.airframe),
 )
 
-const pad = v.object({ kind: v.union([weapon, v.literal('refill')]), p: point, wait: number })
 const orb = v.object({
   id: number,
   owner: playerId,
@@ -133,13 +126,12 @@ export const shot = v.object({
   hit: number,
   ko: bool,
   ...v.entriesFromList(
-    ['charged', 'clash', 'crack', 'critical', 'extra', 'arc', 'strike', 'chomp'],
+    ['charged', 'clash', 'crack', 'critical', 'extra', 'chomp'],
     v.exactOptional(bool),
   ),
   crystals: v.exactOptional(number),
   mount: v.exactOptional(ride),
   chain: v.exactOptional(number),
-  plasma: v.exactOptional(v.picklist(species)),
 })
 
 const flag = v.object({
@@ -167,21 +159,6 @@ const chomp = v.object({
   cool: number,
   flight: number,
   mark: point,
-})
-const system = v.object({
-  sign: number,
-  timer: number,
-  terminal: point,
-  launch: point,
-  portal: point,
-  wall: v.object({
-    kind: v.literal('screen'),
-    x: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-  }),
 })
 const wildlife = v.object({
   worm: v.object({ start: number, mark: point }),
@@ -232,7 +209,7 @@ export const snapshot = v.pipe(
     time: number,
     players: v.pipe(v.array(player), v.minLength(minPlayers), v.maxLength(maxPlayers)),
     vehicles: v.array(vehicle),
-    pads: v.array(pad),
+    pads: v.array(number),
     orbs: v.array(orb),
     winner: integer(-2, maxPlayers - 1),
     owner: integer(-2, maxPlayers - 1),
@@ -241,7 +218,7 @@ export const snapshot = v.pipe(
     ctf: v.exactOptional(capture),
     valley: v.exactOptional(valley),
     chomp: v.exactOptional(chomp),
-    systems: v.exactOptional(v.strictTuple([system, system])),
+    systems: v.exactOptional(v.array(number)),
   }),
   v.check((state) => {
     const count = state.players.length

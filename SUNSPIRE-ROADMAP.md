@@ -69,7 +69,7 @@ I ranked gameplay and scenery separately. A short visual task can score highly w
 
 ## Verification so far
 
-- The simulation tests cover shared events, personal collection counts, the lift and sky ports in rooms of two, four and eight, late obstructions at the UFO landing point, and the six-saucer win condition. The Dust Run campaign has its own check for invisible arena obstacles.
+- The simulation tests cover shared events, personal collection counts, the lift and sky ports in rooms of two, four and eight, late obstructions at the UFO landing point, and the six-saucer win condition.
 - In the desktop GPU test on an Apple M4 Pro, the 99th percentile frame times were 6.5 ms in Sunspire and 7.9 ms in the 4v4 driving run. Both passed the 8.33 ms target. The test samples six seconds per route. It does not cover every weather event, physical phones or a full room of human players.
 - In one four-player Invasion simulation with the human slot idle, a bot won in 25 seconds. Check whether a new player has enough time to learn the objective before changing the score limit.
 

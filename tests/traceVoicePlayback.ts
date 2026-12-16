@@ -10,12 +10,8 @@ export async function traceVoicePlayback(page: Page) {
     const read = Response.prototype.arrayBuffer
     Response.prototype.arrayBuffer = async function () {
       const data = await read.call(this)
-      if (
-        this.url.includes('/announcer/') ||
-        this.url.includes('/aliens/') ||
-        this.url.includes('/score/')
-      )
-        files.set(data, this.url.split('/').pop()!)
+      if (this.url.includes('/announcer/')) files.set(data, this.url.split('/').pop()!)
+      files.set(data, this.url.split('/').pop()!)
       return data
     }
     const decode = BaseAudioContext.prototype.decodeAudioData
@@ -28,12 +24,7 @@ export async function traceVoicePlayback(page: Page) {
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...args) {
       const file = this.buffer && voices.get(this.buffer)
-      if (file && this.loop)
-        document.body.dataset['music'] = (document.body.dataset['music'] || '') + file
-      else if (file) {
-        document.body.dataset['speech'] = (document.body.dataset['speech'] || '') + file
-        document.body.dataset['voiceOffset'] = String(args[1] ?? 0)
-      }
+      if (file) document.body.dataset['speech'] = (document.body.dataset['speech'] || '') + file
       start.apply(this, args)
     }
     /* oxlint-enable typescript/unbound-method */

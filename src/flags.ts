@@ -1,3 +1,4 @@
+import { around } from './spatial.ts'
 import { pt, type Block, type Pilot, type Point, type State } from './arena.ts'
 import { floorHeight } from './basinLayout.ts'
 
@@ -10,9 +11,9 @@ export const teamRosterSize = (players: number) => Math.max(4, Math.ceil(players
 export const allied = (a: Pilot, b: Pilot) => a.team >= 0 && a.team === b.team
 export const won = (s: State, id: number) => s.winner === (s.ctf ? side(id) : id)
 
-export function createFlags(depth: number, valley: boolean) {
+export function createFlags(depth: number, inset: number) {
   const flags = [1, -1].map((sign) => {
-    const home = pt(0, 0, (depth - (valley ? 18 : 5)) * sign)
+    const home = pt(0, 0, (depth - inset) * sign)
     return { home, p: { ...home }, carrier: -1, dropped: 0 }
   })
   return { flags, scores: [0, 0], message: '', notice: 0, overtime: false, event: 0 }
@@ -23,9 +24,8 @@ export function teamSpawn(depth: number, id: number) {
   const sign = side(id) ? -1 : 1
   return pt([0, -3.3, 3.3, 6.1][Math.floor(id / 2)] * sign, 0, (depth - 2.8) * sign)
 }
-export function placeTeammate(p: Pilot, depth: number) {
+export function placeTeammate(p: Pilot) {
   p.team = side(p.id)
-  p.p = teamSpawn(depth, p.id)
   p.yaw = p.team ? Math.PI : 0
 }
 function notice(c: FlagMatch, message: string) {
@@ -45,7 +45,7 @@ export function dropFlag(s: State, p: Pilot, blocks: Block[]) {
   if (flag.carrier !== p.id) return
   const { x, y, z } = p.p
   let ground = floorHeight(blocks, x, z)
-  for (const b of blocks) {
+  for (const b of around(blocks, p.p, 0)) {
     if (b.h <= y + 0.3 && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2)
       ground = Math.max(ground, b.h)
   }

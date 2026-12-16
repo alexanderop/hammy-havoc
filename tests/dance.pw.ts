@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { roomVersion } from '../src/roomProtocol'
 import { roomCode } from './roomCode'
 
 test('B toggles the dance and restores the selected camera, even after moving', async ({
@@ -11,16 +12,16 @@ test('B toggles the dance and restores the selected camera, even after moving', 
   await page.getByRole('button', { name: 'Create room' }).click()
   // Fill the second slot so a bot can't interrupt the dance with a hit.
   await page.evaluate(
-    (room) =>
+    ({ room, protocol }) =>
       new Promise<void>((resolve, reject) => {
         const guest = new WebSocket('/arena')
         guest.addEventListener('open', () =>
-          guest.send(JSON.stringify({ room, name: 'Spectator' })),
+          guest.send(JSON.stringify({ room, protocol, map: 'tidebreak-cove', name: 'Spectator' })),
         )
         guest.addEventListener('message', () => resolve(), { once: true })
         guest.addEventListener('close', () => reject(new Error('Spectator disconnected')))
       }),
-    await roomCode(page),
+    { room: await roomCode(page), protocol: roomVersion },
   )
   const arena = page.getByRole('main').filter({ has: page.getByLabel('Arena', { exact: true }) })
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 15_000 })
@@ -40,7 +41,7 @@ test('B toggles the dance and restores the selected camera, even after moving', 
   await page.keyboard.up('w')
 })
 
-test('the touch dance button works in a solo match', async ({ browser }) => {
+test('the touch dance button works in a bot match', async ({ browser }) => {
   const page = await browser.newPage({
     isMobile: true,
     hasTouch: true,
@@ -48,6 +49,7 @@ test('the touch dance button works in a solo match', async ({ browser }) => {
   })
   try {
     await page.goto('/')
+    await page.getByRole('button', { name: 'Bots' }).tap()
     await page.getByRole('button', { name: 'Start Match' }).tap()
     const dance = page.getByRole('button', { name: 'Dance', exact: true })
     await dance.tap()

@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { frameBudget, minimumFps, targetFps } from '../src/performance'
-import { course, sectorLength } from '../src/escape'
 import { maps } from '../src/catalog'
 import { frameReport } from './frameReport'
 
@@ -19,12 +18,11 @@ test.use({
   },
 })
 
-for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
+for (const scene of [...maps, 'Sunspire 4v4 CTF']) {
   test(`${targetFps} FPS during combat in ${scene}`, async ({ page, browser }) => {
     const ctf = scene === 'Sunspire 4v4 CTF'
-    const flight = scene === 'Shuttle'
-    const canvas = page.getByLabel(flight ? 'Shuttle flight' : 'Arena', { exact: true })
-    await page.goto(flight ? '/?escape&fps' : ctf ? '/?mode=ctf&fps' : '/?fps')
+    const canvas = page.getByLabel('Arena', { exact: true })
+    await page.goto(ctf ? '/?mode=ctf&fps' : '/?fps')
     if (ctf) {
       await page.getByRole('button', { name: 'More players' }).click()
       await page.getByRole('button', { name: 'More players' }).click()
@@ -33,9 +31,8 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
       await page.getByRole('button', { name: 'Tidebreak Cove', exact: true }).click()
       await page.getByRole('button', { name: scene, exact: true }).click()
     }
-    const start = flight ? 'Launch shuttle' : scene === 'Starfall' ? 'Campaign' : 'Start Match'
-    await page.getByRole('button', { name: start, exact: true }).click()
-    if (scene === 'Starfall') await page.getByRole('button', { name: 'Skip intro' }).click()
+    await page.getByRole('button', { name: 'Bots', exact: true }).click()
+    await page.getByRole('button', { name: 'Start Match', exact: true }).click()
     await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15_000 })
     if (ctf) {
       await expect(page.getByLabel('Capture the Flag')).toBeVisible()
@@ -58,10 +55,10 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
     expect(info, 'Software rendering is not a GPU benchmark').not.toMatch(
       /swiftshader|llvmpipe|softpipe|software|basic render/i,
     )
-    // Let textures, the initial transmission and shader compilation settle.
+    // Let textures and shader compilation settle.
     await page.waitForTimeout(2500)
     const result = await canvas.evaluate(
-      async (node, { display, flight, course, sectorLength, frameBudget }) => {
+      async (node, { display, frameBudget }) => {
         if (!(node instanceof HTMLCanvasElement)) throw new TypeError('Expected a canvas')
         const gl = node.getContext('webgl2')
         if (!gl) throw new Error('WebGL 2 is unavailable')
@@ -77,25 +74,21 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
           clear(mask)
           rendered = true
         }
-        const progress = document.querySelector<HTMLElement>('.flight .progress i')
-        let previousGate = -1
-        const actions: [number, string, boolean][] = flight
-          ? [[0, 'KeyF', true]]
-          : [
-              [0, 'KeyW', true],
-              [0, 'KeyF', true],
-              [1400, 'KeyZ', true],
-              [1500, 'KeyZ', false],
-              [2400, 'KeyW', false],
-              [2500, 'KeyQ', true],
-              [2600, 'KeyQ', false],
-              [3000, 'KeyD', true],
-              [3600, 'KeyZ', true],
-              [3700, 'KeyZ', false],
-              [4500, 'KeyD', false],
-              [4600, 'ArrowLeft', true],
-              [5000, 'ArrowLeft', false],
-            ]
+        const actions: [number, string, boolean][] = [
+          [0, 'KeyW', true],
+          [0, 'KeyF', true],
+          [1400, 'KeyZ', true],
+          [1500, 'KeyZ', false],
+          [2400, 'KeyW', false],
+          [2500, 'KeyQ', true],
+          [2600, 'KeyQ', false],
+          [3000, 'KeyD', true],
+          [3600, 'KeyZ', true],
+          [3700, 'KeyZ', false],
+          [4500, 'KeyD', false],
+          [4600, 'ArrowLeft', true],
+          [5000, 'ArrowLeft', false],
+        ]
         try {
           while ((times.at(-1) ?? start) - start < 6000) {
             const stamp = await new Promise<number>((resolve) => requestAnimationFrame(resolve))
@@ -118,21 +111,6 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
                 )
               rendered = false
             }
-            // Steer the shuttle through the rings using the visible progress bar.
-            if (progress) {
-              const distance = (Number.parseFloat(progress.style.width) * 3 * sectorLength) / 100
-              const gate = course.find((g) => g.at > distance)
-              if (gate && previousGate !== gate.at) {
-                previousGate = gate.at
-                node.dispatchEvent(
-                  new PointerEvent('pointermove', {
-                    pointerType: 'mouse',
-                    clientX: innerWidth * (0.5 + gate.x / 22),
-                    clientY: innerHeight * (0.5 - gate.y / 12),
-                  }),
-                )
-              }
-            }
             while (start && actions.length > 0 && actions[0][0] <= performance.now() - start) {
               const [, code, down] = actions.shift()!
               window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }))
@@ -144,7 +122,7 @@ for (const scene of [...maps, 'Starfall', 'Shuttle', 'Sunspire 4v4 CTF']) {
           window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
         }
       },
-      { display, flight, course, sectorLength, frameBudget },
+      { display, frameBudget },
     )
     const report = frameReport(result.times)
     console.log(scene, browser.version(), info, result.pixels, report, result.slow.slice(0, 5))

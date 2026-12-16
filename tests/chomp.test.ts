@@ -42,7 +42,6 @@ describe('Major Chomp', () => {
     expect(c.flight).toBe(0)
     expect(new Game({ ...options, mode: ctfMode }).state.chomp).toBeDefined()
     expect(new Game({ ...options, map: coast }).state.chomp).toBeUndefined()
-    expect(new Game({ ...options, campaign: { mission: 1, stage: 0 } }).state.chomp).toBeUndefined()
   })
   it('ignores immune, hidden, distant and high-flying pilots, then locks on to a bot', () => {
     const { a, b, c, d, e, run } = arena()

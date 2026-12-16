@@ -16,9 +16,12 @@ import {
 import { boarding, crew, openSeat, rides, canShoot } from './vehicles.ts'
 import { sandBlocks } from './valley.ts'
 import { allied } from './flags.ts'
+import { GroundNavigation } from './navigation.ts'
+import { nearby, terrainRevision } from './spatial.ts'
 
-const gap = (p: Point, q: Point) => Math.hypot(q.x - p.x, q.z - p.z)
-const toward = (p: Point, q: Point) => Math.atan2(q.x - p.x, p.z - q.z)
+type Position = Pick<Point, 'x' | 'z'>
+const gap = (p: Position, q: Position) => Math.hypot(q.x - p.x, q.z - p.z)
+const toward = (p: Position, q: Position) => Math.atan2(q.x - p.x, p.z - q.z)
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 type DriveMemory = {
@@ -28,17 +31,36 @@ type DriveMemory = {
   onFoot: number
   steer: number
   nextTurn: number
+  nextPlan: number
+  revision: number
+  detour: Position | undefined
 }
 
 // Keep vehicle controls on the same input path as a human. Runners attack,
 // wingmates escort or recover, and the rear pair respond to a stolen flag.
 export class ArenaBots {
+  private navigation: GroundNavigation
   private memory = new WeakMap<Pilot, DriveMemory>()
   constructor(
     private state: State,
     private blocks: Block[],
     private zone: boolean,
-  ) {}
+  ) {
+    this.navigation = new GroundNavigation(state, blocks)
+  }
+
+  // Follow the ground route between decisions. Local steering, flight and
+  // dismount logic can still respond to nearby moving obstacles each tick.
+  private detour(p: Pilot, goal: Point, m: DriveMemory) {
+    const revision = terrainRevision(this.blocks)
+    if (m.nextPlan <= 0 || m.revision !== revision || (m.detour && gap(p.p, m.detour) < 0.75)) {
+      const plan = this.navigation.route(p.p, goal)
+      m.detour = plan && plan.length > 1 ? plan[0] : undefined
+      m.nextPlan = 0.25
+      m.revision = revision
+    }
+    return m.detour
+  }
 
   private destination(p: Pilot) {
     const s = this.state,
@@ -71,10 +93,17 @@ export class ArenaBots {
   private route(p: Pilot, goal: Point, radius: number) {
     const s = this.state
     const origin = pt(p.p.x, 1, p.p.z)
-    const course = toward(p.p, goal),
-      reach = Math.min(19, gap(p.p, goal))
+    const waypoint = this.navigation.route(p.p, goal, radius)?.[0] ?? goal
+    const course = toward(p.p, waypoint),
+      reach = Math.min(19, gap(p.p, waypoint))
     const range = reach + radius
-    const obstacles = this.blocks.filter(
+    const obstacles = nearby(
+      this.blocks,
+      origin.x - range,
+      origin.z - range,
+      origin.x + range,
+      origin.z + range,
+    ).filter(
       (b) =>
         !b.bottom &&
         Math.abs(origin.x - b.x) <= b.w / 2 + range &&
@@ -122,10 +151,14 @@ export class ArenaBots {
       onFoot: 0,
       steer: p.yaw,
       nextTurn: 0,
+      nextPlan: 0,
+      revision: -1,
+      detour: undefined,
     }
     this.memory.set(p, m)
     m.onFoot = Math.max(0, m.onFoot - dt)
     m.nextTurn -= dt
+    m.nextPlan -= dt
     const ride = s.vehicles[p.ride]
     // Give the smaller arenas an opening on foot before bots compete for rides.
     if (!flags && !ride && !s.systems && s.time > 172) return i
@@ -145,6 +178,15 @@ export class ArenaBots {
       .find((q) => !ride || this.clearView(p, q))
     const carrier = flags?.[1 - p.team].carrier === p.id
     if (!flags && !ride) {
+      if (this.zone && distance > 7 && !i.fire) {
+        const waypoint = this.detour(p, goal, m)
+        if (waypoint) {
+          const heading = toward(p.p, waypoint) - i.yaw
+          i.forward = Math.cos(heading)
+          i.right = Math.sin(heading)
+          i.fly = false
+        }
+      }
       if (m.onFoot || (enemy && gap(p.p, enemy.p) < 10)) return i
       // In individual modes leave buggies for friends. Pick up
       // a nearby vacant Manta when travelling to a distant fight.
@@ -163,6 +205,18 @@ export class ArenaBots {
     i.take = i.swap = i.fire = i.fly = i.dash = false
     i.forward = i.right = 0
     const plane = ride.kind === 'plane'
+    // If both flags are stolen, a crew cannot score by parking on the stand.
+    // Leave the carrier at home and release the vehicle to chase the other flag.
+    if (
+      carrier &&
+      flags[p.team].carrier >= 0 &&
+      distance < 5 &&
+      s.players.some((q) => q !== p && q.ride === p.ride)
+    ) {
+      i.take = true
+      m.onFoot = 8
+      return i
+    }
     if (p.seat !== 'driver' && !crew(s, p.ride, 'driver')) i.swap = true
     if (p.seat !== 'driver' && !s.systems && distance < 14) {
       i.take = true
@@ -313,9 +367,10 @@ export class ArenaBots {
         p.p,
         pt(Math.sign(vehicle.p.x) * 17, 0, Math.sign(vehicle.p.z) * (s.depth - 2.3)),
       )
-    // Split the short maps across the outer lanes rather than repeatedly
-    // running through the central choke point or the same parked vehicle.
-    if (!board && !s.systems && Math.abs(p.p.z - dest.z) > 12 && distance > 14) {
+    const waypoint = !board && this.detour(p, goal, m)
+    if (waypoint) course = toward(p.p, waypoint)
+    // Keep flanking when there's a direct route to the objective.
+    else if (!board && !s.systems && Math.abs(p.p.z - dest.z) > 12 && distance > 14) {
       const flank = (p.id % 4 < 2 ? 1 : -1) * (p.team ? 1 : -1)
       const x = flank * (s.radius * 0.48 + (p.id >= 4 ? 6 : 0))
       course = toward(p.p, pt(x, 0, p.p.z + Math.sign(dest.z - p.p.z) * 15))

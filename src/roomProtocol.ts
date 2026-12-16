@@ -1,11 +1,22 @@
 import * as v from 'valibot'
 import { clamp, type Input, type Shot, type State } from './arena.ts'
-import { basin, ctfMode, invasionMode, type Options } from './catalog.ts'
+import { rostersFor } from './matchRules.ts'
+import type { Options } from './catalog.ts'
 import { actions } from './equipment.ts'
 import { defaultPlayers, maxPlayers } from './roster.ts'
-import { integer, mapIndex, modeIndex, playerName, rosterSize, skinIndex } from './validation.ts'
+import { integer, modeIndex, playerName, rosterSize, skinIndex } from './validation.ts'
 import { snapshot, shot } from './roomSnapshot.ts'
 
+import { arenaDefinition, arenaSlot } from './maps/registry.ts'
+import { compileArena, type Layout } from './maps/compiler.ts'
+import type { Game } from './game.ts'
+
+export const roomVersion = 2
+const mapSlot = v.pipe(
+  v.string(),
+  v.transform((id) => arenaSlot(id)),
+  v.number(),
+)
 const json = v.pipe(
   v.string(),
   v.parseJson(),
@@ -36,7 +47,8 @@ const join = v.pipe(
   v.object({
     name: playerName,
     players: v.fallback(rosterSize, defaultPlayers),
-    map: v.fallback(mapIndex, 0),
+    map: mapSlot,
+    protocol: v.literal(roomVersion),
     skin: v.fallback(skinIndex, 0),
     mode: v.fallback(modeIndex, 0),
     room: roomCode,
@@ -56,7 +68,9 @@ const controls = v.pipe(
 )
 
 export function parseClientMessage(text: string) {
-  const { gunner, ...settings } = v.parse(join, text)
+  const { gunner, map, name, players, mode, room, skin } = v.parse(join, text)
+  const settings = { map, name, players, mode, room, skin }
+  if (!room && !arenaDefinition(map).modes.includes(mode)) throw new Error('Unsupported map mode')
   const options: Options = { ...settings, online: true, level: 1 }
   return { options, gunner }
 }
@@ -71,7 +85,7 @@ export function parseInput(text: string, previous: Input): Input {
 const options = v.object({
   name: v.pipe(v.string(), v.nonEmpty(), v.maxLength(14)),
   players: rosterSize,
-  map: mapIndex,
+  map: mapSlot,
   skin: skinIndex,
   mode: modeIndex,
   room: v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/)),
@@ -81,31 +95,97 @@ const options = v.object({
 
 const welcome = v.pipe(
   json,
-  v.strictObject({ options, id: integer(0, maxPlayers - 1), state: snapshot }),
+  v.strictObject({
+    protocol: v.literal(roomVersion),
+    version: v.number(),
+    hash: v.string(),
+    options,
+    id: integer(0, maxPlayers - 1),
+    state: snapshot,
+  }),
 )
 const update = v.pipe(json, v.strictObject({ state: snapshot, shots: v.array(shot) }))
 
-type Session = { options: Options; id: number }
-export type RoomMessage = (Session & { state: State }) | { state: State; shots: Shot[] }
+export function joinRequest(config: Options) {
+  return JSON.stringify({ ...config, protocol: roomVersion, map: arenaDefinition(config.map).id })
+}
+
+// Each frame stands alone, even when backpressure drops an earlier one.
+// Slot order is part of the compatibility fingerprint agreed on at join.
+export function dynamicState(state: State) {
+  const { systems, vehicles, pads, ...rest } = state
+  return {
+    ...rest,
+    pads: pads.map((pad) => pad.wait),
+    vehicles: vehicles.map(({ home: _home, face: _face, ...v }) => v),
+    ...(systems && { systems: systems.map((system) => system.timer) }),
+  }
+}
+export function welcomeFrame(game: Game, id: number) {
+  const { hash, version, id: map } = game.layout.identity
+  return JSON.stringify({
+    protocol: roomVersion,
+    version,
+    hash,
+    options: { ...game.options, map },
+    id,
+    state: dynamicState(game.state),
+  })
+}
+export function updateFrame(state: State, shots: Shot[]) {
+  return JSON.stringify({ state: dynamicState(state), shots })
+}
+export type Session = { options: Options; id: number; layout: Layout }
+type RoomMessage = (Session & { state: State }) | { state: State; shots: Shot[] }
+function restore(frame: v.InferOutput<typeof snapshot>, session: Session): State | undefined {
+  const { layout, id } = session
+  const { vehicles, pads, systems, ...rest } = frame
+  if (
+    !frame.players[id] ||
+    frame.players.length !== layout.identity.players ||
+    frame.radius !== layout.radius ||
+    frame.depth !== layout.depth ||
+    !!frame.ctf !== !!layout.flags ||
+    !!frame.valley !== !!layout.features.valley ||
+    !!frame.chomp !== !!layout.features.chomp ||
+    systems?.length !== layout.systems?.length ||
+    pads.length !== layout.pads.length ||
+    vehicles.length !== layout.vehicles.length ||
+    vehicles.some((item, i) => item.kind !== layout.vehicles[i].kind) ||
+    frame.ctf?.flags.some(({ home }, i) => {
+      const expected = layout.flags!.flags[i].home
+      return home.x !== expected.x || home.y !== expected.y || home.z !== expected.z
+    })
+  )
+    return
+  return {
+    ...rest,
+    pads: pads.map((wait, i) => ({ ...layout.pads[i], wait })),
+    vehicles: vehicles.map((vehicle, i) => ({
+      ...vehicle,
+      home: layout.vehicles[i].home,
+      face: layout.vehicles[i].face,
+    })),
+    ...(systems && { systems: systems.map((timer, i) => ({ ...layout.systems![i], timer })) }),
+  }
+}
 
 export function parseRoomMessage(data: unknown, session?: Session): RoomMessage | undefined {
-  const result = v.safeParse(session ? update : welcome, data, { abortEarly: true })
-  if (!result.success) return undefined
-
-  // The host chooses the map and roster on join. Updates must keep them.
-  const message = result.output
-  const room = 'options' in message ? message : session
-  if (!room || !message.state.players[room.id]) return undefined
-  const { players, map, mode } = room.options
-  const { state } = message
-  if (
-    players !== state.players.length ||
-    (mode === ctfMode) !== !!state.ctf ||
-    (mode === invasionMode && map !== basin) ||
-    (map === basin) !== !!state.valley ||
-    (map === basin) !== !!state.chomp ||
-    (map === basin) !== !!state.systems
-  )
-    return undefined
-  return message
+  if (session) {
+    const result = v.safeParse(update, data, { abortEarly: true })
+    if (!result.success) return
+    const state = restore(result.output.state, session)
+    return state && { state, shots: result.output.shots }
+  }
+  const result = v.safeParse(welcome, data, { abortEarly: true })
+  if (!result.success) return
+  const { options, id, version, hash } = result.output
+  const definition = arenaDefinition(options.map)
+  if (definition.version !== version || !definition.modes.includes(options.mode)) return
+  if (!rostersFor(options.mode).includes(options.players)) return
+  const layout = compileArena(options)
+  if (layout.identity.hash !== hash) return
+  const room = { options, id, layout }
+  const state = restore(result.output.state, room)
+  return state && { ...room, state }
 }

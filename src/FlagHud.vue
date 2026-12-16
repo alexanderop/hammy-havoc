@@ -42,7 +42,7 @@ const objective = computed(() => {
 <style scoped>
 .flag-hud {
   position: absolute;
-  top: calc(3.8% + 28px);
+  bottom: 4%;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
@@ -98,9 +98,10 @@ const objective = computed(() => {
 .alert {
   color: #ffdc87;
 }
-@media (max-width: 640px), (max-height: 520px) {
+@media (max-width: 740px), (pointer: coarse) {
   .flag-hud {
-    top: calc(3% + 20px);
+    top: calc(3% + 24px);
+    bottom: auto;
     font-size: 11px;
   }
   .scoreline div {

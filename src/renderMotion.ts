@@ -82,7 +82,6 @@ export class RenderMotion {
     for (const player of state.players) this.remember(player)
     for (const vehicle of state.vehicles) this.remember(vehicle)
     for (const orb of state.orbs) this.remember(orb)
-    if (state.campaign) for (const bolt of state.campaign.bolts) this.remember(bolt)
   }
 
   private blend<T extends Moving>(item: T, alpha: number): T {
@@ -91,7 +90,7 @@ export class RenderMotion {
     const dx = item.p.x - from.x,
       dy = item.p.y - from.y,
       dz = item.p.z - from.z
-    // Teleports and checkpoint resets should appear immediately.
+    // Teleports and respawns should appear immediately.
     const distance = dx * dx + dy * dy + dz * dz
     if (
       distance > 4 ||
@@ -124,7 +123,6 @@ export class RenderMotion {
   }
 
   sample(state: State, alpha: number, roomTime?: number): State {
-    const campaign = state.campaign
     return {
       ...state,
       ...(state.chomp && { chomp: this.blend(state.chomp, alpha) }),
@@ -134,12 +132,6 @@ export class RenderMotion {
       }),
       vehicles: state.vehicles.map((v) => this.blend(v, alpha)),
       orbs: state.orbs.map((o) => this.blend(o, alpha)),
-      ...(campaign && {
-        campaign: {
-          ...campaign,
-          bolts: campaign.bolts.map((b) => this.blend(b, alpha)),
-        },
-      }),
     }
   }
 }

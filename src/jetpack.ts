@@ -33,11 +33,6 @@ export function jump(p: Pilot, input: Input, dt: number, floor: number) {
 }
 
 export function jetThrust(p: Pilot, held: boolean, dt: number, lowGravity = false) {
-  // Wraiths have their own vertical movement in the squad simulation.
-  if (p.species === 'wraith') {
-    p.jet = true
-    return
-  }
   if (p.jetLocked && p.fuel === 100 && !held) p.jetLocked = false
   p.jet = held && !p.jetLocked && p.fuel > 0 && p.p.y <= jetCeiling
   if (!p.jet) {

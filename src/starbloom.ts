@@ -6,7 +6,7 @@ import type { Orb } from './arena'
 const edge = (i: number) => [Math.cos((i * Math.PI) / 3), 0.29, Math.sin((i * Math.PI) / 3)]
 
 // Six faces meet at an off-centre tip. Paint the facets from within so they
-// keep their colour even in the dark sections of the ship.
+// keep their colour even in shadow.
 function petal() {
   const vertices: number[] = [],
     colors: number[] = []
@@ -103,7 +103,9 @@ export function starbloom(s: Prop) {
   s.meter(0, 0.035, 0.469, 0.164, 0.147)
   const geometry = petal(),
     material = new T.MeshBasicMaterial({ vertexColors: true })
-  const petals = Array.from({ length: bloom.threshold }, (_, i) => {
+  // The petals show magazine charge, independent of the detonation threshold.
+  const perPetal = 3
+  const petals = Array.from({ length: gear.bloom.size / perPetal }, (_, i) => {
     const x = (i % 2 ? 1 : -1) * 0.073
     const z = -0.812 + i * 0.174
     const y = 0.192 - 0.076 * (i / 6) ** 2
@@ -117,7 +119,6 @@ export function starbloom(s: Prop) {
     return gem
   })
   const animate = (time: number, ammo: number, reload: number, age: number) => {
-    const perPetal = gear.bloom.size / petals.length
     const kick = Math.max(0, 1 - age / 0.115)
     petals.forEach((gem, i) => {
       const lift = Math.min(1, Math.max(0, (reload - 0.34 - i * 0.054) * 6))

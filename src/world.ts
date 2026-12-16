@@ -1,13 +1,16 @@
+import { splashClub } from './maps/splash/scenery'
+import { switchyardScenery } from './maps/switchyard/scenery'
 import { roomLight, skyLight, supportsHDR } from './lighting'
-import { ship } from './shipLayout'
-import { sunspire } from './basin'
+import type { Layout } from './maps/compiler'
+import { gateScenery, landingPads, sunspire } from './basin'
 import * as T from 'three'
 import { Shapes, ring } from './shapes'
 import { coreRadius, zone, type Block } from './arena'
 import { surface, paint, texture as canvasTexture } from './surface'
 import { buildings } from './buildings'
 import { cove } from './cove'
-import { coast, basin, ctfMode, invasionMode } from './catalog'
+import type { ArenaDefinition } from './maps/definition'
+import { ctfMode, invasionMode } from './catalog'
 import { landscape } from './landscape'
 
 function sky(scene: T.Scene, map: number, scale: number) {
@@ -120,23 +123,27 @@ function sky(scene: T.Scene, map: number, scale: number) {
   return { dome: sky, texture, ground: ['#648354', '#955437', '#373061'][map] }
 }
 
-export function world(scene: T.Scene, map: number, blocks: Block[], mode: number, radius: number) {
-  const inlet = map === coast ? cove(scene, blocks, radius) : undefined
+export function world(scene: T.Scene, layout: Layout) {
+  const {
+    definition,
+    blocks,
+    radius,
+    depth,
+    identity: { mode },
+  } = layout
+  const { theme } = definition
   const environment =
-    inlet ??
-    (map === ship
-      ? { sky: undefined, update: () => {} }
-      : map === basin
-        ? sunspire(scene, blocks, radius)
-        : classic(scene, map, blocks, radius))
-  const boundary = ring(
-    scene,
-    zone,
-    0.19,
-    0.075,
-    mode || map === ship ? '#ffcb13' : ['#ffa331', '#ff8e31', '#38faff', '#80eeff', '#ffdb77'][map],
-  )
-  if ((inlet || map === basin || map === ship) && !mode) boundary.visible = false
+    theme === 'cove'
+      ? cove(scene, blocks, radius)
+      : theme === 'basin'
+        ? sunspire(scene, blocks, radius, depth)
+        : theme === 'pool'
+          ? poolCourt(scene, blocks, radius, depth)
+          : classic(scene, theme, blocks, radius, definition.architecture)
+  if (layout.features.aircraft) landingPads(scene, depth)
+  const rotors = gateScenery(scene, layout.gates)
+  const boundary = ring(scene, zone, 0.19, 0.075, mode ? '#ffcb13' : definition.accent)
+  if ((theme === 'cove' || theme === 'basin' || theme === 'pool') && !mode) boundary.visible = false
   const field = new T.Mesh(
     new T.CylinderGeometry(zone, zone, 2.4, 64, 1, true),
     new T.MeshBasicMaterial({
@@ -150,7 +157,7 @@ export function world(scene: T.Scene, map: number, blocks: Block[], mode: number
   field.visible = mode === 1
   if (mode === ctfMode || mode === invasionMode) boundary.visible = false
   scene.add(field)
-  scene.environmentIntensity = map === 2 ? 1.1 : 0.8
+  scene.environmentIntensity = theme === 2 ? 1.1 : 0.8
   let probe: T.WebGLCubeRenderTarget | undefined
   return {
     field,
@@ -163,19 +170,27 @@ export function world(scene: T.Scene, map: number, blocks: Block[], mode: number
         else if (sky.texture.image) probe = skyLight(renderer, scene, sky.dome, sky.ground)
       }
       environment.update(time, camera, renderer, reflect)
+      for (const rotor of rotors) rotor.rotation.y = time * 1.35
     },
     dispose() {
-      inlet?.dispose()
+      if ('dispose' in environment) environment.dispose()
       scene.environment = null
       probe?.dispose()
     },
   }
 }
-function classic(scene: T.Scene, map: number, blocks: Block[], radius: number) {
+function classic(
+  scene: T.Scene,
+  map: number,
+  blocks: Block[],
+  radius: number,
+  architecture: ArenaDefinition['architecture'],
+) {
   const backdrop = sky(scene, map, radius / coreRadius)
   const s = new Shapes()
   surface(scene, map, blocks, radius)
-  buildings(scene, s, map, blocks)
+  if (architecture === 'freight') switchyardScenery(scene, s, blocks, radius)
+  else buildings(scene, s, map, blocks)
   const updateScenery = landscape(scene, s, map, blocks, radius)
   s.finish(scene)
   function update(time: number, camera: T.Camera) {
@@ -183,4 +198,16 @@ function classic(scene: T.Scene, map: number, blocks: Block[], radius: number) {
     updateScenery(time)
   }
   return { sky: backdrop, update }
+}
+
+function poolCourt(scene: T.Scene, blocks: Block[], radius: number, depth: number) {
+  const backdrop = sky(scene, 0, depth / coreRadius)
+  const animate = splashClub(scene, blocks, radius, depth)
+  return {
+    sky: backdrop,
+    update(time: number, camera: T.Camera) {
+      backdrop.dome.position.copy(camera.position)
+      animate(time)
+    },
+  }
 }

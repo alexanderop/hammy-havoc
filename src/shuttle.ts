@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { foil, plume } from './invasion'
+import { foil, plume } from './aircraft'
 import { Shapes } from './shapes'
 import { paint, texture } from './surface'
 
@@ -9,7 +9,7 @@ const ink = '#101b31',
   ceramic = '#dceaf8',
   orange = '#ff601d',
   ice = '#82ffff'
-export function glow(color: string) {
+function glow(color: string) {
   const c = paint(128)
   const gradient = c.createRadialGradient(64, 64, 0, 64, 64, 64)
   for (const [at, value] of [
@@ -33,7 +33,7 @@ export function glow(color: string) {
   )
 }
 export type Exhaust = { engine: T.Mesh; flame: T.Mesh; flare: T.Mesh }
-export function shuttle(wind: { value: number }, jets?: Exhaust[]) {
+export function shuttle(wind: { value: number }, jets: Exhaust[]) {
   const trim = '#a4b9ce'
   const g = new T.Group(),
     s = new Shapes(),
@@ -134,7 +134,7 @@ export function shuttle(wind: { value: number }, jets?: Exhaust[]) {
     flame.position.set(x, 0, 1.82)
     const flare = flame.clone()
     flare.scale.set(2.4, 0.12, 1)
-    jets?.push({ engine, flame, flare })
+    jets.push({ engine, flame, flare })
     g.add(engine, flame, flare)
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI) / 6

@@ -85,20 +85,20 @@ const source = computed(() =>
       >
         <span :style="{ width: healthPercent(pilot) + '%' }"></span>
       </div>
-    </div>
-    <div v-if="status" class="condition">
-      <HeartPulse v-if="danger || heal" /><Shield v-else-if="charge" /><ShieldAlert v-else />
-      <span role="status">{{ status }}</span>
-      <Shield v-if="danger && wait" aria-label="Shield recharge in" />
-      <b v-if="wait">{{ (Math.ceil(wait * 10) / 10).toFixed(1) }}s</b>
-      <b v-else-if="charge">{{ Math.floor(shieldPercent(pilot)) }}%</b>
+      <div v-if="status" class="condition">
+        <HeartPulse v-if="danger || heal" /><Shield v-else-if="charge" /><ShieldAlert v-else />
+        <span role="status">{{ status }}</span>
+        <Shield v-if="danger && wait" aria-label="Shield recharge in" />
+        <b v-if="wait">{{ (Math.ceil(wait * 10) / 10).toFixed(1) }}s</b>
+        <b v-else-if="charge">{{ Math.floor(shieldPercent(pilot)) }}%</b>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
 .suit {
-  --signal: #68edff;
+  --signal: #77dcff;
   --shine: #ddffff;
   --rim: #288fb8;
   position: absolute;
@@ -122,8 +122,9 @@ const source = computed(() =>
 }
 .vitals {
   position: absolute;
-  width: clamp(245px, 31vw, 490px);
-  top: 3.6%;
+  z-index: 1;
+  width: clamp(295px, 36vw, 540px);
+  top: max(4%, env(safe-area-inset-top));
   left: 50%;
   translate: -50% 0;
   filter: drop-shadow(0 2px 2px #001c37aa);
@@ -143,12 +144,12 @@ const source = computed(() =>
   transform: scaleX(-1);
 }
 .armor {
-  height: clamp(11px, 1.58vh, 18px);
+  height: clamp(14px, 1.8vh, 21px);
   width: 79%;
   margin: auto;
   position: relative;
   background: linear-gradient(#081d30e6, #142734ba);
-  clip-path: polygon(0 50%, 3% 0, 97% 0, 100% 50%, 97% 100%, 3% 100%);
+  clip-path: polygon(0 0, 100% 0, 97% 100%, 3% 100%);
   border-block: 1px solid var(--signal);
   box-shadow: inset 0 0 7px var(--rim);
 }
@@ -157,7 +158,8 @@ const source = computed(() =>
   inset: 0 auto 0 0;
 }
 .energy {
-  background: linear-gradient(var(--shine), var(--signal) 40%, var(--rim));
+  background: linear-gradient(var(--shine), var(--signal) 35%, var(--rim));
+  box-shadow: inset 0 0 0 2px #092b4d80;
   overflow: hidden;
 }
 .armor:after {
@@ -166,8 +168,8 @@ const source = computed(() =>
   inset: 0;
   background: repeating-linear-gradient(
     90deg,
-    transparent 0 calc(10% - 1px),
-    #08263866 calc(10% - 1px) 10%
+    transparent 0 calc(25% - 1px),
+    #08263866 calc(25% - 1px) 25%
   );
 }
 .reserve {
@@ -177,12 +179,15 @@ const source = computed(() =>
 .armor .delay {
   width: 100%;
   height: 2px;
+  transform-origin: left;
   top: auto;
   background: var(--shine);
   box-shadow: 0 -1px 5px var(--signal);
 }
 .health {
-  margin: 2px auto 0;
+  opacity: 0;
+  transition: opacity 0.2s;
+  margin: 3px auto 0;
   width: 48%;
   height: clamp(5px, 0.72vh, 9px);
   background: #081927ed;
@@ -198,6 +203,11 @@ const source = computed(() =>
   height: 100%;
   background: #c9f8ff;
 }
+.wounded .health,
+.low .health,
+.charge .health {
+  opacity: 1;
+}
 .wounded .health span {
   background: #ffc670;
 }
@@ -212,7 +222,7 @@ const source = computed(() =>
   align-items: center;
   gap: 7px;
   position: absolute;
-  top: max(14%, 78px);
+  top: calc(100% + 5px);
   left: 50%;
   translate: -50% 0;
   white-space: nowrap;
@@ -255,6 +265,7 @@ const source = computed(() =>
 }
 .empty .armor {
   background: repeating-linear-gradient(-55deg, #45171de6 0 6px, #74282ce6 6px 9px);
+  animation: warning 0.65s ease-in-out infinite alternate;
 }
 .empty .vitals {
   filter: drop-shadow(0 0 6px var(--rim));
@@ -286,6 +297,12 @@ const source = computed(() =>
   background: linear-gradient(105deg, transparent 30%, white 48%, transparent 62%);
   animation: scan 0.76s linear infinite;
 }
+@keyframes warning {
+  to {
+    box-shadow: inset 0 0 14px #ff4338;
+    border-color: #ffb598;
+  }
+}
 @keyframes pulse {
   from {
     opacity: 0.55;
@@ -312,11 +329,14 @@ const source = computed(() =>
 }
 @media (pointer: coarse), (max-width: 740px) {
   .vitals {
-    width: 47%;
+    width: 49%;
     top: 2.6%;
   }
+  .armor {
+    height: 12px;
+  }
   .condition {
-    top: max(14%, 70px);
+    top: calc(100% + 52px);
     font-size: 12px;
   }
 }

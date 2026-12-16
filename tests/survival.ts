@@ -6,7 +6,7 @@ function median(frames: number[]) {
   frames.sort((a, b) => a - b)
   const middle = Math.floor(frames.length / 2)
   const lower = Math.floor((frames.length - 1) / 2)
-  return frames.length ? ((frames[lower] + frames[middle]) / 120).toFixed(2) : '—'
+  return frames.length > 0 ? ((frames[lower] + frames[middle]) / 120).toFixed(2) : '—'
 }
 
 function sample(players: number) {
@@ -81,4 +81,4 @@ function sample(players: number) {
     multi,
   }
 }
-console.table([2, 4, 6, 8].map(sample))
+console.table([2, 4, 6, 8].map((players) => sample(players)))

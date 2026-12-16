@@ -1,14 +1,12 @@
+import { around } from './spatial.ts'
 import { novaContact, novaReach, novaRecovery } from './novaMotion.ts'
 import { rangerFit } from './rangerFit.ts'
 import { saucerRay, tagSaucer } from './saucers.ts'
 import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp.ts'
 import { allied } from './flags.ts'
-import { ship, relays } from './shipLayout.ts'
-import { basinDepth, type Terrain, floorHeight } from './basinLayout.ts'
+import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
 import { applyHit, maxHealth, zoomLock } from './vitals.ts'
-import { arenaRadius } from './roster.ts'
-import { coast, basin } from './catalog.ts'
 import { bash, bloom, coolFlux, directDamage, flux, gear, equip, type Slot } from './equipment.ts'
 import {
   aim,
@@ -34,6 +32,11 @@ import {
 const center = (p: Pilot) => add(p.p, pt(0, pilotCenterHeight(p)))
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z
 const unit = (v: Point) => add(pt(), v, 1 / (len(v) || 1))
+// Starter and mounted fire spend the entire hit on even a sliver of shield.
+function shieldedDamage(target: Pilot, shield: number, health: number) {
+  return target.shield > 0 ? Math.min(target.shield, shield) : health
+}
+
 function clear(from: Point, to: Point, blocks: Block[]) {
   const delta = sub(to, from)
   return trace(from, unit(delta), blocks, len(delta)) >= len(delta) - 0.03
@@ -72,23 +75,18 @@ function cast(
       d = dot(delta, v)
     if (d < 0 || d > distance + 0.05) continue
     const off = sub(add(source, v, d), center(q))
-    const width =
-      q.species === 'titan'
-        ? 1.43
-        : tracking
-          ? 0.85 + d * 0.033
-          : (p.ride >= 0 || kind === 'pulse') && !p.bot
-            ? 0.88 + d * 0.009
-            : 0.77
+    const width = tracking
+      ? 0.85 + d * 0.033
+      : (p.ride >= 0 || kind === 'pulse') && !p.bot
+        ? 0.88 + d * 0.009
+        : 0.77
     const ranger = standingRanger(q)
     // Horizontal aim assistance must not extend the hit volume above the helmet.
     const vertical = ranger ? (off.y * width) / (rangerFit.height / 2) : off.y * 0.77
     if (Math.hypot(off.x, vertical, off.z) > width || !clear(focus, center(q), blocks)) continue
     hit = q
     distance = d
-    critical =
-      off.y >
-      (ranger ? rangerFit.collar - rangerFit.height / 2 : q.species === 'titan' ? 0.65 : 0.32)
+    critical = off.y > (ranger ? rangerFit.collar - rangerFit.height / 2 : 0.32)
   }
   if (chomp && !chomp.wait) {
     const near = chompRay(chomp, source, v, distance)
@@ -140,65 +138,6 @@ export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: 
     return !!swingTarget(p, players, blocks, novaReach, chomp)
   }
   return sightTarget(p, players, blocks, chomp) !== undefined
-}
-export function makePads(blocks: Block[], map: number, radius: number) {
-  const pads: Pad[] = []
-  function pad(kind: Pad['kind'], x: number, z: number) {
-    const floor = blocks.find(
-      (b) => !b.bottom && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2,
-    )
-    pads.push({ kind, p: pt(x, floor?.h ?? floorHeight(blocks, x, z), z), wait: 0 })
-  }
-  if (map === ship) {
-    pad('shotgun', -2.95, 83)
-    pad('refill', -4.5, 56)
-    pad('flux', -5.7, 43)
-    pad('bloom', 5.6, 48)
-    pad('sword', 1.5, 35)
-    pad('rocket', 8, 24)
-    pad('sniper', -9, -3)
-    pad('refill', 2.4, -26)
-    pad('rocket', 0, -34)
-    pad('shotgun', 3, -55)
-    pad('rocket', -7.5, -64)
-    return pads
-  }
-  if (map === basin)
-    for (const b of blocks) {
-      if (b.kind === 'bridge') pads.push({ kind: 'refill', p: pt(b.x, b.h, b.z), wait: 0 })
-    }
-  pad('sword', 0, 0)
-  for (const sign of [-1, 1]) {
-    if (map === basin) {
-      pad('flux', -14 * sign, (basinDepth(radius) - 33) * sign)
-      pad('bloom', 18 * sign, (basinDepth(radius) - 21) * sign)
-      pad('sniper', -9 * sign, (basinDepth(radius) - 18) * sign)
-      pad('rocket', 3.1 * sign, (basinDepth(radius) - 26) * sign)
-      pad('shotgun', 19 * sign, 4 * sign)
-      pad('refill', radius * 0.53 * sign, (radius * 0.1 - 3) * sign)
-      pad('rocket', radius * 0.78 * sign, -radius * 0.35 * sign)
-      continue
-    }
-    pad('shotgun', (map === coast ? 10 : 2.4) * sign, (map === coast ? 19 : 17.8) * sign)
-    pad('flux', 2 * sign, 11 * sign)
-    pad('bloom', -12 * sign, 20 * sign)
-    pad('sniper', -10 * sign, 13 * sign)
-    pad('rocket', 0, (radius === 36 ? 19 : radius - 13) * sign)
-    pad('refill', 20 * sign, 3 * sign)
-    if (radius >= arenaRadius(3)) pad('shotgun', -13 * sign, (radius - 5) * sign)
-    if (radius >= arenaRadius(4)) pad('sniper', (radius - 10) * sign, -5 * sign)
-    if (radius >= arenaRadius(7)) {
-      // Large arenas have enough space for pickups along the cross routes.
-      pad('shotgun', 16 * sign, (radius - 19) * sign)
-      pad('sniper', (radius - 19) * sign, -16 * sign)
-    }
-    if (radius >= arenaRadius(5)) {
-      const offset = radius - 10
-      pad('refill', offset * sign, offset * sign)
-      pad('refill', offset * sign, -offset * sign)
-    }
-  }
-  return pads
 }
 export function nearestPad(p: Pilot, pads: Pad[]) {
   return pads.find((pad) => !pad.wait && len(sub(p.p, pad.p)) < 2.1)
@@ -351,19 +290,6 @@ export class Combat {
       }
     }
   }
-  // The orange pylons are solid blocks. Only impacts reaching the casing count.
-  private relayHit(point: Point, damage: number, radius = 0) {
-    const locks = this.state.campaign?.relays
-    if (!locks?.length) return
-    for (const [i, r] of relays.entries()) {
-      const distance = Math.hypot(
-        Math.max(0, Math.abs(point.x - r.x) - 1.21),
-        Math.max(0, Math.abs(point.z - r.z) - 1.21),
-        Math.max(0, Math.abs(point.y - 1.825) - 1.83),
-      )
-      if (distance <= radius) locks[i] = Math.max(0, locks[i] - damage)
-    }
-  }
   private slash(p: Pilot, kind: 'sword' | 'melee', blocks: Block[]) {
     const from = center(p),
       dir = aim(p.yaw, p.pitch),
@@ -380,10 +306,7 @@ export class Combat {
       ko: false,
     }
     this.shots.push(shot)
-    if (!contact) {
-      this.relayHit(add(from, dir, trace(from, dir, blocks, range)), 78)
-      return
-    }
+    if (!contact) return
     // Clashing Novas rebound once, regardless of which pilot ticks first.
     if (
       sword &&
@@ -466,7 +389,10 @@ export class Combat {
       if (alien) tagSaucer(this.state, p, alien.target, amount)
       else if (hull.target) hurtVehicle(this.state, blocks, hull.target, amount)
       else if (result.dinosaur) hurtChomp(this.state, p, amount, shot)
-      else if (result.hit) this.damage(p, result.hit, amount, shot)
+      else if (result.hit) {
+        const shieldDamage = hover ? 15 : 9
+        this.damage(p, result.hit, shieldedDamage(result.hit, shieldDamage, amount), shot)
+      }
     }
     p.cool = hover ? 0.17 : 0.095
     ride.heat = Math.min(1, ride.heat + (hover ? 0.11 : 0.066))
@@ -596,17 +522,13 @@ export class Combat {
         hurtVehicle(this.state, blocks, hull.target, profile.hull)
         continue
       }
-      if (!hit && !dinosaur) {
-        this.relayHit(shot.end, profile.relay)
-        continue
-      }
+      if (!hit && !dinosaur) continue
       shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit?.shield))
-      // Resolve once at contact. Only the excess of that hit spills into health.
-      let damage: number = profile.pilot
-      if (shot.critical) damage = kind === 'sniper' ? 160 : maxHealth
-      else if (hit?.shield && !hit.species && 'shield' in profile) damage = profile.shield
-      if (hit) this.damage(p, hit, damage, shot)
-      else hurtChomp(this.state, p, damage, shot)
+      const amount = shot.critical ? (kind === 'sniper' ? 160 : maxHealth) : profile.pilot
+      if (hit) {
+        const damage = 'shield' in profile ? shieldedDamage(hit, profile.shield, amount) : amount
+        this.damage(p, hit, damage, shot)
+      } else hurtChomp(this.state, p, amount, shot)
     }
   }
   private toss(p: Pilot) {
@@ -641,7 +563,7 @@ export class Combat {
         pos.y < floorHeight(blocks, pos.x, pos.z) + 0.18 ||
         Math.abs(pos.x) > this.state.radius ||
         Math.abs(pos.z) > this.state.depth ||
-        blocks.some(
+        around(blocks, pos, 0.16).some(
           (b) =>
             (!b.bottom || pos.y > b.bottom - 0.16) &&
             pos.y < b.h + 0.16 &&
@@ -717,8 +639,7 @@ export class Combat {
     // The dinosaur has no roster slot. -1 stays reserved for free flight.
     let target = -1
     if (reach < wall) target = -2
-    else if (wall < distance) this.relayHit(o.p, impact, 0.05)
-    else {
+    else if (wall >= distance) {
       const hull = vehicles.find(
         (v, i) =>
           !v.wait && !this.friendlyRide(owner, i) && len(sub(add(v.p, pt(0, 1)), o.p)) < 1.55,
@@ -730,10 +651,7 @@ export class Combat {
       } else if (craft) tagSaucer(this.state, owner, craft, impact)
       else {
         const q = players.find(
-          (q) =>
-            eligible(q) &&
-            len(sub(center(q), o.p)) < (q.species === 'titan' ? 1.43 : 0.78) &&
-            clear(o.p, center(q), blocks),
+          (q) => eligible(q) && len(sub(center(q), o.p)) < 0.78 && clear(o.p, center(q), blocks),
         )
         if (!q) return
         target = q.id
@@ -763,7 +681,7 @@ export class Combat {
         const damage = q.shield
           ? o.charged
             ? q.shield
-            : Math.min(q.shield, 30)
+            : Math.min(q.shield, flux.tapShieldDamage)
           : o.charged
             ? 18
             : 10
@@ -813,7 +731,7 @@ export class Combat {
           !allied(p, this.state.players[o.owner]) &&
           !p.dead &&
           !p.immune &&
-          len(sub(center(p), o.p)) < (p.species === 'titan' ? 1.65 : 0.92),
+          len(sub(center(p), o.p)) < 0.92,
       ) ||
       this.state.vehicles.some(
         (v, index) =>
@@ -837,7 +755,6 @@ export class Combat {
       ko: false,
     }
     this.shots.push(event)
-    this.relayHit(o.p, 90, 3.8)
     const c = this.state.chomp
     if (c && !c.wait) {
       const body = chompCenter(c)

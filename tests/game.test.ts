@@ -14,6 +14,8 @@ import {
   standings,
 } from '../src/game'
 
+import { arenas } from '../src/maps/registry'
+const squareMaps = arenas.flatMap((a, i) => (a.depth(a.radius(4)) === a.radius(4) ? [i] : []))
 function match(mode = 0, map = 0, players = 4) {
   return new Game({ players, map, mode, skin: 0, level: 1, name: 'Hammy', online: false, room: '' })
 }
@@ -130,9 +132,9 @@ describe('arena rules', () => {
     b.immune = 0
     a.pitch = -0.08
     g.fire(a)
-    expect(b.shield).toBe(76)
+    expect(b.shield).toBe(81)
     expect(b.life).toBe(60)
-    for (let i = 0; i < 10; i++) g.fire(a)
+    for (let i = 0; i < 14; i++) g.fire(a)
     expect(b.dead).toBeGreaterThan(0)
     expect(a.score).toBe(1)
     advance(g, 3)
@@ -158,7 +160,7 @@ describe('arena rules', () => {
     expect(g.state.time).toBe(remaining)
   })
   for (const mode of [0, 1])
-    for (const map of [0, 1, 2, 3])
+    for (const map of arenas.keys())
       it('finishes with active bots on map ' + map + ' mode ' + mode, () => {
         const g = match(mode, map)
         advance(g, 181)
@@ -175,7 +177,7 @@ function sightline(game: Game, p: Pilot, q: Pilot) {
   return trace(eye, add(pt(), delta, 1 / distance), game.blocks, distance) >= distance
 }
 
-describe.each([0, 1, 2, 3])('arena geometry on map %i', (map) => {
+describe.each(squareMaps)('arena geometry on map %i', (map) => {
   it('adds room, cover and supplies as the roster grows', () => {
     const duel = match(0, map, 2)
     const standard = match(0, map, 4)
@@ -251,27 +253,31 @@ describe.each([0, 1, 2, 3])('arena geometry on map %i', (map) => {
   )
 })
 
-describe.each([0, 1, 2])('stairs on map %i', (map) => {
-  it('lets players run up each flight of steps without jet fuel', () => {
-    const game = match(0, map)
-    const player = game.state.players[0]
-    const starts = game.blocks.filter((b) => b.kind === 'step' && b.h <= 0.24)
-    expect(starts).toHaveLength(4)
-    for (const step of starts) {
-      const next = game.blocks.find(
-        (b) => b.kind === 'step' && b.x === step.x && Math.abs(b.h - step.h * 2) < 0.001,
-      )!
-      const direction = Math.sign(next.z - step.z)
-      player.p = pt(step.x, 0, step.z - direction * 1.1)
-      player.v = pt()
-      const i = { ...game.inputs[0], forward: -direction }
-      const count = game.blocks.filter((b) => b.kind === 'step' && b.x === step.x).length
-      for (let n = 0; n < Math.ceil(((count * step.d + 2.2) * 60) / 8.7); n++)
-        game.move(player, i, 1 / 60)
-      expect(player.p.y).toBeCloseTo((count + 1) * step.h)
-    }
-  })
-})
+describe.each(squareMaps.filter((map) => arenas[map].terrain(42).some((b) => b.kind === 'step')))(
+  'stairs on map %i',
+  (map) => {
+    it('lets players run up each flight of steps without jet fuel', () => {
+      const game = match(0, map)
+      const player = game.state.players[0]
+      const starts = game.blocks.filter((b) => b.kind === 'step' && b.h <= 0.24)
+      if (arenas[map].architecture === 'freight') expect(starts.length).toBeGreaterThan(0)
+      else expect(starts).toHaveLength(4)
+      for (const step of starts) {
+        const next = game.blocks.find(
+          (b) => b.kind === 'step' && b.x === step.x && Math.abs(b.h - step.h * 2) < 0.001,
+        )!
+        const direction = Math.sign(next.z - step.z)
+        player.p = pt(step.x, 0, step.z - direction * 1.1)
+        player.v = pt()
+        const i = { ...game.inputs[0], forward: -direction }
+        const count = game.blocks.filter((b) => b.kind === 'step' && b.x === step.x).length
+        for (let n = 0; n < Math.ceil(((count * step.d + 2.2) * 60) / 8.7); n++)
+          game.move(player, i, 1 / 60)
+        expect(player.p.y).toBeCloseTo((count + 1) * step.h)
+      }
+    })
+  },
+)
 
 it.each([0, 1, 2.1, 9, Infinity, Number.NaN])(
   'falls back to a four player match for bad count %s',

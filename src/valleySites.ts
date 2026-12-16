@@ -1,5 +1,6 @@
 import type { Block, Point } from './arena.ts'
 import { basinDepth, basinHeight } from './basinLayout.ts'
+import { namedBlock } from './spatial.ts'
 
 // Plot coordinates scale with the roads. Static scenery and room physics share this plan.
 export function passport() {
@@ -57,14 +58,14 @@ export function addSites(blocks: Block[], r: number) {
     }
     blocks.push({ kind, x: site.x, z: site.z, w: 11, d: 9, bottom: h - 0.8, h })
   }
-  blocks.push({ kind: 'lift', x: mine.x, z: mine.z, w: 4, d: 4, h: mine.y + 0.1 })
+  blocks.push({ id: 'mine-lift', kind: 'lift', x: mine.x, z: mine.z, w: 4, d: 4, h: mine.y + 0.1 })
 }
 export function liftHeight(base: number, t: number) {
   const cycle = t % 12
   const phase = Math.min(1, Math.max(0, Math.min(cycle - 2, 12 - cycle) / 4))
   return base + 0.1 + 7.9 * phase * phase * (3 - 2 * phase)
 }
-export function syncLift(blocks: Block[], t: number, base: number) {
-  const block = blocks.find((b) => b.kind === 'lift')
+export function syncLift(blocks: Block[], t: number, base: number, id = 'mine-lift') {
+  const block = namedBlock(blocks, id)
   if (block) block.h = liftHeight(base, t)
 }

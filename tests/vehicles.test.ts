@@ -26,10 +26,14 @@ function arena(players = 4, map = 3) {
   return { g, s, a, b, c, driver, gunner, buggy, manta, step }
 }
 describe('vehicle seats', () => {
-  it('parks on clear ground on every layout, with both vehicle types near the first spawn', () => {
+  it('respects foot-only maps and parks both vehicle types near spawn on driving maps', () => {
     for (let map = 0; map < maps.length; map++)
       for (let count = 2; count <= 8; count++) {
         const { g, s, a } = arena(count, map)
+        if (g.layout.features.onFoot) {
+          expect(s.vehicles).toHaveLength(0)
+          continue
+        }
         for (const v of s.vehicles) {
           const r = rides[v.kind].radius
           for (const z of [v.p.z, v.p.z - 2 * Math.cos(v.yaw)]) {
@@ -308,6 +312,8 @@ it('credits a turret KO to the gunner while the driver is in the line of sight',
   gunner.pitch = Math.atan2(1.18 - 3.5, 16)
   gunner.fire = true
   step(58)
+  expect([c.shield, c.life]).toEqual([0, 60])
+  step(24)
   expect(b.kos).toBe(1)
   expect(c.dead).toBeGreaterThan(0)
   expect(a.shield).toBe(90)

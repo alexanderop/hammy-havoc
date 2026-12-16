@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseRoomMessage } from '../src/roomProtocol'
+import { parseRoomMessage, updateFrame } from '../src/roomProtocol'
 import { Game, pt, joinPlayer } from '../src/game'
 import { basin } from '../src/catalog'
 import { valleySites } from '../src/valleySites'
@@ -34,9 +34,10 @@ describe('Sunspire wildlife', () => {
       step(10)
       expect(v.herd.side).toBe(side)
       expect(v.herd.chase).toBe(0)
-      const frame = parseRoomMessage(JSON.stringify({ state: s, shots: [] }), {
+      const frame = parseRoomMessage(updateFrame(s, []), {
         id: p.id,
         options: game.options,
+        layout: game.layout,
       })
       expect(frame?.state.valley?.herd).toEqual(v.herd)
       expect(v.serial).toBe(1)

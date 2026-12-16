@@ -1,6 +1,6 @@
 import { flightState, flyKestrel, flightCeiling } from './kestrel.ts'
+import { around } from './spatial.ts'
 export { flightCeiling } from './kestrel.ts'
-import { basin } from './catalog.ts'
 import { airstrips, floorHeight, turbineAngle, turbineHubOffset } from './basinLayout.ts'
 import {
   add,
@@ -48,7 +48,7 @@ function parked(kind: Ride, home: Point, face: number) {
 }
 export type Vehicle = ReturnType<typeof parked>
 
-export function fleet(depth: number, map?: number) {
+export function fleet(depth: number, aircraft: boolean) {
   const vehicles: Vehicle[] = []
   for (const sign of [1, -1]) {
     // Small duels have a sheltered off-axis spawn. In three-player arenas
@@ -63,7 +63,7 @@ export function fleet(depth: number, map?: number) {
       parked('skimmer', pt(base - offset, 0, z), yaw),
     )
   }
-  if (map === basin)
+  if (aircraft)
     for (const pad of airstrips(depth)) vehicles.push(parked('plane', pt(pad.x, 0, pad.z), pad.yaw))
   return vehicles
 }
@@ -115,13 +115,20 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
 // Aircraft collide with the disk swept by the blades, independent of render timing.
 const axisX = Math.sin(turbineAngle)
 const axisZ = Math.cos(turbineAngle)
+const bladeLength = 13
+const bladeDepth = 0.6
+// The blades extend well beyond the tower's footprint. Include towers whose
+// rotated, offset rotor disk can reach the aircraft even from another cell.
+function flightReach(radius: number) {
+  return Math.hypot(bladeLength + radius, turbineHubOffset + bladeDepth + radius)
+}
 function rotorHalfHeight(b: Block, pos: Point, radius: number) {
   const x = pos.x - b.x,
     z = pos.z - b.z
   const depth = Math.abs(x * axisX + z * axisZ - turbineHubOffset)
-  if (depth > radius + 0.6) return 0
+  if (depth > radius + bladeDepth) return 0
   const across = Math.max(0, Math.abs(x * axisZ - z * axisX) - radius)
-  return Math.sqrt(Math.max(0, 13 ** 2 - across ** 2))
+  return Math.sqrt(Math.max(0, bladeLength ** 2 - across ** 2))
 }
 
 function clearSpot(
@@ -135,7 +142,7 @@ function clearSpot(
   return (
     Math.abs(pos.x) + radius <= state.radius &&
     Math.abs(pos.z) + radius <= state.depth &&
-    !blocks.some((b) => {
+    !around(blocks, pos, flying ? flightReach(radius) : radius).some((b) => {
       if (flying && b.kind === 'turbine') {
         const half = rotorHalfHeight(b, pos, radius)
         if (half && pos.y < b.h + half && pos.y + 2.35 > b.h - half) return true
@@ -273,7 +280,7 @@ function driveKestrel(
   const radius = rides.plane.radius
   let floor = floorHeight(blocks, v.p.x, v.p.z),
     roof = flightCeiling
-  for (const b of blocks) {
+  for (const b of around(blocks, v.p, flightReach(radius))) {
     if (b.kind === 'turbine') {
       const half = rotorHalfHeight(b, v.p, radius)
       if (half && v.p.y >= b.h) floor = Math.max(floor, b.h + half)
@@ -349,7 +356,6 @@ function driveRiptide(v: Vehicle, input: Input | undefined, dt: number) {
 export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: number) {
   for (const p of state.players) {
     if (
-      p.species ||
       (p.bot && p.ride >= 0 && !state.ctf && state.vehicles[p.ride]?.kind !== 'skimmer') ||
       p.dead
     ) {

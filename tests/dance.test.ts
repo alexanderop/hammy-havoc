@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Game, input, pt } from '../src/game'
-import { parseInput, parseRoomMessage } from '../src/roomProtocol'
+import { parseInput, parseRoomMessage, welcomeFrame } from '../src/roomProtocol'
 import { applyHit } from '../src/vitals'
 import { RenderMotion } from '../src/renderMotion'
 import { danceCamera, dancePose } from '../src/dance'
@@ -38,9 +38,7 @@ describe('Heartbeat dance', () => {
     game.step(dt)
     expect(guest.dance).toBeCloseTo(dt * 2)
     expect(game.inputs[1].dance).toBe(false)
-    const received = parseRoomMessage(
-      JSON.stringify({ id: 0, options: game.options, state: game.state }),
-    )
+    const received = parseRoomMessage(welcomeFrame(game, 0))
     expect(received?.state.players[1].dance).toBe(guest.dance)
     expect(parseInput('{"dance":1}', input()).dance).toBe(false)
     game.inputs[1].dance = true

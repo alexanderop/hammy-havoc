@@ -95,12 +95,9 @@ describe('equipment', () => {
     expect(b.shield).toBe(90)
   })
   it('lets shield damage overflow and restores health separately', () => {
-    const { b, game, a, tick } = duel()
-    a.first = true
-    a.pitch = 0
-    for (let n = 0; n < 7; n++) game.fire(a)
+    const { b, tick } = duel()
+    expect(applyHit(b, 98)).toBe(true)
     expect([b.shield, b.life]).toEqual([0, 52])
-    expect(game.shots.filter((s) => s.crack)).toHaveLength(1)
     tick(299)
     expect(charging(b)).toBe(false)
     tick()
@@ -346,9 +343,9 @@ describe('equipment', () => {
 
 describe('60 Hz duels from full health and shields', () => {
   it.each([
-    ['pulse', false, 7, 11, 1.5],
-    ['pistol', false, 4, 7, 1.2],
-    ['pistol', true, 4, 5, 0.8],
+    ['pulse', false, 10, 15, 2.1],
+    ['pistol', false, 6, 9, 2.4],
+    ['pistol', true, 6, 7, 1.8],
     ['sniper', false, 1, 2, 68 / 60],
     ['sniper', true, 1, 1, 0],
   ] as const)('%s, high hit %s', (kind, high, crack, hits, seconds) => {
@@ -357,7 +354,7 @@ describe('60 Hz duels from full health and shields', () => {
     i.pitch = high ? 0.05 : 0
     let frame = 0
     for (; frame < 180 && !b.dead; frame++) {
-      if (kind === 'pistol') i.fire = frame % 12 === 0
+      if (kind === 'pistol') i.fireTap = true
       tick()
     }
     expect(b.dead).toBeGreaterThan(0)
@@ -374,17 +371,31 @@ describe('60 Hz duels from full health and shields', () => {
     i.fire = true
     game.bot = () => i
     tick()
-    expect(b.shield).toBe(76)
-    tick(53)
-    expect(b.shield).toBe(6)
+    expect(b.shield).toBe(81)
+    tick(80)
+    expect(b.shield).toBe(9)
     tick()
-    expect(b.life).toBe(52)
-    tick(35)
+    expect([b.shield, b.life]).toEqual([0, 60])
+    tick(44)
     expect(b.dead).toBe(0)
     tick()
     expect(b.dead).toBeGreaterThan(0)
-    expect(game.shots).toHaveLength(11)
+    expect(game.shots).toHaveLength(15)
   })
+  it.each(['pulse', 'pistol'] as const)(
+    'absorbs the entire last %s hit even on a partial shield',
+    (kind) => {
+      const { game, a, b } = duel(kind, 10)
+      a.first = true
+      a.pitch = 0.05
+      b.shield = 1
+      game.fire(a)
+      expect([b.shield, b.life]).toEqual([0, 60])
+      expect(game.shots[0]).toMatchObject({ crack: true, critical: false })
+      game.fire(a)
+      expect(b.life).toBe(kind === 'pistol' ? 0 : 46)
+    },
+  )
   it('responds sooner at higher difficulties but never fires on first sight', () => {
     const reactions = [0, 1, 2].map((level) => {
       const { game, a } = duel('pulse', 10)
@@ -401,16 +412,16 @@ describe('60 Hz duels from full health and shields', () => {
     expect(reactions[1]).toBeGreaterThan(reactions[2])
     expect(reactions[2]).toBeGreaterThan(0)
   })
-  it('requires six carbine hits to set up a quick melee knockout', () => {
-    for (const count of [5, 6]) {
+  it('requires eight carbine hits to set up a quick melee knockout', () => {
+    for (const count of [7, 8]) {
       const { game, i, tick, b } = duel('pulse', 2)
       i.fire = true
       tick(1 + 9 * (count - 1))
       i.fire = false
       i.melee = true
       tick(10)
-      expect(game.shots.at(-1)?.ko).toBe(count === 6)
-      if (count === 5) expect(b.life).toBe(2)
+      expect(game.shots.at(-1)?.ko).toBe(count === 8)
+      if (count === 7) expect(b.life).toBe(9)
     }
   })
 })
@@ -474,7 +485,7 @@ describe('aim feedback and trigger timing', () => {
     i.fire = true
     tick()
     i.fire = false
-    tick(8)
+    tick(14)
     i.fire = true
     tick()
     i.fire = false
@@ -600,19 +611,21 @@ describe('Starbloom', () => {
     expect(game.state.orbs).toHaveLength(0)
     expect(b.shield).toBe(83)
   })
-  it('detonates once on the seventh hit and consumes the entire cluster', () => {
+  it('detonates once on the eighth hit and consumes the entire cluster', () => {
     const { game, a, b, i, tick } = duel('bloom', 10)
     i.fire = true
-    tick(37)
+    tick(43)
     i.fire = false
-    expect(a.slots[0].ammo).toBe(14)
+    expect(a.slots[0].ammo).toBe(13)
     tick(16)
-    expect(b.shield).toBe(48)
+    expect(b.shield).toBe(41)
     expect(b.dead).toBe(0)
     tick(6)
     expect(b.dead).toBeGreaterThan(0)
     expect(a.kos).toBe(1)
-    expect(game.shots.filter((s) => s.extra).map((s) => s.crystals)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(game.shots.filter((s) => s.extra).map((s) => s.crystals)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8,
+    ])
     expect(game.shots.filter((s) => s.ko)).toHaveLength(1)
     expect(game.state.orbs).toHaveLength(0)
   })
@@ -654,11 +667,11 @@ describe('Starbloom', () => {
     const c = (game.state.chomp = majorChomp())
     a.p = pt(5, 0, 10)
     i.fire = true
-    tick(37)
+    tick(43)
     i.fire = false
     tick(30)
-    expect(c.life).toBe(chompHealth - 159)
-    expect(game.shots.filter((s) => s.chomp)).toHaveLength(7)
+    expect(c.life).toBe(chompHealth - 166)
+    expect(game.shots.filter((s) => s.chomp)).toHaveLength(8)
     expect(a.kos).toBe(0)
     expect(game.state.orbs).toHaveLength(0)
   })
@@ -687,14 +700,16 @@ describe('Flux Pistol', () => {
     expect(game.state.orbs[0].seek).toBeUndefined()
     expect(b.shield).toBe(90)
     tick(16)
-    expect(b.shield).toBe(60)
-    for (let n = 0; n < 3; n++) {
+    expect(b.shield).toBe(66)
+    for (const remaining of [42, 18, 0]) {
       i.fireTap = true
       tick(16)
+      expect([b.shield, b.life]).toEqual([remaining, 60])
     }
-    expect(b.shield).toBe(0)
+    i.fireTap = true
+    tick(16)
     expect(b.life).toBe(50)
-    expect(a.slots[0].ammo).toBe(16)
+    expect(a.slots[0].ammo).toBe(15)
   })
   it('holds a full charge until release and curves toward a moving shield', () => {
     const { game, a, b, i, tick } = duel('flux', 12)

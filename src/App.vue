@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
 import {
-  Sunrise,
   Orbit,
   Gamepad2,
   Shirt,
@@ -15,7 +14,6 @@ import {
   Crosshair,
   Scan,
   Flag,
-  UserRound,
   Users,
   X,
   Check,
@@ -46,33 +44,16 @@ import {
   goals,
   tutorial,
   type Options,
-  type Checkpoint,
 } from './catalog'
 import RangerBadge from './RangerBadge.vue'
-import CampaignIntro from './CampaignIntro.vue'
 import LobbyMusic from './LobbyMusic.vue'
+import { arenaDefinition, arenaSlot, arenas } from './maps/registry'
 import { teamRosterSize } from './flags'
-import { missions, rescueId } from './encounters'
 import { saved } from './savedSettings'
 import { minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
-import { tone, announce, calls, prepareRadio, stopAnnouncer } from './audio'
+import { tone, announce, calls, stopAnnouncer } from './audio'
+const MapWorkshop = defineAsyncComponent(() => import('./MapWorkshop.vue'))
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
-const Starfall = defineAsyncComponent(() => import('./Starfall.vue'))
-const storyParams = new URLSearchParams(location.search)
-const marigold = ref(storyParams.has('marigold') || storyParams.has('starfall'))
-const storyId = Number(storyParams.get('starfall'))
-const launchChapter = ref(
-  storyParams.has('marigold')
-    ? 1
-    : Number.isInteger(storyId) && storyId >= 1 && storyId <= 12
-      ? storyId
-      : 0,
-)
-function adventure(id: number) {
-  launchChapter.value = id
-  marigold.value = true
-}
-const EscapeRun = defineAsyncComponent(() => import('./EscapeRun.vue'))
 const Match = defineAsyncComponent(() => import('./Match.vue'))
 const roomsAvailable = import.meta.env.MODE !== 'pages'
 // The sky URL is consumed in a separate stylesheet, so resolve it against the page.
@@ -81,34 +62,36 @@ const canFullscreen = document.fullscreenEnabled
 const page = ref('Play'),
   overlay = ref(''),
   muted = ref(localStorage.getItem('silent') === 'true'),
-  music = ref(localStorage.getItem('starfallMusic') !== 'off'),
+  music = ref(
+    (localStorage.getItem('lobbyMusic') ?? localStorage.getItem('starfallMusic')) !== 'off',
+  ),
   announcer = ref(localStorage.getItem('announcer') !== 'off'),
   preview = ref(''),
   sensitivity = ref(saved('sensitivity')),
   playing = ref(false)
-const initialMode = new URLSearchParams(location.search).get('mode')
+const params = new URLSearchParams(location.search)
+const editing = ref(params.has('editor'))
+const initialMode = params.get('mode')
 const flags = initialMode === 'ctf'
 const config = reactive<Options>({
   map:
-    initialMode === 'invasion' ||
-    flags ||
-    new URLSearchParams(location.search).get('map') === 'sunspire'
-      ? basin
-      : coast,
+    arenaSlot(params.get('map') ?? '') ??
+    (initialMode === 'invasion' || flags || params.get('map') === 'sunspire' ? basin : coast),
   players: saved('matchPlayers'),
   mode: flags ? ctfMode : initialMode === 'invasion' ? invasionMode : 0,
   level: 1,
   skin: saved('rangerLook'),
   name: saved('nickname'),
-  online: false,
+  online: roomsAvailable,
   room: '',
 })
 watch(
   () => config.map,
   (map) => {
-    if (map !== basin && config.mode === invasionMode) config.mode = 0
+    const available = arenaDefinition(map).modes
+    if (!available.includes(config.mode)) config.mode = available[0]
   },
-  { flush: 'sync' },
+  { immediate: true, flush: 'sync' },
 )
 const teams = computed(() => config.mode === ctfMode)
 watch(
@@ -118,6 +101,7 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 )
+const selected = computed(() => arenaDefinition(config.map))
 const halfWidth = computed(() => arenaRadius(config.players, config.map))
 watch(
   () => config.players,
@@ -155,6 +139,10 @@ function openJoin() {
   join.value = ''
   overlay.value = 'Join room'
 }
+function openWorkshop() {
+  close()
+  editing.value = true
+}
 function selectMap(i: number) {
   config.map = i
   close()
@@ -168,106 +156,7 @@ function close() {
   localStorage.setItem('nickname', config.name)
   overlay.value = ''
 }
-const checkpoint = ref(saved('starfallRoom'))
-const intro = ref<'campaign' | 'replay'>()
-const flight = ref(false)
-const standalone = ref(false)
-const savedFlight = saved('starfallFlight')
-const sector = ref(savedFlight ?? 0)
-const pendingEscape = ref(savedFlight !== undefined)
-function trackFlight(stage: number, rings = saved('flightRings'), kills = saved('flightKills')) {
-  if (standalone.value) return
-  sector.value = stage
-  pendingEscape.value = true
-  localStorage.setItem('flightRings', String(stage ? rings : 0))
-  localStorage.setItem('flightKills', String(stage ? kills : 0))
-  localStorage.setItem('starfallFlight', String(stage))
-}
-function launchFlight(direct = false) {
-  standalone.value = direct
-  if (!direct) trackFlight(sector.value)
-  playing.value = flight.value = true
-}
-function finishFlight() {
-  if (standalone.value) return
-  sector.value = 0
-  pendingEscape.value = false
-  localStorage.removeItem('starfallFlight')
-  localStorage.removeItem('starfallIntro')
-  localStorage.removeItem('flightRings')
-  localStorage.removeItem('flightKills')
-  save({ mission: rescueId, stage: 0 })
-}
-function restartFromFlight() {
-  finishFlight()
-  launch({ mission: rescueId, stage: 0 })
-}
-function campaign() {
-  if (pendingEscape.value) launchFlight()
-  else if (checkpoint.value === 0 && !localStorage.getItem('starfallIntro')) {
-    prepareRadio(0)
-    intro.value = 'campaign'
-    void import('./Match.vue')
-  } else launch()
-}
-function replayIntro() {
-  stopPreview()
-  intro.value = 'replay'
-}
-function finishIntro() {
-  const startCampaign = intro.value === 'campaign'
-  intro.value = undefined
-  if (startCampaign) {
-    localStorage.setItem('starfallIntro', 'seen')
-    launch()
-  }
-}
-const deployment = ref<Options>()
-const sequence = ref(0)
-function save(spot: Checkpoint) {
-  if (spot.mission === rescueId) {
-    checkpoint.value = spot.stage
-    localStorage.setItem('starfallRoom', String(spot.stage))
-    if (spot.core) localStorage.setItem('starfallCore', spot.core)
-    else localStorage.removeItem('starfallCore')
-    localStorage.setItem('starfallKills', String(spot.kos ?? 0))
-  } else localStorage.setItem('invasionCheckpoint', String(spot.mission * 3 + spot.stage))
-}
-function savedCheckpoint(): Checkpoint {
-  return {
-    mission: rescueId,
-    stage: checkpoint.value,
-    kos: saved('starfallKills'),
-    core: checkpoint.value > 1 ? saved('starfallCore') : undefined,
-  }
-}
-function launch(spot = savedCheckpoint()) {
-  flight.value = false
-  close()
-  if (spot.mission === rescueId) prepareRadio(spot.stage)
-  save(spot)
-  sequence.value++
-  deployment.value = {
-    ...config,
-    room: '',
-    online: false,
-    mode: 0,
-    players: 4,
-    map: missions[spot.mission].map,
-    campaign: spot,
-  }
-  playing.value = true
-  tone(155, 0.55, 600, 0.08, 'triangle')
-}
-function fieldMissions() {
-  const value = saved('invasionCheckpoint')
-  launch({ mission: Math.floor(value / 3), stage: value % 3 })
-}
-if (!marigold.value && new URLSearchParams(location.search).has('escape')) launchFlight(true)
-else if (!marigold.value && new URLSearchParams(location.search).has('campaign')) campaign()
-else if (!marigold.value && new URLSearchParams(location.search).has('invasion')) fieldMissions()
 function start(code = '') {
-  deployment.value = undefined
   close()
   config.room = code.trim().toUpperCase()
   playing.value = true
@@ -285,7 +174,6 @@ function record(kos: number, won: boolean) {
   })
 }
 function exit(error = '') {
-  flight.value = false
   playing.value = false
   if (error) {
     issue.value = error
@@ -299,7 +187,7 @@ function sound() {
 }
 function toggleMusic() {
   music.value = !music.value
-  localStorage.setItem('starfallMusic', music.value ? 'on' : 'off')
+  localStorage.setItem('lobbyMusic', music.value ? 'on' : 'off')
 }
 function toggleAnnouncer() {
   announcer.value = !announcer.value
@@ -315,7 +203,7 @@ function previewCall(index: number) {
   if (preview.value) void announce(preview.value, () => previewCall(index + 1))
 }
 function escape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !playing.value && !intro.value && !marigold.value) {
+  if (e.key === 'Escape' && !playing.value) {
     if (overlay.value) close()
     else page.value = 'Play'
   }
@@ -328,48 +216,22 @@ async function fullscreen() {
 }
 </script>
 <template>
-  <Starfall
-    v-if="marigold"
-    :start="launchChapter"
+  <MapWorkshop
+    v-if="editing"
+    :config="{ ...config }"
     :sensitivity="sensitivity"
-    :music="music"
-    @exit="marigold = false"
+    @close="editing = false"
   />
-  <CampaignIntro v-else-if="intro" :muted="muted" :music="music" @finish="finishIntro" />
-  <template v-else-if="playing"
-    ><div class="loading">Entering arena…</div>
-    <EscapeRun
-      v-if="flight"
-      :sector="standalone ? 0 : sector"
-      :campaign="!standalone"
-      :rings="standalone ? 0 : saved('flightRings')"
-      :kills="standalone ? 0 : saved('flightKills')"
-      @restart="restartFromFlight"
-      @exit="exit"
-      @checkpoint="trackFlight"
-      @complete="finishFlight" />
-    <Match
-      v-else
-      @escape="launchFlight()"
-      :key="sequence"
-      :config="deployment ?? { ...config }"
-      @launch="launch"
-      @field="fieldMissions"
-      @save="save"
-      :sensitivity="sensitivity"
-      @exit="exit"
-      @record="record"
-  /></template>
+  <template v-else-if="playing">
+    <div class="loading">Entering arena…</div>
+    <Match :config="{ ...config }" :sensitivity="sensitivity" @exit="exit" @record="record" />
+  </template>
   <main v-else class="lobby" @click.capture="buttonTone">
     <LobbyMusic :enabled="music && !muted" :previewing="!!preview" />
     <div
       class="sky"
       :style="{
-        '--sky':
-          'url(' +
-          artRoot +
-          (config.map === coast ? 'tide-relay' : config.map === 0 ? 'isles' : 'map' + config.map) +
-          '.webp)',
+        '--sky': 'url(' + artRoot + selected.backdrop + ')',
       }"
     ></div>
     <div class="sparkles" aria-hidden="true">
@@ -388,29 +250,6 @@ async function fullscreen() {
         <span>HAMMY</span><span>HAV<PawPrint fill="currentColor" />C</span>
       </h1>
       <nav>
-        <div class="port-launch">
-          <button @click="adventure(0)" title="Story · 12 missions">Starfall</button>
-          <button
-            @click="adventure(1)"
-            title="Port Marigold · Mission 01"
-            aria-label="Port Marigold"
-          >
-            <Sunrise />
-          </button>
-        </div>
-        <button
-          class="campaign-launch"
-          aria-label="Campaign"
-          @click="campaign()"
-          :title="
-            checkpoint
-              ? 'Continue ' + missions[rescueId].name
-              : 'Rescue Princess Nova from the aliens'
-          "
-        >
-          <Orbit />Campaign <small v-if="pendingEscape">Escape</small
-          ><small v-else-if="checkpoint">Resume</small>
-        </button>
         <button
           v-for="tab in tabs"
           :key="tab.name"
@@ -447,12 +286,20 @@ async function fullscreen() {
     </section>
     <div class="right">
       <section class="panel setup" v-if="page === 'Play'">
-        <div v-if="roomsAvailable" class="switch">
-          <button :class="{ selected: !config.online }" @click="config.online = false">
-            <UserRound fill="currentColor" />Single Player
-          </button>
-          <button :class="{ selected: config.online }" @click="config.online = true">
+        <div v-if="roomsAvailable" class="switch" role="group" aria-label="Match type">
+          <button
+            :class="{ selected: config.online }"
+            :aria-pressed="config.online"
+            @click="config.online = true"
+          >
             <Users fill="currentColor" />Online
+          </button>
+          <button
+            :class="{ selected: !config.online }"
+            :aria-pressed="!config.online"
+            @click="config.online = false"
+          >
+            <Bot />Bots
           </button>
         </div>
         <h3>
@@ -461,10 +308,7 @@ async function fullscreen() {
             >Auto · {{ halfWidth * 2 }} × {{ arenaDepth(halfWidth, config.map) * 2 }}</span
           >
         </h3>
-        <div
-          class="map"
-          :style="{ backgroundImage: 'url(' + artRoot + 'map' + config.map + '.webp)' }"
-        >
+        <div class="map" :style="{ backgroundImage: 'url(' + artRoot + selected.preview + ')' }">
           <button aria-label="Previous map" @click="cycle('map', -1)"><ChevronLeft /></button>
           <button class="map-name" @click="overlay = 'Choose map'">
             {{ maps[config.map] }}
@@ -477,8 +321,8 @@ async function fullscreen() {
         <h3><Gamepad2 />Game Mode</h3>
         <div class="modes">
           <button
-            v-for="(mode, i) in config.map === basin ? modes : modes.slice(0, invasionMode)"
-            :key="mode"
+            v-for="i in selected.modes"
+            :key="i"
             :class="{ selected: config.mode === i }"
             @click="config.mode = i"
             :aria-pressed="config.mode === i"
@@ -486,7 +330,8 @@ async function fullscreen() {
           >
             <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Orbit
               v-else-if="i === invasionMode"
-            /><Flag v-else fill="currentColor" />{{ mode }}<b v-if="config.mode === i"><Check /></b>
+            /><Flag v-else fill="currentColor" />{{ modes[i]
+            }}<b v-if="config.mode === i"><Check /></b>
           </button>
         </div>
         <div class="difficulty roster">
@@ -615,9 +460,8 @@ async function fullscreen() {
           <button class="join" @click="sound">
             <VolumeX v-if="muted" /><Volume2 v-else />Sound {{ muted ? 'off' : 'on' }}
           </button>
-          <button class="join" @click="replayIntro"><Play />Replay campaign intro</button>
           <button class="join" :aria-pressed="music" @click="toggleMusic">
-            Lobby &amp; campaign music {{ music ? 'on' : 'off' }}
+            Lobby music {{ music ? 'on' : 'off' }}
           </button>
           <div class="voice-controls">
             <button class="join" :aria-pressed="announcer" @click="toggleAnnouncer">
@@ -656,14 +500,18 @@ async function fullscreen() {
           <button class="cta">Join match</button>
         </form>
         <p v-if="issue && overlay === 'Connection'">{{ issue }}</p>
-        <template v-if="overlay === 'Choose map'"
-          ><button
+        <template v-if="overlay === 'Choose map'">
+          <button class="join" @click="openWorkshop"><Map />Map workshop</button>
+          <button
             v-for="(m, i) in maps"
             :key="m"
             class="map choice"
             :style="{
               backgroundImage:
-                'linear-gradient(0deg,#081636b0,transparent),url(' + artRoot + 'map' + i + '.webp)',
+                'linear-gradient(0deg,#081636b0,transparent),url(' +
+                artRoot +
+                arenas[i].preview +
+                ')',
             }"
             @click="selectMap(i)"
           >

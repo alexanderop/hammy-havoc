@@ -7,14 +7,16 @@
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "pnpm lint --fix",
     "typecheck": "vue-tsc --noEmit",
-    "format": "prettier --write src tests \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
-    "format:check": "prettier --check src tests \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
+    "format": "prettier --write src tests tools/mapBenchmark.ts \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
+    "format:check": "prettier --check src tests tools/mapBenchmark.ts \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "build": "pnpm typecheck && vite build",
     "build:pages": "pnpm typecheck && vite build --mode pages --base=./",
     "start": "tsx server.ts",
     "test": "vitest run",
     "e2e": "playwright test",
+    "maps:check": "vitest run tests/layout.test.ts tests/game.test.ts tests/navigation.test.ts tests/roomProtocol.test.ts tests/spatial.test.ts tests/terrainTiles.test.ts tests/splash.test.ts",
+    "maps:bench": "tsx tools/mapBenchmark.ts",
     "test:fps": "pnpm build && playwright test tests/performance.pw.ts"
   },
   "dependencies": {

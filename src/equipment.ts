@@ -13,7 +13,7 @@ export const gear = {
     color: '#ffdf4f',
     size: 10,
     reserve: 50,
-    delay: 0.195,
+    delay: 0.295, // 18 ticks at 60 Hz
     reload: 1.28,
     zoom: 1.9,
   },
@@ -74,12 +74,11 @@ export const gear = {
 }
 export type Weapon = keyof typeof gear
 
-// Only the starting pair has a separate damage value against Ranger shields.
 export const directDamage = {
-  pulse: { pilot: 14, shield: 11, hull: 12, saucer: 14, relay: 14 },
-  pistol: { pilot: 23, shield: 18, hull: 19, saucer: 20, relay: 20 },
-  shotgun: { pilot: 19, hull: 12, saucer: 20, relay: 20 },
-  sniper: { pilot: 105, hull: 83, saucer: 70, relay: 105 },
+  pulse: { pilot: 14, shield: 9, hull: 12, saucer: 14 },
+  pistol: { pilot: 23, shield: 15, hull: 19, saucer: 20 },
+  shotgun: { pilot: 19, hull: 12, saucer: 20 },
+  sniper: { pilot: 105, hull: 83, saucer: 70 },
 } as const
 
 // SAFETY: gear is a fresh object literal with only string keys. Capture its keys before consumers can mutate it.
@@ -117,6 +116,7 @@ export const commands = () => ({
   rocket: false,
 })
 export const flux = {
+  tapShieldDamage: 24,
   chargeTime: 0.85,
   cost: 4,
   ventTime: 1.25,
@@ -133,7 +133,7 @@ export const bloom = {
   speed: 30,
   flight: 1.35,
   fuse: 1.15,
-  threshold: 7,
+  threshold: 8,
   impact: 7,
   bonus: 110,
 } as const

@@ -27,35 +27,15 @@ import FlagHud from './FlagHud.vue'
 import { teams, teamColors, won } from './flags'
 import { nearbyTerminal } from './basinSystems'
 import { simulationHz } from './performance'
-import { parseRoomMessage } from './roomProtocol'
+import { parseRoomMessage, joinRequest, type Session } from './roomProtocol'
 import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
 import ZoomSight from './ZoomSight.vue'
-import CampaignHud from './CampaignHud.vue'
-import { AlienCalls, voicePosition, type AlienCall } from './alienCalls'
-import { novaSpeech } from './novaSpeech'
-import { transmission } from './radio'
-import { missions, rescueId } from './encounters'
-import {
-  basin,
-  coast,
-  type Checkpoint,
-  type Options,
-  goals,
-  modes,
-  maps,
-  tutorial,
-} from './catalog'
-import {
-  Game,
-  clamp,
-  detectionRange,
-  input,
-  standings,
-  targets,
-  type State,
-  type Shot,
-} from './game'
+import type { ArenaDefinition } from './maps/definition'
+import { compileArena, type Layout } from './maps/compiler'
+import { arenaDefinition } from './maps/registry'
+import { type Options, goals, modes, maps, tutorial } from './catalog'
+import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
 import { bloom, gear, flux } from './equipment'
 import { nearestPad, sightTarget, underSight } from './combat'
@@ -76,25 +56,19 @@ import {
   tone,
   sound,
   ambience,
-  starfallMusic,
   calls,
   announce,
   prepareAnnouncer,
   preparePilot,
-  voiceTime,
-  trackVoice,
   stopAnnouncer,
 } from './audio'
 import ShieldHud from './ShieldHud.vue'
+import MotionTracker from './MotionTracker.vue'
 import { ShieldFeedback } from './shieldFeedback'
 import './match.css'
 const suit = new ShieldFeedback()
-const props = defineProps<{ config: Options; sensitivity: number }>()
+const props = defineProps<{ config: Options; sensitivity: number; draft?: ArenaDefinition }>()
 const emit = defineEmits<{
-  field: []
-  escape: []
-  launch: [spot: Checkpoint]
-  save: [spot: Checkpoint]
   exit: [error?: string]
   record: [kos: number, won: boolean]
 }>()
@@ -107,7 +81,7 @@ const { enabled: showFps, reading, reset, toggle, record } = useFrameMeter()
 const paused = ref(false),
   showScores = ref(false),
   hit = ref(false),
-  intro = ref(true),
+  showTip = ref(true),
   locked = ref(false),
   copied = ref(false)
 const touch = matchMedia('(pointer:coarse)').matches
@@ -119,7 +93,6 @@ function stopEngine() {
   engine?.stop()
   engine = undefined
 }
-let music: ReturnType<typeof starfallMusic>
 let environment: ReturnType<typeof ambience>
 let game: Game | undefined,
   view: View | undefined,
@@ -171,8 +144,9 @@ const pad = computed(() =>
   me.value && !me.value.dead && !ride.value ? nearestPad(me.value, state.value!.pads) : undefined,
 )
 const active = computed(() => me.value?.slots[me.value.slot])
-const coastal = computed(() => options.value.map === coast)
-const canyon = computed(() => options.value.map === basin)
+const coastal = computed(() => arenaDefinition(options.value.map).theme === 'cove')
+const poolCourt = computed(() => arenaDefinition(options.value.map).theme === 'pool')
+const canyon = computed(() => arenaDefinition(options.value.map).theme === 'basin')
 const destination = ref('')
 const valleyRadius = computed(() => (state.value?.valley ? state.value.radius : 0))
 const stops = computed(() => {
@@ -197,7 +171,6 @@ const first = ref(false)
 const toggleZoom = ref(false)
 function tap(code: string) {
   if (!live()) return
-  if (aboard.value && code === 'KeyV') return
   if (ride.value && (code === 'KeyV' || code === 'KeyZ')) return
   if (code === 'KeyV') {
     first.value = !first.value
@@ -241,39 +214,6 @@ function press(code: string) {
 function held(code: string) {
   return keys.has(code) || pending.has(code)
 }
-const run = computed(() => state.value?.campaign)
-const mission = computed(() => (run.value ? missions[run.value.mission] : undefined))
-const aboard = computed(() => options.value.campaign?.mission === rescueId)
-const lastMission = computed(() => aboard.value || run.value?.mission === rescueId - 1)
-const comms = shallowRef<ReturnType<typeof transmission>>()
-const linkFrame = ref<HTMLElement>()
-const onScreen = computed(() => comms.value?.nova && !paused.value && !done.value)
-const chatter = new AlienCalls()
-const enemyCall = shallowRef<AlienCall>()
-let lastLine = -1
-let lineStart = 0
-let lineEnd = 0
-function radio(now: number) {
-  const c = snapshot?.campaign
-  if (!c || !aboard.value || c.elapsed < 0.06) return
-  const next = transmission(c)
-  if (next.id !== lastLine && (!comms.value || next.id < 6 || next.id === 7)) {
-    lastLine = next.id
-    comms.value = next
-    // A cold shader compile can outlast the first subtitle. Keep the radio
-    // channel until decode completes, with a fallback for a stalled fetch.
-    lineStart = performance.now()
-    lineEnd = lineStart + 10_000
-    tone(1120, 0.1, 1570, 0.042)
-    void announce('line' + next.id, undefined, true).then(() => {
-      if (comms.value === next) {
-        lineStart = performance.now()
-        lineEnd = lineStart + next.duration
-      }
-    })
-  }
-  if (now > lineEnd) comms.value = undefined
-}
 const me = computed(() => state.value?.players[id.value])
 const jetStatus = computed(() => {
   const pilot = me.value
@@ -310,12 +250,6 @@ const zoneText = computed(() => {
         ? 'Capture the zone'
         : s.players[s.owner].name + ' holds zone'
 })
-// Keep the objective on the radar rim when spawning in a distant corner.
-const zonePin = computed(() => {
-  const pos = me.value!.p
-  const scale = Math.min(1, 45 / Math.hypot(pos.x, pos.z))
-  return { left: 50 - pos.x * scale + '%', top: 50 - pos.z * scale + '%' }
-})
 const room = computed(() => options.value.room)
 const live = () => !paused.value && !done.value && !!view
 function mouseAim(x: number, y: number) {
@@ -345,13 +279,7 @@ function pause() {
     silenceBeat()
     suit.reset()
     environment?.listen(false)
-    music?.quiet()
     stopAnnouncer()
-    enemyCall.value = undefined
-    if (comms.value) {
-      lastLine = -1
-      comms.value = undefined
-    }
     paused.value = true
     release()
     unlock()
@@ -541,13 +469,10 @@ function update(now: number) {
   }
   // A single blast can award several KOs. Play just the highest one.
   if (best && !paused.value) {
-    // A hit can land on the same frame the next compartment replaces the squad.
-    const roster =
-      snapshot.campaign?.stage === run.value?.stage ? snapshot.players : state.value?.players
-    knockout.value = roster?.[best.hit]?.name ?? 'Alien'
+    knockout.value = snapshot.players[best.hit]?.name ?? 'Opponent'
     chain.value = best.chain ?? 1
     knockoutUntil = now + 1450
-    if (!aboard.value) void announce(call.value)
+    void announce(call.value)
   }
   shots.length = 0
   if (now > noticeUntil) notice.value = ''
@@ -556,48 +481,9 @@ function update(now: number) {
   kick.value = Math.exp(-(now - firedAt) / 68)
   dangerUntil.value = Math.max(0, dangerUntil.value - dt)
   const player = snapshot.players[id.value]
-  const current = snapshot.campaign
-  if (player.dance && snapshot.winner === -1 && !current?.rescued) {
+  if (player.dance && snapshot.winner === -1) {
     stopBeat ??= heartbeat(player.dance)
   } else silenceBeat()
-  radio(now)
-  if (current) {
-    const playing = enemyCall.value
-    const busy =
-      !!comms.value ||
-      (!aboard.value && now < knockoutUntil && localStorage.getItem('announcer') !== 'off')
-    if (
-      playing &&
-      (busy ||
-        player.dead ||
-        snapshot.winner !== -1 ||
-        playing.speaker.dead ||
-        !snapshot.players.includes(playing.speaker) ||
-        now > playing.until)
-    ) {
-      if (!busy) stopAnnouncer()
-      enemyCall.value = undefined
-    }
-    const next = chatter.choose(snapshot, now, busy || !!enemyCall.value)
-    if (next) {
-      enemyCall.value = next
-      void announce(next.key, undefined, false, next)
-    }
-    if (enemyCall.value) trackVoice(voicePosition(enemyCall.value.speaker, player))
-    view.speaker = enemyCall.value?.speaker.id
-    music?.mix(
-      current.stage,
-      !!current.remaining && !player.dead,
-      !!comms.value || !!enemyCall.value,
-    )
-  }
-  if (current && current.stage !== run.value?.stage)
-    emit('save', {
-      mission: current.mission,
-      stage: current.stage,
-      kos: player.kos,
-      core: current.core,
-    })
   const vehicle = snapshot.vehicles[player.ride]
   if (vehicle) {
     if (!ride.value) {
@@ -624,20 +510,11 @@ function update(now: number) {
     toggleZoom.value = false
   }
   if (me.value?.dead && !player.dead) {
-    control.yaw = current ? player.yaw : Math.atan2(-player.p.x, player.p.z)
-    control.pitch = current ? -0.06 : coastal.value && first.value ? -0.095 : -0.15
+    control.yaw = Math.atan2(-player.p.x, player.p.z)
+    control.pitch = coastal.value && first.value ? -0.095 : -0.15
   }
   if (me.value) {
-    if (snapshot.winner === -1 && !current?.rescued)
-      suit.update(
-        me.value,
-        player,
-        now,
-        !!comms.value ||
-          !!enemyCall.value ||
-          !!knockout.value ||
-          current?.stage !== run.value?.stage,
-      )
+    if (snapshot.winner === -1) suit.update(me.value, player, now, !!knockout.value)
     if (!me.value.dead && !player.dead) {
       if (!me.value.jetLocked && player.jetLocked) tone(310, 0.18, 110, 0.05, 'triangle')
       if (me.value.jetLocked && me.value.fuel < 100 && player.fuel === 100)
@@ -655,9 +532,6 @@ function update(now: number) {
       (o) => o.kind === 'bloom' && o.attached === target,
     ).length
   } else onTarget.value = underSight(aiming, snapshot.players, view.blocks, snapshot.chomp)
-  const callNow = comms.value
-  const age = voiceTime() ?? Math.max(0, (now - lineStart) / 1000)
-  const speech = callNow?.nova && snapshot.winner < 0 ? novaSpeech(callNow.id, age) : undefined
   // Render between simulation ticks. Keep live look input and hit detection
   // on the authoritative state, including during camera and weapon changes.
   const scene = interpolateLocal
@@ -665,7 +539,7 @@ function update(now: number) {
     : game
       ? snapshot
       : renderMotion.sampleRoom(snapshot, now)
-  labels.value = view.draw(scene, control, dt, now / 1000, speech, linkFrame.value)
+  labels.value = view.draw(scene, control, dt, now / 1000)
   record(now)
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
@@ -677,7 +551,6 @@ function update(now: number) {
   }
   state.value = {
     ...snapshot,
-    ...(current && { campaign: { ...current } }),
     ...(snapshot.valley && {
       valley: {
         ...snapshot.valley,
@@ -688,7 +561,7 @@ function update(now: number) {
     vehicles: snapshot.vehicles.map((v) => ({ ...v, airframe: v.airframe && { ...v.airframe } })),
     players: snapshot.players.map((p) => ({ ...p })),
   }
-  intro.value = now - started < 4500
+  showTip.value = now - started < 4500
   if (done.value) {
     unlock()
     release()
@@ -696,26 +569,20 @@ function update(now: number) {
     stopEngine()
     suit.reset()
     environment?.listen(false)
-    music?.quiet()
-    if (aboard.value) emit('escape')
-    else if (current)
-      emit('save', {
-        mission: aboard.value ? rescueId : lastMission.value ? 0 : current.mission + 1,
-        stage: 0,
-      })
-    else emit('record', player.kos, won(snapshot, id.value))
+    emit('record', player.kos, won(snapshot, id.value))
     tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
     return
   }
   frame = requestAnimationFrame(update)
 }
-function begin(data: State) {
+function begin(data: State, layout: Layout) {
   snapshot = data
   try {
     view = new View(
       canvas.value!,
       { ...options.value, skin: data.players[id.value].skin },
       id.value,
+      layout,
     )
   } catch (error) {
     console.error(error)
@@ -723,16 +590,14 @@ function begin(data: State) {
     return
   }
   control.yaw = data.players[id.value].yaw
-  first.value = aboard.value
-    ? true
-    : localStorage.getItem('firstPerson') === null
-      ? !!data.campaign || coastal.value || canyon.value
+  first.value =
+    localStorage.getItem('firstPerson') === null
+      ? coastal.value || canyon.value || poolCourt.value
       : localStorage.getItem('firstPerson') === 'true'
-  control.pitch = data.campaign ? -0.06 : coastal.value && first.value ? -0.095 : -0.1
-  environment = ambience(coastal.value, aboard.value)
+  control.pitch = coastal.value && first.value ? -0.095 : -0.1
+  environment = ambience(coastal.value)
   preparePilot()
-  if (aboard.value) music = starfallMusic()
-  else prepareAnnouncer()
+  prepareAnnouncer()
   last = started = performance.now()
   update(last)
 }
@@ -759,27 +624,29 @@ onMounted(() => {
   window.addEventListener('mousemove', mouse)
   window.addEventListener('pointerup', up)
   if (!props.config.online) {
-    game = new Game(options.value)
-    begin(game.state)
+    game = new Game(options.value, props.draft)
+    begin(game.state, compileArena(game.options, props.draft))
     return
   }
   socket = new WebSocket(
     (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena',
   )
-  socket.addEventListener('open', () => socket?.send(JSON.stringify(props.config)), { once: true })
+  socket.addEventListener('open', () => socket?.send(joinRequest(props.config)), { once: true })
+  let session: Session | undefined
   socket.addEventListener('message', (event) => {
-    const msg = parseRoomMessage(
-      event.data,
-      snapshot ? { id: id.value, options: options.value } : undefined,
-    )
+    const msg = parseRoomMessage(event.data, session)
     if (!msg) {
-      socket?.close(4003, 'Invalid game message.')
+      socket?.close(
+        4003,
+        session ? 'Invalid game message.' : 'Incompatible arena or server. Reload the game.',
+      )
       return
     }
     if ('options' in msg) {
+      session = { options: msg.options, id: msg.id, layout: msg.layout }
       options.value = msg.options
       id.value = msg.id
-      begin(msg.state)
+      begin(msg.state, msg.layout)
     } else {
       if (snapshot) renderMotion.captureRoom(snapshot, msg.state, id.value)
       snapshot = msg.state
@@ -799,7 +666,6 @@ onUnmounted(() => {
   stopEngine()
   suit.reset()
   silenceBeat()
-  music?.stop()
   environment?.stop()
   stopAnnouncer()
   view?.destroy()
@@ -817,21 +683,9 @@ onUnmounted(() => {
 <template>
   <main
     class="arena visor"
-    :class="{ rescued: run?.rescued, transmitting: onScreen }"
     :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
     <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
-    <div
-      v-if="aboard"
-      ref="linkFrame"
-      class="nova-link"
-      :aria-hidden="!onScreen"
-      role="img"
-      aria-label="Princess Nova video feed"
-    >
-      <span class="live"><i></i>Live</span>
-      <span class="callsign">Nova</span>
-    </div>
     <div v-if="showFps && !paused" class="frame-meter">{{ reading }}</div>
     <template v-if="state && me && active">
       <div
@@ -904,9 +758,8 @@ onUnmounted(() => {
         :busy="!!knockout || eggDanger"
         :waypoint="destination ? stops.find((stop) => stop.name === destination) : undefined"
       />
-      <CampaignHud v-if="run && !done" :state="state" :run="run" :me="me" />
       <FlagHud v-if="state.ctf" :ctf="state.ctf" :me="me" :clock="clock" />
-      <div v-else-if="!run" class="match-info">
+      <div v-else class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
         ><span>{{ Math.floor(me.score) }} / {{ targets[options.mode] }}</span>
       </div>
@@ -932,10 +785,10 @@ onUnmounted(() => {
         </template>
       </section>
       <div v-if="eggDanger" class="egg-alert" role="alert">Egg incoming · Dodge!</div>
-      <div class="feed" v-if="!run && state.feedTime > 0">{{ state.feed }}</div>
+      <div class="feed" v-if="state.feedTime > 0">{{ state.feed }}</div>
       <div
         class="reticle"
-        v-if="!me.dance && !run?.rescued && !me.dead && (!ride || canShoot(me, ride))"
+        v-if="!me.dance && !me.dead && (!ride || canShoot(me, ride))"
         :class="[ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
       >
         <svg
@@ -1028,51 +881,7 @@ onUnmounted(() => {
           />
         </svg>
       </div>
-      <div v-if="!touch" class="radar" aria-label="Radar">
-        <i class="you"></i>
-        <div :style="{ transform: 'rotate(' + -me.yaw + 'rad)' }">
-          <i v-if="options.mode === 1" class="center" :style="zonePin"></i>
-          <i
-            v-if="chomp && !chomp.wait"
-            class="chomp-pin"
-            :style="{ left: 50 + chomp.p.x - me.p.x + '%', top: 50 + chomp.p.z - me.p.z + '%' }"
-          ></i>
-          <template v-for="(drop, i) in state.pads" :key="'pad' + i"
-            ><i
-              v-if="!drop.wait"
-              class="pin"
-              :style="{
-                left: 50 + drop.p.x - me.p.x + '%',
-                top: 50 + drop.p.z - me.p.z + '%',
-                background: drop.kind === 'refill' ? '#65ffbe' : gear[drop.kind].color,
-              }"
-            ></i
-          ></template>
-          <template v-for="(v, n) in state.vehicles" :key="'vehicle' + n">
-            <i
-              v-if="!v.wait && n !== me.ride"
-              class="car-pin"
-              :style="{
-                left: 50 + v.p.x - me.p.x + '%',
-                top: 50 + v.p.z - me.p.z + '%',
-                background: rides[v.kind].color,
-              }"
-            ></i>
-          </template>
-          <template v-for="p in state.players" :key="p.id">
-            <i
-              v-if="
-                p.id !== me.id &&
-                (!ride || me.ride !== p.ride) &&
-                !p.dead &&
-                Math.hypot(p.p.x - me.p.x, p.p.z - me.p.z) <= detectionRange
-              "
-              :class="{ friendly: state.ctf && p.team === me.team }"
-              :style="{ left: 50 + p.p.x - me.p.x + '%', top: 50 + p.p.z - me.p.z + '%' }"
-            ></i>
-          </template>
-        </div>
-      </div>
+      <MotionTracker :state="state" :me="me" :yaw="control.yaw" :zone="options.mode === 1" />
       <section v-if="ride" class="dashboard" aria-label="Vehicle">
         <div class="ride-heading">
           <b
@@ -1260,9 +1069,10 @@ onUnmounted(() => {
       <div v-if="me.dance && !me.dead" class="dance-status" role="status">
         <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : 'B to stop' }}</span>
       </div>
-      <div class="tip" v-else-if="!run && !me.dead && intro && !pad && !nearby && !ride">
-        <strong v-if="intro">{{ maps[options.map] }} · {{ goals[options.mode] }}</strong>
-        <span v-if="!touch">{{
+      <div class="tip" v-else-if="!me.dead && showTip && !pad && !nearby && !ride">
+        <strong>{{ draft?.name ?? maps[options.map] }} · {{ goals[options.mode] }}</strong>
+        <span v-if="poolCourt">Run onto the gold springboards to cross the pool</span>
+        <span v-else-if="!touch">{{
           canyon
             ? 'E board · Cyan sky ports · Find three golden crabs · B dance'
             : 'Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera · B dance'
@@ -1296,7 +1106,7 @@ onUnmounted(() => {
           <button aria-label="Zoom" :class="{ on: toggleZoom }" @click="tap('KeyZ')">
             <ZoomIn />
           </button>
-          <button v-if="!aboard" aria-label="Camera" @click="tap('KeyV')"><ScanEye /></button>
+          <button aria-label="Camera" @click="tap('KeyV')"><ScanEye /></button>
           <button aria-label="Change grenade" @click="tap('KeyH')">
             {{ me.bomb === 'pop' ? 'B' : 'S' }}
           </button>
@@ -1378,107 +1188,9 @@ onUnmounted(() => {
         <span>{{ knockout }}</span>
       </div>
       <div v-else-if="notice" class="knockout break">{{ notice }}</div>
-      <div
-        class="radio-line"
-        role="status"
-        v-if="comms && !paused && !done"
-        :class="{ nova: comms.nova }"
-      >
-        <strong><i></i>{{ comms.speaker }}</strong
-        ><span>{{ comms.text }}</span>
-      </div>
-      <div v-else-if="enemyCall && !paused && !done" class="radio-line alien" role="status">
-        <strong :class="enemyCall.speaker.species"><i></i>{{ enemyCall.speaker.name }}</strong>
-        <span>{{ enemyCall.text }}</span>
-      </div>
-      <div v-if="me.dead > 0" class="respawn">
-        {{ run ? 'Returning in' : 'Respawning in' }} {{ Math.ceil(me.dead) }}
-      </div>
+      <div v-if="me.dead > 0" class="respawn">Respawning in {{ Math.ceil(me.dead) }}</div>
       <div v-if="paused || showScores || done" class="veil">
-        <section v-if="mission && run" class="panel extra modal campaign-menu">
-          <p class="eyebrow">
-            {{
-              aboard ? 'Starfall  /  Deck 0' + (run.stage + 1) : 'Campaign  /  ' + maps[options.map]
-            }}
-          </p>
-          <h2>
-            {{
-              done
-                ? aboard
-                  ? 'Princess Nova rescued'
-                  : lastMission
-                    ? 'Campaign complete'
-                    : 'Mission complete'
-                : mission.name
-            }}
-          </h2>
-          <p>
-            {{ done ? mission.name : mission.stages[run.stage].name }} · {{ me.kos }} aliens
-            defeated · {{ Math.floor(run.elapsed / 60) }}m {{ Math.floor(run.elapsed % 60) }}s
-          </p>
-          <div class="mission-path">
-            <span
-              v-for="(stage, n) in mission.stages"
-              :key="stage.name"
-              :class="{ reached: done || n <= run.stage }"
-            >
-              <Check v-if="done || n < run.stage" /><Crosshair v-else />{{ stage.name }}
-            </span>
-          </div>
-          <template v-if="paused">
-            <p>
-              {{
-                aboard
-                  ? 'Rescue Princess Nova from the aliens. Follow the radio calls to reach the hangar. Dash into aliens or plasma to strike back and recharge your dash.'
-                  : 'Defeat the aliens to advance.'
-              }}
-            </p>
-            <p v-if="!touch">
-              Click to fire · Tap Space to jump · Hold to fly · E to interact · G for grenades · Q
-              to swap
-            </p>
-            <button class="cta" @click="resume">Resume</button>
-            <button
-              class="join"
-              @click="
-                emit('launch', {
-                  mission: run.mission,
-                  stage: run.stage,
-                  kos: run.checkpointKills,
-                  core: run.core,
-                })
-              "
-            >
-              Restart encounter
-            </button>
-            <button
-              v-if="run.stage || (!aboard && run.mission)"
-              class="join"
-              @click="emit('launch', { mission: aboard ? rescueId : 0, stage: 0 })"
-            >
-              Restart campaign
-            </button>
-          </template>
-          <button
-            v-if="done"
-            class="cta"
-            @click="
-              emit('launch', {
-                mission: aboard ? rescueId : lastMission ? 0 : run.mission + 1,
-                stage: 0,
-              })
-            "
-          >
-            {{ lastMission ? 'Play again' : 'Next mission · ' + missions[run.mission + 1].name }}
-          </button>
-          <button v-if="aboard && (paused || done)" class="join" @click="emit('field')">
-            Outdoor missions
-          </button>
-          <button v-if="paused || done" class="join" @click="emit('exit')">
-            {{ done ? 'Back to lobby' : 'Save and leave' }}
-          </button>
-        </section>
-        <section v-else class="panel extra modal">
+        <section class="panel extra modal">
           <h2>
             {{
               done
@@ -1496,7 +1208,8 @@ onUnmounted(() => {
           </h2>
           <p>{{ modes[options.mode] }} · {{ goals[options.mode] }}</p>
           <p>
-            {{ maps[options.map] }} · {{ state.players.length }} players · {{ state.radius * 2 }} ×
+            {{ draft?.name ?? maps[options.map] }} · {{ state.players.length }} players ·
+            {{ state.radius * 2 }} ×
             {{ state.depth * 2 }}
           </p>
           <p v-if="state.ctf" class="team-result">
@@ -1544,7 +1257,7 @@ onUnmounted(() => {
             <button class="cta" @click="resume">Resume</button>
           </template>
           <button v-if="paused || done" :class="done ? 'cta' : 'join'" @click="emit('exit')">
-            {{ done ? 'Back to lobby' : 'Leave match' }}
+            {{ draft ? 'Back to workshop' : done ? 'Back to lobby' : 'Leave match' }}
           </button>
         </section>
       </div>

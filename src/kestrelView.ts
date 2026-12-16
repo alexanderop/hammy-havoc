@@ -4,7 +4,7 @@ import { crew, type Vehicle } from './vehicles'
 import { shuttle, type Exhaust } from './shuttle'
 import { Shapes } from './shapes'
 import { pivot } from './sculpt'
-import { plume } from './invasion'
+import { plume } from './aircraft'
 import { rollProgress } from './kestrel'
 import { footfall } from './footfall'
 

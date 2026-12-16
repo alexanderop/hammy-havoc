@@ -12,9 +12,14 @@ test('Capture the Flag keeps rosters even and shows the team result on the score
   await expect(page.getByLabel('Total players')).toHaveText('6')
   await button(page, 'Fewer players').click()
   await expect(button(page, 'Fewer players')).toBeDisabled()
+  await button(page, 'Bots').click()
   await button(page, 'Start Match').click()
   await expect(page.getByLabel('Capture the Flag')).toContainText('Red · You', { timeout: 15_000 })
   await expect(page.getByText('Steal the Blue flag')).toBeVisible()
+  await page.setViewportSize({ width: 750, height: 560 })
+  const fuel = (await page.getByRole('meter', { name: 'Jetpack fuel' }).boundingBox())!
+  const score = (await page.getByLabel('Capture the Flag').boundingBox())!
+  expect(fuel.x + fuel.width).toBeLessThan(score.x)
   await button(page, 'Pause').click()
   await expect(page.getByText(/Red 0\s+\/\s+0 Blue/)).toBeVisible()
   await expect(page.getByText('Flags', { exact: true })).toBeVisible()

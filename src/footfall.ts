@@ -1,3 +1,4 @@
+import { around } from './spatial.ts'
 import { floorHeight } from './basinLayout'
 import * as T from 'three'
 import { type Block, type Pilot } from './arena'
@@ -41,7 +42,7 @@ export function footfall() {
   function place(p: Pilot, m: Motion, blocks: Block[], legs?: { foot: T.Group }[]) {
     mesh.visible = !p.dead
     let y = 0.109 + floorHeight(blocks, p.p.x, p.p.z)
-    for (const b of blocks) {
+    for (const b of around(blocks, p.p, 0)) {
       if (
         (!b.bottom || p.p.y >= b.bottom) &&
         Math.abs(p.p.x - b.x) <= b.w / 2 &&

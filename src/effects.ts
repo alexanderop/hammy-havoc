@@ -1,6 +1,4 @@
-import { alienStats } from './campaign'
 import * as T from 'three'
-import { inlet } from './cove'
 import { paint, texture } from './surface'
 import { bloom, gear, type Weapon } from './equipment'
 import { sound, tone } from './audio'
@@ -81,7 +79,7 @@ export class Effects {
   constructor(
     private scene: T.Scene,
     private id: number,
-    private coveRadius: number,
+    private inWater: (x: number, z: number) => boolean,
   ) {
     this.sparks.frustumCulled = false
     this.sparks.count = 0
@@ -139,45 +137,11 @@ export class Effects {
     m.material.opacity = alpha
     return m
   }
-  // The carrier projects each new squad down onto the active lane.
-  // Use the shared flash pool so a full wave doesn't create new lights.
-  arrival(feet: Point, color: string, heavy: boolean) {
-    const scale = heavy ? 1.7 : 1
-    const base = vec(feet)
-    const line = this.flash(
-      this.line,
-      base.clone().add(new T.Vector3(0, 8, 0)),
-      color,
-      0.48,
-      0.35 * scale,
-      0.52,
-      1.3,
-    )
-    line.rotation.x = -Math.PI * 0.5
-    line.scale.z = 16
-    for (const y of [0.14, 1.25]) {
-      const ring = this.flash(
-        this.ring,
-        base.clone().add(new T.Vector3(0, y * scale, 0)),
-        color,
-        0.64,
-        0.44 * scale,
-        0.95,
-        3,
-      )
-      ring.rotation.x = Math.PI * 0.5
-      ring.scale.z = 0.75
-    }
-    this.flash(
-      this.plane,
-      base.clone().add(new T.Vector3(0, 1.1 * scale, 0)),
-      color,
-      0.48,
-      4.7 * scale,
-      0.9,
-      1,
-      this.glow,
-    )
+  ripple(at: Point, size = 0.18) {
+    const ripple = this.flash(this.ring, vec(at), '#bfffff', 0.49, size, 0.79, 4.7)
+    ripple.position.y = 0.045
+    ripple.rotation.x = -Math.PI / 2
+    ripple.scale.z = 0.1
   }
   push(s: Shot) {
     this.queue.push(s)
@@ -189,48 +153,6 @@ export class Effects {
       slash = s.kind === 'melee' || s.kind === 'sword'
     const from = vec(s.start),
       to = vec(s.end)
-    if (s.arc || s.strike) {
-      const hue = s.arc ? '#9cfbff' : '#ff6238'
-      const segments = s.arc ? 8 : 1
-      let a = from
-      for (let j = 1; j <= segments; j++) {
-        const b = from.clone().lerp(to, j / segments)
-        if (j < segments) b.addScaledVector(new T.Vector3().randomDirection(), 0.24)
-        for (const outer of [true, false]) {
-          const beam = this.flash(
-            this.line,
-            a.clone().lerp(b, 0.5),
-            outer ? hue : '#fffee5',
-            outer ? 0.28 : 0.17,
-            (outer ? 0.14 : 0.046) * (s.arc ? 1 : 12),
-            outer ? 0.46 : 1,
-          )
-          beam.lookAt(b)
-          beam.scale.z = a.distanceTo(b)
-        }
-        a = b
-      }
-      this.flash(this.plane, to, hue, 0.34, s.arc ? 2.3 : 9, 0.95, 1.65, this.star).quaternion.copy(
-        camera.quaternion,
-      )
-      this.flash(this.ring, to, hue, 0.37, s.arc ? 0.54 : 1.75, 1, 2.4).rotation.x = Math.PI / 2
-      if (s.arc) sound('crack', 0.28, 0, 1.47)
-    }
-    if (s.plasma) {
-      const hue = alienStats[s.plasma].color
-      const mix = spatialMix(to.x - camera.position.x, to.z - camera.position.z, yaw, incoming)
-      if (incoming) {
-        sound(s.crack ? 'crack' : 'shield', 0.44, mix.pan)
-        if (s.crack) tone(224, 0.6, 67, 0.08, 'triangle')
-      } else {
-        sound('impact', mix.volume * 0.72, mix.pan, 1.22)
-        this.flash(this.plane, to, hue, 0.21, 1.36, 0.98, 2.2, this.star).quaternion.copy(
-          camera.quaternion,
-        )
-        this.flash(this.ring, to, hue, 0.22, 0.19, 0.85, 4).quaternion.copy(camera.quaternion)
-      }
-      return
-    }
     const color =
       s.mount === 'skimmer'
         ? '#fc73ff'
@@ -368,7 +290,7 @@ export class Effects {
             : s.hit >= 0
               ? 1.1
               : 0.65
-    const wet = this.coveRadius > 0 && to.y < 0.03 && inlet(to.x, to.z, this.coveRadius) > 0
+    const wet = to.y < 0.03 && this.inWater(to.x, to.z)
     const tint =
       s.kind === 'bloom' || s.kind === 'flux'
         ? color
@@ -385,12 +307,7 @@ export class Effects {
     if (blossom || !s.extra || s.crack || s.ko) {
       if (local && !burst && !slash && s.hit < 0)
         sound(wet ? 'splash' : 'impact', wet ? 0.25 : 0.14, mix.pan, 0.88, 0.045)
-      if (wet) {
-        const ripple = this.flash(this.ring, to, '#bfffff', 0.49, 0.18, 0.79, 4.7)
-        ripple.position.y = 0.045
-        ripple.rotation.x = -Math.PI / 2
-        ripple.scale.z = 0.1
-      }
+      if (wet) this.ripple(to)
       const glow = this.flash(this.plane, to, tint, 0.19, power * 1.6, 0.88, 1.3, this.glow)
       glow.quaternion.copy(camera.quaternion)
       if (power >= 1.8) {

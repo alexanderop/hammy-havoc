@@ -1,4 +1,4 @@
-import { parseClientMessage, parseInput, type RoomMessage } from './src/roomProtocol.ts'
+import { parseClientMessage, parseInput, welcomeFrame, updateFrame } from './src/roomProtocol.ts'
 import { dropFlag } from './src/flags.ts'
 import { joinHostVehicle, dismount } from './src/vehicles.ts'
 import { WebSocketServer, WebSocket } from 'ws'
@@ -72,16 +72,16 @@ export function attach(server: Server | Http2SecureServer) {
         clearTimeout(idle)
         room = target
         room.clients.set(ws, id)
-        const { state, options } = room.game
+        const { state } = room.game
         const name = state.players.some((p) => p.id !== id && p.name === opts.name)
           ? opts.name + ' ' + (id + 1)
           : opts.name
         dropFlag(state, state.players[id], room.game.blocks)
         dismount(state.players[id], state, room.game.blocks)
-        joinPlayer(state, id, opts.skin, name)
+        joinPlayer(state, id, opts.skin, name, room.game.spawns[id])
         if (gunner && opts.room) joinHostVehicle(state, id)
         room.game.inputs[id] = { ...input(), yaw: state.players[id].yaw }
-        ws.send(JSON.stringify({ options, id, state } satisfies RoomMessage))
+        ws.send(welcomeFrame(room.game, id))
       } catch {
         ws.close(4003, 'Invalid game message.')
       }
@@ -106,10 +106,7 @@ export function attach(server: Server | Http2SecureServer) {
         continue
       }
       for (let i = 0; i < 2; i++) game.step(1 / 60)
-      const frame = JSON.stringify({
-        state: game.state,
-        shots: game.shots.splice(0),
-      } satisfies RoomMessage)
+      const frame = updateFrame(game.state, game.shots.splice(0))
       for (const ws of clients.keys())
         if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 64_000) ws.send(frame)
     }

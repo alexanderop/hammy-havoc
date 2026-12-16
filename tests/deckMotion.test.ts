@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Game, pilot, pt } from '../src/game'
-import { rescueId } from '../src/encounters'
 import { DeckMotion } from '../src/motion'
 
-function player(aboard = true) {
+function player() {
   const game = new Game({
     players: 4,
     mode: 0,
@@ -13,11 +12,10 @@ function player(aboard = true) {
     map: 0,
     room: '',
     online: false,
-    ...(aboard && { campaign: { mission: rescueId, stage: 0 } }),
   })
   const hero = game.state.players[0],
     control = game.inputs[0]
-  hero.p = pt(0, 0, aboard ? 87 : 0)
+  hero.p = pt()
   control.yaw = 0
   const frames = (n: number) => {
     for (let i = 0; i < n; i++) game.step(1 / 60)
@@ -25,48 +23,9 @@ function player(aboard = true) {
   return { hero, control, frames }
 }
 
-describe('Starfall movement', () => {
-  it('lets a player cut a corner mid-dash without multiplying the boost', () => {
-    const { hero, control, frames } = player()
-    control.forward = 1
-    control.dash = true
-    frames(1)
-    control.dash = false
-    control.forward = 0
-    control.right = 1
-    frames(7)
-    expect(hero.p.x).toBeGreaterThan(1)
-    expect(hero.p.z).toBeLessThan(84)
-    expect(Math.hypot(hero.v.x, hero.v.z)).toBeCloseTo(32)
-    expect(hero.yaw).toBe(0)
-  })
-  it('lets opposite input brake a slide and release stop it', () => {
-    const { hero, control, frames } = player()
-    control.forward = 1
-    control.dash = true
-    frames(2)
-    control.dash = false
-    control.forward = -1
-    frames(11)
-    expect(hero.v.z).toBeGreaterThan(0)
-    expect(hero.p.z).toBeGreaterThan(84)
-    control.forward = 0
-    frames(16)
-    expect(Math.abs(hero.v.z)).toBeLessThan(0.05)
-  })
-  it('uses an airborne dash to break a fall and preserves upward momentum', () => {
-    for (const vertical of [-15, 8]) {
-      const { hero, control, frames } = player()
-      hero.p.y = 2
-      hero.v.y = vertical
-      control.dash = true
-      frames(1)
-      expect(hero.v.y).toBeCloseTo(Math.max(vertical, 0) - 26 / 60)
-      expect(hero.p.y).toBeGreaterThan(1.98)
-    }
-  })
+describe('arena movement', () => {
   it('keeps the original fixed-direction arena dash', () => {
-    const { hero, control, frames } = player(false)
+    const { hero, control, frames } = player()
     control.dash = true
     frames(1)
     control.right = 1

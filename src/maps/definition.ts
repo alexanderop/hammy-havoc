@@ -1,0 +1,49 @@
+import type { Block, Pad, Point } from '../arena.ts'
+import type { RidgeGate, Terrain } from '../basinLayout.ts'
+
+export type Theme = 0 | 1 | 2 | 'cove' | 'basin' | 'pool'
+export type Placement = (kind: Pad['kind'], x: number, z: number, height?: number) => void
+export interface ArenaDefinition {
+  id: string
+  name: string
+  version: number
+  preview: string
+  backdrop: string
+  theme: Theme
+  architecture?: 'freight'
+  accent: string
+  modes: readonly number[]
+  radius(players: number): number
+  depth(radius: number): number
+  terrain(radius: number): Terrain
+  pickups(place: Placement, radius: number, blocks: Block[]): void
+  flagInset: number
+  water?: (x: number, z: number, radius: number) => number
+  features: {
+    onFoot?: boolean
+    aircraft?: boolean
+    valley?: boolean
+    chomp?: boolean
+    barriers?: boolean
+    gates?: (radius: number) => RidgeGate[]
+  }
+  starts(radius: number, depth: number): Point[]
+}
+export function squareRadius(players: number) {
+  return players <= 4 ? 18 + 6 * players : 42 + 4 * (players - 4)
+}
+export function edgeStarts(radius: number, depth: number) {
+  const edge = radius - 3,
+    end = depth - 3
+  const offset = radius === squareRadius(2) ? -14 : 0
+  return [
+    [0, end],
+    [offset, -end],
+    [edge, 0],
+    [-edge, offset],
+    [edge, end],
+    [-edge, -end],
+    [edge, -end],
+    [-edge, end],
+  ].map(([x, z]) => ({ x, y: 0, z }))
+}

@@ -1,3 +1,4 @@
+import { around } from './spatial.ts'
 import {
   add,
   aim,
@@ -156,7 +157,7 @@ export function tickChomp(
   // Lock the ground point at launch. Dashing out or flying up dodges the egg.
   const { x, z } = target
   let y = floorHeight(blocks, x, z)
-  for (const b of blocks)
+  for (const b of around(blocks, target, 0))
     if (Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2) y = Math.max(y, b.h)
   c.mark = pt(x, y, z)
   c.flight = eggFlight

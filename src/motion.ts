@@ -1,8 +1,7 @@
 import { breakDuration, charging, flashDuration, shieldPercent } from './vitals'
 import { Footwork } from './footwork'
 import { animateRanger } from './rangerMotion'
-import { rushing } from './starfall'
-import { clamp, type Pilot } from './arena'
+import { clamp, rushing, type Pilot } from './arena'
 import { novaMotion } from './novaMotion'
 import { bashMotion } from './gearMotion'
 import { bash, gear } from './equipment'
@@ -186,7 +185,7 @@ export class Motion {
     this.yaw += angle(yaw - this.yaw) * (1 - Math.exp(-17 * dt))
     this.lead = clamp(angle(yaw - this.yaw), -0.88, 0.88)
     this.turn = approach(this.turn, clamp(this.lead, -0.6, 0.6), 13, dt)
-    if (!p.species) this.feet.advance(this, p, speed, dt, fresh || p.ride >= 0)
+    this.feet.advance(this, p, speed, dt, fresh || p.ride >= 0)
     this.landing = Math.max(0, this.landing - dt * 3.35)
     if (!inFlight && this.lastY < -2) this.landing = unit(-this.lastY / 12)
     this.flinch = Math.max(0, this.flinch - dt * 5.2)

@@ -30,7 +30,7 @@ const composite = `
   varying vec2 coord;
   uniform sampler2D image, lights, depthMap;
   uniform vec2 texel, clip;
-  uniform float cabin, focus, lowRes;
+  uniform float focus, lowRes;
   uniform bool highRefresh;
   float viewDepth(vec2 at) {
     return clip.x/(1.-textureLod(depthMap,at,0.).x*(1.-clip.x/clip.y));
@@ -70,7 +70,7 @@ const composite = `
     }
     c*=1.-min(.6,shade*.145);
     c*=mix(vec3(.89,.94,1.02),vec3(1.06,1.02,.985),smoothstep(.0,.52,dot(c,vec3(.25,.65,.1))));
-    c+=glow*mix(.105,.57,cabin)*max(1.-c*.75,vec3(0.));
+    c+=glow*.105*max(1.-c*.75,vec3(0.));
     vec2 d=coord-.5;
     c*=1.04-dot(d,d)*.46;
     // Roll off the peak as a unit so coloured highlights keep their hue.
@@ -85,7 +85,7 @@ const composite = `
     #include <colorspace_fragment>
   }`
 
-export function optics(aboard: boolean, renderer: T.WebGLRenderer) {
+export function optics(renderer: T.WebGLRenderer) {
   const hdr = supportsHDR(renderer)
   const gl = renderer.getContext()
   // Some devices allow a floating-point scene buffer only without MSAA.
@@ -122,7 +122,6 @@ export function optics(aboard: boolean, renderer: T.WebGLRenderer) {
       ...common,
       depthMap: { value: full.depthTexture },
       lights: { value: halo.texture },
-      cabin: { value: Number(aboard) },
       clip: { value: clip },
       focus: { value: 1 },
       lowRes: { value: 0 },

@@ -1,3 +1,4 @@
+import { around } from './spatial.ts'
 import * as T from 'three'
 import { Shapes } from './shapes'
 import { randomSequence, paint, texture } from './surface'
@@ -465,7 +466,9 @@ export function landscape(scene: T.Scene, s: Shapes, map: number, blocks: Block[
       if (
         r < 7 ||
         Math.min(Math.abs(x), Math.abs(z)) < 4.2 ||
-        blocks.some((b) => Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2)
+        around(blocks, { x, z }, 0).some(
+          (b) => Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2,
+        )
       )
         continue
       if (!desert) {

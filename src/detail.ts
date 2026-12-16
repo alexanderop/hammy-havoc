@@ -8,7 +8,6 @@ import suit from './assets/suit.glb?url'
 import gear from './assets/gear.glb?url'
 import ranger from './assets/ranger.glb?url'
 import outposts from './assets/outposts.glb?url'
-import creatures from './assets/creatures.glb?url'
 
 // Only request the packs used by the current scene. Distances are in world
 // units and Three's LOD divides them by the active camera zoom.
@@ -49,29 +48,6 @@ export const packs = {
   },
   ranger: { url: ranger, distance: 12, parts: ['Pulse'] },
   outposts: { url: outposts, distance: 26, parts: ['Supply', 'Cargo', 'Terminal', 'Turbine'] },
-  creatures: {
-    url: creatures,
-    distance: 22,
-    parts: [
-      'SkitterHead',
-      'SkitterBody',
-      'SkitterUpper',
-      'SkitterClaw',
-      'SkitterThigh',
-      'SkitterShin',
-      'WraithHead',
-      'WraithBody',
-      'WraithUpper',
-      'WraithClaw',
-      'WraithWing',
-      'TitanHead',
-      'TitanBody',
-      'TitanUpper',
-      'TitanClaw',
-      'TitanThigh',
-      'TitanShin',
-    ],
-  },
 } as const
 type Pack = (typeof packs)[keyof typeof packs]
 export type ModelName = Pack['parts'][number]
@@ -83,8 +59,6 @@ type Options = {
   paint?: string
   mirror?: boolean
   distance?: number
-  // Creatures keep the material shared by their animated damage and pulse effects.
-  material?: T.Material
   shadows?: boolean
 }
 
@@ -129,7 +103,7 @@ export function detail(
       if (!scene || disposed) return
       const near = geometry(scene, name, options.paint)
       const far = geometry(scene, name + 'Far', options.paint)
-      const material = options.material ?? assetMaterial()
+      const material = assetMaterial()
       const level = (geo: T.BufferGeometry) => {
         const part = new T.Mesh(geo, material)
         part.castShadow = options.shadows ?? mesh.castShadow
@@ -138,11 +112,8 @@ export function detail(
         return part
       }
       lod.remove(fallback)
-      if (options.material) mesh.geometry.dispose()
-      else {
-        dispose(fallback)
-        fallback.clear()
-      }
+      dispose(fallback)
+      fallback.clear()
       lod.addLevel(level(near), 0)
       lod.addLevel(level(far), options.distance ?? pack.distance, 0.12)
     })

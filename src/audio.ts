@@ -19,10 +19,6 @@ function context() {
   return engine
 }
 
-export function unlockAudio() {
-  context()
-}
-
 function sample(ctx: AudioContext, cue: Cue) {
   let buffer = bank.get(cue)
   if (!buffer) {
@@ -74,7 +70,7 @@ export function tone(
 
 // A rolling stereo bed under the transient sounds. Route it through the same
 // compressor so a burst in the foreground naturally pushes the surf back.
-export function ambience(coastal: boolean, aboard = false) {
+export function ambience(coastal: boolean) {
   const ctx = context()
   if (!ctx) return
   // Synthesize the short effects once before the match clock starts.
@@ -90,15 +86,6 @@ export function ambience(coastal: boolean, aboard = false) {
       mid += 0.18 * (n - mid)
       const phase = (i / data.length) * Math.PI * 2
       const swell = 0.55 + 0.23 * Math.sin(phase * 2 + ear * 0.51) + 0.18 * Math.cos(phase * 3)
-      if (aboard) {
-        // Integer cycles over eight seconds keep the drive hum seamless.
-        data[i] =
-          low * 1.12 +
-          0.099 * Math.sin(phase * 440) +
-          0.045 * Math.sin(phase * 883 + ear * 0.6) +
-          0.042 * Math.sin(phase * 1320) * swell
-        continue
-      }
       data[i] = (low * 1.1 + (mid - low) * (coastal ? 0.34 : 0.068) * swell) * swell
     }
   }
@@ -133,40 +120,15 @@ export const calls = [
   'Total Havoc',
 ]
 const clips = new Map<string, Promise<AudioBuffer | undefined>>()
-let speaking:
-  | {
-      source: AudioBufferSourceNode
-      gain: GainNode
-      start: number
-      stereo: StereoPannerNode | undefined
-    }
-  | undefined
-export function trackVoice({ pan, volume }: { pan: number; volume: number }) {
-  if (!speaking?.stereo || !engine) return
-  speaking.stereo.pan.setTargetAtTime(pan, engine.currentTime, 0.045)
-  speaking.gain.gain.setTargetAtTime(volume, engine.currentTime, 0.045)
-}
-export function voiceTime() {
-  if (speaking && engine?.state === 'running') return engine.currentTime - speaking.start
-  return undefined
-}
-// Read a short window of the decoded performance on the playback clock.
-// Only visible speakers need this, and no separate animation track can go stale.
-export function voiceLevel() {
-  const buffer = speaking?.source.buffer
-  const time = voiceTime()
-  if (!buffer || time === undefined) return 0
-  const samples = buffer.getChannelData(0)
-  const start = Math.floor(time * buffer.sampleRate)
-  const end = Math.min(samples.length, start + Math.ceil(buffer.sampleRate * 0.04))
-  let energy = 0
-  for (let i = start; i < end; i++) energy += samples[i] * samples[i]
-  return end > start ? Math.min(1, Math.sqrt(energy / (end - start)) * 6) : 0
-}
+let speaking: { source: AudioBufferSourceNode; gain: GainNode } | undefined
 let request = 0
 
-function loadClip(ctx: AudioContext, name: string, directory = 'announcer') {
-  const file = directory + '/' + name.toLowerCase().replace(' ', '-')
+export function voicePlaying() {
+  return !!speaking && engine?.state === 'running'
+}
+
+function loadClip(ctx: AudioContext, name: string) {
+  const file = 'announcer/' + name.toLowerCase().replace(' ', '-')
   let clip = clips.get(file)
   if (!clip) {
     clip = fetch(file + '.mp3')
@@ -181,11 +143,6 @@ function loadClip(ctx: AudioContext, name: string, directory = 'announcer') {
     clips.set(file, clip)
   }
   return clip
-}
-
-export function prepareRadio(id: number) {
-  const ctx = context()
-  if (ctx) void loadClip(ctx, 'line' + id)
 }
 
 export function preparePilot() {
@@ -235,32 +192,21 @@ export function stopAnnouncer() {
   speaking = undefined
 }
 
-export async function announce(
-  name: string,
-  finished?: () => void,
-  radio = false,
-  alien?: { pan: number; volume: number },
-  offset = 0,
-) {
+export async function announce(name: string, finished?: () => void, radio = false) {
   stopAnnouncer()
-  if (!radio && !alien && localStorage.getItem('announcer') === 'off') return finished?.()
+  if (!radio && localStorage.getItem('announcer') === 'off') return finished?.()
   const ctx = context()
   if (!ctx) return finished?.()
   const token = request
-  const buffer = await loadClip(ctx, name, alien ? 'aliens' : 'announcer')
+  const buffer = await loadClip(ctx, name)
   if (token !== request) return
-  if (!buffer || offset >= buffer.duration) return finished?.()
+  if (!buffer) return finished?.()
   const source = ctx.createBufferSource(),
     gain = ctx.createGain()
   source.buffer = buffer
-  gain.gain.value = alien?.volume ?? (radio ? 1.12 : 0.76)
-  source.connect(gain)
-  const stereo = alien ? ctx.createStereoPanner() : undefined
-  if (alien && stereo) {
-    stereo.pan.value = alien.pan
-    gain.connect(stereo).connect(output)
-  } else gain.connect(output)
-  speaking = { source, gain, stereo, start: ctx.currentTime - offset }
+  gain.gain.value = radio ? 1.12 : 0.76
+  source.connect(gain).connect(output)
+  speaking = { source, gain }
   source.addEventListener(
     'ended',
     () => {
@@ -270,7 +216,7 @@ export async function announce(
     },
     { once: true },
   )
-  source.start(0, offset)
+  source.start()
 }
 
 // A continuous pitch ramp follows velocity, even between network snapshots.
@@ -345,94 +291,6 @@ export function motor(aircraft = false) {
       wind?.stop()
       low.stop(ctx.currentTime + 0.12)
       high.stop(ctx.currentTime + 0.12)
-    },
-  }
-}
-
-// Schedule the layers together so opening a hatch never cuts a beat.
-function score(names: string[]) {
-  if (localStorage.getItem('starfallMusic') === 'off') return
-  const ctx = context()
-  if (!ctx) return
-  const master = ctx.createGain()
-  master.gain.value = 0
-  master.connect(output)
-  const layers = names.map((name) => {
-    const source = ctx.createBufferSource(),
-      gain = ctx.createGain()
-    gain.gain.value = 0
-    source.loop = true
-    source.connect(gain).connect(master)
-    return { name, source, gain }
-  })
-  let stopped = false,
-    started = false
-  void Promise.all(layers.map((l) => loadClip(ctx, l.name, 'score'))).then((buffers) => {
-    if (stopped || buffers.some((b) => !b)) return
-    const start = ctx.currentTime + 0.03
-    layers.forEach(({ source }, i) => {
-      source.buffer = buffers[i]!
-      source.start(start)
-    })
-    started = true
-  })
-  return {
-    fade(volume: number, duration: number, levels: number[], layerFade = 0.28) {
-      const now = ctx.currentTime
-      master.gain.setTargetAtTime(volume, now, duration)
-      layers.forEach(({ gain }, i) => gain.gain.setTargetAtTime(levels[i], now, layerFade))
-    },
-    quiet() {
-      master.gain.setTargetAtTime(0, ctx.currentTime, 0.045)
-    },
-    stop() {
-      stopped = true
-      for (const { source, gain } of layers) {
-        if (started) source.stop()
-        source.disconnect()
-        gain.disconnect()
-      }
-      master.disconnect()
-    },
-  }
-}
-
-export function starfallMusic() {
-  const ship = score(['orbital', 'pursuit', 'crown'])
-  if (!ship) return
-  let prev = ''
-  return {
-    mix(stage: number, combat: boolean, talking: boolean) {
-      const key = [stage, combat, talking].join('/')
-      if (prev === key) return
-      prev = key
-      ship.fade(talking ? 0.071 : 0.16, talking ? 0.055 : 0.31, [
-        0.78,
-        combat ? (stage === 3 ? 0.24 : stage >= 4 ? 1 : 0.68) : 0,
-        stage >= 3 ? 1 : stage === 1 ? 0.48 : 0.12,
-      ])
-    },
-    quiet() {
-      prev = ''
-      ship.quiet()
-    },
-    stop: () => ship.stop(),
-  }
-}
-
-export function escapeMusic() {
-  const track = 'bring-them-home'
-  const flight = score([track])
-  if (!flight) return
-  return {
-    play() {
-      flight.fade(0.26, 0.05, [1], 0.05)
-    },
-    quiet: () => flight.quiet(),
-    stop() {
-      flight.stop()
-      // Release the two-minute stereo buffer when returning to the lobby.
-      clips.delete('score/' + track)
     },
   }
 }

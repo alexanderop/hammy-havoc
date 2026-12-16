@@ -2,7 +2,7 @@ import { detail } from './detail'
 import * as T from 'three'
 import type { Block } from './arena'
 import { turbineAngle as angle, turbineHubOffset } from './basinLayout'
-import { foil } from './invasion'
+import { foil } from './aircraft'
 import { Shapes } from './shapes'
 
 const dark = '#23313b',

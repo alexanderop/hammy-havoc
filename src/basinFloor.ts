@@ -1,4 +1,6 @@
+import { around } from './spatial.ts'
 import { basinRoads, type RoadPoint } from './basinRoads'
+import { terrainTiles, tileDetail, tileSize, detailRange } from './terrainTiles'
 import { Shapes } from './shapes'
 import * as T from 'three'
 import type { Block } from './arena'
@@ -42,7 +44,8 @@ function ground(scene: T.Scene, canvas: CanvasRenderingContext2D, size: number, 
   const soil = new T.TextureLoader().load('art/sand.webp')
   soil.colorSpace = T.SRGBColorSpace
   soil.wrapS = soil.wrapT = T.MirroredRepeatWrapping
-  soil.anisotropy = 8
+  soil.anisotropy = 4
+  turf.anisotropy = 2
   const material = new T.MeshPhongMaterial({
     map: texture(canvas),
     bumpMap: soil,
@@ -50,10 +53,12 @@ function ground(scene: T.Scene, canvas: CanvasRenderingContext2D, size: number, 
     specular: 0x100f09,
     shininess: 15,
   })
-  material.addEventListener('dispose', () => {
+  function releaseDetail() {
+    material.removeEventListener('dispose', releaseDetail)
     soil.dispose()
     turf.dispose()
-  })
+  }
+  material.addEventListener('dispose', releaseDetail)
   material.onBeforeCompile = (shader) => {
     shader.uniforms['turf'] = { value: turf }
     shader.uniforms['basinWidth'] = { value: size }
@@ -85,31 +90,45 @@ function ground(scene: T.Scene, canvas: CanvasRenderingContext2D, size: number, 
       `,
         )
   }
-  // Maintain sub-metre height samples without drawing unused terrain past
-  // the side walls. Keep UVs in the square canvas projection.
-  const width = 2 * (radius + 8)
-  const segments = Math.ceil(size * 1.15)
-  const geometry = new T.PlaneGeometry(width, size, Math.ceil(width * 1.15), segments)
-  geometry.rotateX(-PI / 2)
-  const pos = geometry.attributes['position']
-  for (let i = 0; i < pos.count; i++) {
-    pos.setY(i, basinHeight(pos.getX(i), pos.getZ(i), radius))
-    geometry.attributes['uv'].setX(i, 0.5 + pos.getX(i) / size)
+  const tiles = terrainTiles(2 * (radius + 8), size, (x, z) => basinHeight(x, z, radius))
+  for (const { geometry } of tiles) {
+    const mesh = new T.Mesh(geometry, material)
+    // Shade the detailed ground only where buildings and cliffs leave it visible.
+    mesh.renderOrder = 10
+    mesh.receiveShadow = true
+    scene.add(mesh)
   }
-  geometry.computeVertexNormals()
-  const mesh = new T.Mesh(geometry, material)
-  mesh.receiveShadow = true
-  scene.add(mesh)
+  return tiles
 }
 
-// One cutout batch for near-field grass, rock-edge shrubs and distant trees.
+type PlantBatch = {
+  positions: number[]
+  uv: number[]
+  colors: number[]
+  shrubs: number[]
+  grass: number[]
+}
+
+// Keep shrubs and trees in the far index range. Only grass is decorative
+// enough to disappear, and its shader fade ends before we omit its indices.
 function foliage(scene: T.Scene, radius: number) {
   const rand = randomSequence(195)
-  const positions: number[] = [],
-    uv: number[] = [],
-    colors: number[] = [],
-    indices: number[] = []
+  const halfWidth = radius + 8
+  const halfDepth = basinDepth(radius) + 8
+  const across = Math.ceil((2 * halfWidth) / tileSize)
+  const down = Math.ceil((2 * halfDepth) / tileSize)
+  const batches = new Map<number, PlantBatch>()
   function plant(x: number, z: number, width: number, height: number, tile: number) {
+    const col = Math.floor(((x + halfWidth) * across) / (2 * halfWidth))
+    const row = Math.floor(((z + halfDepth) * down) / (2 * halfDepth))
+    const key = row * across + col
+    let batch = batches.get(key)
+    if (!batch) {
+      batch = { positions: [], uv: [], colors: [], shrubs: [], grass: [] }
+      batches.set(key, batch)
+    }
+    const { positions, uv, colors, shrubs, grass } = batch
+    const indices = tile === 0 ? grass : shrubs
     const tree = tile === 2
     const angle = tree ? Math.atan2(-x, -z) : rand() * PI
     const sunlight = 0.76 + 0.54 * rand()
@@ -140,11 +159,6 @@ function foliage(scene: T.Scene, radius: number) {
   function finish() {
     const atlas = new T.TextureLoader().load('art/cove-plants.webp')
     atlas.colorSpace = T.SRGBColorSpace
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-    geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    geo.setIndex(indices)
     const leaves = new T.MeshBasicMaterial({
       map: atlas,
       alphaTest: 0.47,
@@ -152,29 +166,52 @@ function foliage(scene: T.Scene, radius: number) {
       side: T.DoubleSide,
     })
     const wind = { value: 0 }
+    const grassRange = { value: detailRange }
     leaves.onBeforeCompile = (shader) => {
       shader.uniforms['wind'] = wind
+      shader.uniforms['grassRange'] = grassRange
       shader.vertexShader =
-        'uniform float wind;\n' +
+        'uniform float wind; uniform float grassRange; varying float coverage;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
         #include <begin_vertex>
+        coverage=1.;
+        if(uv.x<.5 && uv.y>.5) coverage-=smoothstep(.72,1.,distance(position,cameraPosition)/grassRange);
         float gust=sin(position.x*.54+position.z*.24+wind*1.7);
         transformed.x+=smoothstep(.05,.4,mod(uv.y,.5))*.032*(gust+.41*sin(position.z*1.73+wind*3.1));
       `,
         )
+      shader.fragmentShader =
+        'varying float coverage;\n' +
+        shader.fragmentShader.replace(
+          '#include <alphatest_fragment>',
+          'diffuseColor.a*=coverage;\n#include <alphatest_fragment>',
+        )
     }
-    const mesh = new T.Mesh(geo, leaves)
-    mesh.onBeforeRender = () => {
+    const updates: ReturnType<typeof tileDetail>[] = []
+    for (const { positions, uv, colors, shrubs, grass } of batches.values()) {
+      const geo = new T.BufferGeometry()
+      geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+      geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+      geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+      geo.setIndex(shrubs.concat(grass))
+      updates.push(tileDetail(geo, shrubs.length + grass.length, 0, shrubs.length))
+      // Include the vertex shader's maximum wind displacement.
+      geo.boundingSphere!.radius += 0.05
+      scene.add(new T.Mesh(geo, leaves))
+    }
+    batches.clear()
+    return (eye: T.Vector3, zoom: number) => {
       wind.value = performance.now() * 0.001
+      grassRange.value = detailRange * zoom
+      for (const update of updates) update(eye, zoom)
     }
-    scene.add(mesh)
   }
   return { plant, finish }
 }
 
-export function basinFloor(scene: T.Scene, blocks: Block[], radius: number): void {
+export function basinFloor(scene: T.Scene, blocks: Block[], radius: number) {
   const depth = basinDepth(radius)
   const side = depth + 8,
     size = 2 * side
@@ -312,7 +349,12 @@ export function basinFloor(scene: T.Scene, blocks: Block[], radius: number): voi
     if (hypot(x, z) < 6 || (abs(x) < 14.3 && abs(z) > depth - 27)) continue
     if (abs(abs(x) - 19) < 2.4 && abs(abs(z) - 4) < 2.4) continue
     if (abs(abs(x) - radius * 0.78) < 2.5 && abs(abs(z) - radius * 0.35) < 2.5) continue
-    if (cover.some((b) => abs(x - b.x) < b.w / 2 && abs(z - b.z) < b.d / 2)) continue
+    if (
+      around(blocks, { x, z }, 0.24).some(
+        (b) => b.kind !== 'step' && abs(x - b.x) < b.w / 2 && abs(z - b.z) < b.d / 2,
+      )
+    )
+      continue
     const border = min(radius - abs(x), depth - abs(z))
     const tree = border < 2.3 && rand() > 0.7
     const shrub = border < 5 || rand() < 0.09
@@ -349,7 +391,12 @@ export function basinFloor(scene: T.Scene, blocks: Block[], radius: number): voi
         const x = cx + cos(a) * r,
           z = cz + sin(a) * r * 0.72
         if (abs(x) > radius - 2 || abs(z) > depth - 5 || drive(x, z) || abs(x) < 26) continue
-        if (cover.some((b) => abs(x - b.x) < b.w / 2 + 0.24 && abs(z - b.z) < b.d / 2 + 0.24))
+        if (
+          around(blocks, { x, z }, 0.24).some(
+            (b) =>
+              b.kind !== 'step' && abs(x - b.x) < b.w / 2 + 0.24 && abs(z - b.z) < b.d / 2 + 0.24,
+          )
+        )
           continue
         const tree = j < 4 && abs(x) > radius * 0.45 && abs(z) > depth * 0.26
         const h = tree ? 3.7 + groves() * 3.2 : 0.32 + groves() ** 2 * 1.52
@@ -367,6 +414,11 @@ export function basinFloor(scene: T.Scene, blocks: Block[], radius: number): voi
     c.ellipse(x, z, w, w * 0.57, rand() * PI, 0, 2 * PI)
     c.fill()
   }
-  ground(scene, c, size, radius)
-  finish()
+  const tiles = ground(scene, c, size, radius)
+  const updateFoliage = finish()
+  return (camera: T.Camera) => {
+    const zoom = camera instanceof T.PerspectiveCamera ? camera.zoom : 1
+    for (const tile of tiles) tile.update(camera.position, zoom)
+    updateFoliage(camera.position, zoom)
+  }
 }

@@ -1,0 +1,28 @@
+import { square, squareKit } from '../square.ts'
+import { type ArenaDefinition } from '../definition.ts'
+export const neon: ArenaDefinition = {
+  ...square,
+  id: 'neon-heights',
+  name: 'Neon Heights',
+  theme: 2,
+  accent: '#38faff',
+  preview: 'map2.webp',
+  backdrop: 'map2.webp',
+
+  terrain(radius) {
+    const { pair, stairs, finish } = squareKit(radius)
+
+    pair(-4.4, 12, 7, 4, 2.75)
+    pair(-4.4, 15.5, 4, 3, 1.22)
+    pair(14, 0, 5, 10, 4.2)
+    pair(10, 0, 3, 6, 1.75)
+    pair(7, 7, 4, 4, 1.6)
+    pair(-8, 8, 4, 4, 5)
+    pair(15, 15, 4, 4, 6)
+    pair(-16, 14, 6, 5, 2)
+    stairs(-4.4, 17, 1.22, 3.3)
+    stairs(7, 9, 1.6, 3.2)
+
+    return finish(6)
+  },
+}
