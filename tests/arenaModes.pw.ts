@@ -91,6 +91,8 @@ test('a team victory shows per-player reports and banks achievements after reloa
     })
   })
   await page.goto('/?mode=tdm')
+  await button(page, 'More players').click()
+  await button(page, 'More players').click()
   await button(page, 'Instant room').click()
   await expect(button(page, 'Pause')).toBeVisible()
   if (!arena) throw new Error('No room')
@@ -107,8 +109,15 @@ test('a team victory shows per-player reports and banks achievements after reloa
   await row.click()
   await expect(row).toHaveAttribute('aria-pressed', 'true')
   await expect(report.getByLabel('Combat medals')).toContainText('No medals')
-  await page.setViewportSize({ width: 375, height: 667 })
-  await expect(button(page, 'Play again')).toBeVisible()
+  for (const [width, height] of [
+    [1200, 760],
+    [375, 667],
+    [812, 375],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(button(page, 'Play again')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Back to lobby')).toBeInViewport({ ratio: 1 })
+  }
   await button(page, 'Back to lobby').click()
   await page.reload()
   await button(page, 'Stats').click()

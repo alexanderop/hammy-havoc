@@ -1687,12 +1687,17 @@ onUnmounted(() => {
                   : 'Standings'
             }}
           </h2>
-          <p>{{ modes[options.mode] }} · {{ goals[options.mode] }}</p>
-          <p>
-            {{ draft?.name ?? maps[options.map] }} · {{ state.players.length }} players ·
-            {{ state.radius * 2 }} ×
-            {{ state.depth * 2 }}
+          <p v-if="done">
+            {{ modes[options.mode] }} · {{ draft?.name ?? maps[options.map] }} ·
+            {{ state.players.length }} players
           </p>
+          <template v-else>
+            <p>{{ modes[options.mode] }} · {{ goals[options.mode] }}</p>
+            <p>
+              {{ draft?.name ?? maps[options.map] }} · {{ state.players.length }} players ·
+              {{ state.radius * 2 }} × {{ state.depth * 2 }}
+            </p>
+          </template>
           <p v-if="scores" class="team-result">
             Red {{ scores[0] }} &nbsp; / &nbsp; {{ scores[1] }} Blue
           </p>
@@ -1758,13 +1763,14 @@ onUnmounted(() => {
             </p>
             <button class="cta" @click="resume">Resume</button>
           </template>
-          <button v-if="done && lobby" class="cta" @click="rematch = true">Play again</button>
-          <button
-            v-if="paused || done"
-            :class="done && !lobby ? 'cta' : 'join'"
-            @click="emit('exit')"
-          >
-            {{ draft ? 'Back to workshop' : done ? 'Back to lobby' : 'Leave match' }}
+          <footer v-if="done" class="report-actions">
+            <button v-if="lobby" class="cta" @click="rematch = true">Play again</button>
+            <button :class="lobby ? 'join' : 'cta'" @click="emit('exit')">
+              {{ draft ? 'Back to workshop' : 'Back to lobby' }}
+            </button>
+          </footer>
+          <button v-else-if="paused" class="join" @click="emit('exit')">
+            {{ draft ? 'Back to workshop' : 'Leave match' }}
           </button>
         </section>
       </div>

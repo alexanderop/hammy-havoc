@@ -1288,7 +1288,41 @@
 
 .arena .modal.results {
   width: min(720px, 96vw);
-  padding: clamp(12px, 2.4vw, 25px);
+  padding: clamp(12px, 2.1dvh, 21px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.results > * {
+  flex: none;
+}
+.results .report {
+  flex: 0 1 auto;
+  overflow: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+.report-actions {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0 6px;
+}
+.arena .results .report-actions button {
+  margin: 0;
+  width: 100%;
+  flex: 1;
+  height: clamp(40px, 6dvh, 56px);
+}
+@media (max-height: 500px) {
+  .arena .results > p:not(.team-result) {
+    display: none;
+  }
+  .arena .results h2 {
+    font-size: 23px;
+  }
+  .report-actions {
+    padding-top: 7px;
+  }
 }
 .results h2 {
   margin: 0;

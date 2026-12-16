@@ -90,7 +90,7 @@ const latest = computed(() =>
 </template>
 <style scoped>
 .report {
-  font-size: clamp(12px, 1.55vw, 16px);
+  font-size: clamp(12px, min(1.55vw, 1.9dvh), 16px);
   font-variant-numeric: tabular-nums;
   color: #e3f6ff;
   text-align: left;
@@ -134,7 +134,7 @@ const latest = computed(() =>
   gap: 0;
   align-items: center;
   text-align: center;
-  padding: 0.5em 0.22em;
+  padding: 0.34em 0.22em;
   border-left: 3px solid var(--side, transparent);
   border-bottom: 1px solid #ffffff15;
 }
