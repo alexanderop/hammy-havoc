@@ -78,7 +78,7 @@ for (const [name, query, size] of [
     try {
       await page.goto('/?map=' + query)
       await expect(button(page, name)).toBeVisible()
-      await button(page, 'Create room').click()
+      await button(page, 'Instant room').click()
       const code = await roomCode(page)
       await guest.goto('/')
       await button(guest, 'Join with room code').click()

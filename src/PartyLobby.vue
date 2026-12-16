@@ -1,171 +1,225 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Check, Copy, Users, X } from '@lucide/vue'
+import { computed, onUnmounted, ref } from 'vue'
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Copy,
+  Crown,
+  Lock,
+  LockOpen,
+  MapPin,
+  Plus,
+  UserPlus,
+  Users,
+  X,
+} from '@lucide/vue'
 import RangerBadge from './RangerBadge.vue'
+import LockerPilot from './LockerPilot.vue'
+import PartyChat from './PartyChat.vue'
 import { arenas, maps } from './maps/registry'
-import { modes } from './matchRules'
-import type { Party, Seat, Ballot } from './party'
+import { modes, goals } from './catalog'
+import { winningMap, type Party, type Seat, type LobbyAction } from './party'
 
-const props = defineProps<{ party: Party; seat: Seat; rematch: boolean }>()
-const emit = defineEmits<{ vote: [ballot: Ballot]; exit: [] }>()
+const props = defineProps<{ party: Party; seat: Seat; rematch: boolean; offline: boolean }>()
+const emit = defineEmits<{ action: [action: LobbyAction]; exit: [] }>()
 const me = computed(() => props.party.members.find((m) => m.id === props.seat.id))
-const copied = ref(false)
-const art = new URL('art/', document.baseURI).href
+const host = computed(() => props.party.members[0]?.id === props.seat.id)
+const leader = computed(() => winningMap(props.party.members.map((m) => m.vote)))
+const open = computed(() => props.party.players - props.party.members.length - props.party.reserved)
+const ready = computed(() => props.party.members.filter((m) => m.ready).length)
+const canInvite = computed(() => !props.rematch && !props.party.locked && open.value > 0)
 const available = computed(() =>
   arenas
     .map((arena, i) => ({ arena, i }))
     .filter(({ arena }) => arena.modes.includes(props.party.mode)),
 )
-async function invite() {
+const art = new URL('art/', document.baseURI).href
+const wide = window.matchMedia('(min-width: 930px) and (min-height: 540px)')
+const showPilot = ref(wide.matches)
+function resize() {
+  showPilot.value = wide.matches
+}
+wide.addEventListener('change', resize)
+const copied = ref('')
+let feedback = 0
+onUnmounted(() => {
+  wide.removeEventListener('change', resize)
+  clearTimeout(feedback)
+})
+async function copy(kind: 'code' | 'link') {
   const url = new URL(location.pathname, location.origin)
   url.searchParams.set('room', props.seat.room)
+  const value = kind === 'link' ? url.href : props.seat.room
   try {
-    await navigator.clipboard.writeText(url.href)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1800)
+    await navigator.clipboard.writeText(value)
+    copied.value = kind
+    clearTimeout(feedback)
+    feedback = window.setTimeout(() => (copied.value = ''), 1800)
   } catch {
-    window.prompt('Invite link', url.href)
+    window.prompt(kind === 'link' ? 'Invite link' : 'Room code', value)
   }
 }
 function choose(event: Event) {
   if (event.target instanceof HTMLSelectElement)
-    emit('vote', { vote: Number(event.target.value), ready: false })
+    emit('action', { vote: Number(event.target.value), ready: false })
 }
 </script>
 <template>
-  <div
-    class="veil party-layer"
+  <section
     v-if="me"
-    :style="{ '--scene': 'url(' + art + arenas[me.vote].backdrop + ')' }"
+    class="party"
+    aria-label="Party lobby"
+    :style="{ '--scene': 'url(' + art + arenas[leader].backdrop + ')' }"
   >
-    <section class="panel modal party" aria-label="Party lobby">
-      <button class="close" aria-label="Leave party" @click="emit('exit')"><X /></button>
-      <h2>{{ rematch ? 'Play again' : 'Party lobby' }}</h2>
-      <p>{{ modes[party.mode] }} · {{ party.members.length }} of {{ party.players }} players</p>
-      <button v-if="!rematch" class="invite" @click="invite">
-        <Users />Room {{ seat.room }}<span>{{ copied ? 'Link copied' : 'Copy invite link' }}</span>
-        <Check v-if="copied" /><Copy v-else />
-      </button>
-      <div class="party-row" v-for="member in party.members" :key="member.id">
-        <RangerBadge :skin="member.skin" />
-        <strong>{{ member.name }}{{ member.id === seat.id ? ' (You)' : '' }}</strong>
-        <span>{{ maps[member.vote] }}</span>
-        <b :class="{ ready: member.ready }">{{ member.ready ? 'Ready' : 'Waiting' }}</b>
+    <div class="deck">
+      <div class="topline">
+        <button class="leave" aria-label="Leave party" title="Leave party" @click="emit('exit')">
+          <ArrowLeft />
+        </button>
+        <h2>{{ rematch ? 'Play again' : 'Party lobby' }}</h2>
+        <div class="sharing">
+          <button
+            v-if="!rematch || party.locked"
+            class="access"
+            :disabled="!host || offline"
+            :aria-label="host ? (party.locked ? 'Unlock room' : 'Lock room') : undefined"
+            :title="
+              party.locked ? 'Only returning players can join' : 'Anyone with the code can join'
+            "
+            @click="emit('action', { locked: !party.locked })"
+          >
+            <Lock v-if="party.locked" /><LockOpen v-else />{{
+              host
+                ? party.locked
+                  ? 'Unlock room'
+                  : 'Lock room'
+                : party.locked
+                  ? 'Locked'
+                  : 'Code only'
+            }}
+          </button>
+          <button
+            class="code"
+            :aria-label="'Room ' + seat.room + ' · Copy code'"
+            @click="copy('code')"
+          >
+            <span>Room </span>{{ seat.room }}<Check v-if="copied === 'code'" /><Copy v-else />
+          </button>
+          <button v-if="!rematch" class="invite" :disabled="!canInvite" @click="copy('link')">
+            <Check v-if="copied === 'link'" /><UserPlus v-else />
+            {{
+              party.locked
+                ? 'Locked'
+                : !open
+                  ? 'Room full'
+                  : copied === 'link'
+                    ? 'Link copied'
+                    : 'Copy invite link'
+            }}
+          </button>
+        </div>
       </div>
-      <label
-        >Vote for an arena
-        <select :value="me.vote" @change="choose">
-          <option v-for="{ arena, i } in available" :key="i" :value="i">{{ arena.name }}</option>
-        </select>
-      </label>
-      <p role="status">
-        {{
-          party.countdown
-            ? 'Starting in ' + party.countdown + '…'
-            : 'Everyone must be ready. Bots fill open slots.'
-        }}
-      </p>
-      <button class="cta" @click="emit('vote', { ready: !me.ready, vote: me.vote })">
-        {{ me.ready ? 'Cancel ready' : 'Ready up' }}
-      </button>
-    </section>
-  </div>
+      <section class="brief glass">
+        <div
+          class="poster"
+          :style="{ backgroundImage: 'url(' + art + arenas[leader].preview + ')' }"
+        >
+          <span><MapPin /> {{ party.countdown ? 'Up next' : 'Leading vote' }}</span>
+          <strong>{{ maps[leader] }}</strong>
+          <b>{{ modes[party.mode] }}</b>
+          <p>{{ goals[party.mode] }}</p>
+        </div>
+        <label
+          >Vote for an arena
+          <span class="select-box">
+            <select :value="me.vote" :disabled="offline || available.length === 1" @change="choose">
+              <option v-for="{ arena, i } in available" :key="i" :value="i">
+                {{ arena.name }}
+              </option>
+            </select>
+            <ChevronDown v-if="available.length > 1" />
+          </span>
+        </label>
+      </section>
+      <div v-if="showPilot" class="pilot">
+        <div class="pad"><div></div></div>
+        <LockerPilot idle :name="me.name" :skin="me.skin" />
+        <div class="nameplate"><Crown v-if="host" />{{ me.name }}<Check v-if="me.ready" /></div>
+      </div>
+      <section class="team glass" aria-label="Players">
+        <div class="section-title">
+          <Users />Players<span>{{ party.members.length }} of {{ party.players }} players</span>
+        </div>
+        <div class="lineup" :class="{ crowded: party.players > 5 }">
+          <div
+            class="person"
+            v-for="(member, i) in party.members"
+            :key="member.id"
+            :class="{ self: member.id === me.id }"
+          >
+            <RangerBadge :skin="member.skin" />
+            <div class="identity">
+              <strong
+                ><Crown v-if="i === 0" role="img" aria-label="Host" /><bdi>{{ member.name }}</bdi
+                ><small v-if="member.id === me.id">You</small></strong
+              >
+              <span>{{ maps[member.vote] }}</span>
+            </div>
+            <b :class="{ ready: member.ready }"
+              ><Check v-if="member.ready" />{{ member.ready ? 'Ready' : 'Waiting' }}</b
+            >
+          </div>
+          <div v-for="i in party.reserved" :key="'hold' + i" class="vacancy">
+            Seat reserved · Reconnecting
+          </div>
+          <button
+            v-for="i in open"
+            :key="'open' + i"
+            class="vacancy"
+            :disabled="!canInvite"
+            @click="copy('link')"
+          >
+            <Plus v-if="canInvite" />{{ canInvite ? 'Invite player' : 'Bot' }}
+          </button>
+        </div>
+      </section>
+      <PartyChat
+        class="glass"
+        :history="party.history"
+        :offline="offline"
+        @send="emit('action', { chat: $event })"
+      />
+      <section class="launch glass" :class="{ starting: party.countdown }">
+        <div role="status">
+          <p>
+            {{
+              party.countdown
+                ? 'Starting in ' + party.countdown + '…'
+                : ready + ' / ' + party.members.length + ' ready'
+            }}
+          </p>
+          <span
+            >{{
+              party.countdown
+                ? maps[leader]
+                : party.members.length === 1
+                  ? 'Ready up to start solo.'
+                  : 'Everyone must be ready.'
+            }}
+            {{ party.players > party.members.length ? 'Bots fill open slots.' : '' }}</span
+          >
+        </div>
+        <button
+          class="cta"
+          :class="{ cancel: me.ready }"
+          :disabled="offline"
+          @click="emit('action', { ready: !me.ready, vote: me.vote })"
+        >
+          <X v-if="me.ready" /><Check v-else />{{ me.ready ? 'Cancel ready' : 'Ready up' }}
+        </button>
+      </section>
+    </div>
+  </section>
 </template>
-<style scoped>
-.party-layer {
-  background:
-    linear-gradient(160deg, #07233477, #02152ccc),
-    var(--scene) center / cover,
-    #051326;
-  touch-action: pan-y;
-}
-.party {
-  width: min(94vw, 480px);
-  padding: clamp(16px, 4vw, 28px);
-  font-size: 15px;
-  touch-action: pan-y;
-}
-.party h2 {
-  font: 36px var(--round);
-  margin: 0;
-  color: var(--yellow);
-}
-.party p {
-  font-size: 14px;
-  color: #c1deea;
-  margin: 8px 0 16px;
-}
-.party .close {
-  width: 32px;
-  height: 32px;
-}
-.invite,
-.party-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 10px 0;
-}
-.invite {
-  background: #145674;
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 12px;
-}
-.invite span,
-.party-row span {
-  margin-left: auto;
-  font-size: 13px;
-  color: #d4edf9;
-}
-.party-row {
-  border-bottom: 1px solid #ffffff24;
-  font-size: 14px;
-}
-.party-row .ranger-badge {
-  height: 30px;
-  width: 34px;
-}
-.party-row strong {
-  overflow-wrap: anywhere;
-}
-.party-row b {
-  min-width: 55px;
-  text-align: right;
-  color: #ffd880;
-}
-.party-row b.ready {
-  color: #71f1bb;
-}
-.party label {
-  margin: 18px 0 0;
-}
-.party select {
-  width: 100%;
-  background: #102e47;
-  color: white;
-  border: 1px solid #5b869f;
-  border-radius: 6px;
-  padding: 10px;
-  font: inherit;
-  margin: 6px 0 4px;
-}
-.arena .party .cta {
-  height: 52px;
-  font-size: 28px;
-  margin-top: 0;
-}
-@media (max-width: 420px) {
-  .party-row {
-    gap: 5px;
-  }
-  .party-row span {
-    font-size: 12px;
-  }
-  .invite {
-    font-size: 14px;
-    padding: 10px 6px;
-  }
-}
-</style>
+<style scoped src="./partyLobby.css"></style>

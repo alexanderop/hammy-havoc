@@ -36,7 +36,7 @@ test('online CTF assigns opposite teams, shares scores and replaces a disconnect
   try {
     await page.goto('/?mode=ctf')
     await button(page, 'Online').click()
-    await button(page, 'Create room').click()
+    await button(page, 'Instant room').click()
     const code = await roomCode(page)
     await guest.goto('/')
     await button(guest, 'Online').click()

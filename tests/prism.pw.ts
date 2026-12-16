@@ -47,7 +47,7 @@ for (const [kind, map] of [
     await page.goto('/')
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     await button('Online').click()
-    await button('Create room').click()
+    await button('Instant room').click()
     await expect(page.getByText('Take ' + gear[kind].name, { exact: false })).toBeVisible({
       timeout: 15_000,
     })

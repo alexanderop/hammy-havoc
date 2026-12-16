@@ -220,9 +220,11 @@ Run `pnpm build` then `pnpm start` from this folder. The Node process serves bot
 Open [Hammy Havoc on Railway](https://hammy-havoc-production.up.railway.app/) and choose **Online**.
 
 - **Quick Play** finds an open public round with the same arena, mode and roster size, or starts one with bots. It skips games in their last 30 seconds.
-- **Party lobby** lets friends vote for an arena and ready up. Copy the invitation link to share your five-character room code. When everyone is ready, a three-second countdown starts. Changing a vote cancels that player's ready status. Bots fill vacant seats.
-- **Create room** starts a private round immediately. Copy the code from the HUD or open the pause menu for a link. Friends can also use **Join with code**.
+- **Create room** opens a private party lobby. Click the five-character code to copy it, or use **Copy invite link**. Players can chat and vote for an arena. The crown marks the host, who can lock the room to block new players during the lobby and match. Returning seats can still reconnect. When the host leaves, the next connected player becomes host. When everyone is ready, a three-second countdown starts. Changing a vote cancels that player's ready status. Bots fill vacant seats.
+- **Instant room** starts a private round immediately. Copy the code from the HUD or open the pause menu for a link. Friends can also use **Join with code**.
 - **Play again** after a round keeps the group together for another vote. A lobby expires after ten minutes.
+
+Room chat keeps the last 20 messages and arrival or departure notices in memory, including for players who join later. Messages are limited to 160 characters. Use the eye button to hide chat. The history clears when the round starts.
 
 The online menu leaves the match running. The server reserves a disconnected arena player's seat for 30 seconds, with a bot taking over while the tab reconnects. A unique ticket stays in memory and rotates after recovery. Reloading the tab loses that ticket. Leaving from the menu frees the seat immediately. Slipstream races use their own lobby and protocol.
 

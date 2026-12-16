@@ -17,6 +17,7 @@ import {
   Scan,
   Flag,
   Users,
+  Zap,
   X,
   Check,
   Bot,
@@ -435,7 +436,9 @@ async function fullscreen() {
           <button class="join" @click="openJoin" aria-label="Join with room code">
             <Globe />Join with code
           </button>
-          <button class="join" @click="start('', 'party')"><Users />Party lobby</button>
+          <button class="join" @click="start()" title="Start a private match without waiting">
+            <Zap />Instant room
+          </button>
         </div>
         <div v-if="config.online" class="room-choices primary-choices">
           <button
@@ -445,7 +448,13 @@ async function fullscreen() {
           >
             <Play fill="currentColor" />Quick Play
           </button>
-          <button class="cta private-room" @click="start()">Create room</button>
+          <button
+            class="cta private-room"
+            @click="start('', 'party')"
+            title="Invite friends, chat and vote before playing"
+          >
+            Create room
+          </button>
         </div>
         <button v-else class="cta" @click="start()"><Play fill="currentColor" />Start Match</button>
       </section>

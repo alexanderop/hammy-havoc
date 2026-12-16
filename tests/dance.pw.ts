@@ -9,7 +9,7 @@ test('B toggles the dance and restores the selected camera, even after moving', 
   await page.getByRole('button', { name: 'Online', exact: true }).click()
   await page.getByRole('button', { name: 'Fewer players' }).click()
   await page.getByRole('button', { name: 'Fewer players' }).click()
-  await page.getByRole('button', { name: 'Create room' }).click()
+  await page.getByRole('button', { name: 'Instant room' }).click()
   // Fill the second slot so a bot can't interrupt the dance with a hit.
   await page.evaluate(
     ({ room, protocol }) =>

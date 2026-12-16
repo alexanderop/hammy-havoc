@@ -1,7 +1,7 @@
 import { FrameDecoder } from './net/frames'
 import type { Options } from './catalog'
 import { joinRequest, parseRoomMessage, type Session, type Play } from './roomProtocol'
-import { partyMessage, sendNotice, type Ballot, type Party, type Seat } from './party'
+import { partyMessage, sendNotice, type LobbyAction, type Party, type Seat } from './party'
 import type { Shot, State } from './arena'
 
 type Events = {
@@ -101,8 +101,8 @@ export class ArenaConnection {
   send(packet: string) {
     if (this.active) this.socket?.send(packet)
   }
-  vote(ballot: Ballot) {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(sendNotice(ballot))
+  lobbyAction(action: LobbyAction) {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(sendNotice(action))
   }
   close() {
     this.closed = true

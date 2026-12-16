@@ -36,7 +36,7 @@ test('touch controls launch and dive in a live Sunspire room', async ({ browser 
   try {
     await page.goto('/?map=sunspire')
     await button('Online').tap()
-    await button('Create room').tap()
+    await button('Instant room').tap()
     await expect(page.getByRole('button', { name: /Room [A-Z0-9]{5}/ })).toBeVisible({
       timeout: 15_000,
     })

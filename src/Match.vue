@@ -226,7 +226,7 @@ function handLevel(p: Pilot, left: boolean) {
   return ammo / gear[kind].size
 }
 function wheel() {
-  if (!ride.value?.airframe) tap('KeyQ')
+  if (!lobby.value && !ride.value?.airframe) tap('KeyQ')
 }
 function buttons(e: MouseEvent) {
   // A tap on an overlay button can be followed by a synthetic mouse press.
@@ -359,13 +359,13 @@ function resume() {
   lock()
 }
 function keydown(e: KeyboardEvent) {
+  if (lobby.value) return
   if (e.code === 'F3') {
     e.preventDefault()
     if (!e.repeat) toggle()
     return
   }
   if (e.code === 'Escape') {
-    if (lobby.value) return
     if (paused.value) resume()
     else pause()
     return
@@ -833,22 +833,24 @@ onUnmounted(() => {
 })
 </script>
 <template>
+  <PartyLobby
+    v-if="lobby && (!state || rematch)"
+    v-bind="lobby"
+    :rematch="rematch"
+    @exit="emit('exit')"
+    :offline="!!connectionStatus"
+    @action="socket?.lobbyAction($event)"
+  />
+  <div v-if="connectionStatus" role="status" class="reconnecting">{{ connectionStatus }}</div>
   <main
+    :inert="!!lobby && (!state || rematch)"
     class="arena visor"
     :class="{ 'guide-pickup': guided('KeyE') }"
     :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
-    <PartyLobby
-      v-if="lobby && (!state || rematch)"
-      v-bind="lobby"
-      :rematch="rematch"
-      @exit="emit('exit')"
-      @vote="socket?.vote($event)"
-    />
-    <div v-if="connectionStatus" role="status" class="reconnecting">{{ connectionStatus }}</div>
     <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
     <div v-if="showFps && !paused" class="frame-meter">{{ reading }}</div>
-    <template v-if="state && me && active">
+    <template v-if="state && me && active && !rematch">
       <div
         v-for="(label, i) in padLabels"
         :key="i"

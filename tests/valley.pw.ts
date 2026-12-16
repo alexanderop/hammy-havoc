@@ -68,7 +68,7 @@ test('a late join sees the crossing, rides a sky port and collects a personal cr
   })
   await page.goto('/?map=sunspire')
   await button(page, 'Online').click()
-  await button(page, 'Create room').click()
+  await button(page, 'Instant room').click()
   await expect(page.getByText(/yield to prehistoric/)).toBeVisible({ timeout: 15_000 })
   p.p = { ...sites.sky[0].foot }
   send!()

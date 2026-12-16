@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Matchmaker, grace } from '../matchmaker'
 import { joinRequest, parseRoomMessage } from '../src/roomProtocol'
 import { FrameDecoder } from '../src/net/frames'
-import { partyMessage, sendNotice } from '../src/party'
+import { historyLimit, partyMessage, sendNotice, readLobbyAction } from '../src/party'
 import { coast } from '../src/catalog'
 
 const config = {
@@ -97,6 +97,77 @@ describe('arena room lifecycle', () => {
     expect(arena.game.state.winner).toBe(-1)
     expect(arena.game.options.room).toBe(host.seat.room)
     expect(arena.game.state.players[0].bot).toBe(false)
+  })
+
+  it('limits chat, uses server names, and clears history between rounds', () => {
+    const host = new Client()
+    const guest = new Client()
+    const games = new Matchmaker()
+    const arena = games.join(host, joinRequest(config, 'party'), 1)!
+    const join = joinRequest({ ...config, name: 'Sam', room: host.seat.room })
+    arena.receive(host, sendNotice({ chat: '  Hello!  ' }), 10)
+    games.join(guest, join, 11)
+    expect(guest.party).toMatchObject({
+      history: [
+        { kind: 'joined', name: 'Taylor' },
+        { kind: 'chat', name: 'Taylor', text: 'Hello!' },
+        { kind: 'joined', name: 'Sam' },
+      ],
+    })
+    for (let i = 0; i < 6; i++) arena.receive(guest, sendNotice({ chat: 'line ' + i }), 20 + i)
+    const result = host.party
+    if (result.kind !== 'party') throw new Error('Missing lobby')
+    expect(result.history.at(-1)).toMatchObject({ name: 'Sam', text: 'line 3' })
+    for (let i = 1; i <= historyLimit; i++)
+      arena.receive(guest, sendNotice({ chat: 'message ' + i }), 4000 * i)
+    const latest = host.party
+    if (latest.kind !== 'party') throw new Error('Missing chat')
+    expect(latest.history).toHaveLength(historyLimit)
+    expect(latest.history[0].text).toBe('message 1')
+    const vote = sendNotice({ ready: true, vote: 0 })
+    arena.receive(host, vote, 90_000)
+    arena.receive(guest, vote, 90_000)
+    arena.receive(host, sendNotice({ chat: 'Good luck' }), 92_999)
+    arena.tick(93_001)
+    expect(arena.game.options.map).toBe(0)
+    arena.game.state.time = 0.01
+    arena.tick(93_035)
+    expect(host.party).toMatchObject({ history: [] })
+  })
+
+  it('rejects empty or oversized messages and client-supplied authors', () => {
+    for (const action of [
+      { chat: '  ' },
+      { chat: 'x'.repeat(161) },
+      { chat: 'Hi', name: 'Sam' },
+      { chat: 'Hi', ready: true, vote: 0 },
+    ])
+      expect(() => readLobbyAction('!' + JSON.stringify(action))).toThrow()
+  })
+
+  it('only lets the current host lock, while reserved seats can still return', () => {
+    const games = new Matchmaker()
+    const host = new Client()
+    const guest = new Client()
+    const arena = games.join(host, joinRequest({ ...config, players: 4 }, 'party'), 1)!
+    const opts = { ...config, room: host.seat.room }
+    const join = joinRequest(opts)
+    games.join(guest, join, 2)
+    const lock = sendNotice({ locked: true })
+    arena.receive(guest, lock, 3)
+    expect(host.party).toMatchObject({ locked: false })
+    arena.receive(host, lock, 4)
+    arena.leave(guest, true, 5)
+    expect(host.party).toMatchObject({ locked: true, reserved: 1 })
+    const newcomer = new Client()
+    games.join(newcomer, join, 6)
+    expect(newcomer.code).toBe(4005)
+    const resumed = new Client()
+    expect(games.join(resumed, joinRequest(opts, undefined, guest.seat.ticket), 7)).toBe(arena)
+    expect(host.party).toMatchObject({ reserved: 0 })
+    arena.leave(host, false, 8)
+    arena.receive(resumed, sendNotice({ locked: false }), 9)
+    expect(games.join(new Client(), join, 10)).toBe(arena)
   })
 
   it('acknowledges consumed input and recovers after skipped packets', () => {

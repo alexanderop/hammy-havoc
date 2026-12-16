@@ -8,18 +8,32 @@ test('friends use a party invite, vote, cancel and start in the same room', asyn
   page,
   browser,
 }) => {
-  const friend = await browser.newPage()
+  const friend = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    hasTouch: true,
+    isMobile: true,
+  })
   const errors: Error[] = []
   for (const client of [page, friend]) client.on('pageerror', (error) => errors.push(error))
   try {
     await page.goto('/')
-    await button(page, 'Party lobby').click()
+    await button(page, 'Create room').click()
     const code = await roomCode(page)
     await page.getByLabel('Vote for an arena').selectOption({ label: 'Skyfall Isles' })
     await friend.goto(new URL('/?room=' + code, page.url()).href)
     await expect(friend.getByLabel('Room code', { exact: true })).toHaveValue(code)
     await button(friend, 'Join match').click()
     await expect(page.getByText('2 of 4 players', { exact: false })).toBeVisible()
+    const chat = friend.getByRole('textbox', { name: 'Chat message' })
+    await chat.fill('Skyfall next? <b>Yes!</b>')
+    await chat.press('Enter')
+    await expect(page.getByRole('log')).toContainText('Skyfall next? <b>Yes!</b>')
+    await button(page, 'Hide chat').click()
+    await expect(page.getByRole('log')).toBeHidden()
+    await button(page, 'Show chat').click()
+    await page.getByRole('textbox', { name: 'Chat message' }).fill('Ready when you are')
+    await button(page, 'Send message').click()
+    await expect(friend.getByRole('log')).toContainText('Ready when you are')
     await friend.getByLabel('Vote for an arena').selectOption({ label: 'Skyfall Isles' })
     await button(friend, 'Ready up').click()
     await button(page, 'Ready up').click()
@@ -31,9 +45,37 @@ test('friends use a party invite, vote, cancel and start in the same room', asyn
       await expect(button(client, 'Pause')).toBeVisible({ timeout: 15_000 })
       expect(await roomCode(client)).toBe(code)
     }
-    await friend.keyboard.press('Escape')
+    await button(friend, 'Pause').tap()
     await expect(friend.getByText(/Skyfall Isles · 4 players/)).toBeVisible()
     expect(errors).toEqual([])
+  } finally {
+    await friend.close()
+  }
+})
+
+test('host can close the room, reopen it and hand off to a friend', async ({ page, browser }) => {
+  const friend = await browser.newPage()
+  try {
+    await page.goto('/')
+    await button(page, 'Create room').click()
+    const code = await roomCode(page)
+    await button(page, 'Lock room').click()
+    await expect(button(page, 'Unlock room')).toBeEnabled()
+    await friend.goto(new URL('/?room=' + code, page.url()).href)
+    await button(friend, 'Join match').click()
+    await expect(friend.getByRole('dialog')).toContainText('Room locked')
+    await button(page, 'Unlock room').click()
+    await expect(button(page, 'Lock room')).toBeEnabled()
+    await button(friend, 'Close').click()
+    await button(friend, 'Join with room code').click()
+    await friend.getByLabel('Room code', { exact: true }).fill(code)
+    await button(friend, 'Join match').click()
+    await expect(friend.getByText('2 of 4 players')).toBeVisible()
+    await button(page, 'Leave party').click()
+    await expect(button(friend, 'Lock room')).toBeEnabled()
+    await expect(friend.getByRole('log')).toContainText('left the room')
+    await button(friend, 'Leave party').click()
+    await expect(button(friend, 'Quick Play')).toBeVisible()
   } finally {
     await friend.close()
   }
@@ -67,7 +109,7 @@ test('a broken socket reconnects to the same arena and accepts new movement', as
     }
   })
   await page.goto('/')
-  await button(page, 'Create room').click()
+  await button(page, 'Instant room').click()
   const code = await roomCode(page)
   if (!disconnect) throw new Error('Missing arena connection')
   await disconnect()
@@ -113,7 +155,7 @@ test('a finished match opens voting and starts a fresh round in the same room', 
     })
   })
   await page.goto('/')
-  await button(page, 'Create room').click()
+  await button(page, 'Instant room').click()
   const code = await roomCode(page)
   if (!arena) throw new Error('Missing arena')
   arena.game.state.time = 0.01

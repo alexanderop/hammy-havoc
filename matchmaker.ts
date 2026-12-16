@@ -6,7 +6,7 @@ import { joinHostVehicle, dismount } from './src/vehicles.ts'
 import { arenaDefinition } from './src/maps/registry.ts'
 import type { Options } from './src/catalog.ts'
 import { FrameEncoder } from './src/net/frames.ts'
-import { readBallot, sendNotice } from './src/party.ts'
+import { historyLimit, readLobbyAction, sendNotice, winningMap, type Party } from './src/party.ts'
 import { parseClientMessage, readControls, updateFrame, welcomeFrame } from './src/roomProtocol.ts'
 
 export const grace = 30_000
@@ -25,6 +25,7 @@ type Member = {
   vote: number
   seq: number
   lastInput: number
+  chatTimes: number[]
 }
 type Reserved = { member: Member; expires: number }
 const token = () => randomBytes(24).toString('hex')
@@ -45,6 +46,9 @@ export class ArenaRoom {
   game: Game
   private round = 1
   private lobbySince = 0
+  private locked = false
+  private history: Party['history'] = []
+  private eventIndex = 0
   private countdown = 0
   private startAt = 0
   private encoder = new FrameEncoder()
@@ -82,6 +86,12 @@ export class ArenaRoom {
     this.keyframe = true
   }
 
+  private record(member: Member, kind: 'joined' | 'left' | 'chat', text?: string) {
+    if (!this.lobbySince) return
+    this.history.push({ index: ++this.eventIndex, name: member.name, kind, text })
+    if (this.history.length > historyLimit) this.history.shift()
+  }
+
   private broadcastLobby(now: number) {
     if (!this.lobbySince) return
     const members = Array.from(this.clients.values(), ({ id, name, ready, vote, skin }) => ({
@@ -98,6 +108,9 @@ export class ArenaRoom {
     const { mode, players, map } = this.game.options
     const message = sendNotice({
       kind: 'party',
+      history: this.history,
+      locked: this.locked,
+      reserved: this.reserved.size,
       members,
       mode,
       players,
@@ -108,9 +121,8 @@ export class ArenaRoom {
   }
 
   private nextRound() {
-    const votes = new Map<number, number>()
-    for (const { vote } of this.clients.values()) votes.set(vote, (votes.get(vote) ?? 0) + 1)
-    const map = [...votes].sort((a, b) => b[1] - a[1])[0][0]
+    const map = winningMap(Array.from(this.clients.values(), (m) => m.vote))
+    this.history = []
     this.game = new Game({ ...this.game.options, map })
     this.round++
     this.lobbySince = this.startAt = this.countdown = 0
@@ -154,9 +166,14 @@ export class ArenaRoom {
       Object.assign(pilot, { bot: false, name: member.name, skin: member.skin })
       game.inputs[member.id] = { ...input(), yaw: pilot.yaw, pitch: pilot.pitch }
       this.clients.set(ws, member)
+      this.record(member, 'joined')
       this.welcome(ws, member)
       this.broadcastLobby(now)
       return true
+    }
+    if (this.locked) {
+      ws.close(4005, 'Room locked. Ask the host to unlock it.')
+      return false
     }
     if (state.winner !== -1) {
       ws.close(4001, 'Match ended.')
@@ -192,8 +209,10 @@ export class ArenaRoom {
       vote: game.options.map,
       seq: 0,
       lastInput: now,
+      chatTimes: [],
     }
     this.clients.set(ws, member)
+    this.record(member, 'joined')
     this.welcome(ws, member)
     this.broadcastLobby(now)
     return true
@@ -203,6 +222,7 @@ export class ArenaRoom {
     const member = this.clients.get(ws)
     if (!member) return
     this.clients.delete(ws)
+    this.record(member, 'left')
     release(this.game, member.id)
     member.ready = false
     if (unexpected) this.reserved.set(member.ticket, { member, expires: now + grace })
@@ -214,7 +234,22 @@ export class ArenaRoom {
     if (!m) return
     if (this.lobbySince) {
       if (!text.startsWith('!')) return
-      const ballot = readBallot(text)
+      const ballot = readLobbyAction(text)
+      if ('chat' in ballot) {
+        m.chatTimes = m.chatTimes.filter((time) => now - time < 3000)
+        if (m.chatTimes.length >= 4) return
+        m.chatTimes.push(now)
+        this.record(m, 'chat', ballot.chat)
+        this.broadcastLobby(now)
+        return
+      }
+      if ('locked' in ballot) {
+        if (this.listed || this.clients.keys().next().value !== ws || this.locked === ballot.locked)
+          return
+        this.locked = ballot.locked
+        this.broadcastLobby(now)
+        return
+      }
       if (!arenaDefinition(ballot.vote).modes.includes(this.game.options.mode))
         throw new Error('Unsupported map')
       if (m.ready === ballot.ready && ballot.vote === m.vote) return
@@ -231,6 +266,7 @@ export class ArenaRoom {
   }
 
   tick(now: number) {
+    const reservedBefore = this.reserved.size
     for (const [key, seat] of this.reserved) if (now >= seat.expires) this.reserved.delete(key)
     if (this.clients.size === 0) return this.reserved.size > 0
     if (this.lobbySince) {
@@ -239,7 +275,10 @@ export class ArenaRoom {
         return false
       }
       if (this.startAt && now >= this.startAt) this.nextRound()
-      else if (this.startAt && this.countdown !== Math.ceil((this.startAt - now) / 1000))
+      else if (
+        reservedBefore !== this.reserved.size ||
+        (this.startAt && this.countdown !== Math.ceil((this.startAt - now) / 1000))
+      )
         this.broadcastLobby(now)
       return true
     }

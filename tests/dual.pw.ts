@@ -7,7 +7,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 async function start(page: Page, online = false, weapon = 'Pulse Carbine') {
   await page.goto('/')
   await button(page, online ? 'Online' : 'Bots').click()
-  await button(page, online ? 'Create room' : 'Start Match').click()
+  await button(page, online ? 'Instant room' : 'Start Match').click()
   await expect(page.getByLabel('Equipment')).toContainText(weapon, { timeout: 15_000 })
 }
 

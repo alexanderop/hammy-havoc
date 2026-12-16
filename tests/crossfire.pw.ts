@@ -31,7 +31,7 @@ test('Splash Club shows crossfire without restarting a full-strength visor flash
     send = (shots) => socket.send(updateFrame(match.state, shots))
   })
   await page.goto('/?map=splash-club')
-  await page.getByRole('button', { name: 'Create room' }).click()
+  await page.getByRole('button', { name: 'Instant room' }).click()
   const shield = page.getByRole('meter', { name: 'Shield' })
   await expect(shield).toHaveAttribute('aria-valuenow', '90', { timeout: 15_000 })
 
