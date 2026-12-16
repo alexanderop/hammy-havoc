@@ -45,6 +45,7 @@ function release(game: Game, id: number) {
   dropFlag(state, p, blocks)
   dismount(p, state, blocks)
   p.bot = true
+  p.skin = game.botSkins[id]
   p.name = 'Bot ' + (id + 1)
   game.inputs[id] = input()
 }
@@ -155,7 +156,8 @@ export class ArenaRoom {
     this.round++
     this.lobbySince = this.startAt = this.countdown = 0
     this.encoder = new FrameEncoder()
-    for (const p of this.game.state.players) p.bot = true
+    // Game reserves seat zero for a local player. The original host may have left.
+    release(this.game, 0)
     for (const member of this.clients.values()) {
       const { id, skin, name } = member
       joinPlayer(this.game.state, id, skin, name, this.game.spawns[id])

@@ -4,6 +4,7 @@ import { newValley, tickValley, sandBlocks } from './valley.ts'
 import { majorChomp } from './chomp.ts'
 import { ArenaBots } from './arenaBots.ts'
 import { teamRosterSize, placeTeammate, updateFlags, allied } from './flags.ts'
+import { botLooks } from './botLooks.ts'
 import { tickSystems, crossSystems } from './basinSystems.ts'
 import { crossGate, floorHeight, type RidgeGate } from './basinLayout.ts'
 import { moveFleet, separatePilot } from './vehicles.ts'
@@ -18,8 +19,6 @@ import {
   isTeamMode,
   invasionMode,
   ctfMode,
-  paints,
-  paintIndex,
   type Options,
 } from './catalog.ts'
 import {
@@ -101,6 +100,7 @@ export class Game {
     this.combat.fire(p, this.blocks)
   }
   readonly layout: Layout
+  readonly botSkins: readonly number[]
   constructor(
     public options: Options,
     draft?: ArenaDefinition,
@@ -119,11 +119,12 @@ export class Game {
     this.spawns = starts
     this.blocks = blocks
     this.inputs = Array.from({ length: count }, input)
+    this.botSkins = botLooks(options.skin)
     const names = [options.name, 'Mochi', 'Pip', 'Waffles', 'Bean', 'Peanut', 'Boba', 'Toast']
     const players = Array.from({ length: count }, (_, i) =>
       pilot(
         i,
-        i === 0 ? options.skin : (paintIndex(options.skin) + i) % paints.length,
+        i === 0 ? options.skin : this.botSkins[i],
         names[i],
         i !== 0,
         radius,

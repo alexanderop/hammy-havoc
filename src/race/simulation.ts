@@ -1,3 +1,4 @@
+import { botLooks } from '../botLooks.ts'
 import { bendAt, exposed, gap, gates, lanes, length, pads, ramps, width } from './course.ts'
 
 export const laps = 3
@@ -38,10 +39,10 @@ export function controls() {
 }
 export type Controls = ReturnType<typeof controls>
 export type Entry = { name: string; skin: number; car: Car }
-export function botEntry(i: number): Entry {
+export function botEntry(i: number, skin = botLooks()[i]): Entry {
   return {
     car: chassis[(i + 1) % 3],
-    skin: [2, 17, 6, 25, 38, 53, 44, 1][i],
+    skin,
     name: ['Fizz', 'Orbit', 'Pepper', 'Cosmo', 'Bubbles', 'Jet', 'Echo', 'Ziggy'][i],
   }
 }
@@ -102,10 +103,11 @@ export type Bolt = {
   life: number
 }
 export type Race = { time: number; drivers: Driver[]; bolts: Bolt[]; level: number }
-export function race(level = 1): Race {
+export function race(level = 1, hostSkin = 0): Race {
+  const skins = botLooks(hostSkin)
   return {
     time: -3.2,
-    drivers: Array.from({ length: gridSize }, (_, i) => driver(i)),
+    drivers: Array.from({ length: gridSize }, (_, i) => driver(i, botEntry(i, skins[i]))),
     bolts: [],
     level,
   }

@@ -47,6 +47,7 @@ describe('arena room lifecycle', () => {
     const opts = { ...config, room: code }
     room.game.state.players[0].kos = 3
     room.leave(host, true, 2)
+    expect(room.game.state.players[0]).toMatchObject({ bot: true, skin: room.game.botSkins[0] })
     const other = new Client()
     games.join(other, joinRequest(opts), 3)
     expect(other.seat.id).toBe(1)
@@ -54,7 +55,12 @@ describe('arena room lifecycle', () => {
     const request = joinRequest(opts, undefined, ticket)
     expect(games.join(resumed, request, 4)).toBe(room)
     expect(resumed.seat.ticket).not.toBe(ticket)
-    expect(room.game.state.players[0]).toMatchObject({ name: 'Taylor', bot: false, kos: 3 })
+    expect(room.game.state.players[0]).toMatchObject({
+      name: 'Taylor',
+      bot: false,
+      kos: 3,
+      skin: config.skin,
+    })
     const duplicate = new Client()
     games.join(duplicate, request, 5)
     expect(duplicate.code).toBe(4004)

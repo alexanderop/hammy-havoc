@@ -62,7 +62,7 @@ const paused = ref(false),
   id = ref(0)
 const record = ref(Number(localStorage.getItem('slipstreamBest')) || 0),
   newBest = ref(false)
-const state = shallowRef(race())
+const state = shallowRef(race(level.value, props.skin))
 const markers = shallowRef<Marker[]>([])
 const me = computed(() => ({ ...state.value.drivers[id.value] }))
 const machine = computed(() => specs[car.value])
@@ -123,7 +123,7 @@ function garage() {
   id.value = 0
   phase.value = 'garage'
   resetControls()
-  state.value = race(level.value)
+  state.value = race(level.value, props.skin)
   choose(car.value)
 }
 function selectMode(next: (typeof modes)[number]) {
@@ -140,7 +140,7 @@ function begin() {
   audio = raceAudio()
   acc = 0
   if (mode.value === 'Solo') {
-    state.value = race(level.value)
+    state.value = race(level.value, props.skin)
     state.value.drivers[0] = driver(0, entry(), false)
     phase.value = 'racing'
     return

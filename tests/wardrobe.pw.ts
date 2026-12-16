@@ -105,10 +105,52 @@ test('a saved mobile outfit, title and card persist and travel to another player
       await expect(
         client.locator('.rank').getByText('Snack Captain', { exact: true }),
       ).toBeVisible()
-      await expect(client.getByRole('img', { name: /Night Guardian · Graphite/ })).toBeVisible()
+      await expect(
+        client
+          .locator('.rank')
+          .filter({ hasText: 'Snack Captain' })
+          .getByRole('img', { name: /Night Guardian · Graphite/ }),
+      ).toBeVisible()
     }
     expect(failures).toEqual([])
   } finally {
     await guest.close()
+  }
+})
+
+test('both clients see the same six distinct bot heroes in an eight-player room', async ({
+  page,
+  browser,
+}) => {
+  const friend = await browser.newPage()
+  const failures: string[] = []
+  errors(page, failures)
+  errors(friend, failures)
+  try {
+    await page.goto('/?mode=tdm')
+    for (let i = 0; i < 2; i++) await button(page, 'More players').click()
+    await button(page, 'Create room').click()
+    const code = await roomCode(page)
+    await friend.goto(new URL('/?room=' + code, page.url()).href)
+    await button(friend, 'Join match').click()
+    await button(friend, 'Ready up').click()
+    await button(page, 'Ready up').click()
+    const rosters = []
+    for (const client of [page, friend]) {
+      await button(client, 'Pause').click({ timeout: 15_000 })
+      const bots = client.locator('.rank').filter({ hasText: '· Bot' }).getByRole('img')
+      await expect(bots).toHaveCount(6)
+      const looks = await bots.evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute('aria-label') ?? '').sort(),
+      )
+      const heroes = looks.map((label) => label.split(' · ')[0])
+      expect(new Set(heroes).size).toBe(6)
+      for (const name of heroes) expect(styles.suit.slice(1)).toContain(name)
+      rosters.push(looks)
+    }
+    expect(rosters[0]).toEqual(rosters[1])
+    expect(failures).toEqual([])
+  } finally {
+    await friend.close()
   }
 })

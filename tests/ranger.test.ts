@@ -19,7 +19,7 @@ import { animate, Motion } from '../src/motion'
 import { dispose } from '../src/sculpt'
 
 describe('Reef Ranger', () => {
-  it('fills armored rooms with rangers and respects a guest’s choice', () => {
+  it('keeps individual bot looks through respawns and respects a guest’s choice', () => {
     const game = new Game({
       players: 8,
       name: 'Hammy',
@@ -30,7 +30,13 @@ describe('Reef Ranger', () => {
       room: '',
       online: true,
     })
-    expect(game.state.players.map((p) => p.skin)).toEqual([57, 8, 9, 0, 1, 2, 3, 4])
+    const skins = game.state.players.map((p) => p.skin)
+    expect(skins[0]).toBe(57)
+    expect(new Set(skins).size).toBe(8)
+    expect(skins.slice(1)).toEqual(game.botSkins.slice(1))
+    game.state.players[2].dead = 0.01
+    game.step(1 / 60)
+    expect(game.state.players[2]).toMatchObject({ dead: 0, skin: skins[2], bot: true })
     const guest = rangerLook(4, 2)
     joinPlayer(game.state, 1, guest, 'Guest')
     expect(game.state.players[1].skin).toBe(guest)

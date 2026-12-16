@@ -1,7 +1,15 @@
 import { availableName } from './src/names.ts'
 import { randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
-import { controls, driver, race, step, type Race, type Controls } from './src/race/simulation.ts'
+import {
+  botEntry,
+  controls,
+  driver,
+  race,
+  step,
+  type Race,
+  type Controls,
+} from './src/race/simulation.ts'
 import { parseAction, parseJoin, type Frame } from './src/race/protocol.ts'
 
 type Room = {
@@ -9,6 +17,7 @@ type Room = {
   clients: Map<WebSocket, number>
   host: number
   state: Race
+  botSkins: number[]
   inputs: Controls[]
   started: boolean
   closedAt: number
@@ -68,11 +77,13 @@ export function raceRooms() {
               () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)],
             ).join('')
           } while (rooms.has(code))
+          const state = race(level, skin)
           rooms.set(code, {
             room: code,
             clients: new Map(),
             host: 0,
-            state: race(level),
+            state,
+            botSkins: state.drivers.map((p) => p.skin),
             inputs: [],
             started: false,
             closedAt: 0,
@@ -113,8 +124,16 @@ export function raceRooms() {
         return
       }
       if (id === room.host) room.host = Math.min(...room.clients.values())
-      if (room.started) room.state.drivers[id].bot = true
-      else room.state.drivers[id] = driver(id)
+      const entry = botEntry(id, room.botSkins[id])
+      entry.name = availableName(
+        entry.name,
+        id,
+        room.state.drivers.filter((p) => p.id !== id).map((p) => p.name),
+        ' #',
+      )
+      if (room.started)
+        Object.assign(room.state.drivers[id], { bot: true, skin: entry.skin, name: entry.name })
+      else room.state.drivers[id] = driver(id, entry)
       broadcast(room)
     })
   })
