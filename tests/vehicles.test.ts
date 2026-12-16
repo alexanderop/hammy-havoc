@@ -1,3 +1,5 @@
+import { arenaDefinition } from '../src/maps/registry'
+import { rostersFor } from '../src/matchRules'
 import { maps } from '../src/catalog'
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pt, len, sub, add } from '../src/game'
@@ -9,7 +11,7 @@ function arena(players = 4, map = 3) {
     players,
     map,
     level: 0,
-    mode: 0,
+    mode: arenaDefinition(map).modes[0],
     skin: 0,
     name: 'Pip',
     room: '',
@@ -28,7 +30,7 @@ function arena(players = 4, map = 3) {
 describe('vehicle seats', () => {
   it('respects foot-only maps and parks both vehicle types near spawn on driving maps', () => {
     for (let map = 0; map < maps.length; map++)
-      for (let count = 2; count <= 8; count++) {
+      for (const count of rostersFor(arenaDefinition(map).modes[0])) {
         const { g, s, a } = arena(count, map)
         if (g.layout.features.onFoot) {
           expect(s.vehicles).toHaveLength(0)

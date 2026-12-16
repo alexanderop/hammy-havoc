@@ -1,3 +1,5 @@
+import { roles } from './escort.ts'
+import { leg } from './maps/bloomworks/definition.ts'
 import * as v from 'valibot'
 import { medalIds } from './report.ts'
 import { canPair, weapons } from './equipment.ts'
@@ -26,7 +28,44 @@ const cell = v.object({ charge: number, heat: number, vent: number })
 const hand = { cool: number, reload: number, triggerDown: bool, bufferedFire: number }
 const count = integer(0, 10_000)
 const teamScore = integer(0, 100)
+const classRole = v.picklist(roles)
+const progress = v.pipe(number, v.minValue(0), v.maxValue(leg * 3))
+const timer = v.pipe(number, v.minValue(0))
+const escort = v.strictObject({
+  attack: integer(0, 1),
+  distance: progress,
+  best: progress,
+  stage: integer(0, 2),
+  elapsed: timer,
+  setup: timer,
+  absent: timer,
+  grace: timer,
+  overtime: timer,
+  pushing: integer(0, 4),
+  contested: bool,
+  first: progress,
+  firstTime: timer,
+  notice: timer,
+  delivered: bool,
+})
+const energy = v.pipe(number, v.minValue(0), v.maxValue(100))
 const player = v.object({
+  kit: v.exactOptional(
+    v.strictObject({
+      role: classRole,
+      next: classRole,
+      active: bool,
+      energy,
+      charge: energy,
+      ultimate: timer,
+      cooldown: timer,
+      amplified: bool,
+      wave: timer,
+      boost: bool,
+      healing: bool,
+      choosing: bool,
+    }),
+  ),
   id: playerId,
   skin: skinIndex,
   name: text,
@@ -165,6 +204,7 @@ export const shot = v.object({
     v.exactOptional(bool),
   ),
   crystals: v.exactOptional(number),
+  mend: v.exactOptional(timer),
   mount: v.exactOptional(ride),
   chain: v.exactOptional(number),
 })
@@ -250,6 +290,7 @@ export const snapshot = v.pipe(
     owner: integer(-2, maxPlayers - 1),
     feed: text,
     feedTime: number,
+    escort: v.exactOptional(escort),
     ctf: v.exactOptional(capture),
     teamScores: v.exactOptional(v.strictTuple([teamScore, teamScore])),
     fiesta: v.exactOptional(v.literal(true)),
@@ -268,7 +309,8 @@ export const snapshot = v.pipe(
           (!pilot.dual || (pilot.ride < 0 && canPair(pilot.slots[0].kind, pilot.slots[1].kind))) &&
           pilot.ride < state.vehicles.length &&
           (pilot.nova?.opponent === undefined || pilot.nova.opponent < count) &&
-          pilot.team === (state.ctf || state.teamScores ? index % 2 : -1),
+          !!pilot.kit === !!state.escort &&
+          pilot.team === (state.escort || state.ctf || state.teamScores ? index % 2 : -1),
       ) &&
       state.orbs.every((item) => item.owner < count) &&
       (!state.ctf || state.ctf.flags.every((item) => item.carrier < count)) &&

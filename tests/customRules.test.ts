@@ -1,3 +1,6 @@
+import { arenaSlot } from '../src/maps/registry'
+import { leg, rail } from '../src/maps/bloomworks/definition'
+import { escortMode } from '../src/matchRules'
 import { describe, it, expect } from 'vitest'
 import { Game, input, pt } from '../src/game'
 import { basin, ctfMode, deathmatchMode, modes } from '../src/catalog'
@@ -23,7 +26,7 @@ function custom(mode: number, changes: Partial<Rules> = {}) {
     mode,
     rules,
     players: 4,
-    map: basin,
+    map: mode === escortMode ? arenaSlot('bloomworks')! : basin,
     name: 'Test',
     skin: 0,
     level: 1,
@@ -45,7 +48,16 @@ describe('custom game settings', () => {
       const p = s.players[0]
       expect(s.time).toBe(60)
       const target = scoreChoices(mode)[0]
-      if (s.ctf) {
+      if (s.escort) {
+        Object.assign(s.escort, { setup: 0, distance: leg - 0.01 })
+        p.p = rail(leg - 0.01)
+        game.step(1 / 60)
+        expect(s.escort.delivered).toBe(true)
+        for (let i = 0; i < 150; i++) game.step(1 / 60)
+        expect(s.escort.first).toBe(leg)
+        s.escort.setup = 0
+        s.time = 0
+      } else if (s.ctf) {
         p.p = { ...s.ctf.flags[1].home }
         game.step(1 / 60)
         p.p = { ...s.ctf.flags[0].home }

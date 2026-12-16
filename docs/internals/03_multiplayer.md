@@ -1,0 +1,15 @@
+# Multiplayer boundaries
+
+The Node and Vite hosts use [the same upgrade handler](../../rooms.ts). Keep the browser on the page's origin so LAN and HTTPS clients connect to their own host. [Arena](../../src/arenaConnection.ts) and [race](../../src/race/connection.ts) have different connection lifecycles.
+
+## Recovering an arena
+
+An unexpected close may reserve a seat while a bot takes over. Reclaiming it rotates the ticket. An explicit leave should release resources immediately. Treat callbacks from an old socket as stale, even if the room code is unchanged.
+
+A reconnect must establish a fresh validated session. Rebuild static layout data from the welcome, then start the binary stream from a keyframe. The room also needs a fresh baseline after skipping a slow client. See the [wire format](../../protocol/README.md) and [lifecycle examples](../../tests/matchmaker.test.ts).
+
+## Changing a message
+
+Check the sender, Valibot decoder, restored state and late-join behavior together. A valid Protobuf envelope can carry incompatible game data. Review [roomVersion](../../src/roomProtocol.ts) for incompatible semantics, the map version for changed layouts, and the [schema](../../protocol/) for binary changes. Exercise malformed input as well as a round trip.
+
+Slipstream validates complete JSON frames and transfers hosting when a host leaves. Keep its actions typed from [its own schemas](../../src/race/protocol.ts). An intentional close detaches listeners before a new race can begin.

@@ -1,3 +1,4 @@
+import { bloomworks } from './bloomworks/definition.ts'
 import { modes as allModes, invasionMode, rostersFor } from '../matchRules.ts'
 import type { ArenaDefinition } from './definition.ts'
 import { skyfall } from './skyfall/definition.ts'
@@ -5,6 +6,9 @@ import { ember } from './ember/definition.ts'
 import { neon } from './neon/definition.ts'
 import { tidebreak } from './tidebreak/definition.ts'
 import { sunspire } from './sunspire/definition.ts'
+import { heaven } from './heaven/definition.ts'
+import { canopy } from './canopy/definition.ts'
+import { overdrive } from './overdrive/definition.ts'
 import { splash } from './splash/definition.ts'
 import { switchyard } from './switchyard/definition.ts'
 
@@ -17,6 +21,10 @@ export const arenas: readonly ArenaDefinition[] = [
   sunspire,
   switchyard,
   splash,
+  heaven,
+  canopy,
+  overdrive,
+  bloomworks,
 ]
 const slots = new Map<string, number>()
 for (const [index, definition] of arenas.entries()) {

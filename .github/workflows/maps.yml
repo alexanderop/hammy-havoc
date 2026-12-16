@@ -41,6 +41,7 @@ jobs:
       - run: pnpm check
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm exec playwright test tests/workshop.pw.ts tests/flags.pw.ts tests/multiplayer.pw.ts
+      - run: pnpm test:browser
+      - run: pnpm exec playwright test tests/workshop.pw.ts tests/flags.pw.ts tests/multiplayer.pw.ts tests/slipstream.pw.ts
       - if: github.event_name != 'pull_request'
         run: pnpm maps:bench 1200

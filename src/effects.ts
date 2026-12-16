@@ -198,8 +198,9 @@ export class Effects {
       slash = s.kind === 'melee' || s.kind === 'sword'
     const from = vec(s.start),
       to = vec(s.end)
-    const color =
-      s.mount === 'mech'
+    const color = s.mend
+      ? '#5effa1'
+      : s.mount === 'mech'
         ? s.kind === 'melee'
           ? '#51ffdb'
           : '#ffae36'

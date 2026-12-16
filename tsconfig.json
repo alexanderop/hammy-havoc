@@ -20,7 +20,14 @@
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "tests", "*.ts", "tools/*.ts", "tools/oxlint/anti-slop/index.ts"],
+  "include": [
+    "src",
+    "tests",
+    "*.ts",
+    "tools/*.ts",
+    "tools/oxlint/*.ts",
+    "tools/oxlint/anti-slop/index.ts"
+  ],
   "vueCompilerOptions": {
     "strictTemplates": true,
     "dataAttributes": ["data-*"]

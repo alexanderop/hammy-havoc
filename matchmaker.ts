@@ -218,7 +218,7 @@ export class ArenaRoom {
     const ids = [...this.clients.values()].map((m) => m.id)
     for (const seat of this.reserved.values()) ids.push(seat.member.id)
     const open = state.players.filter((p) => !ids.includes(p.id))
-    if (state.ctf || state.teamScores) {
+    if (state.ctf || state.teamScores || state.escort) {
       let balance = 0
       for (const i of ids) balance += i % 2 ? -1 : 1
       const preferred = !gunner && balance > 0 ? 1 : 0

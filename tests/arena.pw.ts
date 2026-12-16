@@ -227,7 +227,7 @@ test('the online Pip fires once on hold and melee cancels the reload without spe
   await expect(page.getByRole('img', { name: 'Pip Pistol scope' })).toHaveCSS('opacity', '1')
   await page.keyboard.down('f')
   await expect(count).toContainText(/9\s*\/\s*50/)
-  // Keep the key down across more than two full recovery windows.
+  // oxlint-disable-next-line no-restricted-properties -- The test measures a held key across two recovery windows.
   await page.waitForTimeout(660)
   await page.keyboard.up('f')
   await expect(count).toContainText(/9\s*\/\s*50/)
@@ -836,7 +836,7 @@ test('shield warnings, recharge and local pilot speech follow damage in a room',
   await expect(shield).toHaveAttribute('aria-valuenow', '25')
   await expect(page.getByRole('status')).toHaveText('Shield low')
   await expect(speech).toHaveAttribute('data-speech', 'pilot-breach.mp3')
-  // Let the first voice finish before the next simulated room update.
+  // oxlint-disable-next-line no-restricted-properties -- Cross the real pilot voice cooldown before sending the next frame.
   await page.waitForTimeout(1450)
   wait(7)
   await expect(shield).toHaveAttribute('aria-valuenow', '90')

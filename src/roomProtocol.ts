@@ -1,7 +1,7 @@
 import { ruleSchema, scoreChoices } from './customRules.ts'
 import * as v from 'valibot'
 import { clamp, type Input, type Shot, type State } from './arena.ts'
-import { rostersFor, deathmatchMode, fiestaMode } from './matchRules.ts'
+import { rostersFor, escortMode, deathmatchMode, fiestaMode } from './matchRules.ts'
 import type { Options } from './catalog.ts'
 import { actions } from './equipment.ts'
 import { defaultPlayers, maxPlayers } from './roster.ts'
@@ -12,7 +12,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 8
+export const roomVersion = 10
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -170,6 +170,7 @@ function restore(frame: v.InferOutput<typeof snapshot>, session: Session): State
     frame.players.length !== layout.identity.players ||
     frame.radius !== layout.radius ||
     frame.depth !== layout.depth ||
+    !!frame.escort !== (session.options.mode === escortMode) ||
     !!frame.ctf !== !!layout.flags ||
     !!frame.teamScores !== (session.options.mode === deathmatchMode) ||
     !!frame.fiesta !== (session.options.mode === fiestaMode) ||

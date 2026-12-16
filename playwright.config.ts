@@ -5,6 +5,8 @@ export default defineConfig({
   testMatch: '**/*.pw.ts',
   timeout: 45_000,
   workers: 1,
+  forbidOnly: true,
+  retries: 0,
   use: {
     baseURL: multiplayerOrigin ?? 'http://127.0.0.1:3912',
     viewport: { width: 960, height: 620 },

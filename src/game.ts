@@ -1,3 +1,6 @@
+import { abilities, choose, createEscort, updateEscort, spawnEscort } from './escort.ts'
+import { escortMode } from './matchRules.ts'
+import { garageDoors } from './maps/overdrive/shutters.ts'
 import { movePilot } from './prediction/movePilot.ts'
 import { rangerFit } from './rangerFit.ts'
 import { newValley, tickValley, sandBlocks } from './valley.ts'
@@ -84,6 +87,7 @@ function updateDance(p: Pilot, i: Input, dt: number) {
 }
 
 export class Game {
+  private readonly syncDoors: ReturnType<typeof garageDoors>
   private arenaBots: ArenaBots
   private focus = new Map<number, { target: number; since: number }>()
   blocks: Block[]
@@ -118,6 +122,7 @@ export class Game {
     this.gates = gates
     this.spawns = starts
     this.blocks = blocks
+    this.syncDoors = garageDoors(blocks)
     this.inputs = Array.from({ length: count }, input)
     this.botSkins = botLooks(options.skin)
     const names = [options.name, 'Mochi', 'Pip', 'Waffles', 'Bean', 'Peanut', 'Boba', 'Toast']
@@ -143,6 +148,7 @@ export class Game {
       ...(features.chomp && { chomp: majorChomp() }),
       ...(systems && { systems }),
       ...(flags && { ctf: flags }),
+      ...(mode === escortMode && { escort: createEscort() }),
       ...(mode === deathmatchMode && { teamScores: [0, 0] }),
       ...(mode === fiestaMode && { fiesta: true }),
       radius,
@@ -158,8 +164,18 @@ export class Game {
       orbs: [],
       pads,
     }
+    if (this.state.escort)
+      for (const p of players) {
+        spawnEscort(p, this.state.escort, 'Damage')
+        this.inputs[p.id].yaw = p.yaw
+        choose(this.state, p, this.inputs[p.id])
+      }
     this.arenaBots = new ArenaBots(this.state, this.blocks, options.mode === 1)
-    this.combat = new Combat(this.state, this.shots, mode === 1 || ctf || mode === invasionMode)
+    this.combat = new Combat(
+      this.state,
+      this.shots,
+      mode === 1 || ctf || mode === invasionMode || mode === escortMode,
+    )
   }
   // Check a few reachable landing spots when a shield breaks. Prefer cover
   // from the visible opponent, then the spot with the most separation.
@@ -192,7 +208,10 @@ export class Game {
   }
   bot(p: Pilot, dt: number) {
     const skill = botSkill[this.options.rules?.bots ?? this.options.level],
-      t = (this.state.rules?.seconds ?? (this.state.ctf ? 360 : 180)) - this.state.time + p.id * 4
+      t =
+        (this.state.escort?.elapsed ??
+          (this.state.rules?.seconds ?? (this.state.ctf ? 360 : 180)) - this.state.time) +
+        p.id * 4
     const i = input(),
       eye = add(p.p, pt(0, rangerFit.camera))
     const foes = this.state.players
@@ -219,14 +238,12 @@ export class Game {
       this.state.depth > 80 &&
       (!this.options.mode || !!this.state.teamScores || !!this.state.fiesta)
     const target = foe && (hunt || foe.dist < 34 || center < 8) ? foe.diff : sub(pt(), p.p)
+    const clock = this.state.escort ? -this.state.escort.elapsed : this.state.time
     const lock = this.focus.get(p.id)
     if (!foe?.seen) this.focus.delete(p.id)
-    else if (lock?.target !== foe.id)
-      this.focus.set(p.id, { target: foe.id, since: this.state.time })
+    else if (lock?.target !== foe.id) this.focus.set(p.id, { target: foe.id, since: clock })
     const attack =
-      foe?.seen === true &&
-      lock?.target === foe.id &&
-      lock.since - this.state.time >= skill.reaction
+      foe?.seen === true && lock?.target === foe.id && lock.since - clock >= skill.reaction
     const yaw = Math.atan2(target.x, -target.z) + Math.sin(t * 3.1) * skill.error
     const pitch =
       Math.atan2(target.y, Math.hypot(target.x, target.z)) + Math.cos(t * 2.7) * skill.error * 0.7
@@ -347,9 +364,36 @@ export class Game {
   move(p: Pilot, i: Input, dt: number) {
     movePilot(p, i, dt, this.state, this.blocks)
   }
+  private escortStep(s: State, dt: number) {
+    if (updateEscort(s, dt) && s.escort) {
+      s.orbs = []
+      s.feedTime = 0
+      for (const pad of s.pads) pad.wait = 0
+      this.orders.clear()
+      this.pingCooldown = new WeakMap()
+      this.focus.clear()
+      this.combat = new Combat(s, this.shots, true)
+      this.arenaBots = new ArenaBots(s, this.blocks, false)
+      for (const p of s.players) {
+        const fresh = pilot(p.id, p.skin, p.name, p.bot, s.radius, s.depth)
+        Object.assign(p, fresh, { team: p.team, kos: p.kos, score: p.score, report: p.report })
+        spawnEscort(p, s.escort, p.kit!.next)
+        Object.assign(this.inputs[p.id], input(), { yaw: p.yaw })
+      }
+    }
+  }
   step(dt: number) {
     const s = this.state
     if (s.winner !== -1) return
+    if (s.escort?.delivered) return this.escortStep(s, dt)
+    if (s.escort) {
+      for (const p of s.players) choose(s, p, this.inputs[p.id])
+      if (s.escort.setup > 0) {
+        s.escort.setup = Math.max(0, s.escort.setup - dt)
+        for (const i of this.inputs) for (const key of actions) i[key] = false
+        return
+      }
+    }
     for (const [team, order] of this.orders)
       if ((order.remaining -= dt) <= 0) this.orders.delete(team)
     for (const p of s.players) {
@@ -360,6 +404,7 @@ export class Game {
       if (p.bot && p.dual) stowOffhand(p)
       if (!p.bot || p.dead) this.focus.delete(p.id)
     }
+    this.syncDoors?.(s)
     tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
     tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
@@ -374,6 +419,7 @@ export class Game {
     }
     if (s.valley?.wave.length)
       for (const p of s.players) if (p.bot && !p.dead) huntSaucers(s, p, this.inputs[p.id])
+    if (s.escort) abilities(s, this.inputs, dt, this.blocks)
     moveFleet(s, this.inputs, this.blocks, dt)
     s.time -= dt
     s.feedTime -= dt
@@ -381,14 +427,14 @@ export class Game {
       if (p.dead) {
         p.dance = 0
         const blocked = this.inputs[p.id]
-        if (blocked) blocked.ping = blocked.dance = blocked.dual = blocked.altTap = false
+        if (blocked) for (const key of actions) blocked[key] = false
       }
       if (p.dead > 0) {
         p.dead -= dt
         if (p.dead <= 0) {
           const previous = p.slots[0].kind
           const positions =
-            s.ctf || s.teamScores
+            s.ctf || s.teamScores || s.escort
               ? this.spawns.filter((_, slot) => slot % 2 === p.team)
               : this.spawns.slice()
           const safety = (pos: Point) =>
@@ -406,6 +452,7 @@ export class Game {
             report: p.report,
             score: p.score,
           })
+          if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
           if (s.fiesta) dealFiesta(p, previous)
         }
         continue
@@ -431,6 +478,10 @@ export class Game {
       for (const key of actions) i[key] = false
     }
     for (const p of s.players) recover(p, dt)
+    if (s.escort) {
+      this.escortStep(s, dt)
+      return
+    }
     if (s.ctf) return updateFlags(s, this.blocks, dt)
     if (s.teamScores) {
       const [red, blue] = s.teamScores

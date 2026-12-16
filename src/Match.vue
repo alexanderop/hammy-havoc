@@ -3,6 +3,7 @@ import PlayerName from './PlayerName.vue'
 import { reactive, ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
 import {
   Music2,
+  Sun,
   Medal,
   MapPin,
   TriangleAlert,
@@ -82,6 +83,9 @@ import {
   stopAnnouncer,
 } from './audio'
 import { DamageView } from './damageView'
+import { leg } from './maps/bloomworks/definition'
+import { winningMargin, specials, ultimates } from './escort'
+import EscortHud from './EscortHud.vue'
 import ShieldHud from './ShieldHud.vue'
 import MotionTracker from './MotionTracker.vue'
 import { ShieldFeedback } from './shieldFeedback'
@@ -186,9 +190,9 @@ const compatible = computed(() => {
   const p = me.value
   return p && canPair(p.slots[0].kind, p.slots[1].kind)
 })
-const coastal = computed(() => arenaDefinition(options.value.map).theme === 'cove')
-const poolCourt = computed(() => arenaDefinition(options.value.map).theme === 'pool')
-const canyon = computed(() => arenaDefinition(options.value.map).theme === 'basin')
+const theme = computed(() => arenaDefinition(options.value.map).theme)
+const coastal = computed(() => theme.value === 'cove')
+const canyon = computed(() => theme.value === 'basin')
 const destination = ref('')
 const valleyRadius = computed(() => (state.value?.valley ? state.value.radius : 0))
 const stops = computed(() => {
@@ -211,6 +215,9 @@ const stops = computed(() => {
 })
 const first = ref(false)
 const toggleZoom = ref(false)
+function deploy() {
+  if (game?.state.escort) game.state.escort.setup = 0
+}
 function tap(code: string) {
   if (!live()) return
   if (ride.value && (code === 'KeyV' || code === 'KeyZ')) return
@@ -238,7 +245,7 @@ function handLevel(p: Pilot, left: boolean) {
   return ammo / gear[kind].size
 }
 function wheel() {
-  if (!lobby.value && !ride.value?.airframe) tap('KeyQ')
+  if (!lobby.value && !ride.value?.airframe) tap(me.value?.kit ? 'KeyG' : 'KeyQ')
 }
 function buttons(e: MouseEvent) {
   // A tap on an overlay button can be followed by a synthetic mouse press.
@@ -256,6 +263,7 @@ function buttons(e: MouseEvent) {
     keys.delete('AltMouse')
   } else if (!secondary && e.type === 'mousedown' && e.button === 2) {
     if (me.value?.dual) press('AltMouse')
+    else if (me.value?.kit && me.value.kit.role !== 'Damage') tap('KeyY')
     else keys.add('Aim')
   }
   if (e.type === 'mousedown' && e.button === 0) pending.add('KeyF')
@@ -355,7 +363,13 @@ const winners = computed(() => {
 })
 const ranks = computed(() => (state.value ? standings(state.value) : []))
 const clock = computed(() => {
-  const t = Math.max(0, Math.ceil(state.value?.time ?? 180))
+  const e = state.value?.escort
+  const remaining = state.value?.time ?? 180
+  const record =
+    e?.attack && e.first === (state.value?.rules?.target ?? 3) * leg
+      ? e.firstTime - e.elapsed
+      : Infinity
+  const t = Math.max(0, Math.ceil(Math.min(remaining, record)))
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 })
 const zoneText = computed(() => {
@@ -404,7 +418,7 @@ function pause() {
     if (socket?.active) {
       prediction.reset()
       const neutral = { ...input(), yaw: control.yaw, pitch: control.pitch }
-      socket.send(JSON.stringify(prediction.send(neutral, performance.now())))
+      socket.send(prediction.send(neutral, performance.now()))
     }
   }
 }
@@ -420,7 +434,7 @@ function resume() {
   paused.value = false
   last = performance.now()
   reset()
-  lock()
+  if (!state.value?.escort?.setup) lock()
 }
 function rename(name: string) {
   if (game) {
@@ -442,6 +456,11 @@ function keydown(e: KeyboardEvent) {
     return
   }
   if (!live()) return
+  if (e.code === 'Enter' && game?.state.escort?.setup) {
+    e.preventDefault()
+    deploy()
+    return
+  }
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault()
   if (e.code === 'KeyV' || e.code === 'KeyZ' || e.code === 'KeyX') {
     if (!e.repeat) tap(e.code)
@@ -460,7 +479,7 @@ function mouse(e: MouseEvent) {
 function lockChange() {
   const was = locked.value
   locked.value = document.pointerLockElement === canvas.value
-  if (was && !locked.value && !disposed) pause()
+  if (was && !locked.value && !disposed && !state.value?.escort?.setup) pause()
 }
 function blur() {
   if (live()) pause()
@@ -541,16 +560,21 @@ function update(now: number) {
   control.right = axis('KeyD', 'KeyA') + stick.value.x
   control.first = first.value
   control.zoom = !me.value?.dual && (toggleZoom.value || keys.has('Aim'))
+  control.tank = pending.has('Digit1')
+  control.damage = pending.has('Digit2')
+  control.support = pending.has('Digit3')
+  control.ability = pending.has('KeyY')
   control.dual = pending.has('KeyX')
   control.altFire = held('AltMouse') || held('KeyT')
   control.altTap = pending.has('AltMouse') || pending.has('KeyT')
   control.dance = pending.has('KeyB') && !ride.value && !me.value?.dead
   control.ping = !course && pending.has('KeyP') && !me.value?.dead && !cooling.value
-  control.swap = pending.has('KeyQ')
+  control.swap = pending.has(snapshot.escort ? 'KeyG' : 'KeyQ')
+  control.ultimate = !!snapshot.escort && pending.has('KeyQ')
   control.take = pending.has('KeyE')
   control.descend = ride.value?.kind === 'plane' && held('KeyC')
   control.melee = !control.descend && pending.has('KeyC')
-  control.grenade = pending.has('KeyG')
+  control.grenade = !snapshot.escort && pending.has('KeyG')
   control.changeBomb = pending.has('KeyH')
   control.reload = pending.has('KeyR')
   control.jump = (!ride.value || !!ride.value.mech) && pending.has('Space')
@@ -581,13 +605,19 @@ function update(now: number) {
     }
     shots.push(...game.shots.splice(0))
   } else if (socket?.active && now - lastSend > 33) {
-    socket.send(JSON.stringify(prediction.send(control, now)))
+    socket.send(prediction.send(control, now))
     lastSend = now
     pending.clear()
   }
+  view.syncDoors?.(snapshot)
   let best: Shot | undefined
   for (const shot of shots) {
     view.shot(shot)
+    if (shot.mend && shot.id === id.value) {
+      notice.value = '+' + Math.ceil(shot.mend) + ' HP'
+      noticeUntil = now + 380
+      tone(680, 0.075, 870, 0.025, 'triangle')
+    }
     if (shot.id === id.value && !shot.extra && shot.kind !== 'pop' && shot.kind !== 'jelly') {
       if (shot.offhand) leftFiredAt = now
       else firedAt = now
@@ -682,7 +712,7 @@ function update(now: number) {
     toggleZoom.value = false
   }
   if (me.value?.dead && !player.dead) {
-    control.yaw = Math.atan2(-player.p.x, player.p.z)
+    control.yaw = snapshot.escort ? player.yaw : Math.atan2(-player.p.x, player.p.z)
     control.pitch = coastal.value && first.value ? -0.095 : -0.15
   }
   if (me.value) {
@@ -732,6 +762,46 @@ function update(now: number) {
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
   markers.value = view.objectives
+  if (snapshot.escort) {
+    const e = snapshot.escort,
+      prev = state.value?.escort
+    if (e.attack !== prev?.attack) {
+      if (e.setup) unlock()
+      signal.value = ping = undefined
+      nextPing = 0
+      control.pitch = -0.1
+      toggleZoom.value = false
+    }
+    if (e.setup > 0) control.yaw = player.yaw
+    if (e.stage !== (prev?.stage ?? 0) || (e.delivered && !prev?.delivered))
+      tone(560, 0.52, 1320, 0.09, 'triangle')
+    if (e.grace && !prev?.grace) tone(650, 0.58, 205, 0.1)
+    const kit = player.kit!,
+      previous = me.value?.kit
+    if (previous && !player.dead && !e.setup) {
+      if (kit.charge === 100 && previous.charge < 100) {
+        tone(620, 0.4, 1240, 0.085, 'triangle')
+        notice.value = ultimates[kit.role] + ' ready'
+        noticeUntil = now + 1200
+      }
+      if (kit.ultimate > previous.ultimate) {
+        tone(220, 0.7, 1480, 0.14, 'triangle')
+        notice.value = ultimates[kit.role] + ' active'
+        noticeUntil = now + 800
+      }
+      if (kit.cooldown > previous.cooldown)
+        tone(kit.role === 'Tank' ? 210 : 330, 0.34, kit.role === 'Tank' ? 38 : 660, 0.1, 'triangle')
+      if (!kit.cooldown && previous.cooldown && !me.value?.dead) tone(440, 0.1, 710, 0.035)
+    }
+    if (player.kit?.role === 'Support' && !player.dead && !e.setup) {
+      const beat = player.kit.active ? 3 : 2
+      const step = Math.floor(e.elapsed * beat)
+      if (step !== Math.floor((prev?.elapsed ?? 0) * beat)) {
+        const note = (player.kit.active ? [196, 294, 392, 330] : [164, 247, 330, 247])[step % 4]
+        tone(note, 0.16, note, 0.027, 'triangle')
+      }
+    }
+  }
   if (snapshot.ctf && snapshot.ctf.event !== lastEvent) {
     lastEvent = snapshot.ctf.event
     const danger = snapshot.ctf.flags[player.team].carrier >= 0
@@ -739,6 +809,7 @@ function update(now: number) {
   }
   state.value = {
     ...snapshot,
+    ...(snapshot.escort && { escort: { ...snapshot.escort } }),
     ...(snapshot.valley && {
       valley: {
         ...snapshot.valley,
@@ -751,9 +822,13 @@ function update(now: number) {
       mech: v.mech && { ...v.mech },
       airframe: v.airframe && { ...v.airframe },
     })),
-    players: snapshot.players.map((p) => ({ ...p, offhand: { ...p.offhand } })),
+    players: snapshot.players.map((p) => ({
+      ...p,
+      ...(p.kit && { kit: { ...p.kit } }),
+      offhand: { ...p.offhand },
+    })),
   }
-  showTip.value = !course && now - started < 4500
+  showTip.value = !snapshot.escort && !course && now - started < 4500
   if (course?.complete) {
     localStorage.setItem(earnedKey(course.mission), 'yes')
     pause()
@@ -794,7 +869,7 @@ function begin(data: State, layout: Layout) {
   control.yaw = data.players[id.value].yaw
   first.value =
     localStorage.getItem('firstPerson') === null
-      ? coastal.value || canyon.value || poolCourt.value
+      ? typeof theme.value === 'string'
       : localStorage.getItem('firstPerson') === 'true'
   control.pitch = coastal.value && first.value ? -0.095 : -0.1
   if (course) {
@@ -962,10 +1037,17 @@ onUnmounted(() => {
         v-for="mark in markers"
         :key="mark.key"
         class="map-marker"
-        :class="{ west: mark.edge < 0, east: mark.edge > 0 }"
-        :style="{ left: mark.x + '%', top: mark.y + '%', color: mark.color }"
+        :class="{ west: mark.edge < 0, east: mark.edge > 0, sunseed: mark.key === 'sunseed' }"
+        :style="{
+          left:
+            mark.key === 'sunseed' && !mark.edge
+              ? 'clamp(4.6em, ' + mark.x + '%, 100% - 4.6em)'
+              : mark.x + '%',
+          top: mark.key === 'sunseed' ? 'max(var(--clearance), ' + mark.y + '%)' : mark.y + '%',
+          color: mark.color,
+        }"
       >
-        {{ mark.text }}
+        <Sun v-if="mark.key === 'sunseed'" />{{ mark.text }}
       </div>
       <template v-if="!me.dance">
         <button v-if="site" class="pickup" @click="tap('KeyE')">
@@ -1026,15 +1108,33 @@ onUnmounted(() => {
         :busy="!!knockout || eggDanger"
         :waypoint="destination ? stops.find((stop) => stop.name === destination) : undefined"
       />
+      <EscortHud
+        v-if="state.escort && !done && !paused && !showScores"
+        :e="state.escort"
+        :state="state"
+        :me="me"
+        :clock="clock"
+        :touch="touch"
+        :local="!options.online"
+        @tap="tap"
+        @deploy="deploy"
+      >
+        <button class="draft-menu" aria-label="Pause" @click="pause">
+          <Pause fill="currentColor" />
+        </button>
+        <button v-if="room" class="draft-menu" @click="copyCode">
+          Room {{ room }}<Check v-if="copied" /><Copy v-else />
+        </button>
+      </EscortHud>
       <FlagHud
-        v-if="scores"
+        v-else-if="scores"
         :scores="scores"
         :target="options.rules?.target ?? targets[options.mode]"
         :ctf="state.ctf"
         :me="me"
         :clock="course ? '∞' : clock"
       />
-      <div v-else-if="!course" class="match-info">
+      <div v-else-if="!course && !state.escort" class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
         ><span
           >{{ Math.floor(me.score) }} / {{ options.rules?.target ?? targets[options.mode] }}</span
@@ -1045,7 +1145,7 @@ onUnmounted(() => {
         <Medal />{{ ribbon }}
       </div>
       <button
-        v-if="scores && !course"
+        v-if="(scores || state.escort) && !course"
         class="call-button"
         :disabled="cooling || !!me.dead"
         aria-label="Ping enemy or location"
@@ -1064,8 +1164,10 @@ onUnmounted(() => {
       >
         <TriangleAlert v-if="signal.enemy" /><MapPin v-else />{{ signal.label }}
       </div>
-      <button class="pause" aria-label="Pause" @click="pause"><Pause fill="currentColor" /></button>
-      <button class="room" v-if="room" @click="copyCode">
+      <button v-if="!state.escort?.setup" class="pause" aria-label="Pause" @click="pause">
+        <Pause fill="currentColor" />
+      </button>
+      <button class="room" v-if="room && !state.escort?.setup" @click="copyCode">
         Room {{ room }}<Check v-if="copied" /><Copy v-else />
       </button>
       <section v-if="chomp" class="chomp" aria-label="Major Chomp" :class="{ targeted: eggDanger }">
@@ -1408,7 +1510,7 @@ onUnmounted(() => {
             </svg>
             <span>{{ gear[active.kind].name }}</span>
             <strong
-              >{{ active.ammo
+              >{{ me.kit?.role === 'Tank' && active.kind === 'sword' ? '∞' : active.ammo
               }}<small v-if="active.kind !== 'sword'"> / {{ active.reserve }}</small></strong
             >
           </div>
@@ -1428,10 +1530,11 @@ onUnmounted(() => {
             <span v-if="compatible && !matchingPad && !touch" class="pair-hint"
               >X · Dual wield</span
             >
-            {{ touch ? 'Swap' : 'Q' }} · {{ gear[me.slots[1 - me.slot].kind].name }}
+            {{ touch ? 'Swap' : state.escort ? 'G' : 'Q' }} ·
+            {{ gear[me.slots[1 - me.slot].kind].name }}
           </div>
         </template>
-        <div class="bomb">
+        <div v-if="!state.escort" class="bomb">
           <Bomb />{{ touch ? '' : 'G · ' }}{{ me.bomb === 'pop' ? 'Bounce' : 'Sticky' }} ×
           {{ me.bombs[me.bomb] }}<small v-if="!touch">H · Switch</small>
         </div>
@@ -1471,7 +1574,7 @@ onUnmounted(() => {
       </div>
       <div
         class="abilities"
-        v-if="!ride && !me.dance"
+        v-if="!ride && !me.dance && !state.escort"
         :class="{ depleted: me.jetLocked && me.fuel < 100 }"
       >
         <span v-if="jetStatus" class="jet-status">{{ jetStatus }}</span>
@@ -1507,7 +1610,14 @@ onUnmounted(() => {
           >{{ draft?.name ?? maps[options.map] }} ·
           {{ goal(options.mode, options.rules?.target) }}</strong
         >
-        <span v-if="poolCourt">Run onto the gold springboards to cross the pool</span>
+        <span v-if="theme === 'pool'">Run onto the gold springboards to cross the pool</span>
+        <span v-else-if="theme === 'heaven'"
+          >Take the stairs to the express tube or cut underneath</span
+        >
+        <span v-else-if="theme === 'canopy'">Bounce on a mushroom to reach the high bridge</span>
+        <span v-else-if="theme === 'overdrive'"
+          >Drive the figure eight · Hit the striped ramps to jump</span
+        >
         <span v-else-if="canyon"
           >← Crownwing mech · Left of base · {{ touch ? 'Tap Pilot' : 'E to pilot' }}</span
         >
@@ -1542,7 +1652,11 @@ onUnmounted(() => {
           >
             <Music2 />
           </button>
-          <button :class="{ guided: guided('KeyQ') }" aria-label="Swap" @click="tap('KeyQ')">
+          <button
+            :class="{ guided: guided('KeyQ') }"
+            aria-label="Swap"
+            @click="tap(state.escort ? 'KeyG' : 'KeyQ')"
+          >
             <Repeat2 />
           </button>
           <button :class="{ guided: guided('KeyR') }" aria-label="Reload" @click="tap('KeyR')">
@@ -1569,6 +1683,7 @@ onUnmounted(() => {
           </button>
           <button
             :class="{ guided: guided('KeyH') }"
+            v-if="!state.escort"
             aria-label="Change grenade"
             @click="tap('KeyH')"
           >
@@ -1577,7 +1692,7 @@ onUnmounted(() => {
         </div>
         <button
           :class="{ guided: guided('KeyG') }"
-          v-if="!ride"
+          v-if="!ride && !state.escort"
           class="action toss"
           aria-label="Throw grenade"
           @click="tap('KeyG')"
@@ -1646,7 +1761,7 @@ onUnmounted(() => {
           v-if="!ride || ride.kind === 'plane' || ride.mech"
           class="action fly"
           :class="{ guided: guided('Space'), depleted: !ride && me.jetLocked && me.fuel < 100 }"
-          aria-label="Fly"
+          :aria-label="state.escort ? 'Jump' : 'Fly'"
           @pointerdown="touchKey($event, 'Space')"
         >
           <ArrowUp />
@@ -1664,10 +1779,15 @@ onUnmounted(() => {
           :class="{ guided: guided('ShiftLeft') }"
           v-if="!ride || me.seat === 'driver'"
           class="action dash"
-          :aria-label="ride ? 'Boost' : 'Dash'"
+          :aria-label="ride ? 'Boost' : me.kit ? specials[me.kit.role] : 'Dash'"
           @pointerdown="touchKey($event, 'ShiftLeft')"
         >
-          <ChevronsRight />
+          <template v-if="me.kit && (me.kit.cooldown || (me.kit.role === 'Damage' && me.dash))">{{
+            Math.ceil(me.kit.cooldown || me.dash)
+          }}</template>
+          <Music2 v-else-if="me.kit?.role === 'Support'" />
+          <Sun v-else-if="me.kit?.role === 'Tank'" />
+          <ChevronsRight v-else />
         </button>
       </template>
       <div
@@ -1682,7 +1802,9 @@ onUnmounted(() => {
         <span>{{ knockout }}</span>
       </div>
       <div v-else-if="notice" class="knockout break">{{ notice }}</div>
-      <div v-if="me.dead > 0" class="respawn">Respawning in {{ Math.ceil(me.dead) }}</div>
+      <div v-if="me.dead > 0 && !state.escort" class="respawn">
+        Respawning in {{ Math.ceil(me.dead) }}
+      </div>
       <AcademyHud
         v-if="course"
         :course="course"
@@ -1699,7 +1821,7 @@ onUnmounted(() => {
         <PlayerName :name="me.name" @rename="rename" />
       </AcademyHud>
       <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
-        <section class="panel extra modal" :class="{ results: done }">
+        <section class="panel extra modal" :class="{ results: done, operation: state.escort }">
           <h2>
             {{
               done
@@ -1715,17 +1837,51 @@ onUnmounted(() => {
                   : 'Standings'
             }}
           </h2>
-          <p v-if="done">
+          <p v-if="done && !state.escort">
             {{ modes[options.mode] }} · {{ draft?.name ?? maps[options.map] }} ·
             {{ state.players.length }} players
           </p>
-          <template v-else>
+          <template v-else-if="!state.escort">
             <p>{{ modes[options.mode] }} · {{ goal(options.mode, options.rules?.target) }}</p>
             <p>
               {{ draft?.name ?? maps[options.map] }} · {{ state.players.length }} players ·
               {{ state.radius * 2 }} × {{ state.depth * 2 }}
             </p>
           </template>
+          <div v-if="state.escort" class="team-result runs">
+            <strong v-if="state.winner >= 0"
+              ><Trophy /> {{ teams[state.winner] }} wins by
+              {{ winningMargin(state.escort) }}</strong
+            >
+            <strong v-else
+              >Bloomworks ·
+              {{ done ? 'Equal distance' : 'Round ' + (state.escort.attack + 1) + ' of 2' }}</strong
+            >
+            <div class="splits">
+              <div v-for="(team, i) in teams" :key="team" :style="{ '--side': teamColors[i] }">
+                <b>{{ team }}</b>
+                <template v-if="i <= state.escort.attack">
+                  <span
+                    >{{
+                      (i === state.escort.attack ? state.escort.best : state.escort.first).toFixed(
+                        2,
+                      )
+                    }}
+                    m</span
+                  >
+                  <small
+                    >{{
+                      (i === state.escort.attack
+                        ? state.escort.elapsed
+                        : state.escort.firstTime
+                      ).toFixed(2)
+                    }}s</small
+                  >
+                </template>
+                <span v-else>Defending</span>
+              </div>
+            </div>
+          </div>
           <p v-if="scores" class="team-result">
             Red {{ scores[0] }} &nbsp; / &nbsp; {{ scores[1] }} Blue
           </p>
@@ -1738,17 +1894,19 @@ onUnmounted(() => {
             :objective="
               state.ctf
                 ? 'Flags'
-                : options.mode === 1
-                  ? 'Sec'
-                  : state.valley?.wave.length
-                    ? 'UFOs'
-                    : 'Medals'
+                : state.escort
+                  ? 'Cart (s)'
+                  : options.mode === 1
+                    ? 'Sec'
+                    : state.valley?.wave.length
+                      ? 'UFOs'
+                      : 'Medals'
             "
           />
-          <template v-else>
+          <div v-else class="rankings">
             <div class="rank">
               <strong>Player</strong><span>KOs</span
-              ><span>{{ state.ctf ? 'Flags' : 'Score' }}</span>
+              ><span>{{ state.escort ? 'On cart (s)' : state.ctf ? 'Flags' : 'Score' }}</span>
             </div>
             <div
               class="rank"
@@ -1756,8 +1914,8 @@ onUnmounted(() => {
               :key="player.id"
               :class="{ mine: player.id === id }"
             >
-              <b v-if="scores" :style="{ color: teamColors[player.team] }"
-                >{{ teams[player.team] }}&nbsp;</b
+              <b v-if="scores || state.escort" :style="{ color: teamColors[player.team] }"
+                >{{ player.kit?.role ?? teams[player.team] }}&nbsp;</b
               >
               <Trophy v-else-if="i === 0" />
               <RangerBadge :skin="player.skin" labeled /><strong
@@ -1775,7 +1933,7 @@ onUnmounted(() => {
               /><span>{{ player.kos }}</span
               ><span>{{ Math.floor(player.score) }}</span>
             </div>
-          </template>
+          </div>
           <template v-if="paused">
             <label v-if="state.valley" class="waypoint-picker"
               >Waypoint
@@ -1791,7 +1949,19 @@ onUnmounted(() => {
             <button v-if="room" class="join" @click="copyInvite">
               {{ inviteCopied ? 'Link copied' : 'Copy invite link' }}<Copy />
             </button>
-            <p v-if="!touch">
+            <p v-if="state.escort">
+              {{
+                me.team === state.escort.attack
+                  ? 'Stay in the ring to move the cart.'
+                  : 'Enter the ring to stop the cart.'
+              }}
+              {{
+                touch
+                  ? 'Tap your ultimate at 100%.'
+                  : 'Shift for skill · Q for ultimate · G to swap · 1–3 on respawn.'
+              }}
+            </p>
+            <p v-else-if="!touch">
               {{
                 tutorial
                   .slice(0, -2)
@@ -1817,6 +1987,214 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.visor .map-marker.sunseed {
+  --clearance: calc(2% + clamp(112px, 10.5vw, 160px));
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  background: #061932ed;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 0.34em 0.6em;
+  font: 700 clamp(13px, 1.18vw, 19px)/1 var(--bold);
+  letter-spacing: 0.045em;
+  box-shadow: 0 2px 6px #04112866;
+  z-index: 1;
+  min-height: 2em;
+}
+.sunseed svg {
+  width: 1.2em;
+  height: 1.2em;
+  stroke-width: 3;
+}
+.visor .sunseed:not(.west, .east) {
+  margin-top: -0.2em;
+}
+.visor .map-marker.sunseed.west {
+  transform: translate(-23%, -50%);
+}
+.visor .map-marker.sunseed.east {
+  transform: translate(-77%, -50%);
+}
+.visor .map-marker.sunseed:after {
+  bottom: -9px;
+  border-width: 6px;
+  left: calc(50% - 6px);
+}
+.visor .map-marker.sunseed.west:after {
+  left: -10px;
+  bottom: calc(50% - 3px);
+}
+.visor .map-marker.sunseed.east:after {
+  left: calc(100% - 2px);
+  bottom: calc(50% - 3px);
+}
+@media (max-height: 540px), (max-width: 740px) {
+  .visor .map-marker.sunseed {
+    font-size: 11px;
+    --clearance: 122px;
+  }
+}
+@media (max-width: 600px) {
+  .visor .map-marker.sunseed {
+    --clearance: 165px;
+  }
+}
+@media (max-height: 490px) and (min-width: 741px) and (pointer: fine) {
+  .visor .map-marker.sunseed {
+    --clearance: 103px;
+  }
+}
+
+.draft-menu {
+  border-radius: 6px;
+  color: white;
+  background: #102a47cf;
+  border: 1px solid #a6d9fc88;
+  padding: 0.65em;
+  font: 700 1em var(--bold);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+.operation {
+  text-shadow: none;
+  background: linear-gradient(128deg, #143457, #071b32 56%);
+  width: min(94vw, 560px);
+  padding: clamp(12px, 2.1dvh, 22px);
+  font-size: clamp(13px, 1.52vw, 16px);
+}
+.operation h2 {
+  font-size: clamp(26px, 4.2vw, 48px);
+  margin: 0;
+}
+.rankings {
+  display: contents;
+}
+.operation .rankings {
+  display: block;
+  min-height: 0;
+  overflow: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+.operation .rank:first-child {
+  position: sticky;
+  top: 0;
+  background: #102945;
+  z-index: 1;
+}
+.operation .rank {
+  padding: 0.25em 0;
+  gap: 0.45em;
+}
+.operation .rank b {
+  width: 4.65em;
+  flex: none;
+}
+.operation .rank span {
+  width: 5.8em;
+  text-align: center;
+  white-space: nowrap;
+}
+.operation .rank span:first-of-type {
+  width: 3em;
+}
+.operation:not(.results) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto minmax(0, 1fr);
+  column-gap: 0.7em;
+  align-content: start;
+}
+.operation:not(.results) > :not(button) {
+  grid-column: 1 / -1;
+}
+.operation:not(.results) > button {
+  height: clamp(38px, 6dvh, 58px);
+  margin: 0.35em 0;
+  font-size: 1.15em;
+}
+.operation:not(.results) > .cta {
+  font-size: 1.55em;
+}
+.operation p {
+  font-size: 0.9em;
+  margin: 0.6em 0;
+}
+@media (max-width: 500px) {
+  .operation .rank {
+    font-size: 12px;
+    gap: 0.22em;
+  }
+  .operation .rank .ranger-badge {
+    display: none;
+  }
+}
+
+.runs {
+  margin: 0 0 0.28em;
+}
+.runs strong {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  color: #ffdf62;
+  text-transform: uppercase;
+  font-size: clamp(13px, 2vw, 22px);
+  letter-spacing: 0.04em;
+}
+.splits {
+  display: flex;
+  gap: 0.7em;
+  margin-top: 0.58em;
+}
+.splits div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45em 0.7em;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--side) 20%, #07192e), #041628);
+  border-left: 4px solid var(--side);
+  font-size: clamp(14px, 1.9vw, 22px);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.splits b {
+  text-transform: uppercase;
+  color: var(--side);
+}
+.splits small {
+  color: #b4d2ec;
+}
+@media (min-width: 650px) {
+  .operation:not(.results) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .operation:not(.results) h2,
+  .operation:not(.results) .runs {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+
+  .runs strong {
+    justify-content: flex-end;
+    height: clamp(26px, 4.2vw, 48px);
+  }
+  .operation h2 {
+    z-index: 1;
+    pointer-events: none;
+  }
+  .operation.results h2 {
+    position: absolute;
+  }
+}
+@media (max-height: 500px) {
+  .operation.results .podium {
+    display: none;
+  }
+}
+
 .visor .guided,
 .visor.guide-pickup .pickup {
   outline: 3px solid #ffe458;

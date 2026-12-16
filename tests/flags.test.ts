@@ -1,3 +1,4 @@
+import { arenaDefinition } from '../src/maps/registry'
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pt, trace } from '../src/game'
 import { basin, ctfMode, maps } from '../src/catalog'
@@ -28,17 +29,18 @@ function match(count = 4, map = basin, bots = false) {
   return { g, s, c, red, blue, ally, south, north, step }
 }
 describe('Capture the Flag', () => {
-  it.each(maps.map((name, map) => ({ name, map })))(
-    'fields even teams with reachable stands on $name',
-    ({ map }) => {
-      const { g, s, c } = match(5, map)
-      expect(g.options.players).toBe(6)
-      expect(s.players.map((p) => p.team)).toEqual([0, 1, 0, 1, 0, 1])
-      for (const p of [...s.players, ...c.flags]) {
-        expect(trace(pt(p.p.x, 13, p.p.z), pt(0, -1), g.blocks, 14)).toBeCloseTo(13, 1)
-      }
-    },
-  )
+  it.each(
+    maps
+      .map((name, map) => ({ name, map }))
+      .filter(({ map }) => arenaDefinition(map).modes.includes(ctfMode)),
+  )('fields even teams with reachable stands on $name', ({ map }) => {
+    const { g, s, c } = match(5, map)
+    expect(g.options.players).toBe(6)
+    expect(s.players.map((p) => p.team)).toEqual([0, 1, 0, 1, 0, 1])
+    for (const p of [...s.players, ...c.flags]) {
+      expect(trace(pt(p.p.x, 13, p.p.z), pt(0, -1), g.blocks, 14)).toBeCloseTo(13, 1)
+    }
+  })
   it('requires the home flag, credits the whole team, and freezes after the third capture', () => {
     const { red, blue, ally, s, c, north, south, step } = match()
     red.p = { ...north.home }

@@ -1,3 +1,4 @@
+import { rail } from './maps/bloomworks/definition.ts'
 import {
   aim,
   pilotCenterHeight,
@@ -16,8 +17,9 @@ import {
 import { boarding, crew, openSeat, rides, canShoot } from './vehicles.ts'
 import { sandBlocks } from './valley.ts'
 import { allied } from './flags.ts'
+import { circuit } from './maps/overdrive/definition.ts'
 import { GroundNavigation } from './navigation.ts'
-import { nearby, terrainRevision } from './spatial.ts'
+import { hasTrack, nearby, terrainRevision } from './spatial.ts'
 
 type Position = Pick<Point, 'x' | 'z'>
 const gap = (p: Position, q: Position) => Math.hypot(q.x - p.x, q.z - p.z)
@@ -160,6 +162,74 @@ export class ArenaBots {
     m.nextTurn -= dt
     m.nextPlan -= dt
     const ride = s.vehicles[p.ride]
+    if (s.escort) {
+      const e = s.escort
+      const attack = e.attack === p.team
+      const cart = rail(e.distance)
+      const k = p.kit!
+      const squad = s.players.filter((q) => q.team === p.team && !q.dead)
+      const tank = squad.find((q) => q.kit?.role === 'Tank')
+      const friends = squad.filter((q) => q !== p && gap(q.p, p.p) < 11)
+      const danger = s.players.filter(
+        (q) =>
+          q.team !== p.team && !q.dead && !q.immune && gap(q.p, p.p) < 16 && this.clearView(p, q),
+      )
+      const critical = squad.some((q) => gap(q.p, p.p) < 11 && q.shield + q.life < 85)
+      const near = gap(cart, p.p) < 9
+      const hold = !attack && e.best < 10 && s.time > 12
+      const anchor = hold ? rail(14) : cart
+      // Always leave a rider. The other damage pilot can take a side angle,
+      // and the back line only moves into the ring when it needs to save the run.
+      const last = !squad.some((q) => q !== p && gap(q.p, cart) < 4 && q.p.y < 3)
+      const rescue = last && (s.time < 8 || !tank || gap(tank.p, cart) > 10)
+      const forward = attack ? -1 : 1
+      const side = (p.id >> 1) % 2 ? -1 : 1
+      let x = 0,
+        z = 0
+      if (k.role === 'Tank') {
+        z = hold ? 0 : 2.45
+      } else if (k.role === 'Support') {
+        x = side * 1.4
+        z = attack || rescue ? -2.7 : -6.5
+      } else {
+        const flank = !rescue && (attack ? squad.some((q) => q.kit?.role === 'Support') : !!tank)
+        const wing = squad.find((q) => q.kit?.role === 'Damage') === p ? 1 : -1
+        x = wing * (flank ? 6.4 : 2.5) + Math.sin(e.elapsed * 2 + p.id) * 1.15
+        z = flank ? (attack ? 2 : -2) : 0
+      }
+      // A returning Tank has to walk around the tram to take the lead.
+      if (
+        k.role === 'Tank' &&
+        !hold &&
+        near &&
+        (p.p.z - cart.z) * forward < 0 &&
+        Math.abs(p.p.x - cart.x) < 2.2
+      ) {
+        x = Math.sign(p.p.x - cart.x || side) * 2.9
+        z = 0
+      }
+      const goal = { ...anchor, x: anchor.x + x, z: anchor.z + forward * z }
+      const dest = this.detour(p, goal, m) ?? goal
+      const delta = toward(p.p, dest) - i.yaw
+      const step = Math.min(1, gap(p.p, goal) * 0.9)
+      i.forward = Math.cos(delta) * step
+      i.right = Math.sin(delta) * step
+      i.fly = false
+      i.dash =
+        k.role === 'Tank'
+          ? !k.cooldown && danger.some((q) => gap(q.p, p.p) < 5) && near
+          : k.role === 'Support'
+            ? !k.cooldown && critical && friends.length > 0 && !k.ultimate
+            : !p.dash && !near && gap(p.p, dest) > 12 && danger.length === 0
+      i.ultimate =
+        k.charge === 100 &&
+        (k.role === 'Support'
+          ? critical && friends.length > 0
+          : k.role === 'Tank'
+            ? near && danger.length > 0 && k.energy < 45
+            : danger.length > 0 && i.fire)
+      return i
+    }
     // Give the smaller arenas an opening on foot before bots compete for rides.
     if (!order && !flags && !ride && !s.systems && s.time > (s.rules?.seconds ?? 180) - 8) return i
     // Keep flag carriers and defenders on their objective. Other bots
@@ -361,7 +431,11 @@ export class ArenaBots {
       m.onFoot = 13
       m.elapsed = 0
     }
-    const dest = board ? vehicle.p : goal
+    // Send wingmates around the circuit while the lead runner takes the tunnel.
+    const side = p.team ? -1 : 1
+    const track = hasTrack(this.blocks)
+    const outside = wing && track && !carrier && p.p.z * side > 4 && goal.z * side < -12
+    const dest = board ? vehicle.p : outside ? pt(-side * circuit(s.radius).x, 0, 0) : goal
     if (board) {
       i.take = boarding(p, s, this.blocks)?.index === assigned
       i.fly = gap(p.p, vehicle.p) > 5 && m.elapsed > 2 && p.fuel > 0 && p.p.y < 6
@@ -379,10 +453,11 @@ export class ArenaBots {
         p.p,
         pt(Math.sign(vehicle.p.x) * 17, 0, Math.sign(vehicle.p.z) * (s.depth - 2.3)),
       )
-    const waypoint = !board && this.detour(p, goal, m)
+    const waypoint = !board && this.detour(p, dest, m)
     if (waypoint) course = toward(p.p, waypoint)
-    // Keep flanking when there's a direct route to the objective.
-    else if (!board && !s.systems && Math.abs(p.p.z - dest.z) > 12 && distance > 14) {
+    // On the racetrack, follow the route through the underpass. A lateral
+    // flank here steers runners into the tall sides of the ramps.
+    else if (!board && !s.systems && !track && Math.abs(p.p.z - dest.z) > 12 && distance > 14) {
       const flank = (p.id % 4 < 2 ? 1 : -1) * (p.team ? 1 : -1)
       const x = flank * (s.radius * 0.48 + (p.id >= 4 ? 6 : 0))
       course = toward(p.p, pt(x, 0, p.p.z + Math.sign(dest.z - p.p.z) * 15))

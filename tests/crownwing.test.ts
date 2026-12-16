@@ -1,3 +1,5 @@
+import { arenaDefinition } from '../src/maps/registry'
+import { rostersFor } from '../src/matchRules'
 import { describe, it, expect } from 'vitest'
 import { bladePose } from '../src/dawnstar'
 import { contactTime, strikeTime } from '../src/crownwing'
@@ -52,10 +54,11 @@ describe('Crownwing', () => {
   })
   it('only parks in Sunspire, one per base, reachable on foot from spawn', () => {
     for (const map of maps.keys()) {
+      const mode = arenaDefinition(map).modes[0]
       const game = new Game({
         map,
-        mode: 0,
-        players: 2,
+        mode,
+        players: rostersFor(mode)[0],
         level: 1,
         skin: 0,
         name: 'Pip',

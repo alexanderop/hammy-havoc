@@ -139,6 +139,12 @@ const gearTips: Record<Weapon, string> = {
         </p>
         <h3>Maps & shortcuts</h3>
         <p>
+          In Hamster Heaven, climb the stairs for an express tube ride. Watch the clear tubes from
+          below to intercept a rival at the exit. In Canopy, take the mushrooms to the treetops or
+          slip through the waterfall. In Overdrive, drive the figure eight across the high bridge
+          and back under it, or try the jump ramps in the infield.
+        </p>
+        <p>
           Splash Club has gold springboards and no vehicles. Take stairs for high ground in Skyfall
           Isles, Ember Canyon or Neon Heights. Cross the shallows in Tidebreak Cove. In Switchyard,
           flank through the outer lanes. Open Map workshop from the map picker to test your own

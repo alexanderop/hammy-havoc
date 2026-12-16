@@ -1,6 +1,7 @@
+import { rail } from './maps/bloomworks/definition.ts'
 import { flightState, flyKestrel, flightCeiling } from './kestrel.ts'
 import { crownHeight, crownState, driveCrown } from './crownwing.ts'
-import { around } from './spatial.ts'
+import { around, hasTrack } from './spatial.ts'
 export { flightCeiling } from './kestrel.ts'
 import { airstrips, floorHeight, turbineAngle, turbineHubOffset } from './basinLayout.ts'
 import {
@@ -103,7 +104,8 @@ export function boarding(p: Pilot, state: State, blocks: Block[]) {
         ((v.kind === 'plane' || v.mech) && state.ctf?.flags.some((f) => f.carrier === p.id)))
     )
       continue
-    const deck = v.kind === 'plane' || v.mech ? v.p.y : floorHeight(blocks, p.p.x, p.p.z)
+    const deck =
+      v.kind === 'plane' || v.mech || hasTrack(blocks) ? v.p.y : floorHeight(blocks, p.p.x, p.p.z)
     if (Math.abs(p.p.y - deck) > 2.4) continue
     const delta = sub(v.p, p.p),
       distance = len(delta)
@@ -140,6 +142,60 @@ function rotorHalfHeight(b: Block, pos: Point, radius: number) {
   return Math.sqrt(Math.max(0, bladeLength ** 2 - across ** 2))
 }
 
+// Match the pilot step limit. A car can climb the ramp but cannot cut in
+// through the tall side of the ramp or pop up from the underpass.
+const trackStep = 0.245
+const chassisHeight = 2.35
+
+function onTrack(b: Block, p: Point, radius: number) {
+  return (
+    b.kind === 'track' &&
+    Math.abs(b.x - p.x) < b.w / 2 + radius &&
+    Math.abs(b.z - p.z) < b.d / 2 + radius
+  )
+}
+
+function followTrack(v: Vehicle, radius: number, state: State, blocks: Block[], dt: number) {
+  let floor = 0
+  let ceiling = Infinity
+  let lip: Block | undefined
+  for (const b of around(blocks, v.p, radius)) {
+    if (!onTrack(b, v.p, radius)) continue
+    if (b.bottom && v.p.y + chassisHeight <= b.bottom) {
+      ceiling = Math.min(ceiling, b.bottom - chassisHeight)
+    } else {
+      floor = Math.max(floor, b.h)
+      if (b.launch && onTrack(b, v.p, 0)) lip = b
+    }
+  }
+
+  // A small drop is a descending stair. Larger drops preserve momentum.
+  if (v.p.y - floor <= trackStep && v.v.y === 0) v.p.y = floor
+  if (v.p.y > floor || v.v.y !== 0) {
+    for (const other of state.vehicles) {
+      if (
+        v === other ||
+        other.wait ||
+        Math.hypot(v.p.x - other.p.x, v.p.z - other.p.z) >= radius + rides[other.kind].radius
+      )
+        continue
+      if (v.p.y > other.p.y) floor = Math.max(floor, other.p.y + chassisHeight)
+      else ceiling = Math.min(ceiling, other.p.y - chassisHeight)
+    }
+    v.v.y -= 27 * dt
+    v.p.y = Math.max(floor, Math.min(ceiling, v.p.y + v.v.y * dt))
+    if (v.p.y === floor || v.p.y === ceiling) v.v.y = 0
+  }
+
+  const launch = lip?.launch
+  if (launch && v.p.y === floor && lip?.h === floor && v.v.x * launch.x + v.v.z * launch.z > 0) {
+    v.v.y = launch.y
+    const scale = Math.max(1, Math.hypot(v.v.x, v.v.z) / Math.hypot(launch.x, launch.z))
+    v.v.x = launch.x * scale
+    v.v.z = launch.z * scale
+  }
+}
+
 function clearSpot(
   pos: Point,
   state: State,
@@ -153,6 +209,13 @@ function clearSpot(
     Math.abs(pos.x) + radius <= state.radius &&
     Math.abs(pos.z) + radius <= state.depth &&
     !around(blocks, pos, flying ? flightReach(radius) : radius).some((b) => {
+      if (!flying && b.kind === 'track') {
+        return (
+          onTrack(b, pos, radius) &&
+          b.h > pos.y + trackStep &&
+          (!b.bottom || b.bottom < pos.y + height)
+        )
+      }
       if (flying && b.kind === 'turbine') {
         const half = rotorHalfHeight(b, pos, radius)
         if (half && pos.y < b.h + half && pos.y + height > b.h - half) return true
@@ -189,7 +252,8 @@ export function dismount(p: Pilot, state: State, blocks: Block[]) {
       !state.players.some((q) => q !== p && !q.dead && len(sub(q.p, candidate)) < 1)
     ) {
       const floor = floorHeight(blocks, candidate.x, candidate.z)
-      candidate.y = v.kind === 'plane' || v.mech ? Math.max(floor, v.p.y) : floor
+      candidate.y =
+        v.kind === 'plane' || v.mech || hasTrack(blocks) ? Math.max(floor, v.p.y) : floor
       exit = candidate
       break
     }
@@ -257,10 +321,25 @@ export function joinHostVehicle(state: State, id: number) {
 // Resolve the short side first so players can pass between parked vehicles.
 // If pinned against a wall, lift them onto the deck instead of into cover.
 export function separatePilot(p: Pilot, state: State, blocks: Block[]) {
-  const deck = floorHeight(blocks, p.p.x, p.p.z) + 1.55
-  if (p.p.y >= deck) return
+  if (state.escort && p.p.y < 1.6) {
+    const cart = rail(state.escort.distance)
+    const delta = sub(p.p, cart)
+    const gap = Math.hypot(delta.x, delta.z)
+    if (gap < 2.1) {
+      const offset = gap
+        ? pt(delta.x / gap, 0, delta.z / gap)
+        : pt(0, 0, p.team === state.escort.attack ? 1 : -1)
+      const next = add(p.p, offset, 2.1 - gap)
+      if (clearSpot(next, state, blocks, 0.52, -1)) p.p = next
+    }
+  }
+  if (state.vehicles.length === 0) return
+  const track = hasTrack(blocks)
+  const ground = floorHeight(blocks, p.p.x, p.p.z)
+  if (!track && p.p.y >= ground + 1.55) return
   for (const [index, v] of state.vehicles.entries()) {
-    if (v.wait) continue
+    const deck = (track ? v.p.y : ground) + 1.55
+    if (v.wait || p.p.y >= deck) continue
     if (v.p.y - p.p.y > 2.2) continue
     const axis = aim(v.yaw, 0),
       side = aim(v.yaw + Math.PI / 2, 0),
@@ -447,8 +526,11 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
           v.p = candidate
         else v.v[axis] = 0
       }
-      const ground = floorHeight(blocks, v.p.x, v.p.z)
-      v.p.y = flying ? Math.max(ground, v.p.y) : ground
+      if (!flying && hasTrack(blocks)) followTrack(v, spec.radius, state, blocks, dt)
+      else {
+        const ground = floorHeight(blocks, v.p.x, v.p.z)
+        v.p.y = flying ? Math.max(ground, v.p.y) : ground
+      }
     }
     for (const p of state.players) {
       if (p.ride !== index || p.dead) continue

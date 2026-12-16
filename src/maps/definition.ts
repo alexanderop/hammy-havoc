@@ -1,7 +1,8 @@
 import type { Block, Pad, Point } from '../arena.ts'
 import type { RidgeGate, Terrain } from '../basinLayout.ts'
 
-export type Theme = 0 | 1 | 2 | 'cove' | 'basin' | 'pool'
+export type Theme =
+  0 | 1 | 2 | 'cove' | 'basin' | 'pool' | 'heaven' | 'canopy' | 'overdrive' | 'bloomworks'
 export type Placement = (kind: Pad['kind'], x: number, z: number, height?: number) => void
 export interface ArenaDefinition {
   id: string

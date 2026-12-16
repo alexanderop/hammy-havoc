@@ -38,9 +38,10 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     }
   }
   const thrust = player ? jump(p, i, dt, support) : i.fly && !p.jetLocked
+  const canDash = !p.kit || p.kit.role === 'Damage'
   // Check before gravity adds downward velocity even to grounded pilots.
-  const airborne = p.v.y !== 0 || p.jet || (i.fly && !p.jetLocked)
-  if (i.dash && p.dash <= 0 && (!player || !p.dashHeld)) {
+  const airborne = p.v.y !== 0 || p.jet || (!p.kit && i.fly && !p.jetLocked)
+  if (canDash && i.dash && p.dash <= 0 && (!player || !p.dashHeld)) {
     p.dash = 2.2
     const d = len(motion) > 0.05 ? motion : aim(p.yaw, 0)
     p.v.x = (d.x * 32) / len(d)
@@ -49,6 +50,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   p.dashHeld = i.dash
   p.sprint =
     player &&
+    !p.kit &&
     i.dash &&
     i.forward > 0.35 &&
     !rushing(p) &&
@@ -56,10 +58,14 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     !i.zoom &&
     !p.reload &&
     !(p.dual && (i.altFire || p.offhand.reload))
+  const roleSpeed =
+    p.kit?.role === 'Tank' ? (p.kit.active ? 0.62 : 0.8) : p.kit?.role === 'Support' ? 1.15 : 1
   const speed =
-    ((p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) * ((state.rules?.speed ?? 100) / 100)) /
+    (roleSpeed *
+      (p.kit?.boost ? (p.kit.amplified ? 1.52 : 1.22) : 1) *
+      ((p.kit ? 6.8 : p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) * ((state.rules?.speed ?? 100) / 100))) /
     Math.max(1, magnitude)
-  jetThrust(p, thrust, dt, state.rules?.lowGravity || state.valley?.event === 'gravity')
+  jetThrust(p, !p.kit && thrust, dt, state.rules?.lowGravity || state.valley?.event === 'gravity')
   const { radius, depth } = state
   const pos = p.p
   const stepHeight = !p.jet && p.v.y <= 0 ? 0.245 : 0

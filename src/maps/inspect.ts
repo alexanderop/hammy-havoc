@@ -1,3 +1,5 @@
+import { escortMode } from '../matchRules.ts'
+import { rail } from './bloomworks/definition.ts'
 import { pt, trace, add, sub, len, type Point } from '../arena.ts'
 import { GroundNavigation } from '../navigation.ts'
 import { rides } from '../vehicles.ts'
@@ -11,12 +13,13 @@ export function inspectLayout(layout: Layout) {
   const issues = new Set<string>()
   const routes = []
   for (const [i, start] of starts.entries()) {
-    const goal = flags?.flags[1 - (i % 2)].home ?? pt()
+    const goal = identity.mode === escortMode ? rail(0) : (flags?.flags[1 - (i % 2)].home ?? pt())
     const path = nav.route(start, goal)
     if (!path) issues.add('No ground route from start ' + (i + 1))
     else if (i < identity.players) routes.push([start, ...path])
     if (!flags && i < identity.players && layout.definition.theme !== 'basin') {
       for (let j = i + 1; j < identity.players; j++) {
+        if (identity.mode === escortMode && j % 2 === i % 2) continue
         const delta = sub(starts[j], start),
           distance = len(delta)
         if (

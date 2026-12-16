@@ -6,6 +6,7 @@ type Grid = {
   order: Map<Block, number>
   named: Map<string, Block>
   size: number
+  track: boolean
   fullScan: boolean
   revision: number
 }
@@ -23,10 +24,12 @@ export function indexTerrain<T extends Block[]>(blocks: T): T {
     order: new Map(),
     named: new Map(),
     size: blocks.length,
+    track: false,
     fullScan: false,
     revision: (grids.get(blocks)?.revision ?? 0) + 1,
   }
   for (const [i, b] of blocks.entries()) {
+    if (b.kind === 'track') grid.track = true
     grid.order.set(b, i)
     if (b.id !== undefined) {
       if (grid.named.has(b.id)) throw new Error('Duplicate collision ID: ' + b.id)
@@ -71,6 +74,10 @@ function current(blocks: Block[]) {
     return grids.get(blocks)
   }
   return grid
+}
+
+export function hasTrack(blocks: Block[]) {
+  return current(blocks)?.track ?? blocks.some((b) => b.kind === 'track')
 }
 
 export function terrainRevision(blocks: Block[]) {

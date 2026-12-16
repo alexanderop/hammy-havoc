@@ -1,6 +1,8 @@
 import type { Pilot } from './arena.ts'
 
 export const maxShield = 90
+export const shieldLimit = (p: Pilot) =>
+  p.kit?.role === 'Tank' ? 190 : p.kit?.role === 'Support' ? 65 : maxShield
 export const maxHealth = 60
 export const shieldDelay = 5
 export const lightHitDelay = 3
@@ -21,9 +23,9 @@ export const fullVitals = () => ({
 })
 
 export const charging = (p: Pilot) =>
-  !p.dead && p.shield < maxShield && p.sinceHit >= p.recoverAfter
+  !p.dead && p.shield < shieldLimit(p) && p.sinceHit >= p.recoverAfter
 export const healing = (p: Pilot) => !p.dead && p.life < maxHealth && p.sinceHit >= healthDelay
-export const shieldPercent = (p: Pilot) => (100 * p.shield) / maxShield
+export const shieldPercent = (p: Pilot) => (100 * p.shield) / shieldLimit(p)
 export const healthPercent = (p: Pilot) => (100 * p.life) / maxHealth
 
 export function applyHit(p: Pilot, amount: number) {
@@ -33,7 +35,8 @@ export function applyHit(p: Pilot, amount: number) {
   p.sinceHit = 0
   p.dance = 0
   // Set the delay on impact. Crossing halfway during recharge cannot change it.
-  p.recoverAfter = p.life === maxHealth && p.shield > maxShield / 2 ? lightHitDelay : shieldDelay
+  p.recoverAfter =
+    p.life === maxHealth && p.shield > shieldLimit(p) / 2 ? lightHitDelay : shieldDelay
   p.zoom = false
   const cracked = absorbed > 0 && !p.shield
   if (cracked) p.broken = breakDuration
@@ -57,8 +60,17 @@ function refill(current: number, max: number, rate: number, seconds: number) {
   return Math.round(next * 1e8) / 1e8
 }
 export function recover(p: Pilot, dt: number) {
+  if (!p.dead && p.kit?.healing) {
+    if (p.life < maxHealth) p.life = refill(p.life, maxHealth, p.kit.amplified ? 48 : 16, dt)
+    else p.shield = refill(p.shield, shieldLimit(p), p.kit.amplified ? 36 : 12, dt)
+  }
   if (charging(p))
-    p.shield = refill(p.shield, maxShield, shieldRate, Math.min(dt, p.sinceHit - p.recoverAfter))
+    p.shield = refill(
+      p.shield,
+      shieldLimit(p),
+      shieldRate,
+      Math.min(dt, p.sinceHit - p.recoverAfter),
+    )
   if (healing(p))
     p.life = refill(p.life, maxHealth, healthRate, Math.min(dt, p.sinceHit - healthDelay))
 }

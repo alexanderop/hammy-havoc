@@ -1,0 +1,28 @@
+# Choosing a test
+
+Start with the player-visible failure and the smallest input that reproduces it. Record the proof even if the fix needs no new permanent test. Keep a test when it would catch a plausible recurring failure that matters to players, corrupts saved data, breaks compatibility or violates a measured budget, and current checks would miss it.
+
+Extend the nearest example first. One regression at the lowest failing layer usually suffices. A second layer earns its place when it covers a different failure, such as a browser discarding a draft while reconnecting.
+
+| Question                                           | Existing example                                                                   | Focused command                                                   |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Does the rule produce the right result?            | [Vitals and game state](../../tests/game.test.ts)                                  | `pnpm test tests/game.test.ts`                                    |
+| Does a sequence of events leave the correct owner? | [Seats, voting and rematches](../../tests/matchmaker.test.ts)                      | `pnpm test tests/matchmaker.test.ts`                              |
+| Can compatible peers decode and reject bad state?  | [Frames](../../tests/frames.test.ts) and [rooms](../../tests/roomProtocol.test.ts) | `pnpm test tests/frames.test.ts tests/roomProtocol.test.ts`       |
+| Does a Vue interaction survive changing props?     | [Room chat](../../tests/partyChat.browser.test.ts)                                 | `pnpm test:browser`                                               |
+| Do two real clients agree through a disconnect?    | [Multiplayer](../../tests/multiplayer.pw.ts)                                       | `pnpm build && pnpm exec playwright test tests/multiplayer.pw.ts` |
+
+## Keeping tests deterministic
+
+- Drive simulation ticks or supply timestamps. Use real schemas and small in-memory peers. Avoid module mocks and assertions that merely count implementation calls.
+- Use `*.test.ts` for Node, `*.browser.test.ts` for components that need Chromium and `*.pw.ts` for full journeys. Use `vitest-browser-vue` and semantic locators. Await `expect.element` in browser tests and Playwright's locator assertions in journeys.
+- Wait for a visible result or completion signal. Only measure elapsed time when timing itself is under test. Document a necessary exception at the line with `-- reason`. Never add retries to mask an intermittent failure.
+- Focus locally with a path or `-t`. Keep `.only` out of the tree. If a quarantine is unavoidable, include the tracking issue and reason in the lint exception. Use descriptive test names and omit empty step labels or divider comments. For cosmetic or motion changes, capture the same state before and after.
+
+## What runs where
+
+`pnpm check:changed` compares the worktree with the merge base of `origin/main`, falling back to local `main` then `HEAD`. Pass a ref explicitly, for example `pnpm check:changed HEAD` for local edits. It includes staged and untracked files. It checks formatting and lint on relevant paths, type-checks the project for code changes and asks Vitest for affected Node and browser tests. Deleted files, shared configuration, lint rules, assets, Rust and protocol inputs trigger the full check and component suite.
+
+Static dependency selection cannot prove a real journey. Run affected Playwright files separately after building. For a wire, map, flight or performance change also use the checks in [development](../operations/development.md).
+
+`pnpm check` runs format, lint, types and all Node tests. [PR checks](../../.github/workflows/maps.yml) add protocol and Rust verification, a production build, Chromium component tests and selected journeys. [Pages](../../.github/workflows/pages.yml) verifies the static build separately. Hardware [performance tests](07_performance.md) run on a suitable local machine.

@@ -4,9 +4,32 @@ import { detectionRange, pt, type Pilot, type State } from './arena'
 import { gear } from './equipment'
 import { rides } from './vehicles'
 import { contact, trackerProjection } from './tracker'
+import { leg, rail } from './maps/bloomworks/definition'
+import { cartSignal } from './escortDisplay'
+import { radius } from './escort'
 
 const props = defineProps<{ state: State; me: Pilot; yaw: number; zone: boolean }>()
 const project = computed(() => trackerProjection(props.me.p, props.yaw))
+// Clip the path to the dial. Clamping the individual turns would distort the route.
+const turns = [rail(0)]
+for (let i = 0; i < 3; i++) for (const d of [4, 24, 44, leg]) turns.push(rail(i * leg + d))
+const route = computed(() => {
+  const e = props.state.escort
+  if (!e) return undefined
+  const stages = props.state.rules?.target ?? 3
+  const cart = rail(e.distance)
+  const { x, z } = props.me.p
+  const scale = 45 / detectionRange
+  return {
+    path: turns
+      .slice(0, 1 + stages * 4)
+      .map((p) => [50 + (p.x - x) * scale, 50 + (p.z - z) * scale].join(','))
+      .join(' '),
+    color: cartSignal(e),
+    cart: project.value(cart, true),
+    zone: project.value(cart),
+  }
+})
 const contacts = computed(() =>
   props.state.players.flatMap((pilot) => {
     const kind = contact(props.me, pilot)
@@ -50,6 +73,20 @@ const pins = computed(() => {
     :title="'Forward is up. Range ' + detectionRange + ' meters.'"
   >
     <div class="dial">
+      <div v-if="route" class="route" :style="{ color: route.color }">
+        <svg
+          viewBox="0 0 100 100"
+          :style="{ transform: 'rotate(' + -yaw + 'rad)' }"
+          aria-hidden="true"
+        >
+          <polyline :points="route.path" fill="none" stroke="#ffe39aa8" stroke-dasharray="3 2" />
+        </svg>
+        <i
+          v-if="route.zone"
+          class="range"
+          :style="{ ...route.zone, width: (90 * radius) / detectionRange + '%' }"
+        ></i>
+      </div>
       <i class="north" :style="{ transform: 'rotate(' + -yaw + 'rad)' }"></i>
       <i
         v-for="pin in pins"
@@ -64,6 +101,7 @@ const pins = computed(() => {
         :class="[dot.kind, { above: dot.height > 3, below: dot.height < -3 }]"
         :style="dot.position"
       ></i>
+      <i v-if="route" class="tram" :style="{ ...route.cart, color: route.color }"></i>
       <i class="you"></i>
     </div>
     <span>{{ detectionRange }} m</span>
@@ -188,6 +226,29 @@ i {
 .pickup-pin {
   width: 3%;
   opacity: 0.82;
+}
+.route,
+.route svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  stroke-width: 1.6;
+}
+.range {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.tram {
+  width: 9%;
+  min-width: 7px;
+  border-radius: 20%;
+  transform: rotate(45deg);
+  box-shadow:
+    0 0 0 1px #041125,
+    0 0 6px currentColor;
 }
 .zone {
   width: 14%;

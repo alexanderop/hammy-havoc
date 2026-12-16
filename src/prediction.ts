@@ -74,7 +74,7 @@ export class FootPrediction {
 
   apply(scene: State, state: State, id: number, control: Input, blocks: Block[], now: number) {
     const base = state.players[id]
-    if (state.winner !== -1 || !onFoot(base)) {
+    if (state.winner !== -1 || state.escort?.setup || state.escort?.delivered || !onFoot(base)) {
       this.reset()
       return
     }

@@ -34,7 +34,8 @@ import {
 } from './simulation'
 import { inputDevice } from './input'
 import { createView, type Marker } from './view'
-import { parseFrame } from './protocol'
+import { connectRace } from './connection'
+import type { Frame } from './protocol'
 import RaceHud from './RaceHud.vue'
 import { tone } from '../audio'
 import { raceAudio } from './audio'
@@ -89,7 +90,7 @@ const touchButtons = [
 ]
 let audio: ReturnType<typeof raceAudio> | undefined
 let view: ReturnType<typeof createView> | undefined
-let socket: WebSocket | undefined
+let socket: ReturnType<typeof connectRace> | undefined
 let frame = 0,
   last = 0,
   acc = 0,
@@ -99,8 +100,8 @@ let latest: Race | undefined
 let reverse = false
 function rename(name: string) {
   if (socket) {
-    if (socket.readyState !== WebSocket.OPEN) return
-    socket.send(JSON.stringify({ rename: name }))
+    if (!socket.active) return
+    socket.send({ rename: name })
   } else {
     state.value.drivers[id.value].name = name
     triggerRef(state)
@@ -146,49 +147,31 @@ function begin() {
     return
   }
   phase.value = 'connecting'
-  const ws = new WebSocket(
-    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/race',
+  socket = connectRace(
+    {
+      ...entry(),
+      room: mode.value === 'Host' ? '' : code.value.toUpperCase().trim(),
+      level: level.value,
+    },
+    receive,
+    (reason) => {
+      if (phase.value === 'results') return
+      issue.value = reason || 'Race connection lost. Try again.'
+      garage()
+    },
   )
-  socket = ws
-  ws.addEventListener('open', () =>
-    ws.send(
-      JSON.stringify({
-        ...entry(),
-        protocol: 1,
-        room: mode.value === 'Host' ? '' : code.value.toUpperCase().trim(),
-        level: level.value,
-      }),
-    ),
-  )
-  ws.addEventListener('message', (event: MessageEvent<unknown>) => {
-    if (socket !== ws) return
-    const data = parseFrame(event.data)
-    if (!data) {
-      ws.close()
-      return
-    }
-    id.value = data.id
-    host.value = data.host
-    code.value = data.room
-    if (phase.value === 'results') {
-      state.value = data.state
-      return
-    }
-    if (data.started) {
-      phase.value = 'racing'
-      latest = data.state
-      received = performance.now()
-      state.value = data.state
-    } else {
-      phase.value = 'room'
-      state.value = data.state
-    }
-  })
-  ws.addEventListener('close', (event) => {
-    if (socket !== ws || phase.value === 'results') return
-    issue.value = event.reason || 'Race connection lost. Try again.'
-    garage()
-  })
+}
+function receive(data: Frame) {
+  id.value = data.id
+  host.value = data.host
+  code.value = data.room
+  state.value = data.state
+  if (phase.value === 'results') return
+  phase.value = data.started ? 'racing' : 'room'
+  if (data.started) {
+    latest = data.state
+    received = performance.now()
+  }
 }
 function toggle() {
   if (phase.value !== 'racing') return
@@ -231,11 +214,11 @@ function animate(now: number) {
   }
   if (active && (!paused.value || socket)) {
     if (socket) {
-      if (now - lastSend > 25 && socket.readyState === WebSocket.OPEN) {
+      if (now - lastSend > 25 && socket.active) {
         const data = readControls()
         reverse = data.reverse
         lastSend = now
-        socket.send(JSON.stringify(paused.value ? controls() : data.input))
+        socket.send(paused.value ? controls() : data.input)
       }
       // Extrapolate at most two frames between independent server snapshots.
       if (latest) {
@@ -427,11 +410,7 @@ onUnmounted(() => {
           ><span>{{ specs[q.car].name }}</span
           ><b>{{ q.bot ? 'BOT' : q.id === host ? 'HOST' : 'READY' }}</b>
         </div>
-        <button
-          v-if="id === host"
-          class="race-primary"
-          @click="socket?.send(JSON.stringify('start'))"
-        >
+        <button v-if="id === host" class="race-primary" @click="socket?.send('start')">
           <Flag />Start race
         </button>
         <p v-else>Waiting for the host to start</p>

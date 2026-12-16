@@ -1,3 +1,4 @@
+import { absorb, capsuleHit, regroup, earn } from './escort.ts'
 import { sandBlocks } from './valley.ts'
 import { CombatLog } from './report.ts'
 import { crownHeight, diveRadius, sweepRadius } from './crownwing.ts'
@@ -9,7 +10,7 @@ import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp
 import { allied } from './flags.ts'
 import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
-import { applyHit, maxHealth, zoomLock } from './vitals.ts'
+import { applyHit, maxHealth, shieldLimit, zoomLock } from './vitals.ts'
 import {
   aurora,
   bash,
@@ -79,6 +80,7 @@ function cast(
   v: Point,
   chomp?: Chomp,
   kind = p.slots[p.slot].kind,
+  mend = false,
 ) {
   const tracking = (kind === 'bloom' || kind === 'flux') && p.ride < 0
   let range = 80
@@ -94,7 +96,14 @@ function cast(
     critical = false
   for (const q of players) {
     if (tracking && q.ride >= 0) continue
-    if (q.id === p.id || allied(p, q) || q.dead || q.immune || (p.ride >= 0 && q.ride === p.ride))
+    const injured = mend && (q.life < maxHealth || q.shield < shieldLimit(q))
+    if (
+      q.id === p.id ||
+      (allied(p, q) && !injured) ||
+      q.dead ||
+      q.immune ||
+      (p.ride >= 0 && q.ride === p.ride)
+    )
       continue
     const delta = sub(center(q), source),
       d = dot(delta, v)
@@ -169,13 +178,32 @@ export function sightTarget(
   if (p.dead) return
   const { eye, dir, focus } = camera(p, blocks)
   const kind = p.slots[offhand ? 1 - p.slot : p.slot].kind
-  const target = cast(p, players, blocks, originFor(p, eye, focus, dir), focus, dir, chomp, kind)
+  const target = cast(
+    p,
+    players,
+    blocks,
+    originFor(p, eye, focus, dir),
+    focus,
+    dir,
+    chomp,
+    kind,
+    p.kit?.role === 'Support' && kind === 'pulse',
+  )
   return target.dinosaur ? -2 : target.hit?.id
+}
+function inSweep(p: Pilot, q: Pilot, blocks: Block[]) {
+  if (q.dead || q.immune || allied(p, q)) return false
+  const from = center(p),
+    end = center(q),
+    offset = sub(end, from)
+  return len(offset) <= 4.3 && dot(aim(p.yaw, 0), unit(offset)) >= 0.42 && clear(from, end, blocks)
 }
 export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: Chomp) {
   if (p.dead) return false
   if (p.ride < 0 && p.slots[p.slot].kind === 'sword') {
     if (!p.slots[p.slot].ammo || p.swapTime || p.cool || p.nova) return false
+    if (p.kit?.role === 'Tank')
+      return (!p.kit.active || !!p.kit.ultimate) && players.some((q) => inSweep(p, q, blocks))
     return !!swingTarget(p, players, blocks, novaReach, chomp)
   }
   return sightTarget(p, players, blocks, chomp) !== undefined
@@ -263,16 +291,18 @@ export class Combat {
   ) {}
   damage(p: Pilot | undefined, q: Pilot, damage: number, shot: Shot) {
     if (q.dead || (p && p !== q && allied(p, q))) return
+    if (this.state.escort && p && p !== q && absorb(this.state, q, shot.start, damage)) return
     const before = q.life + q.shield
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     this.log.damage(q, p, before - q.life - q.shield)
+    if (p && p !== q && p.kit) earn(p, (before - q.life - q.shield) * 0.115)
     if (q.life > 0) return
     stowOffhand(q)
     q.offhand.triggerDown = false
     q.flux.charge = 0
     q.nova = undefined
-    q.dead = this.state.rules?.respawn ?? 2.7
+    q.dead = this.state.escort ? regroup(this.state, q) : (this.state.rules?.respawn ?? 2.7)
     q.ride = -1
     q.cockpit = false
     q.seat = 'driver'
@@ -289,7 +319,7 @@ export class Combat {
       // Use the simulation countdown, so pausing solo or receiving a batch of
       // online hits doesn't change the five-second window between KOs.
       const last = this.chains.get(p)
-      const remaining = this.state.time
+      const remaining = this.state.escort ? -this.state.escort.elapsed : this.state.time
       shot.chain = last && last.remaining - remaining <= 5 + 1e-8 ? last.count + 1 : 1
       if (!p.dead) this.chains.set(p, { count: shot.chain, remaining })
       p.kos++
@@ -414,6 +444,28 @@ export class Combat {
     const from = center(p),
       dir = aim(p.yaw, p.pitch),
       sword = kind === 'sword'
+    if (sword && p.kit?.role === 'Tank') {
+      // The heavy swing covers a horizontal arc. One animation, one contact per opponent.
+      let contacts = 0
+      for (const q of this.state.players) {
+        if (!inSweep(p, q, blocks)) continue
+        const end = center(q)
+        const hit: Shot = {
+          kind,
+          id: p.id,
+          start: from,
+          end,
+          hit: -1,
+          ko: false,
+          extra: contacts++ > 0,
+        }
+        this.shots.push(hit)
+        this.damage(p, q, 64, hit)
+      }
+      if (!contacts)
+        this.shots.push({ kind, id: p.id, start: from, end: add(from, dir, 3), hit: -1, ko: false })
+      return
+    }
     const range = 2.55
     const contact = swingTarget(p, this.state.players, blocks, range, this.state.chomp)
     const target = contact?.target
@@ -613,7 +665,13 @@ export class Combat {
     p.immune = 0
     const interval = heatsUp(kind) ? heatCell(p, kind, offhand) : gear[kind].delay
     hand.cool = interval * (p.dual ? dualDelay : 1)
+    if (p.kit?.role === 'Damage' && p.kit.ultimate) hand.cool *= 0.58
     if (kind === 'sword') {
+      if (p.kit?.role === 'Tank') {
+        p.nova = { age: 0, x: 0, z: 0 }
+        p.zoom = false
+        return
+      }
       const contact = swingTarget(p, this.state.players, blocks, novaReach, this.state.chomp)
       const delta = contact ? sub(contact.point, center(p)) : pt()
       const distance = Math.hypot(delta.x, delta.z)
@@ -701,6 +759,7 @@ export class Combat {
         v,
         this.state.chomp,
         kind,
+        p.kit?.role === 'Support' && kind === 'pulse',
       )
       const shot: Shot = {
         kind,
@@ -713,6 +772,13 @@ export class Combat {
         extra: n > 0,
       }
       this.shots.push(shot)
+      if (this.state.escort) {
+        const cover = capsuleHit(this.state.escort, start, shot.end)
+        if (cover) {
+          shot.end = cover
+          continue
+        }
+      }
       const hull = this.hullHit(p, source, v, distance, blocks)
       const alien = saucerRay(this.state.valley?.wave, source, v, hull.distance)
       if (alien) {
@@ -726,6 +792,15 @@ export class Combat {
         continue
       }
       if (!hit && !dinosaur) continue
+      if (hit && allied(p, hit)) {
+        const gain = Math.min(7, maxHealth + shieldLimit(hit) - hit.life - hit.shield)
+        const health = Math.min(gain, maxHealth - hit.life)
+        hit.life += health
+        hit.shield += gain - health
+        earn(p, gain * 0.17)
+        shot.mend = gain
+        continue
+      }
       shot.critical = critical && (kind === 'sniper' || (kind === 'pistol' && !hit?.shield))
       const amount = shot.critical ? (kind === 'sniper' ? 160 : maxHealth) : profile.pilot
       if (hit) {

@@ -1,5 +1,5 @@
 import type { Pilot } from './arena'
-import { charging, healing, maxHealth, maxShield, shieldRate } from './vitals'
+import { charging, healing, maxHealth, shieldLimit, shieldRate } from './vitals'
 import { announce, shieldSweep, sound, tone, voicePlaying } from './audio'
 
 export const critical = (p: Pilot) => !p.shield && p.life <= maxHealth * 0.4
@@ -27,14 +27,14 @@ export class ShieldFeedback {
     const charge = charging(p)
     const broken = prev.shield > 0 && !p.shield
     const injured = p.life < prev.life
-    const full = prev.shield < maxShield && p.shield === maxShield
+    const full = prev.shield < shieldLimit(p) && p.shield === shieldLimit(p)
     if (!charge && this.stopSweep) {
       this.stopSweep()
       this.stopSweep = undefined
     }
     if (charge && !this.stopSweep) {
-      const remaining = (maxShield - p.shield) / shieldRate
-      this.stopSweep = shieldSweep(p.shield / maxShield, remaining) ?? (() => {})
+      const remaining = (shieldLimit(p) - p.shield) / shieldRate
+      this.stopSweep = shieldSweep(p.shield / shieldLimit(p), remaining) ?? (() => {})
     }
     if (broken) {
       this.exposed = true

@@ -29,10 +29,16 @@ The [definition](src/maps/definition.ts) owns sizing, starts, mode availability,
 
 [Splash Club](src/maps/splash/definition.ts) keeps the pool fixed while the outer galleries grow. Set `features.onFoot` to omit vehicle spawns. The optional `water(x, z, radius)` function returns a positive value inside shallow water for footsteps and ripples. Share its dimensions with the [renderer](src/maps/splash/water.ts). A block with a `launch` velocity propels a pilot when their feet reach its top and their center enters the footprint. Give the block a `bottom` above pilot head height for a passable lane underneath. [Movement tests](tests/splash.test.ts) exercise both paths.
 
+[Hamster Heaven](src/maps/heaven/definition.ts) uses enclosed, one-way launch lanes over a walkable underpass. [Canopy](src/maps/canopy/definition.ts) gives the same bridge both stair and mushroom approaches. Run the traversal tests after changing the movement constants. A valid ground route alone cannot prove a launch will reach its landing.
+
+[Overdrive](src/maps/overdrive/definition.ts) uses `track` blocks for vehicle ramps. Keep each elevation change within 0.245 m and ensure the leading edge of a vehicle touches only one new step per tick. The simulation tests drive the figure eight in several arena sizes. [Pit gates](src/maps/overdrive/shutters.ts) derive their positions from pilots, vehicles and dropped flags. Both the simulation and the client update the collision index when a gate changes.
+
 - X and Z are horizontal. Y is height. Radius and depth are half extents. A block's `h` is its top elevation, and `bottom` creates overhead clearance.
 - Keep generation deterministic. The [compiler](src/maps/compiler.ts) creates independent collision data for each simulation and view. Supply fresh arrays and objects. Keep stable ordering for pads, vehicles and systems.
 - Give moving structures unique IDs. Rebuild the [spatial index](src/spatial.ts) after changing footprints or adding or removing blocks. Vertical-only moves can reuse it. The ground route planner tracks index revisions. Flight and driving use separate steering.
 - For large height fields, use [terrain tiles](src/terrainTiles.ts). Adjacent tiles share edge samples at both detail levels. All tiles are built at load time. Measure startup and memory before increasing the terrain substantially.
+
+[Bloomworks](src/maps/bloomworks/definition.ts) supports only Escort. The rail function maps metres travelled to cart positions. Both the scenery and the simulation use it. The compiler includes the route in the layout fingerprint. Run [the Escort tests](tests/escort.test.ts) to check the rail, spawn bays, launch pads, class abilities and two-round scoring. Use `pnpm exec playwright test tests/escort.pw.ts` after building to exercise the class picker and an online room.
 
 ## Verify and release
 
@@ -40,4 +46,4 @@ The [definition](src/maps/definition.ts) owns sizing, starts, mode availability,
 - Run `pnpm build` then `pnpm exec playwright test tests/workshop.pw.ts tests/flags.pw.ts` for the workshop and live rooms. Run `pnpm test:fps` on an idle hardware GPU.
 - `pnpm maps:bench 1200` simulates one full room per map and mode. Compare the 99th percentile batch time with the 33.33 ms update budget. Payload sizes are uncompressed. The synthetic collision test checks identical hits against a full scan. This measures simulation and serialization on one machine and excludes sockets, clients and rendering.
 - Increase the map version when changing gameplay geometry, slot order or rules. The client checks the ID, version, roster, mode and a content fingerprint at join. The fingerprint catches accidental mismatches. Clients cannot supply terrain. Each update carries the dynamic state needed to recover after a dropped update.
-- Deploy the client and Node server together. Room protocol 4 requires a reload for older clients. Browser drafts stay offline until reviewed, registered and deployed.
+- Deploy the client and Node server together. Reload older clients when the [room protocol](src/roomProtocol.ts) changes. Browser drafts stay offline until reviewed, registered and deployed.

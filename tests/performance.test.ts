@@ -88,12 +88,14 @@ it('keeps eight-player Sunspire simulation within the frame budget', () => {
   match.inputs[0].fire = true
   const windows = []
   for (let second = 0; second < 10; second++) {
+    /* oxlint-disable no-restricted-globals -- This CPU budget measures real time per simulation tick. */
     const start = performance.now()
     for (let i = 0; i < simulationHz; i++) {
       match.step(1 / simulationHz)
       match.shots.length = 0
     }
     windows.push((performance.now() - start) / simulationHz)
+    /* oxlint-enable no-restricted-globals */
   }
   expect(Math.max(...windows)).toBeLessThan(frameBudget / 4)
 })

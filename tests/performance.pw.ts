@@ -57,7 +57,7 @@ for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
     expect(info, 'Software rendering is not a GPU benchmark').not.toMatch(
       /swiftshader|llvmpipe|softpipe|software|basic render/i,
     )
-    // Let textures and shader compilation settle.
+    // oxlint-disable-next-line no-restricted-properties -- Exclude texture uploads and shader warmup from GPU measurements.
     await page.waitForTimeout(2500)
     const result = await canvas.evaluate(
       async (node, { display, frameBudget }) => {

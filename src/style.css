@@ -760,12 +760,51 @@ input {
   background: #031421;
   accent-color: #47dafa;
 }
-.choice {
-  width: 100%;
+.arena-picker {
+  width: min(840rem, 94vw);
+  padding: 22rem;
+}
+.arena-picker .join {
+  margin: 15rem 0 0;
+}
+.arena-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rem;
+}
+.arena-grid .choice {
+  height: 118rem;
   align-items: end;
   justify-content: center;
-  padding-bottom: 15rem;
-  margin-top: 12rem;
+  padding-bottom: 9rem;
+  font-size: min(30rem, 4.7vw);
+  line-height: 1;
+}
+.choice[aria-pressed='true'] {
+  border-color: var(--ice);
+  box-shadow: inset 0 0 0 2rem var(--ice);
+}
+.choice svg,
+.choice span {
+  position: absolute;
+  top: 8rem;
+  border-radius: 4rem;
+  background: var(--ice);
+  color: #042439;
+}
+.choice svg {
+  right: 8rem;
+  padding: 3rem;
+  width: 28rem;
+  height: 28rem;
+}
+.choice span {
+  left: 8rem;
+  padding: 4rem 9rem;
+  background: var(--yellow);
+  font-size: 17rem;
+  text-shadow: none;
+  letter-spacing: 0.06em;
 }
 @media (min-aspect-ratio: 2/1) {
   .hero {
@@ -1232,4 +1271,32 @@ input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.setup .modes .sunseed-choice {
+  order: 1;
+  color: #ffdc5f;
+}
+.sky.bloomworks {
+  inset: -6px;
+  filter: blur(4px) brightness(0.74);
+}
+.operation-mode {
+  display: flex;
+  align-items: center;
+  gap: 12rem;
+  padding: 0 16rem;
+  height: 56rem;
+  color: #ffdc58;
+  border-left: 4rem solid currentColor;
+  background: linear-gradient(112deg, #244869, #0c283f);
+  font: 700 20rem var(--bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.operation-mode strong {
+  font: italic 900 29rem var(--bold);
+  color: white;
+}
+.operation-mode span {
+  margin-left: auto;
 }

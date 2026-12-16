@@ -1,3 +1,5 @@
+import { cartMarker, cartSignal } from './escortDisplay'
+import { rail } from './maps/bloomworks/definition'
 import { detail } from './detail'
 import * as T from 'three'
 import { add, pt, type Point, type State } from './arena'
@@ -227,12 +229,19 @@ export function objectives(scene: T.Scene, initial: State) {
           ? Math.sign(screen.x)
           : 0
       const x = edge ? 50 + edge * 39 : 50 + screen.x * 50
-      let y = edge ? 42 : Math.max(20, Math.min(76, 50 - screen.y * 50))
+      // Perspective compresses the space between the cart and nearby nameplates.
+      // Ease the marker upward with distance, preserving its close-up anchor.
+      const lift = key === 'sunseed' ? Math.min(7, Math.max(0, d - 9) * 0.37) : 0
+      let y = edge ? 42 : Math.max(20, Math.min(76, 50 - screen.y * 50 - lift))
       if (Math.abs(x - 50) < 6 && y > 43 && y < 55) y = 42
       for (const m of marks) {
         if (Math.abs(m.x - x) < 12 && Math.abs(m.y - y) < 5) y = m.y - 6
       }
       marks.push({ key, color, edge, text: text + ' · ' + Math.round(d) + 'm', x, y })
+    }
+    if (s.escort) {
+      const label = cartMarker(s.escort, me)
+      if (label) marker('sunseed', rail(s.escort.distance), 4.4, label, cartSignal(s.escort), true)
     }
     flags?.forEach((update, team) => {
       update(s, id, time)

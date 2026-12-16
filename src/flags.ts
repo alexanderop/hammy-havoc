@@ -10,7 +10,8 @@ export const flagReturnTime = 15
 export const side = (id: number) => id % 2
 export const teamRosterSize = (players: number) => Math.max(4, Math.ceil(players / 2) * 2)
 export const allied = (a: Pilot, b: Pilot) => a.team >= 0 && a.team === b.team
-export const won = (s: State, id: number) => s.winner === (s.ctf || s.teamScores ? side(id) : id)
+export const won = (s: State, id: number) =>
+  s.winner === (s.ctf || s.teamScores || s.escort ? side(id) : id)
 
 export function createFlags(depth: number, inset: number) {
   const flags = [1, -1].map((sign) => {

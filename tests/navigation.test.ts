@@ -1,3 +1,4 @@
+import { rail } from '../src/maps/bloomworks/definition'
 import { describe, expect, it } from 'vitest'
 import { pt, trace, type Block, type Point } from '../src/arena'
 import { Game } from '../src/game'
@@ -50,7 +51,9 @@ describe('Ground routes', () => {
       const { state, blocks } = match
       const nav = new GroundNavigation(state, blocks)
       for (const p of state.players) {
-        const goal = state.ctf?.flags[1 - p.team].home ?? pt()
+        const goal = state.escort
+          ? rail(state.escort.distance)
+          : (state.ctf?.flags[1 - p.team].home ?? pt())
         assertRoute(nav, blocks, p.p, goal)
       }
     },

@@ -1,3 +1,5 @@
+import { rail, leg } from './bloomworks/definition.ts'
+import { escortMode } from '../matchRules.ts'
 import { type Pad, type Point, pt } from '../arena.ts'
 import { floorHeight } from '../basinLayout.ts'
 import { basinSystems } from '../basinSystems.ts'
@@ -98,7 +100,19 @@ export function compileArena(
     check(gate.exit)
   }
   for (const flag of flags?.flags ?? []) check(flag.home)
-  const content = { radius, depth, blocks, starts, pads, vehicles, gates, systems, flags, features }
+  const content = {
+    ...(mode === escortMode && { route: Array.from({ length: 3 * leg + 1 }, (_, i) => rail(i)) }),
+    radius,
+    depth,
+    blocks,
+    starts,
+    pads,
+    vehicles,
+    gates,
+    systems,
+    flags,
+    features,
+  }
   const selection = {
     id: definition.id,
     version: definition.version,

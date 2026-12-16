@@ -1,12 +1,15 @@
 import * as v from 'valibot'
-import { ctfMode, deathmatchMode, invasionMode, fiestaMode } from './matchRules.ts'
+import { escortMode, ctfMode, deathmatchMode, invasionMode, fiestaMode } from './matchRules.ts'
 
-export const targets = [10, 30, 3, 6, 25, 10]
+export const targets = [10, 30, 3, 6, 25, 10, 3]
 export const durations = [60, 120, 180, 300, 360, 600] as const
 export const respawns = [1, 2.7, 5, 10] as const
 export const speeds = [75, 100, 125, 150] as const
 export function scoreChoices(mode: number) {
   switch (mode) {
+    case escortMode: {
+      return [1, 2, 3]
+    }
     case ctfMode: {
       return [1, 2, 3, 5, 7]
     }
@@ -38,7 +41,7 @@ export function standardRules(mode: number): Rules {
   return {
     target: targets[mode],
     seconds: mode === ctfMode ? 360 : 180,
-    respawn: 2.7,
+    respawn: mode === escortMode ? 5 : 2.7,
     speed: 100,
     lowGravity: false,
     bots: 1,
@@ -56,6 +59,14 @@ export function sameRules(a: Rules, b: Rules) {
 }
 export function goal(mode: number, target = targets[mode]) {
   switch (mode) {
+    case escortMode: {
+      return (
+        'Escort the Sunseed through ' +
+        target +
+        (target === 1 ? ' district' : ' districts') +
+        ', then switch sides.'
+      )
+    }
     case ctfMode: {
       return 'Steal their flag and bring it home. First to ' + target + '.'
     }

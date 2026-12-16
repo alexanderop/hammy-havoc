@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { Shield, ShieldAlert, HeartPulse } from '@lucide/vue'
 import type { Pilot } from './arena'
 import { critical } from './shieldFeedback'
-import { charging, healing, maxShield, maxHealth, shieldPercent, healthPercent } from './vitals'
+import { charging, healing, shieldLimit, maxHealth, shieldPercent, healthPercent } from './vitals'
 
 const props = defineProps<{ pilot: Pilot; impact: number }>()
 const p = computed(() => props.pilot)
@@ -18,7 +18,7 @@ const status = computed(() => {
   if (danger.value) return 'Health critical'
   if (p.value.broken) return 'Shield broken'
   if (empty.value) return 'Shield down'
-  if (p.value.shield <= maxShield * 0.3) return 'Shield low'
+  if (p.value.shield <= shieldLimit(p.value) * 0.3) return 'Shield low'
   return heal.value ? 'Healing' : ''
 })
 </script>
@@ -27,11 +27,12 @@ const status = computed(() => {
   <div
     class="suit"
     :class="{
+      escort: !!pilot.kit,
       empty,
       charge,
       heal,
       danger,
-      low: pilot.shield <= maxShield * 0.3,
+      low: pilot.shield <= shieldLimit(pilot) * 0.3,
       wounded: pilot.life < maxHealth,
     }"
   >
@@ -51,7 +52,7 @@ const status = computed(() => {
         class="armor"
         role="meter"
         aria-label="Shield"
-        :aria-valuemax="maxShield"
+        :aria-valuemax="shieldLimit(pilot)"
         :aria-valuenow="Math.ceil(pilot.shield)"
       >
         <span class="reserve" :style="{ width: shieldPercent(pilot) + '%' }"></span>
@@ -326,6 +327,32 @@ const status = computed(() => {
   .condition {
     top: calc(100% + 52px);
     font-size: 12px;
+  }
+}
+.escort .vitals {
+  top: auto;
+  bottom: 3.2%;
+  width: clamp(280px, 30vw, 430px);
+}
+.escort .condition {
+  top: auto;
+  bottom: calc(100% + 66px);
+}
+@media (pointer: coarse), (max-width: 740px) {
+  .escort .vitals {
+    width: min(340px, 51vw);
+    bottom: auto;
+    top: calc(2% + 64px);
+  }
+  .escort .condition {
+    top: calc(100% + 2px);
+    bottom: auto;
+  }
+}
+@media (max-width: 600px) {
+  .escort .vitals {
+    top: 112px;
+    width: 66vw;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,3 +1,6 @@
+import { dressClass } from './maps/bloomworks/fields'
+import type { Role } from './escort'
+import { garageDoors } from './maps/overdrive/shutters'
 import { fluxBolt } from './fluxPistol'
 import { CrystalField } from './starbloom'
 import { details } from './valleyDetails'
@@ -57,6 +60,7 @@ export class View {
   pilots = new Map<
     number,
     ReturnType<typeof hamster> & {
+      role: Role | undefined
       armorTeam: number
       skin: number
       motion: Motion
@@ -67,6 +71,7 @@ export class View {
   gates: RidgeGate[] = []
   arena: ReturnType<typeof world>
   blocks
+  readonly syncDoors: ReturnType<typeof garageDoors>
   private readonly optics: ReturnType<typeof optics>
   private effects: Effects
   private details?: ReturnType<typeof details>
@@ -129,11 +134,16 @@ export class View {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.lens.far = Math.max(
-      definition.theme === 'basin' ? 520 : 190,
+      definition.theme === 'basin'
+        ? 520
+        : definition.theme === 'overdrive' || definition.theme === 'bloomworks'
+          ? 360
+          : 190,
       Math.ceil(Math.hypot(radius, depth) * 2 + 20),
     )
     this.gates = gates
     this.blocks = blocks
+    this.syncDoors = garageDoors(blocks)
     this.arena = world(this.scene, layout)
     this.sceneryCount = this.scene.children.length
     this.pads = pads.map((pad) => padModel(pad))
@@ -349,7 +359,7 @@ export class View {
     const fp = this.right.group
     const left = this.left.group
     this.lens.updateMatrixWorld()
-    if (state.systems || state.ctf) {
+    if (state.systems || state.ctf || state.escort) {
       this.markers ??= objectives(this.scene, state)
       this.objectives = this.markers(state, this.id, this.lens, time)
     }
@@ -557,7 +567,7 @@ export class View {
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
       const armorTeam = p.team
-      if (model?.skin !== p.skin || model.armorTeam !== armorTeam) {
+      if (model?.skin !== p.skin || model.armorTeam !== armorTeam || model.role !== p.kit?.role) {
         if (model) {
           dispose(model.group)
           dispose(model.contact.mesh)
@@ -570,12 +580,14 @@ export class View {
         }
         model = {
           ...hamster(p.skin, local ? 0.74 : 0.39, armorTeam),
+          role: p.kit?.role,
           armorTeam,
           skin: p.skin,
           motion: new Motion(),
           contact: footfall(),
           distant: !local && this.expansive ? distantPilot(p.skin, armorTeam) : undefined,
         }
+        dressClass(model, p.kit?.role)
         for (const slot of p.slots) model.held.prepare(slot.kind)
         this.scene.add(model.group, model.contact.mesh)
         if (model.distant) this.scene.add(model.distant)
@@ -595,8 +607,9 @@ export class View {
         time,
         yaw,
         false,
-        state.rules?.respawn,
+        p.kit?.wave || state.rules?.respawn,
       )
+      if (p.kit?.role === 'Tank') model.group.scale.x *= 1.23
       const distanceSquared = pos.distanceToSquared(this.lens.position)
       // Individual gear is a few pixels wide at the far end of the valley.
       model.equipment.visible = local || distanceSquared < (46 * detailScale) ** 2
@@ -614,7 +627,7 @@ export class View {
         !sandBlocks(state, me.p, p.p) &&
         !mount?.mech &&
         mount?.kind !== 'plane' &&
-        (!p.dead || p.dead > (state.rules?.respawn ?? 2.7) - 0.42) &&
+        (!p.dead || p.dead > (p.kit?.wave || state.rules?.respawn || 2.7) - 0.42) &&
         (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (model.distant) {
         const useDistant = distanceSquared > ((this.highRefresh ? 46 : 62) * detailScale) ** 2
@@ -679,7 +692,7 @@ export class View {
     if (shadows) this.lastShadow = time
     if (reflect) this.lastReflection = time
     this.renderer.shadowMap.autoUpdate = shadows
-    this.arena.update(time, this.lens, this.renderer, reflect)
+    this.arena.update(time, this.lens, this.renderer, reflect, state)
     this.optics.render(this.scene, this.lens, this.scale.value, this.scale.highRefresh)
     return labels
   }

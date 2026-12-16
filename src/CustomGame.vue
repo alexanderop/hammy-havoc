@@ -11,7 +11,7 @@ import {
   RotateCcw,
   Check,
 } from '@lucide/vue'
-import { modes, difficulty, ctfMode, invasionMode } from './catalog'
+import { modes, difficulty, escortMode, ctfMode, invasionMode } from './catalog'
 import {
   standardRules,
   sameRules,
@@ -38,13 +38,15 @@ const defaults = computed(() => standardRules(props.mode))
 const custom = computed(() => !sameRules(defaults.value, props.rules))
 const scores = computed(() => scoreChoices(props.mode))
 const unit = computed(() =>
-  props.mode === ctfMode
-    ? 'flags'
-    : props.mode === 1
-      ? 'seconds'
-      : props.mode === invasionMode
-        ? 'saucers'
-        : 'KOs',
+  props.mode === escortMode
+    ? 'districts'
+    : props.mode === ctfMode
+      ? 'flags'
+      : props.mode === 1
+        ? 'seconds'
+        : props.mode === invasionMode
+          ? 'saucers'
+          : 'KOs',
 )
 const presets = computed(() => {
   const base = defaults.value
@@ -84,7 +86,11 @@ function apply() {
   >
     <SlidersHorizontal />{{
       custom
-        ? rules.seconds / 60 + ' min · ' + rules.target + ' ' + (rules.target === 1 ? 'flag' : unit)
+        ? rules.seconds / 60 +
+          ' min · ' +
+          rules.target +
+          ' ' +
+          (rules.target === 1 ? unit.slice(0, -1) : unit)
         : 'Custom game'
     }}
   </button>
@@ -110,10 +116,10 @@ function apply() {
         </div>
         <fieldset :disabled="guest || offline">
           <label
-            ><span><Trophy />Score limit</span
+            ><span><Trophy />{{ mode === escortMode ? 'Route length' : 'Score limit' }}</span
             ><select v-model="draft.target">
               <option v-for="n in scores" :key="n" :value="n">
-                {{ n }} {{ n === 1 ? 'flag' : unit }}
+                {{ n }} {{ n === 1 ? unit.slice(0, -1) : unit }}
               </option>
             </select></label
           >

@@ -1,3 +1,7 @@
+import { bloomworksScenery } from './maps/bloomworks/scenery'
+import { heavenScenery } from './maps/heaven/scenery'
+import { canopyScenery } from './maps/canopy/scenery'
+import { overdriveScenery } from './maps/overdrive/scenery'
 import { splashClub } from './maps/splash/scenery'
 import { switchyardScenery } from './maps/switchyard/scenery'
 import { roomLight, skyLight, supportsHDR } from './lighting'
@@ -5,7 +9,7 @@ import type { Layout } from './maps/compiler'
 import { gateScenery, landingPads, sunspire } from './basin'
 import * as T from 'three'
 import { Shapes, ring } from './shapes'
-import { coreRadius, zone, type Block } from './arena'
+import { coreRadius, zone, type Block, type State } from './arena'
 import { surface, paint, texture as canvasTexture } from './surface'
 import { buildings } from './buildings'
 import { cove } from './cove'
@@ -136,13 +140,13 @@ export function world(scene: T.Scene, layout: Layout) {
       ? cove(scene, blocks, radius)
       : theme === 'basin'
         ? sunspire(scene, blocks, radius, depth)
-        : theme === 'pool'
-          ? poolCourt(scene, blocks, radius, depth)
-          : classic(scene, theme, blocks, radius, definition.architecture)
+        : typeof theme === 'number'
+          ? classic(scene, theme, blocks, radius, definition.architecture)
+          : court(scene, theme, blocks, radius, depth)
   if (layout.features.aircraft) landingPads(scene, depth)
   const rotors = gateScenery(scene, layout.gates)
   const boundary = ring(scene, zone, 0.19, 0.075, mode ? '#ffcb13' : definition.accent)
-  if ((theme === 'cove' || theme === 'basin' || theme === 'pool') && !mode) boundary.visible = false
+  if (typeof theme === 'string' && !mode) boundary.visible = false
   const field = new T.Mesh(
     new T.CylinderGeometry(zone, zone, 2.4, 64, 1, true),
     new T.MeshBasicMaterial({
@@ -156,19 +160,25 @@ export function world(scene: T.Scene, layout: Layout) {
   field.visible = mode === 1
   if (mode > 1) boundary.visible = false
   scene.add(field)
-  scene.environmentIntensity = theme === 2 ? 1.1 : 0.8
+  scene.environmentIntensity = theme === 2 || theme === 'overdrive' ? 1.1 : 0.8
   let probe: T.WebGLCubeRenderTarget | undefined
   return {
     field,
     boundary,
-    update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer, reflect: boolean) {
+    update(
+      time: number,
+      camera: T.PerspectiveCamera,
+      renderer: T.WebGLRenderer,
+      reflect: boolean,
+      state: State,
+    ) {
       // Wait for the panorama, then reuse the roughness mip levels for the whole match.
       if (!probe && supportsHDR(renderer)) {
         const { sky } = environment
         if (!sky) probe = roomLight(renderer, scene, 0.28)
         else if (sky.texture.image) probe = skyLight(renderer, scene, sky.dome, sky.ground)
       }
-      environment.update(time, camera, renderer, reflect)
+      environment.update(time, camera, renderer, reflect, state)
       for (const rotor of rotors) rotor.rotation.y = time * 1.35
     },
     dispose() {
@@ -199,14 +209,36 @@ function classic(
   return { sky: backdrop, update }
 }
 
-function poolCourt(scene: T.Scene, blocks: Block[], radius: number, depth: number) {
-  const backdrop = sky(scene, 0, depth / coreRadius)
-  const animate = splashClub(scene, blocks, radius, depth)
+const courts = {
+  bloomworks: bloomworksScenery,
+  pool: splashClub,
+  heaven: heavenScenery,
+  canopy: canopyScenery,
+  overdrive: overdriveScenery,
+}
+
+function court(
+  scene: T.Scene,
+  theme: keyof typeof courts,
+  blocks: Block[],
+  radius: number,
+  depth: number,
+) {
+  const backdrop = sky(scene, theme === 'overdrive' ? 2 : 0, depth / coreRadius)
+  // The stadium stands extend beyond the default 106 m panorama at the far turn.
+  if (theme === 'overdrive' || theme === 'bloomworks') backdrop.dome.scale.setScalar(2)
+  const animate: (time: number, state?: State) => void = courts[theme](scene, blocks, radius, depth)
   return {
     sky: backdrop,
-    update(time: number, camera: T.Camera) {
+    update(
+      time: number,
+      camera: T.Camera,
+      _renderer: T.WebGLRenderer,
+      _reflect: boolean,
+      state: State,
+    ) {
       backdrop.dome.position.copy(camera.position)
-      animate(time)
+      animate(time, state)
     },
   }
 }

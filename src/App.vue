@@ -3,12 +3,14 @@ import { outfit, dress, advance, rewards, styles, type Progress } from './wardro
 import Wardrobe from './Wardrobe.vue'
 import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
+import { leg } from './maps/bloomworks/definition'
 import { cleanName, nameLimit } from './names'
 import { standardRules, sameRules, goal, type Rules } from './customRules'
 import { achievements, unlocks } from './report'
 import type { Pilot } from './arena'
 import { ref, shallowRef, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
 import {
+  Sun,
   GraduationCap,
   Medal,
   Shuffle,
@@ -44,6 +46,7 @@ import {
 } from '@lucide/vue'
 import {
   ctfMode,
+  escortMode,
   deathmatchMode,
   fiestaMode,
   isTeamMode,
@@ -98,6 +101,7 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
 const editing = ref(params.has('editor'))
 const initialMode = params.get('mode')
 const linkedModes = new Map([
+  ['escort', escortMode],
   ['tdm', deathmatchMode],
   ['ctf', ctfMode],
   ['fiesta', fiestaMode],
@@ -108,7 +112,11 @@ const racing = ref(initialMode === 'race')
 const config = reactive<Options>({
   map:
     arenaSlot(params.get('map') ?? '') ??
-    (initialMode === 'invasion' || flags || params.get('map') === 'sunspire' ? basin : coast),
+    (initialMode === 'escort'
+      ? arenaSlot('bloomworks')!
+      : initialMode === 'invasion' || flags || params.get('map') === 'sunspire'
+        ? basin
+        : coast),
   players: saved('matchPlayers'),
   mode: linkedModes.get(initialMode ?? '') ?? 0,
   level: 1,
@@ -119,8 +127,13 @@ const config = reactive<Options>({
 })
 watch(
   () => config.map,
-  (map) => {
+  (map, previous) => {
     const available = arenaDefinition(map).modes
+    if (available.includes(escortMode)) {
+      const players = Number(localStorage.getItem('escortPlayers'))
+      config.players = [4, 6, 8].includes(players) ? players : 8
+    } else if (previous !== undefined && arenaDefinition(previous).modes.includes(escortMode))
+      config.players = saved('matchPlayers')
     if (!available.includes(config.mode)) config.mode = available[0]
   },
   { immediate: true, flush: 'sync' },
@@ -159,7 +172,11 @@ const selected = computed(() => arenaDefinition(config.map))
 const halfWidth = computed(() => arenaRadius(config.players, config.map))
 watch(
   () => config.players,
-  (count) => localStorage.setItem('matchPlayers', String(count)),
+  (count) =>
+    localStorage.setItem(
+      config.mode === escortMode ? 'escortPlayers' : 'matchPlayers',
+      String(count),
+    ),
 )
 const stats = reactive({
   matches: saved('matches'),
@@ -390,6 +407,7 @@ async function fullscreen() {
     <LobbyMusic :enabled="music && !muted" :previewing="!!preview" />
     <div
       class="sky"
+      :class="{ bloomworks: config.mode === escortMode }"
       :style="{
         '--sky': 'url(' + artRoot + selected.backdrop + ')',
       }"
@@ -475,7 +493,10 @@ async function fullscreen() {
         </div>
         <h3>
           <MapIcon />Map
-          <span class="arena-size" aria-live="polite"
+          <span v-if="config.mode === escortMode" class="arena-size" aria-live="polite"
+            >{{ rules.target * leg }} m route</span
+          >
+          <span v-else class="arena-size" aria-live="polite"
             >Auto · {{ halfWidth * 2 }} × {{ arenaDepth(halfWidth, config.map) * 2 }}</span
           >
         </h3>
@@ -498,7 +519,18 @@ async function fullscreen() {
             @apply="applyRules"
           />
         </h3>
-        <div class="modes">
+        <div v-if="config.mode === escortMode" class="operation-mode">
+          <Sun /><strong>Escort</strong><span>Operation Sunseed</span>
+        </div>
+        <div v-else class="modes">
+          <button
+            v-if="selected.modes.length < 6"
+            class="sunseed-choice"
+            title="Play Escort on Bloomworks"
+            @click="config.map = arenaSlot('bloomworks')!"
+          >
+            <Flag /> Escort
+          </button>
           <button
             v-for="i in selected.modes"
             :key="i"
@@ -519,18 +551,20 @@ async function fullscreen() {
           <section>
             <h3><Users />Players</h3>
             <span>{{
-              teams
-                ? config.players / 2 +
-                  ' vs ' +
-                  config.players / 2 +
-                  ' · First to ' +
-                  rules.target +
-                  (config.mode === ctfMode ? (rules.target === 1 ? ' flag' : ' flags') : ' KOs')
-                : config.mode === fiestaMode
-                  ? 'New gear every life · First to ' + rules.target
-                  : config.online
-                    ? 'Bots fill open slots'
-                    : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
+              config.mode === escortMode
+                ? config.players / 2 + ' vs ' + config.players / 2 + ' · Push & defend'
+                : teams
+                  ? config.players / 2 +
+                    ' vs ' +
+                    config.players / 2 +
+                    ' · First to ' +
+                    rules.target +
+                    (config.mode === ctfMode ? (rules.target === 1 ? ' flag' : ' flags') : ' KOs')
+                  : config.mode === fiestaMode
+                    ? 'New gear every life · First to ' + rules.target
+                    : config.online
+                      ? 'Bots fill open slots'
+                      : 'You + ' + (config.players - 1) + (config.players === 2 ? ' bot' : ' bots')
             }}</span>
           </section>
           <div>
@@ -678,7 +712,13 @@ async function fullscreen() {
       <Keyboard />Controls
     </button>
     <div class="veil" v-if="overlay" @click.self="close">
-      <section role="dialog" aria-modal="true" :aria-label="overlay" class="panel extra modal">
+      <section
+        role="dialog"
+        aria-modal="true"
+        :aria-label="overlay"
+        class="panel extra modal"
+        :class="{ 'arena-picker': overlay === 'Choose map' }"
+      >
         <button class="close" aria-label="Close" @click="close"><X /></button>
         <h2>{{ overlay }}</h2>
         <template v-if="overlay === 'Achievements'">
@@ -767,23 +807,37 @@ async function fullscreen() {
         </form>
         <p v-if="issue && overlay === 'Connection'">{{ issue }}</p>
         <template v-if="overlay === 'Choose map'">
+          <div class="arena-grid">
+            <button
+              v-for="(arena, i) in arenas"
+              :key="arena.id"
+              class="map choice"
+              :aria-label="arena.name"
+              :aria-pressed="config.map === i"
+              :style="{
+                backgroundImage:
+                  'linear-gradient(0deg,#02122cef,transparent 70%),url(' +
+                  artRoot +
+                  arena.preview +
+                  ')',
+              }"
+              @click="selectMap(i)"
+            >
+              <Check v-if="config.map === i" />
+              <span v-if="arena.theme === 'bloomworks'">Escort</span>
+              <span
+                v-else-if="
+                  arena.theme === 'heaven' ||
+                  arena.theme === 'canopy' ||
+                  arena.theme === 'overdrive'
+                "
+                >New</span
+              >
+              {{ arena.name }}
+            </button>
+          </div>
           <button class="join" @click="openWorkshop"><MapIcon />Map workshop</button>
-          <button
-            v-for="(m, i) in maps"
-            :key="m"
-            class="map choice"
-            :style="{
-              backgroundImage:
-                'linear-gradient(0deg,#081636b0,transparent),url(' +
-                artRoot +
-                arenas[i].preview +
-                ')',
-            }"
-            @click="selectMap(i)"
-          >
-            {{ m }}
-          </button></template
-        >
+        </template>
       </section>
     </div>
   </main>

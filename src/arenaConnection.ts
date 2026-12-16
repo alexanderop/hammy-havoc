@@ -9,7 +9,7 @@ import {
   type Seat,
   type TeamPing,
 } from './party'
-import type { Shot, State } from './arena'
+import type { Input, Shot, State } from './arena'
 
 type Events = {
   welcome: (session: Session, state: State, resume: boolean) => void
@@ -110,8 +110,8 @@ export class ArenaConnection {
   get active() {
     return !!this.session && this.socket?.readyState === WebSocket.OPEN
   }
-  send(packet: string) {
-    if (this.active) this.socket?.send(packet)
+  send(packet: Input & { seq: number }) {
+    if (this.active) this.socket?.send(JSON.stringify(packet))
   }
   lobbyAction(action: LobbyAction) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(sendNotice(action))

@@ -2,7 +2,7 @@
 
 [Play online](https://hammy-havoc-production.up.railway.app/) · [Play with bots](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Host an online game](#host-an-online-game)
 
-Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Choose a pilot in the Locker, pick one of seven arenas and compete in Free for All, Team Deathmatch, Fiesta, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
+Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Choose a pilot in the Locker, pick one of eleven arenas and compete in Free for All, Team Deathmatch, Fiesta, Zone Control, Capture the Flag, Sunspire’s Invasion mode or Bloomworks’ Escort mode.
 
 Choose **Online** to create or join a room. The host sets the roster size from 2 to 8. Bots fill open slots, give way to friends when they join and return when they leave. Choose **Bots** for a local match with adjustable difficulty.
 
@@ -70,12 +70,12 @@ Settings apply to **Bots**, **Instant room** and **Create room**. The setup scre
 
 ## Team Deathmatch and Fiesta
 
-Choose either mode on any of the seven maps with bots, Quick Play or a private room.
+Choose either mode on any of the ten shared maps with bots, Quick Play or a private room.
 
 - [Team Deathmatch](https://hammy-havoc-production.up.railway.app/?mode=tdm) pairs Red and Blue in 2v2, 3v3 or 4v4. First to 25 KOs wins. At three minutes the higher score wins, or the game ends in a draw. Friendly fire and self-KOs award no points. A new player taking over a bot slot starts with fresh personal stats and keeps the team's points.
 - [Fiesta](https://hammy-havoc-production.up.railway.app/?mode=fiesta) gives everyone two distinct random gear picks at spawn. Respawning changes your primary. Pickups still work. First to 10 KOs wins, or highest score after three minutes.
 
-In Team Deathmatch and Capture the Flag, press **P**, middle-click or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
+In Team Deathmatch, Escort and Capture the Flag, press **P**, middle-click or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
 
 ## Match reports and achievements
 
@@ -85,7 +85,7 @@ Each of the 13 combat medals unlocks an achievement on first earning it in a com
 
 ## Play
 
-The GitHub Pages edition includes the Locker and bot matches on all seven arenas. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
+The GitHub Pages edition includes the Locker and bot matches on all eleven arenas. For online rooms, run the Node server described below. The Pages workflow tests and publishes the static build on every push to `main`. Run `pnpm build:pages` to produce the same static files locally.
 
 Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScript rules. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
@@ -99,9 +99,25 @@ Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScrip
 
 [Bring Them Home](Bring-Them-Home.mp3) plays in the lobby after the first click, tap or key press if autoplay is blocked. Use **Settings → Lobby music** to mute it independently of match audio. The [score and renderer](tools/score/README.md) generate the loop and the full recording.
 
+## Escort · Operation Sunseed
+
+Choose **Escort** from Tidebreak Cove, select **Bloomworks** in the map picker or open `/?mode=escort`. Play 4v4 by default or choose 2v2 or 3v3. Bots fill unoccupied slots. Solo players can press Enter or select Deploy to skip the countdown. In online rooms, everyone deploys together.
+
+Red escorts the Sunseed first. Defenders start at the first bend. Stay in the ring at ground level to move the tram. A second and third escort each increase its speed. One defender in the ring stops it. After five seconds without an escort, it rolls back to the last checkpoint. The moving glass capsule blocks direct shots, including healing shots. An uncontested cart slowly restores the escorts’ health and shields after one second without damage. The route runs 144 metres through Sunflower Market, Wheelworks and the Grand Greenhouse. Jump with **Space** and use stairs or launch pads to reach the upper crossings. Jetpacks and grenades are disabled in Escort.
+
+Each side starts with three minutes. The first two checkpoints each add one minute and move the spawn locations. Keep an attacker on the payload at zero to start overtime. Losing contact drains a three-second overtime meter. It drains faster after ten seconds of overtime and resets at checkpoints. Blue attacks second and wins by passing Red’s best distance. If Red delivered, Blue must deliver faster. Matching Red’s time exactly is a draw. The scoreboard tracks seconds spent escorting or contesting. In **Custom game**, set the initial time per side and choose one to three districts.
+
+Pick a class on the countdown screen or during respawn. The first knockout starts a five-second respawn timer. Teammates knocked out during its first half return with you. Custom games use the selected respawn delay. Dealing damage, shielding teammates, healing allies and playing the objective build ultimate charge. Keep your charge on respawn or carry up to 25% into a new class. Charge resets at halftime.
+
+Use **Shift** for your class skill, **Q** at full charge for a six-second ultimate and **G** or the mouse wheel to swap gear. Right-click or press **Y** for the barrier or aura switch. Right-click fires the offhand when dual wielding. Touch players can tap the class, skill and ultimate buttons.
+
+- **1 · Tank** has 250 combined health and shield. Sweep a wide arc with the Nova Sword or raise the barrier to cover allies behind you. Lower it to attack and recharge. It needs 20% energy to activate. **Shockwave** knocks nearby opponents away, with reduced force against other Tanks. **Fortress** holds the barrier at full power while you attack.
+- **2 · Damage** keeps the standard 150 combined health and shield and starting equipment. Use **Dash** to attack from a side angle. **Overdrive** refills both magazines and increases fire rate.
+- **3 · Support** has 125 combined health and shield and runs faster. Aim the Pulse Carbine at injured allies to restore health and shields. Switch between healing and speed auras for nearby allies within sight and 11 metres. Matching auras do not stack. **Amplify** boosts the aura for three seconds. **Encore** gives both amplified effects at once.
+
 ## Capture the Flag
 
-[Start a Sunspire flag match](https://alexanderop.github.io/hammy-havoc/?mode=ctf) or select **Capture the Flag** on any arena. Choose 2v2, 3v3 or 4v4. Red and Blue each have a home stand. The first team to three captures wins. The team ahead at six minutes also wins. A tie starts one minute of sudden death, then a draw if nobody scores.
+[Start a Sunspire flag match](https://alexanderop.github.io/hammy-havoc/?mode=ctf) or select **Capture the Flag** on any of the ten shared arenas. Choose 2v2, 3v3 or 4v4. Red and Blue each have a home stand. The first team to three captures wins. The team ahead at six minutes also wins. A tie starts one minute of sudden death, then a draw if nobody scores.
 
 - Touch the enemy flag to steal it. Follow the **Home** marker back to your stand. Your own flag must be home to score.
 - A knockout or disconnect drops the flag. A defender can touch it to return it, an attacker can pick it back up, and an unattended flag returns in 15 seconds.
@@ -153,6 +169,12 @@ The player count sets the map size before each match. On the five square maps, d
 
 The **bottom-left motion tracker** points the way you face. The white rim tick marks north. Within 24 m, red dots show moving or firing opponents, and mint squares show teammates. Small arrows indicate players above or below you. Sprinting, dashing, flying, firing or riding a vehicle can give away your direction on the rim out to 36 m. Stand still on foot to drop off enemy radar. Nameplates still require a clear view.
 
+**Hamster Heaven** · `/?map=hamster-heaven` · 48 × 64 with four players. Follow the paw prints to the stairs on your right. The transparent tube carries you across midfield without burning fuel. Rivals can see you coming and cut underneath to meet you at the other end. Try the curved floor inside the spinning wheel or head for the food bowl to score in Zone Control.
+
+**Canopy** · `/?map=canopy` · 52 × 62 with four players. The red mushrooms launch you onto the suspended bridge. Release forward as you bounce to land near the edge. Stairs through the treehouses offer another way up. The capture zone is on the ground below the bridge. Slip behind a waterfall to approach from the side.
+
+**Overdrive** · `/?map=overdrive&mode=ctf` · 116 × 132 with four players. Drive a Riptide or Manta under the bridge, follow the colored curbs around the bend and cross back over the top. The yellow ramps send you flying across the track. Striped pit gates retract for approaching vehicles or pilots, and stay down over dropped flags. Look up to see the current leader or team scores on the stadium screens.
+
 **Splash Club** is a compact, vehicle-free pool arena. Open `/?map=splash-club` or `/?map=splash-club&mode=ctf` for Capture the Flag. Run through the shallow lanes for the shortest crossing or flank through the locker galleries. Climb the tiled stairs and step onto a gold springboard to launch across the pool. You can also run underneath either board. The court grows from 40 × 52 for a duel to 44 × 56 for four players and 52 × 64 for eight.
 
 **Switchyard** is a freight terminal with paired container stacks, loading stairs and wide outer lanes. Open `/?map=switchyard` to play it. Choose **Map workshop** in the map picker or open `/?editor` to move cover, check ground routes and test a private draft with bots. See [Making maps](MAPS.md) to add a reviewed layout to the game.
@@ -184,7 +206,7 @@ Open **Settings → Preview** beside **Announcer** to hear the six voice lines. 
 
 ## Vehicles
 
-On the six vehicle maps, two parking areas have an orange **Riptide** and a violet **Manta**. Look for their colored diamonds on the radar. Walk up to a vehicle and press **E** or tap the boarding prompt. Press **E** again to exit. If a pickup is within reach it takes priority.
+On the seven vehicle maps, two parking areas have an orange **Riptide** and a violet **Manta**. Look for their colored diamonds on the radar. Walk up to a vehicle and press **E** or tap the boarding prompt. Press **E** again to exit. If a pickup is within reach it takes priority.
 
 - **Riptide** seats three. Board in order as driver, rear gunner and front passenger. The gunner controls the rear turret independently. The passenger can look around and carry the flag. Press **Q** or tap the seat button to take an open position. An empty driver seat takes priority.
 - Hold **W** to drive toward the camera heading, **S** to brake and reverse, and **A/D** to steer to either side. Release the throttle to coast. Hold **Space** or the touch **Brake** button while turning to swing the tail out, then release to regain traction. Hold **Shift** to boost.
@@ -204,8 +226,8 @@ For a quick ride together, create an online room and take the Riptide driver sea
 
 | Pickup | Where to find it | How it plays |
 | --- | --- | --- |
-| **Aurora Blaster** | Skyfall Isles by the center lane, Neon Heights on the stair platforms, Sunspire Basin on the low road | A stream of blue pulses speeds up as you hold fire. It strips shields quickly. |
-| **Meteor Lobber** | The low rock shelves in Tidebreak Cove and the outer ends of the high bridges in Sunspire Basin | Green orbs arc down and burst. An early contact with scenery can skip once. |
+| **Aurora Blaster** | Skyfall Isles by the center lane, Neon Heights on the stair platforms, Sunspire Basin on the low road, and Canopy on the mushroom approach | A stream of blue pulses speeds up as you hold fire. It strips shields quickly. |
+| **Meteor Lobber** | The low rock shelves in Tidebreak Cove, the high bridges in Sunspire Basin, the tube entrances in Hamster Heaven and the jump approaches in Overdrive | Green orbs arc down and burst. An early contact with scenery can skip once. |
 | **Dragonfruit** | The inside corners of Ember Canyon and Switchyard, the side lockers at Splash Club, and the central rocks in Sunspire Basin | A short, widening flame leaves embers on the other pilot for 0.8 seconds. |
 
 Each pickup appears on both sides of the map. Press **E** or tap the pickup prompt. The arc around the reticle tracks heat. A full arc forces a cooling break. Press **Q** to switch gear while it vents. The digits on the model track the remaining shots.
@@ -214,7 +236,7 @@ The red and gold **Firefly Launcher** appears on two red-orange pads along the c
 
 Press **V** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
 
-Each pilot starts with **90 shield and 60 health**. The blue bar at the top center tracks your shield. A smaller health bar appears below it when you’re hurt, low on shield or recharging. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
+Outside Escort, each pilot starts with **90 shield and 60 health**. The blue bar at the top center tracks your shield. A smaller health bar appears below it when you’re hurt, low on shield or recharging. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
 
 The visor edges glow briefly after a hit and stay steady during rapid hits. Watch for an amber warning at low shield and a red pulse when it breaks. The pilot calls out a break and recovery when the radio is free. Turn off **Announcer** in Settings to silence pilot reactions and awards while keeping warning tones. The shield icon beside the critical health warning shows how long until the shield starts to recharge.
 
@@ -297,21 +319,25 @@ At high refresh, matches cap the internal image at 1.28 megapixels (1.08 in Tide
 Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the production game and runs the same performance cases included in `pnpm e2e`. Use `pnpm exec playwright install chromium` to install the test browser if needed.
 
 - Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
-- After warm-up, each of the seven arenas gets six seconds of scripted movement, firing, zooming and equipment swaps. Two additional cases run with seven bots. Splash Club exercises pickups and crossfire, and Sunspire 4v4 exercises driving.
+- After warm-up, each registered arena gets six seconds of scripted movement, firing, zooming and equipment swaps. Two additional cases run with seven bots. Splash Club exercises pickups and crossfire, and Sunspire 4v4 exercises driving.
 - The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Every rolling 120-frame window must finish in one second or less. At least 99% of frames must finish within 8.33 ms (1/120 s), and every measured frame must stay within the previous 16.67 ms budget (1/60 s). The test rejects software rendering. Other workloads and OS pauses can affect the result.
 - Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
 - The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.
 
 ## Verification
 
+Start with the [contributor guide](AGENTS.md), [local setup](docs/operations/development.md) and [test selection guide](docs/internals/06_testing.md). The [play guide](docs/user/gameplay.md) covers first matches and inviting friends.
+
 Valibot checks multiplayer messages and saved settings at runtime. The server bounds movement and keeps quick button presses until the next simulation step. The client closes the connection if a room sends a malformed snapshot. Invalid saved values fall back individually so one broken preference leaves the others intact.
 
-- `pnpm check` runs formatting checks, linting, type checking and the unit tests. The Pages workflow runs these checks before publishing.
+- `pnpm check:changed` checks the current branch and local edits against the main branch. Pass `HEAD` to focus on uncommitted changes.
+- `pnpm check` runs formatting checks, linting, type checking and all Node tests. The Pages workflow runs these checks before publishing.
 - `pnpm format:check` checks the source, tests and configuration with Prettier. Use `pnpm format` to apply the formatting.
 - `pnpm lint` runs type-aware Oxlint with strict Unicorn rules for array callbacks, event listeners, error handling and control flow. TypeScript filenames use camelCase and Vue components use PascalCase. Use `pnpm lint:fix` to apply safe fixes.
 - Oxlint also enforces 14 [anti-slop rules](https://github.com/dmmulroy/anti-slop/tree/63dbb09f73438e550a6991dc6d778f979ffbf183). Prefer narrowing or a typed initializer. If a cast is necessary, add a nearby `// SAFETY:` comment explaining the invariant. Chained assertions remain errors even with a comment.
 - `pnpm typecheck` checks the Vue components, simulation, server, configuration, vendored lint rules and tests with `vue-tsc`.
-- `pnpm test` exercises the shared simulation.
+- `pnpm test` exercises the shared simulation, room lifecycle and wire contracts in Node.
+- `pnpm test:browser` runs Vue component tests in headless Chromium. Install the browser once with `pnpm exec playwright install chromium`.
 - `pnpm build` checks TypeScript and creates the production site.
 - After building, `pnpm e2e` starts a test server on port 3912 and runs Playwright in Chromium. If needed, install Chromium with `pnpm exec playwright install chromium`.
 

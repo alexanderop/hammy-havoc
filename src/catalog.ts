@@ -40,6 +40,7 @@ export const armorColor = (skin: number, team = -1) =>
 export const difficulty = ['Easy', 'Normal', 'Hard']
 export {
   isTeamMode,
+  escortMode,
   deathmatchMode,
   fiestaMode,
   ctfMode,

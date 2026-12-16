@@ -5,8 +5,7 @@ export async function traceVoicePlayback(page: Page) {
     // Trace actual voice playback separately from generated effects and preloading.
     const files = new WeakMap<ArrayBuffer, string>()
     const voices = new WeakMap<AudioBuffer, string>()
-    // Each wrapper invokes the original with its dynamic receiver via call/apply.
-    /* oxlint-disable typescript/unbound-method */
+    /* oxlint-disable typescript/unbound-method -- The wrappers restore each receiver via call/apply. */
     const read = Response.prototype.arrayBuffer
     Response.prototype.arrayBuffer = async function () {
       const data = await read.call(this)

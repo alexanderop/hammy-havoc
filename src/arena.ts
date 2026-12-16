@@ -1,3 +1,4 @@
+import { spawnEscort, type Kit, type Escort } from './escort.ts'
 import type { Rules } from './customRules.ts'
 import { newReport } from './report.ts'
 import type { Ride, Seat, Vehicle } from './vehicles.ts'
@@ -52,6 +53,8 @@ export type Block = {
     | 'station'
     | 'screen'
     | 'step'
+    | 'track'
+    | 'shutter'
     | 'rock'
     | 'base'
     | 'arch'
@@ -117,6 +120,7 @@ export type Shot = {
   crack?: boolean
   critical?: boolean
   extra?: boolean
+  mend?: number
   start: Point
   end: Point
   id: number
@@ -193,6 +197,7 @@ export function spawnPoints(radius: number, depth = radius) {
 }
 
 type PilotDefaults = {
+  kit?: Kit
   seat: Seat
   nova: NovaSwing | undefined
   bomb: Bomb
@@ -306,6 +311,7 @@ export type State = {
   valley?: Valley
   chomp?: Chomp
   systems?: BasinSystem[]
+  escort?: Escort
   ctf?: FlagMatch
   rules?: Rules
   teamScores?: [number, number]
@@ -364,7 +370,12 @@ export function joinPlayer(state: State, id: number, skin: number, name: string,
   if (state.ctf) start ??= teamSpawn(state.depth, id)
   state.orbs = state.orbs.filter((orb) => orb.owner !== id)
   state.players[id] = pilot(id, skin, name, false, state.radius, state.depth, start)
-  if (state.ctf || state.teamScores) placeTeammate(state.players[id], !!state.ctf)
+  if (state.ctf || state.teamScores || state.escort) placeTeammate(state.players[id], !!state.ctf)
+  if (state.escort) {
+    spawnEscort(state.players[id], state.escort, 'Damage')
+    // Late arrivals get a class choice before entering an active run.
+    if (!state.escort.setup) state.players[id].dead = 5
+  }
   if (state.fiesta) dealFiesta(state.players[id])
 }
 export function standings(s: State) {

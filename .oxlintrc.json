@@ -13,6 +13,10 @@
     {
       "name": "anti-slop",
       "specifier": "./tools/oxlint/anti-slop/index.ts"
+    },
+    {
+      "name": "hammy",
+      "specifier": "./tools/oxlint/hammy.ts"
     }
   ],
   "rules": {
@@ -177,7 +181,9 @@
     "unicorn/switch-case-braces": "error",
     "unicorn/switch-case-break-position": "error",
     "unicorn/text-encoding-identifier-case": "error",
-    "unicorn/throw-new-error": "error"
+    "unicorn/throw-new-error": "error",
+    "hammy/require-suppression-reason": "error",
+    "hammy/no-low-value-comments": "error"
   },
   "overrides": [
     {
@@ -188,6 +194,13 @@
           {
             "case": "pascalCase"
           }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "WebSocket",
+            "message": "Keep sockets in the arena or race connection module."
+          }
         ]
       }
     },
@@ -195,6 +208,120 @@
       "files": ["tests/**/*.ts"],
       "rules": {
         "unicorn/consistent-function-scoping": "off"
+      }
+    },
+    {
+      "files": ["src/**/*.ts", "src/**/*.vue"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:node:|ws$|@effect/platform-node(?:/|$))|/(?:server|rooms|raceRooms|matchmaker)(?:\\.ts)?$",
+                "message": "Keep Node and room hosting at the server boundary."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/{arena,arenaBots,game,combat,equipment,vehicles,flags,escort,vitals,jetpack,spatial,navigation}.ts",
+        "src/{catalog,matchRules,customRules,roster,party,roomProtocol,roomSnapshot,validation,prediction}.ts",
+        "src/{basinLayout,basinRoads,basinSystems,botLooks,chomp,crownwing,kestrel,names,novaMotion}.ts",
+        "src/{rangerFit,report,saucers,thermal,valley,valleySites,wardrobe,wildlife,roomMotion,performance}.ts",
+        "src/{sim,simulation,contracts,prediction,net}/**/*.ts",
+        "src/maps/*.ts",
+        "src/maps/*/definition.ts",
+        "src/maps/overdrive/shutters.ts",
+        "src/race/{simulation,protocol}.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:node:|ws$|@effect/platform-node(?:/|$))|/(?:server|rooms|raceRooms|matchmaker)(?:\\.ts)?$",
+                "message": "Keep Node and room hosting at the server boundary."
+              },
+              {
+                "regex": "^(?:vue|three|@lucide/vue)(?:/|$)|\\.vue$|/(?:view|world|scenery|audio|effects|arenaConnection|connection|renderMotion)(?:\\.ts)?$",
+                "message": "Shared rules and contracts must run headlessly. Pass data in from the client."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          "document",
+          "window",
+          "localStorage",
+          "WebSocket",
+          "Date",
+          "performance",
+          "setTimeout",
+          "setInterval",
+          "requestAnimationFrame"
+        ]
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.ts"],
+      "plugins": ["typescript", "vue", "unicorn", "oxc", "vitest"],
+      "rules": {
+        "vitest/no-focused-tests": "error",
+        "vitest/no-disabled-tests": "error",
+        "vitest/valid-expect": [
+          "error",
+          {
+            "maxArgs": 2
+          }
+        ],
+        "vitest/no-identical-title": "error",
+        "no-restricted-globals": [
+          "error",
+          "setTimeout",
+          "setInterval",
+          "requestAnimationFrame",
+          "Date",
+          "performance"
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:timers", "node:timers/promises", "timers", "timers/promises"],
+                "message": "Advance simulated time or wait for an observable result."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["tests/**/*.pw.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "waitForTimeout",
+            "message": "Wait for an observable result. Explain any intentional timing measurement."
+          },
+          {
+            "object": "test",
+            "property": "skip",
+            "message": "Fix the failing journey or explain the quarantine with its tracking issue."
+          },
+          {
+            "object": "test",
+            "property": "fixme",
+            "message": "Fix the failing journey or explain the quarantine with its tracking issue."
+          }
+        ]
       }
     }
   ]

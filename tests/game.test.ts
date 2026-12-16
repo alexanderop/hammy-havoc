@@ -160,7 +160,7 @@ describe('arena rules', () => {
     expect(g.state.time).toBe(remaining)
   })
   for (const mode of [0, 1])
-    for (const map of arenas.keys())
+    for (const map of [...arenas.keys()].filter((i) => arenas[i].modes.includes(mode)))
       it('finishes with active bots on map ' + map + ' mode ' + mode, () => {
         const g = match(mode, map)
         advance(g, 181)
