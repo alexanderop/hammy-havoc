@@ -93,8 +93,60 @@ export const pads = [
   [2140, -7],
   [2285, 0],
 ].map(([d, x]) => ({ d, x }))
-export const gates = [52, 315, 495, 697, 910, 1080, 1290, 1490, 1680, 1900, 2090, 2220]
-export const lanes = [-8, 0, 8]
+// Each row has one stacked pair. The opening row also covers both grid columns.
+export const gates = [
+  [52, 0],
+  [315, 8],
+  [495, -8],
+  [697, 0],
+  [910, 8],
+  [1080, -8],
+  [1290, 0],
+  [1490, -8],
+  [1680, 8],
+  [1900, -8],
+  [2090, 0],
+  [2220, 8],
+].map(([d, double], i) => ({
+  d,
+  double,
+  lanes: i === 0 ? [-9, -4.5, 0, 4.5, 9] : [-8, 0, 8],
+}))
+
+// Follow short racing lines, with a choice of routes on the wider straights.
+// The order is also the index of the respawn timer in room snapshots.
+export const coins = [
+  [10, -3.5, -3.5],
+  [10, 3.5, 3.5],
+  [15, 0, 0],
+  [110, 0, 3],
+  [110, -8, -6],
+  [189, 4, 7],
+  [260, -5, -1],
+  [461, 6, 3],
+  [527, -6, -8],
+  [610, 3, 0],
+  [720, -8, -6],
+  [810, 6, 8],
+  [852, -5, -2],
+  [939, 6, 4],
+  [1130, -5, -7],
+  [1210, 2, 0],
+  [1320, -3, -6],
+  [1400, 8, 5],
+  [1451, -6, -8],
+  [1510, 7, 4],
+  [1715, -2, -5],
+  [1810, 4, 7],
+  [1860, -6, -3],
+  [1990, 0, 3],
+  [2045, -7, -5],
+  [2170, 3, 6],
+  [2250, 0, 0],
+  [2320, -7, -4],
+].flatMap(([start, from, to]) =>
+  [0, 1, 2].map((i) => ({ d: start + 11 * i, x: from + ((to - from) * i) / 2 })),
+)
 export const ramps = [353, 1002, 1572]
 export const openEdges = [
   [403, 545],

@@ -1,5 +1,37 @@
 import { test, expect, type Page } from '@playwright/test'
+import { powers } from '../src/race/powerDeck'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const slot = (page: Page) => page.getByRole('status', { name: 'Race item' })
+const readyItem = new RegExp(powers.join('|'))
+
+const reserve = (page: Page) => page.getByRole('status', { name: 'Reserve item' })
+
+async function aimForCentre(page: Page) {
+  await page.keyboard.down('d')
+  await page.keyboard.down('w')
+  const speed = page.getByRole('meter', { name: 'Speed in km/h' })
+  await expect
+    .poll(async () => Number(await speed.getAttribute('aria-valuenow')), {
+      intervals: [50],
+      timeout: 10_000,
+    })
+    .toBeGreaterThanOrEqual(65)
+  await page.keyboard.up('d')
+}
+
+async function spendPair(page: Page) {
+  const next = reserve(page)
+  await expect(next).toContainText(readyItem)
+  const label = await next.textContent()
+  const held = label?.match(readyItem)?.[0]
+  if (!held) throw new Error('Empty reserve')
+  await page.keyboard.press('e')
+  await expect(next).toContainText('—')
+  await expect(slot(page)).toContainText(held)
+  await page.keyboard.press('e')
+  await expect(slot(page)).toContainText('Empty')
+}
+
 async function garage(page: Page) {
   await page.goto('/?mode=race')
   await expect(button(page, 'Start race')).toBeEnabled({ timeout: 15_000 })
@@ -19,6 +51,9 @@ test('launch from the lobby, switch cars, drive, fire and restart', async ({ pag
   await page.keyboard.up('w')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible()
+  await page.getByText('Item guide', { exact: false }).click()
+  await expect(page.getByText('Auto rush', { exact: true })).toBeVisible()
+  await page.getByText('Item guide', { exact: false }).click()
   await button(page, 'Restart race').click()
   await expect(page.getByText(/Accelerate on 1/)).toBeVisible()
   await button(page, 'Race menu').click()
@@ -26,6 +61,20 @@ test('launch from the lobby, switch cars, drive, fire and restart', async ({ pag
   await button(page, 'Lobby').click()
   await expect(button(page, 'Slipstream')).toBeVisible()
   expect(errors).toEqual([])
+})
+test('driving the centre line collects coins and the stacked pair without pressing Item', async ({
+  page,
+}) => {
+  await garage(page)
+  await button(page, 'Start race').click()
+  await aimForCentre(page)
+  const coins = page.getByRole('meter', { name: 'Coins' })
+  await expect(coins).toHaveAttribute('aria-valuenow', '3')
+  await spendPair(page)
+  await button(page, 'Race menu').click()
+  await button(page, 'Restart race').click()
+  await expect(coins).toHaveAttribute('aria-valuenow', '0')
+  await expect(reserve(page)).toContainText('—')
 })
 test('two people can share a grid, transfer hosting and race together', async ({
   page,
@@ -56,10 +105,18 @@ test('two people can share a grid, transfer hosting and race together', async ({
   await button(friend, 'Start race').click()
   for (const client of [friend, page]) {
     await expect(button(client, 'Race menu')).toBeVisible()
-    await client.keyboard.down('w')
     await client.keyboard.down('Space')
   }
+  await friend.keyboard.down('w')
+  await aimForCentre(page)
   await expect(page.getByText('Venting')).toBeVisible({ timeout: 10_000 })
+  // Keep the key down across the draw. Only the next press may spend the item.
+  await page.keyboard.down('e')
+  await expect(slot(page)).toContainText(readyItem, { timeout: 10_000 })
+  await expect(slot(friend)).toContainText(readyItem, { timeout: 10_000 })
+  await page.keyboard.up('e')
+  await spendPair(page)
+  await expect(slot(friend)).toContainText(readyItem)
   await friend.close()
   await button(page, 'Race menu').click()
   await expect(page.getByRole('heading', { name: 'Race in progress' })).toBeVisible()
@@ -81,6 +138,10 @@ test.describe('phone controls', () => {
       /^[1-9]/,
       { timeout: 10_000 },
     )
+    await expect(slot(page)).toContainText(readyItem, { timeout: 10_000 })
+    await button(page, 'Item').tap()
+    await expect(slot(page)).toContainText('Empty')
+    await expect(gas).toHaveAttribute('aria-pressed', 'true')
     await button(page, 'Race menu').tap()
     await button(page, 'Resume').tap()
     await expect(gas).toHaveAttribute('aria-pressed', 'false')

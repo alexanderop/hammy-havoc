@@ -1,4 +1,4 @@
-import { parseFrame, type Frame, type parseAction, type parseJoin } from './protocol'
+import { parseFrame, raceProtocol, type Frame, type parseAction, type parseJoin } from './protocol'
 
 type Join = Omit<ReturnType<typeof parseJoin>, 'protocol'>
 type Action = ReturnType<typeof parseAction>
@@ -13,9 +13,11 @@ export function connectRace(
   )
   const listeners = new AbortController()
   const { signal } = listeners
-  socket.addEventListener('open', () => socket.send(JSON.stringify({ ...join, protocol: 1 })), {
-    signal,
-  })
+  socket.addEventListener(
+    'open',
+    () => socket.send(JSON.stringify({ ...join, protocol: raceProtocol })),
+    { signal },
+  )
   socket.addEventListener(
     'message',
     (event: MessageEvent<unknown>) => {

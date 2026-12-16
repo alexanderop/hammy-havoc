@@ -14,3 +14,9 @@ Build the web bundle and server from the same revision. [The container](../../Do
 4. If the lobby loads but a join fails, check socket routing and matching client, protocol and layout versions. Reload an old tab after deploying an incompatible update.
 
 A successful push or build does not verify the deployed WebSocket paths.
+
+## Trailer
+
+The lobby links to [the multiplayer trailer](https://hammy-havoc-production.up.railway.app/trailer/). Both builds use the independent [HTML entry](../../trailer/index.html). If the public domain changes, update the canonical and social preview URLs there.
+
+Keep the web copy, English WebVTT track and cover together in `public/trailer/`. The page loads the video on demand. After a release, run `MULTIPLAYER_ORIGIN=https://hammy-havoc-production.up.railway.app pnpm exec playwright test tests/trailer.pw.ts` to check the lobby link, playback, sharing, captions and HTTP byte ranges.

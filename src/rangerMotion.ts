@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { bendLimb } from './limb'
 import { danceBody, danceFoot, dancePose } from './dance'
 import type { hamster } from './hamster'
 import { rangerFit, torsoBase } from './rangerFit'
@@ -12,46 +13,12 @@ import type { Motion } from './motion'
 import type { Pilot } from './arena'
 
 type Rig = ReturnType<typeof hamster>
-const down = new T.Vector3(0, -1, 0)
 const { sin, cos, PI } = Math
-// Solvers run synchronously and copy their results onto the rig. Reuse the
-// intermediates across all four limbs and all visible pilots each frame.
-const axis = new T.Vector3()
-const joint = new T.Vector3()
 const pole = new T.Vector3()
 const hipPoint = new T.Vector3()
 const grip = new T.Vector3()
 const freeHand = new T.Vector3()
 const throwTarget = new T.Vector3(-0.571, 1.66, -0.43)
-
-function align(node: T.Group, from: T.Vector3, to: T.Vector3, length: number) {
-  axis.subVectors(to, from)
-  node.position.copy(from)
-  node.scale.y = axis.length() / length
-  node.quaternion.setFromUnitVectors(down, axis.normalize())
-}
-// Two equal links fold toward a pole in the plane through the end points.
-// Solve hands in torso space and legs in root space to keep planted boots still.
-function bend(
-  first: T.Group,
-  second: T.Group,
-  start: T.Vector3,
-  end: T.Vector3,
-  direction: T.Vector3,
-  length: number,
-  meshLength: number,
-) {
-  axis.subVectors(end, start)
-  const half = axis.length() * 0.5
-  axis.normalize()
-  direction.addScaledVector(axis, -direction.dot(axis)).normalize()
-  joint
-    .copy(start)
-    .lerp(end, 0.5)
-    .addScaledVector(direction, Math.sqrt(Math.max(0.001, length * length - half * half)))
-  align(first, start, joint, meshLength)
-  align(second, joint, end, meshLength)
-}
 
 export function animateRanger(
   r: Rig,
@@ -258,7 +225,7 @@ export function animateRanger(
     if (dance) danceFoot(foot, k, dance, m.danceWeight)
     if (seated) foot.position.set(0.265 * k, 0.32, -0.65)
     hipPoint.copy(hip.position).applyQuaternion(pelvis.quaternion).add(pelvis.position)
-    bend(
+    bendLimb(
       thigh,
       shin,
       hipPoint,
@@ -324,7 +291,7 @@ export function animateRanger(
         m.danceWeight,
       )
     }
-    bend(
+    bendLimb(
       upper,
       lower,
       shoulder.position,

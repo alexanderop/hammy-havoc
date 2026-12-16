@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { readFile, access } from 'node:fs/promises'
+import { readFile, access, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import nodePath from 'node:path'
 import { Config, Context, Effect, Layer, Schedule } from 'effect'
 import { NodeRuntime } from '@effect/platform-node'
@@ -16,16 +18,49 @@ const mime = new Map([
   ['.png', 'image/png'],
   ['.jpg', 'image/jpeg'],
   ['.mp3', 'audio/mpeg'],
+  ['.vtt', 'text/vtt; charset=utf-8'],
   ['.woff2', 'font/woff2'],
   ['.woff', 'font/woff'],
 ])
+
+// Stream only the requested bytes so a seek doesn't buffer a whole film per viewer.
+async function trailer(req: IncomingMessage, res: ServerResponse) {
+  const file = 'dist/trailer/reveal.mp4'
+  const { size } = await stat(file)
+  res.setHeader('Accept-Ranges', 'bytes')
+  res.setHeader('Content-Type', 'video/mp4')
+  res.setHeader('Cache-Control', 'public, max-age=3600')
+  const range = req.method === 'GET' && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+  let start = 0
+  let end = size - 1
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]))
+    if (start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end()
+      return
+    }
+    res.statusCode = 206
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+  }
+  res.setHeader('Content-Length', end - start + 1)
+  if (req.method === 'HEAD') res.end()
+  else await pipeline(createReadStream(file, { start, end }), res)
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse) {
   const path = req.url?.split('?')[0] || '/'
-  if (path !== '/' && !/^\/(art|assets|announcer|score)\/[a-zA-Z0-9_\-.]+$/.test(path)) {
+  if (path === '/trailer' || path === '/trailer/index.html') {
+    res.writeHead(308, { Location: '/trailer/' }).end()
+    return
+  }
+  if (path === '/trailer/reveal.mp4') return trailer(req, res)
+  const page = path === '/' || path === '/trailer/'
+  if (!page && !/^\/(art|assets|announcer|score|trailer)\/[a-zA-Z0-9_\-.]+$/.test(path)) {
     res.writeHead(404).end()
     return
   }
-  const file = 'dist' + (path === '/' ? '/index.html' : path)
+  const file = 'dist' + path + (page ? 'index.html' : '')
   const data = await readFile(file)
   res.writeHead(200, {
     'Content-Type': mime.get(nodePath.extname(file)) || 'application/octet-stream',
@@ -33,7 +68,7 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': path.startsWith('/assets/')
       ? 'public,max-age=31536000,immutable'
-      : path === '/'
+      : page
         ? 'no-store'
         : 'public,max-age=3600',
   })
@@ -70,7 +105,9 @@ const main = Effect.gen(function* () {
         .end(JSON.stringify({ ready }))
       return
     }
-    void serve(req, res).catch(() => res.writeHead(404).end())
+    void serve(req, res).catch(() => {
+      if (!res.destroyed && !res.headersSent) res.writeHead(404).end()
+    })
   })
   const host = attach(server, registry, true)
   yield* Effect.addFinalizer(() =>

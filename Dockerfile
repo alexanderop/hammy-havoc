@@ -4,7 +4,9 @@ RUN npm install -g pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build && test -s dist/art/tide-relay.webp && test -s dist/score/aurora-run.mp3 && CI=true pnpm prune --prod
+RUN pnpm build && test -s dist/art/tide-relay.webp && test -s dist/score/aurora-run.mp3 \
+    && test -s dist/trailer/index.html && test -s dist/trailer/reveal.mp4 \
+    && test -s dist/trailer/cover.jpg && test -s dist/trailer/en.vtt && CI=true pnpm prune --prod
 
 FROM node:26-bookworm-slim
 WORKDIR /app

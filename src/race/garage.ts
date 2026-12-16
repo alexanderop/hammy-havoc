@@ -1,149 +1,25 @@
 import * as T from 'three'
 import { plume } from '../aircraft'
-import { groundModel } from '../motors'
 import { footfall } from '../footfall'
-import { Plating } from '../plating'
-import { Shapes } from '../shapes'
-import { pivot } from '../sculpt'
-import { ranger } from '../ranger'
-import { armorColor } from '../catalog'
+import { bendAt } from './course'
+import { driverView } from './driverView'
+import { kart } from './kart'
+import { pickupBurst, starOrbit } from './itemView'
+import { kartPowers } from './powerView'
 import { tier, type Driver } from './simulation'
 
-// A low, open cockpit racer with swept outriggers and two vectoring fans.
-function interceptor(skin: number) {
-  const group = new T.Group(),
-    body = pivot(group)
-  const shadow = footfall().mesh
-  shadow.scale.set(2.4, 3.2, 1)
-  shadow.position.y = 0.075
-  group.add(shadow)
-  const s = new Plating(1),
-    lit = new Shapes()
-  const shell = '#f5f4e3',
-    ink = '#10172e',
-    steel = '#495d79',
-    accent = armorColor(skin),
-    blue = '#62fbff'
-  s.plate(0, 0, 0, ink, [
-    [0.25, 0.35, 1.52],
-    [0.56, 0.84, 2.1],
-    [0.91, 0.73, 1.85],
-  ])
-  s.plate(
-    0,
-    0,
-    0,
-    shell,
-    [
-      [0.51, 0.85, 2.14],
-      [0.84, 0.87, 2.23],
-      [1.14, 0.6, 1.87],
-    ],
-    0.53,
-  )
-  s.plate(
-    0,
-    0,
-    -1.45,
-    accent,
-    [
-      [0.76, 0.52, 0.86],
-      [0.92, 0.47, 0.86],
-      [1.32, 0.42, 0.49, 0.35],
-    ],
-    0.4,
-  )
-  s.plate(0, 0, -0.8, '#143954', [
-    [1.11, 0.61, 0.45],
-    [1.39, 0.48, 0.28, 0.16],
-    [1.57, 0.42, 0.16, 0.29],
-  ])
-  s.box(0, 1.1, 0.28, 1.09, 0.24, 1.27, ink, 0.1)
-  s.box(0, 1.36, 0.74, 0.96, 0.85, 0.32, ink, 0.14)
-  s.box(0, 1.12, 1.53, 1.05, 0.49, 1.02, accent, 0.13)
-  for (let i = 0; i < 6; i++) s.box(0, 1.38, 1.12 + 0.135 * i, 0.75, 0.05, 0.077, steel)
-  const fans = []
-  for (const k of [-1, 1]) {
-    s.box(k * 0.89, 0.64, 0.04, 0.47, 0.33, 3.11, ink, 0.07)
-    s.plate(k * 1.21, 0, -0.68, accent, [
-      [0.32, 0.26, 1.25],
-      [0.64, 0.42, 1.86],
-      [0.84, 0.41, 1.63],
-      [1, 0.28, 0.98, 0.46],
-    ])
-    s.plate(k * 1.21, 0, -0.86, shell, [
-      [0.84, 0.34, 1.51],
-      [1.09, 0.22, 0.93, 0.53],
-    ])
-    lit.box(k * 1.21, 0.69, -2.36, 0.42, 0.091, 0.14, blue)
-    s.box(k * 1.29, 0.87, 0.91, 0.85, 0.88, 2.08, steel, 0.17)
-    const fan = pivot(body, k * 1.31, 0.91, 1.35)
-    const duct = new Plating(1),
-      glow = new Shapes()
-    for (const [r, d, z, color] of [
-      [0.62, 1.54, 0, shell],
-      [0.66, 0.35, 0.33, accent],
-      [0.57, 0.38, 0.72, ink],
-      [0.51, 0.19, 0.87, steel],
-      [0.48, 0.06, 0.98, ink],
-    ] as const) {
-      duct.cylinder(0, 0, z, r, d, color, r, 24).rotation.x = Math.PI / 2
-    }
-    for (let i = 0; i < 16; i++) {
-      const a = (i * Math.PI) / 8
-      duct.box(0.37 * Math.sin(a), 0.37 * Math.cos(a), 0.99, 0.054, 0.21, 0.08, steel).rotation.z =
-        -a - 0.26
-    }
-    glow.piece(new T.TorusGeometry(0.34, 0.055, 8, 24), 0, 0, 1.03, blue)
-    glow.ball(0, 0, 1.03, 0.22, 0.22, 0.056, '#f2ffff')
-    duct.armor(fan)
-    glow.lights(fan)
-    fans.push(fan)
-    s.box(k * 1.66, 1.53, 1.51, 0.17, 1.19, 0.67, accent, 0.05).rotation.set(0.42, 0, -k * 0.31)
-    s.box(k * 1.81, 2.05, 1.77, 0.16, 0.21, 0.66, shell, 0.04).rotation.set(0.42, 0, -k * 0.31)
-    lit.box(k * 1.77, 1.96, 2.11, 0.18, 0.22, 0.08, '#ff4964')
-    s.box(k * 0.52, 1.59, 1.66, 0.12, 0.58, 0.34, steel, 0.03)
-    lit.box(k * 0.38, 1.07, 2.04, 0.43, 0.09, 0.08, '#ff3636')
-  }
-  s.box(0, 1.88, 1.81, 2.4, 0.15, 0.46, ink, 0.05)
-  lit.box(0, 1.89, 2.036, 2.1, 0.074, 0.039, blue)
-  s.armor(body)
-  lit.lights(body)
-  return { body, group, shadow, fans }
-}
-
-function seated(skin: number, buggy: boolean) {
-  const root = new T.Group(),
-    torso = pivot(root, 0, -0.82),
-    head = pivot(torso, 0, 1.95)
-  head.scale.setScalar(0.54)
-  const pilot = ranger(root, torso, head, 1, skin, -1)
-  // Legs sit below the dashboard. Forearms meet the forward control yoke.
-  for (const limb of pilot.legs) {
-    limb.thigh.visible = limb.shin.visible = limb.foot.visible = limb.hip.visible = false
-  }
-  pilot.pelvis.visible = pilot.pack.visible = false
-  if (pilot.cape) pilot.cape.mesh.visible = false
-  for (const [i, arm] of pilot.sleeves.entries()) {
-    const x = (i ? 1 : -1) * 0.38
-    arm.upper.position.set(x, 1.5, 0)
-    arm.upper.rotation.x = 0.82
-    arm.lower.position.set(x, 1.28, -0.24)
-    arm.lower.rotation.x = 1.72
-    arm.hand.position.set(x, 1.33, -0.57)
-  }
-  root.position.set(buggy ? -0.41 : 0, buggy ? 1.06 : 1.13, buggy ? -0.3 : 0.12)
-  root.scale.setScalar(buggy ? 0.72 : 0.91)
-  return { root, head, ornament: pilot.ornament }
-}
-
 export function raceCar(p: Driver) {
-  const rig = p.car === 'interceptor' ? interceptor(p.skin) : groundModel(p.car)
-  const { group, body, shadow } = rig
-  const root = new T.Group()
+  const root = new T.Group(),
+    group = new T.Group()
+  const shadow = footfall().mesh
+  shadow.scale.set(2.15, 2.52, 1)
+  shadow.position.y = 0.075
   root.add(group, shadow)
-  const pilot = seated(p.skin, p.car === 'buggy')
-  body.add(pilot.root)
+  const { body, wheels } = kart(group, p.car, p.skin)
+  const pilot = driverView(body, p.skin)
+  const effects = kartPowers(root, group)
+  const burst = pickupBurst(root)
+  const orbit = starOrbit(group)
   const tint = new T.Color()
   const shield = new T.Mesh(
     new T.SphereGeometry(1, 32, 20),
@@ -182,12 +58,8 @@ export function raceCar(p: Driver) {
   const jets = [-1, 1].map((k) => {
     const mesh = plume(1, 0.42, p.car === 'skimmer' ? '#ff8bff' : '#8cffff', wind, true)
     mesh.rotation.x = -Math.PI / 2
-    mesh.position.set(
-      k * (p.car === 'buggy' ? 0.81 : p.car === 'skimmer' ? 1 : 1.31),
-      p.car === 'buggy' ? 0.82 : 1,
-      2.1,
-    )
-    group.add(mesh)
+    mesh.position.set(k * 0.555, 0.83, 1.96)
+    body.add(mesh)
     return mesh
   })
   const flash = new T.Mesh(
@@ -208,51 +80,78 @@ export function raceCar(p: Driver) {
   sparks.frustumCulled = false
   group.add(sparks)
   const temp = new T.Object3D()
+  let slide = 0,
+    lean = 0,
+    drive = 0,
+    bank = 0,
+    hop = 0,
+    landing = 0,
+    previousAir = 0,
+    previousDrift = 0,
+    smoothSpeed = 0
   function update(car: Driver, time: number, dt: number) {
+    const ease = 1 - Math.exp(-dt * 12)
+    if (car.d < 0 && !car.speed) {
+      slide = lean = drive = bank = hop = landing = previousAir = previousDrift = smoothSpeed = 0
+    }
+    if (car.drift && !previousDrift) hop = 1
+    if (!car.air && previousAir && !car.fall) landing = 1
+    const lift = car.air || car.fall ? 0 : 0.33 * 4 * hop * (1 - hop)
+    const compression = Math.sin(landing * Math.PI * 2) * landing
+    // A snapshot can span several display frames. Smooth speed before deriving body pitch.
+    smoothSpeed += (car.speed - smoothSpeed) * (1 - Math.exp(-dt * 9))
+    const acceleration = (car.speed - smoothSpeed) * 9
+    const tilt = Math.min(1, car.speed / 32)
+    slide += (car.drift - slide) * (1 - Math.exp(-dt * 17))
+    lean += ((0.64 * car.steer + 0.46 * slide) * tilt - lean) * ease
+    drive += (T.MathUtils.clamp(acceleration / 52, -1, 1) + 0.26 * tilt - drive) * ease
+    const fold = T.MathUtils.smoothstep(Math.abs(bendAt(car.d)), 0.006, 0.019)
+    bank +=
+      ((car.car === 'skimmer' ? 0.74 + 0.26 * fold : fold) * tilt - bank) * (1 - Math.exp(-dt * 6))
+    previousAir = car.air
+    previousDrift = car.drift
+    hop = Math.max(0, hop - dt * 4.5)
+    landing = Math.max(0, landing - dt * 3)
     wind.value = time * 7
     flash.visible = car.cool > 0.062
     flash.scale.setScalar(Math.max(0, car.cool - 0.06) * 14)
-    flash.position.set(
-      car.flash * 0.75,
-      car.car === 'buggy' ? 2.48 : 1.04,
-      car.car === 'buggy' ? -0.99 : -1.94,
-    )
+    flash.position.set(car.flash * 0.72, 0.73, -1.96)
     const roll = car.stun ? (car.stun / 0.74) * Math.PI * 2 : 0
     group.rotation.z = car.trick ? Math.PI * 2 * T.MathUtils.smootherstep(5 - car.vy, 0, 17) : 0
-    group.rotation.y = roll - car.steer * 0.19 - car.drift * 0.37 - car.side * 0.009
+    group.rotation.y = roll - car.steer * 0.17 - slide * 0.44 - car.side * 0.009
     group.position.y =
-      0.036 +
+      0.022 +
+      lift +
       car.air +
-      (car.trick ? 1.7 * (1 - Math.cos(group.rotation.z)) : 0) -
+      bank * 0.12 +
+      (car.trick ? 1.28 * (1 - Math.cos(group.rotation.z)) : 0) -
       (car.fall ? 22 * (1.24 - car.fall) ** 2 : 0)
     shadow.visible = !car.fall
-    body.rotation.x = car.air ? car.vy * 0.015 : car.boost ? 0.033 : 0
-    body.rotation.z = -car.steer * 0.076 - car.drift * 0.064
-    pilot.ornament(time, true, 0, car.name)
-    pilot.head.rotation.y = car.steer * -0.36
-    if ('wheels' in rig) {
-      for (const wheel of rig.wheels) {
-        wheel.rotation.order = 'YXZ'
-        wheel.rotation.y = wheel.position.z < 0 ? -0.44 * car.steer : 0
-        wheel.rotation.x -= (car.speed * dt) / 0.61
-      }
-      if (rig.turret) {
-        rig.turret.swivel.rotation.y = car.drift * 0.37 + car.steer * 0.19
-        rig.turret.turret.position.z = car.cool * 0.71
-        rig.turret.brakes.visible = false
-      }
-      for (const plume of rig.plumes) plume.visible = false
-    } else for (const fan of rig.fans) fan.rotation.x = car.steer * fan.position.x * 0.081
-    if (car.car !== 'buggy') body.position.y = 0.08 * Math.sin(4 * time)
-    shield.visible = !!(car.safe || car.bubble || car.hit > 0.68)
-    tint.set(car.bubble ? '#27fff4' : car.hit > 0.68 ? '#ff3657' : '#6da1fc')
+    shadow.material.uniforms['height'].value = car.air + lift
+    shadow.material.uniforms['impact'].value = landing
+    body.position.y =
+      0.012 * Math.sin(car.d * 0.58) * tilt + compression * 0.17 + 0.06 * bank * Math.sin(time * 5)
+    body.rotation.x = car.air ? car.vy * 0.016 : drive * 0.089 + compression * 0.045
+    body.rotation.z = lean * 0.116 + slide * lift * 0.37
+    pilot(car, time, dt, lean, drive, -compression)
+    for (const { hub, tire, front, side } of wheels) {
+      hub.rotation.set(0, front ? -0.46 * car.steer + 0.32 * slide : 0, -side * bank * 1.38, 'YXZ')
+      hub.position.x = side * ((front ? 1.04 : 1.14) + bank * 0.17)
+      tire.rotation.x -= (car.speed * dt) / (front ? 0.45 : 0.53)
+    }
+    effects(car, time, dt)
+    burst(car.roll, car.air)
+    orbit(time, car.star)
+    shield.visible = !!(car.star || car.ghost || car.safe || car.bubble || car.hit > 0.68)
+    if (car.star) tint.setHSL((time * 0.72) % 1, 1, 0.62)
+    else if (car.ghost) tint.set('#d677ff')
+    else tint.set(car.bubble ? '#27fff4' : car.hit > 0.68 ? '#ff3657' : '#6da1fc')
     nova.visible = car.wave > 0
     nova.scale.setScalar(1 + 27 * (1 - car.wave / 0.62))
     nova.material.opacity = Math.min(1, car.wave * 4)
     for (const jet of jets) {
-      jet.visible = car.boost > 0 || car.car !== 'buggy'
-      jet.scale.y = (car.boost ? 5.3 : 0.34 + car.speed * 0.011) * (1 + 0.12 * Math.sin(time * 38))
-      jet.position.z = car.car === 'interceptor' ? 2.32 : car.car === 'buggy' ? 2.1 : 1.58
+      jet.visible = car.boost > 0 || car.speed > 12
+      jet.scale.y = (car.boost ? 4.7 : 0.28 + car.speed * 0.006) * (1 + 0.15 * Math.sin(time * 38))
     }
     sparks.visible = !!(car.drift || car.boost || car.hit > 0.8)
     if (sparks.visible) {
@@ -267,11 +166,11 @@ export function raceCar(p: Driver) {
         const a = (time * 2.9 + i * 0.379) % 1
         const k = i % 2 ? 1 : -1
         temp.position.set(
-          k * (1.12 + a * Math.sin(i) * 1.5),
-          0.37 + Math.abs(Math.sin(i * 42)) * a * 1.17,
-          1.57 + a * (car.boost ? 6 : 3),
+          k * (1.14 + a * Math.sin(i) * 1.2),
+          0.14 + Math.abs(Math.sin(i * 42)) * a * 0.95,
+          1.16 + a * (car.boost ? 5 : 2.8),
         )
-        temp.scale.set(1, 1, (1 - a) * (car.boost ? 1.56 : 0.76))
+        temp.scale.set(1.45, 1.45, (1 - a) * (car.boost ? 1.56 : 0.76))
         temp.rotation.set(-0.17, k * Math.sin(i) * 0.27, 0)
         temp.updateMatrix()
         sparks.setMatrixAt(i, temp.matrix)

@@ -282,8 +282,34 @@
     background: #05041a75;
   }
   .race-panel {
+    max-height: 94dvh;
+    overflow-y: auto;
+    touch-action: pan-y;
     text-align: center;
     width: 520rem;
+  }
+  .power-guide {
+    background: #070a2aab;
+    padding: 10rem 18rem;
+    border-radius: 12rem;
+    font-size: max(14px, 20rem);
+    text-align: left;
+    margin-top: 12rem;
+  }
+  .power-guide summary {
+    color: var(--gold);
+    cursor: pointer;
+  }
+  .power-guide div {
+    display: flex;
+    align-items: center;
+    padding: 7rem 0;
+    border-top: 1px solid #ffffff20;
+    gap: 10rem;
+  }
+  .power-guide span {
+    margin-left: auto;
+    color: #fff;
   }
   .race-panel h2 {
     margin-bottom: 20rem;
@@ -376,6 +402,29 @@
     margin-top: 5rem;
     justify-content: center;
   }
+  .race-lap .coin-count {
+    color: var(--gold);
+    gap: 5rem;
+    padding: 8rem 12rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .coin-count small {
+    color: #dddffc;
+    font-size: 0.73em;
+  }
+  .coin-count b {
+    color: var(--cyan);
+    margin-left: auto;
+    font-size: 0.8em;
+  }
+  .coin-count.collected svg {
+    animation: race-catch 0.3s ease-out;
+  }
+  .coin-count.full {
+    box-shadow:
+      inset 0 0 0 2rem var(--gold),
+      0 0 14rem #ffce3744;
+  }
   .race-shield {
     top: 5%;
     left: 50%;
@@ -383,6 +432,34 @@
     width: 314rem;
     color: #91fff7;
     font-size: 24rem;
+  }
+  .race-shield.auto-rush {
+    border: 2rem solid var(--cyan);
+    box-shadow: 0 0 28rem #22edff66;
+  }
+  .race-hud .incoming {
+    display: flex;
+    align-items: center;
+    gap: 10rem;
+    color: #fff;
+    background: #97284b;
+    border: 2rem solid #ffdfa3;
+  }
+  .ink-splash {
+    inset: 0;
+    background:
+      radial-gradient(ellipse 4% 5% at 17% 29%, #25134dda 90%, transparent),
+      radial-gradient(ellipse 12% 9% at 24% 43%, #221745eb 85%, transparent),
+      radial-gradient(ellipse 6% 6% at 33% 48%, #221745e6 85%, transparent),
+      radial-gradient(ellipse 3% 3% at 65% 32%, #221745da 85%, transparent),
+      radial-gradient(ellipse 10% 12% at 76% 45%, #221745ed 88%, transparent),
+      radial-gradient(ellipse 5% 8% at 69% 51%, #221745da 85%, transparent),
+      radial-gradient(ellipse 4% 5% at 87% 63%, #221745da 85%, transparent);
+    animation: race-ink 3.4s ease-out both;
+  }
+  .race-shield.invincible {
+    color: var(--gold);
+    white-space: nowrap;
   }
   .race-shield.danger {
     color: #ff5e76;
@@ -552,16 +629,82 @@
     height: 5rem;
     background: #ff7955;
   }
-  .core-slot {
-    color: #b3b8d5;
+  .equipment .item-slot {
+    --item: #b3b8d5;
+    min-width: 230rem;
+    color: var(--item);
+    padding: 7rem 12rem;
+    gap: 13rem;
+    text-align: left;
   }
-  .core-slot.loaded {
-    color: var(--gold);
-    border-color: var(--gold);
+  .item-slot small {
+    display: block;
+    font:
+      800 max(11px, 15rem)/1.2 'Nunito Sans',
+      sans-serif;
+    text-transform: none;
+    color: white;
+    margin-top: 3rem;
   }
-  .core-slot kbd {
-    font-size: 16rem;
-    margin: 0;
+  .equipment .reserve {
+    align-self: center;
+    min-width: 144rem;
+    gap: 9rem;
+    font-size: 17rem;
+    padding: 5rem 10rem;
+  }
+  .reserve small {
+    margin: 0 0 3rem;
+    color: #d3d5ff;
+    text-transform: uppercase;
+    letter-spacing: 1rem;
+  }
+  .reserve .item-badge svg {
+    width: 27rem;
+    height: 27rem;
+  }
+  .item-badge {
+    border: 2rem solid currentColor;
+    border-radius: 12rem;
+    padding: 6rem;
+    transform: rotate(-7deg);
+    background: #22214b;
+  }
+  .item-badge svg {
+    display: block;
+    width: 38rem;
+    height: 38rem;
+    stroke-width: 2.5;
+  }
+  .item-slot.loaded,
+  .item-slot.rolling {
+    border-color: var(--item);
+    box-shadow: 0 0 16rem #0d0a4b99;
+  }
+  .loaded .item-badge,
+  .rolling .item-badge {
+    background: var(--item);
+    border-color: #fffd;
+    color: #141039;
+    box-shadow: 0 0 12rem color-mix(in srgb, var(--item) 45%, transparent);
+  }
+  .rolling .item-badge {
+    overflow: hidden;
+    transform: translateY(-6rem) rotate(-8deg) scale(1.22);
+  }
+  .rolling .item-badge svg {
+    animation: race-roll 0.09s ease-out;
+  }
+  .loaded .item-badge {
+    animation: race-catch 0.47s ease-out;
+  }
+  .item-slot.loaded {
+    animation: race-award 0.5s ease-out;
+  }
+  .item-slot kbd {
+    font-size: 19rem;
+    margin: 0 0 0 auto;
+    text-align: center;
   }
   .race-touch {
     display: none;
@@ -587,6 +730,14 @@
       background: #163859;
       color: var(--cyan);
       border-color: var(--cyan);
+    }
+    .item-slot kbd {
+      display: none;
+    }
+    .race-touch button.item-ready {
+      background: var(--gold);
+      color: #151238;
+      border-color: white;
     }
     .race-touch button:nth-child(4) {
       margin-left: auto;
@@ -664,6 +815,19 @@
     .race-shield {
       width: 205rem;
     }
+    .notice,
+    .launch-tip {
+      top: max(20%, calc(5% + 161rem));
+    }
+    .notice {
+      font-size: 32rem;
+    }
+    .launch-tip {
+      font-size: min(4vw, 23rem);
+    }
+    .race-count {
+      top: 29%;
+    }
     .race-lap {
       font-size: 20rem;
     }
@@ -674,6 +838,16 @@
       width: 151rem;
       top: 10%;
       height: 151rem;
+    }
+    .equipment .pulse-slot {
+      padding: 7rem 10rem;
+    }
+    .equipment .reserve {
+      min-width: 0;
+      padding: 5rem 7rem;
+    }
+    .equipment .item-slot:not(.reserve) {
+      min-width: 204rem;
     }
     .equipment {
       bottom: 13%;
@@ -696,5 +870,41 @@
   from {
     transform: translateX(-50%) scale(1.38);
     opacity: 0.2;
+  }
+}
+
+@keyframes race-roll {
+  from {
+    transform: translateY(-85%) scaleY(1.6);
+  }
+}
+@keyframes race-catch {
+  0% {
+    transform: translateY(-8rem) rotate(-12deg) scale(0.8);
+  }
+  36% {
+    transform: translateY(-19rem) rotate(12deg) scale(1.54);
+  }
+  72% {
+    transform: translateY(3rem) rotate(-12deg) scale(0.92);
+  }
+}
+@keyframes race-award {
+  25% {
+    box-shadow:
+      inset 0 0 22rem var(--item),
+      0 0 34rem var(--item);
+  }
+}
+
+@keyframes race-ink {
+  0% {
+    transform: scale(0.5);
+  }
+  8% {
+    transform: scale(1);
+  }
+  100% {
+    transform: translateY(12%);
   }
 }

@@ -32,6 +32,9 @@ import {
   type Car,
   type Race,
 } from './simulation'
+import { cards, powers } from './powerDeck'
+import { icons } from './powerIcons'
+import { incomingCrown } from './racePowers'
 import { inputDevice } from './input'
 import { createView, type Marker } from './view'
 import { connectRace } from './connection'
@@ -84,7 +87,7 @@ const touchButtons = [
   ['KeyA', '◀'],
   ['KeyD', '▶'],
   ['ShiftLeft', 'Drift'],
-  ['KeyE', 'Core'],
+  ['KeyE', 'Item'],
   ['Space', 'Fire'],
   ['KeyS', 'Brake'],
 ]
@@ -257,6 +260,7 @@ function animate(now: number) {
     state.value.time,
     !paused.value && !props.muted && (active || phase.value === 'results'),
     props.music,
+    incomingCrown(state.value, me.value),
   )
   if (!paused.value || socket) {
     markers.value = view.draw(state.value, id.value, dt, isGarage.value, reverse && active)
@@ -296,7 +300,7 @@ onUnmounted(() => {
   <main
     class="slipstream"
     :class="{
-      boosting: phase === 'racing' && me.boost,
+      boosting: phase === 'racing' && (me.boost || me.comet),
       damaged: phase === 'racing' && me.hit > 0.76,
     }"
   >
@@ -390,7 +394,7 @@ onUnmounted(() => {
             ['WASD', 'Drive'],
             ['Shift', 'Drift · release to boost'],
             ['Space', 'Fire'],
-            ['E', 'Use core'],
+            ['E', 'Use item'],
             ['C', 'Look back'],
             ['Esc', 'Menu'],
           ]"
@@ -423,6 +427,7 @@ onUnmounted(() => {
         <button
           v-for="[key, label] in touchButtons"
           :key="key"
+          :class="{ 'item-ready': key === 'KeyE' && me.power }"
           @pointerdown.prevent="device.touch($event, key)"
           @lostpointercapture="device.release"
           @pointerup="device.release"
@@ -439,17 +444,29 @@ onUnmounted(() => {
           <h2>{{ socket ? 'Race in progress' : 'Paused' }}</h2>
           <PlayerName :name="me.name" :online="!!socket" @rename="rename" />
           <p>
-            WASD or arrows to drive. Hold Shift through a turn, release when the sparks change
-            color. Tap Shift on takeoff for a barrel roll and landing boost.
+            WASD or arrows to drive. Hold Shift into a turn, countersteer to go wider and release on
+            blue or gold sparks. Tap Shift on takeoff for a barrel roll and landing boost.
           </p>
           <p>
-            Hold Space or click to fire at the marked rival. Use E for a shield, shockwave or turbo.
-            Ram rivals while boosting.
+            Hold Space or click to fire. Stacked ? boxes fill both slots. Press E or tap Item to use
+            the first and move the next one up. Drive through coins for +1% top speed each, up to
+            10. A spinout or fall resets your coins to zero.
           </p>
           <p>
             Gamepad · Steer with the left stick, RT / LT for gas and brake, RB to drift, X to fire,
-            B for cores.
+            B for items.
           </p>
+          <details class="power-guide">
+            <summary>Item guide · {{ powers.length }} items</summary>
+            <p>
+              The further you trail, the stronger the draw. Comet steers for you. Block a Crown with
+              Aegis or use Nova just before it lands.
+            </p>
+            <div v-for="name in powers" :key="name" :style="{ color: cards[name][1] }">
+              <component :is="icons[name]" /><b>{{ name }}</b
+              ><span>{{ cards[name][0] }}</span>
+            </div>
+          </details>
           <button class="race-primary" @click="toggle"><Play />Resume</button>
           <button v-if="!socket" class="secondary" @click="begin"><RotateCcw />Restart race</button>
           <button class="secondary" @click="emit('sound')">

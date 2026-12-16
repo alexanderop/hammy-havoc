@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
-import { bendAt, exposed, gates, lanes, length, pads, pose, ramps, width } from './course'
-import { powers, type Driver } from './simulation'
+import { bendAt, exposed, length, pads, pose, ramps, width } from './course'
 
 function ribbon(
   left: number,
@@ -47,20 +46,21 @@ function spectrum() {
     void main(){
       float u=coord.x,v=coord.y;
       float edge=min(u,1.-u);
-      vec2 q=vec2(u*12.,v*880.);
+      vec2 q=vec2(u*10.,v*832.);
       float stripe=sin(v*37.6991)*.19+u*.88+v*3.;
       vec3 rainbow=.5+.5*cos(6.28318*(stripe+vec3(.04,.71,.38)));
-      float grating=line(q.x,.009);
-      float seam=line(q.y,.011);
-      float wave=sin(v*351.858+u*5.-time*2.)*.05+.84;
-      float glint=pow(.5+.5*cos(u*21.+sin(v*87.)*1.6),9.);
-      vec3 col=(.13+rainbow*.82)*wave+vec3(.06,.015,.11);
-      col*=.83+.09*glint+.08*cos(q.x*6.283);
-      col=mix(col,col*vec3(.36,.34,.65),max(grating,seam)*.72);
-      col+=.22*max(line(q.x+.013,.003),line(q.y+.014,.004))*exp(-depth*.017);
-      col+=.19*pow(max(0.,1.-length(fract(q*8.)-.5)*5.),2.)*exp(-depth*.055);
-      col+=.08*line(q.x*16.,.035)*exp(-depth*.045);
-      col+=.23*exp(-edge*31.);
+      vec2 cell=fract(q)-.5;
+      float joint=max(line(q.x,.013),line(q.y,.014));
+      float lens=1.-dot(cell,cell)*.65;
+      float pulse=sin(v*351.858-time*2.+u*4.)*.06+.87;
+      vec3 col=(.13+rainbow*.82)*lens*pulse+vec3(.025,.01,.09);
+      float led=1.-smoothstep(.085,.245,length(fract(q*8.)-.5));
+      col+=led*vec3(.23,.24,.31)*exp(-depth*.032);
+      float band=sin(31.4159*u+sin(v*125.66)*2.+v*100.53);
+      col+=vec3(.23,.22,.33)*pow(.5+.5*band,12.)*.55;
+      col=mix(col,vec3(.08,.065,.22)+rainbow*.18,joint*.84);
+      col+=.28*max(line(q.x+.026,.005),line(q.y+.027,.005))*exp(-depth*.017);
+      col+=.28*exp(-abs(edge-.049)*76.);
       if(edge<.046){
         col=vec3(.09,.08,.23)+.09*rainbow;
         if(edge<.017)col=mix(vec3(.24,.91,1.),vec3(1.,.34,.66),step(.5,fract(v*380.)));
@@ -221,54 +221,6 @@ function fixtures(scene: T.Scene) {
   posts.count = n
 }
 
-const crystals = ['#ffbb19', '#2fffe6', '#fa54ff']
-function pickups(scene: T.Scene) {
-  const total = gates.length * lanes.length
-  const inner = new T.InstancedMesh(
-    new T.OctahedronGeometry(1.02),
-    new T.MeshBasicMaterial(),
-    total,
-  )
-  const shell = new T.InstancedMesh(
-    new T.OctahedronGeometry(1.47),
-    new T.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0.37,
-      depthWrite: false,
-      side: T.DoubleSide,
-    }),
-    total,
-  )
-  const rim = new T.InstancedMesh(
-    new T.TorusGeometry(1.45, 0.055, 6, 4),
-    new T.MeshBasicMaterial({ color: '#fff' }),
-    total,
-  )
-  const objects = gates.flatMap((d, i) => lanes.map((x) => ({ d, i, frame: pose(d, x, 1.82) })))
-  const temp = new T.Object3D()
-  scene.add(inner, rim, shell)
-  for (const mesh of [inner, shell, rim]) mesh.frustumCulled = false
-  return (time: number, p: Driver) => {
-    for (const [index, { i, frame }] of objects.entries()) {
-      const color = new T.Color(crystals[(i + p.id + p.lapTimes.length) % powers.length])
-      temp.position.copy(frame.position)
-      temp.quaternion.copy(frame.rotation)
-      temp.translateY(0.35 * Math.sin(3 * time + i))
-      temp.rotateY(2.1 * time + i)
-      temp.updateMatrix()
-      inner.setMatrixAt(index, temp.matrix)
-      inner.setColorAt(index, color)
-      shell.setMatrixAt(index, temp.matrix)
-      shell.setColorAt(index, color)
-      rim.setMatrixAt(index, temp.matrix)
-    }
-    for (const mesh of [inner, shell, rim]) {
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    }
-  }
-}
-
 export function buildRoad(scene: T.Scene) {
   const mat = spectrum()
   scene.add(new T.Mesh(ribbon(-width, width, 0), mat))
@@ -306,9 +258,7 @@ export function buildRoad(scene: T.Scene) {
   for (const d of ramps) scene.add(new T.Mesh(ribbon(-11.8, 11.8, 0.08, 0, d - 11, d, 12), jump))
   fixtures(scene)
   finishGate(scene)
-  const animate = pickups(scene)
-  return (t: number, p: Driver) => {
+  return (t: number) => {
     mat.uniforms['time'].value = t
-    animate(t, p)
   }
 }

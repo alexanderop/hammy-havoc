@@ -6,6 +6,7 @@ import { raceCar } from './garage'
 import { particles } from './particles'
 import { skyline } from './skyline'
 import { orbit } from './orbit'
+import { raceItems } from './itemView'
 import { buildRoad } from './road'
 import { targetFor, type Race } from './simulation'
 
@@ -30,6 +31,7 @@ export function createView(canvas: HTMLCanvasElement) {
   rim.position.set(1, 2, -5)
   scene.add(key, rim, new T.HemisphereLight('#fff5fe', '#d877ff', 1.23))
   const road = buildRoad(scene)
+  const items = raceItems(scene)
   const fleet = new Array<ReturnType<typeof raceCar>>()
   const bolts = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial(), 128)
   const glow = new T.InstancedMesh(
@@ -61,12 +63,19 @@ export function createView(canvas: HTMLCanvasElement) {
   observer.observe(canvas)
   let time = 0,
     surge = 0,
-    pan = 0
+    pan = 0,
+    swing = 0,
+    lastRaceTime = 0
   const projectile = new T.Object3D()
   function draw(state: Race, id: number, dt: number, garage: boolean, reverse: boolean) {
     time += dt
     const p = state.drivers[id]
-    road(time, p)
+    if (state.time < lastRaceTime || garage) {
+      pan = surge = swing = 0
+    }
+    lastRaceTime = state.time
+    road(time)
+    items(time, state, p)
     flyBy(time, p, garage)
     for (const q of state.drivers) {
       let rig = fleet[q.id]
@@ -128,14 +137,15 @@ export function createView(canvas: HTMLCanvasElement) {
     const relative = (x: number, y: number, z: number) =>
       new T.Vector3(x, y, z).applyQuaternion(here.rotation).add(here.position)
     const easing = 1 - Math.exp(-7 * dt)
-    surge += ((p.boost ? 1 : 0) - surge) * easing
+    surge += ((p.comet ? 1.65 : p.boost ? 1 : 0) - surge) * easing
     pan += (p.side - pan) * easing
+    swing += (p.drift - swing) * (1 - Math.exp(-5 * dt))
     if (garage || p.finish) {
       const angle = garage
         ? 2.36 + 0.39 * Math.sin(time * 0.49)
         : 1.4 + 0.94 * Math.sin(time * 0.48)
       const narrow = camera.aspect < 1.17
-      const radius = garage ? (narrow ? Math.max(10, 6.65 / camera.aspect) : 8.55) : 9.6
+      const radius = garage ? (narrow ? Math.max(10, 6.65 / camera.aspect) : 8.15) : 9.6
       camera.fov = garage ? (narrow ? 57 : 43) : 51
       camera.position.copy(
         relative(
@@ -149,23 +159,23 @@ export function createView(canvas: HTMLCanvasElement) {
       camera.lookAt(
         relative(
           Math.cos(angle) * shift,
-          garage ? (narrow ? 1.25 - radius * 0.18 : 1.83) : 1.18,
+          garage ? (narrow ? 1.25 - radius * 0.18 : 1.67) : 1.18,
           -Math.sin(angle) * shift,
         ),
       )
     } else {
       const k = reverse ? -1 : 1
       const height = p.air * 0.84
-      const ahead = pose(p.d + k * 16, p.x * 0.7)
+      const ahead = pose(p.d + k * 21, p.x * 0.67)
       const shake = p.hit > 0.9 ? 0.063 * Math.sin(time * 160) : 0
-      const back = (camera.aspect < 1 ? 13.25 : 10.1) + surge * 0.52
+      const back = (camera.aspect < 1 ? 13.55 : 10.6) + surge * 0.69
       camera.fov = 55 + Math.min(1, p.speed / 50) * 6 + surge * 6
-      camera.position.copy(relative(-pan * 0.078, 5.24 + height + shake, back * k))
-      camera.up.copy(localUp).applyQuaternion(here.rotation).lerp(localUp, 0.46).normalize()
-      const aim = relative(pan * 0.095, height - 1.38, -k * 15)
+      camera.position.copy(relative(-pan * 0.055 - swing * 0.82, 4.93 + height + shake, back * k))
+      camera.up.copy(localUp).applyQuaternion(here.rotation).lerp(localUp, 0.29).normalize()
+      const aim = relative(pan * 0.075 + swing * 1.1, height - 0.85, -k * 17)
       aim.lerp(ahead.position, 0.38)
       camera.lookAt(aim)
-      camera.rotateZ(-0.015 * p.steer)
+      camera.rotateZ(-0.017 * p.steer - 0.024 * swing)
     }
     camera.updateProjectionMatrix()
     effects(time, garage ? 0 : surge, !!p.finish)

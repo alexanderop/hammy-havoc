@@ -22,7 +22,8 @@ export function raceAudio() {
   }
   const cues = raceFeedback(sound, tone)
   let playing = false
-  function update(p: Driver, t: number, enabled: boolean, score: boolean) {
+  let warned = false
+  function update(p: Driver, t: number, enabled: boolean, score: boolean, incoming: boolean) {
     const listen = enabled && score
     if (listen !== playing) {
       playing = listen
@@ -40,6 +41,8 @@ export function raceAudio() {
         0.05,
       )
     }
+    if (enabled && incoming && !warned) tone(410, 0.42, 1130, 0.1)
+    warned = incoming
     if (enabled) cues(p, t)
   }
   function stop() {

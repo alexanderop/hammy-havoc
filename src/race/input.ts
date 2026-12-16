@@ -5,6 +5,7 @@ export function inputDevice() {
   const pointers = new Map<number, string>()
   let queued = false
   let shot = false
+  let padUse = false
   function tap(code: string) {
     if (code === 'KeyE') queued = true
     if (code === 'Space' || code === 'Mouse') shot = true
@@ -48,7 +49,10 @@ export function inputDevice() {
     input.brake = keys.has('KeyS') || keys.has('ArrowDown') || down(6)
     input.drift = keys.has('ShiftLeft') || keys.has('ShiftRight') || down(5)
     input.fire = shot || keys.has('Space') || keys.has('Mouse') || down(2)
-    input.use = queued || keys.has('KeyE') || down(1)
+    // The host queues one press across two ticks. Holding a button must not spend the next item.
+    const pressed = down(1)
+    input.use = queued || (pressed && !padUse)
+    padUse = pressed
     queued = false
     shot = false
     return { input, reverse: keys.has('KeyC') || down(4) }

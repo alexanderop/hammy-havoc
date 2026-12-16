@@ -711,6 +711,9 @@ async function fullscreen() {
     <button v-if="page !== 'Tutorial'" class="controls" @click="overlay = 'Controls'">
       <Keyboard />Controls
     </button>
+    <a v-if="page === 'Play'" class="watch-trailer" href="./trailer/">
+      <Play fill="currentColor" />Watch trailer
+    </a>
     <div class="veil" v-if="overlay" @click.self="close">
       <section
         role="dialog"

@@ -1300,3 +1300,51 @@ input {
 .operation-mode span {
   margin-left: auto;
 }
+
+.watch-trailer {
+  position: absolute;
+  z-index: 3;
+  left: 3.5%;
+  bottom: 100rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9rem;
+  height: 52rem;
+  padding: 0 18rem;
+  border-radius: 7rem;
+  border: 2rem solid #68eaff99;
+  background: #051826dd;
+  box-shadow: 0 4rem 0 #08193280;
+  color: white;
+  text-decoration: none;
+  font:
+    700 21rem 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.035em;
+}
+.watch-trailer svg {
+  color: var(--ice);
+  width: 0.82em;
+}
+.watch-trailer:hover,
+.watch-trailer:focus-visible {
+  background: #1b4382;
+  border-color: var(--ice);
+}
+@media (max-aspect-ratio: 13/10) {
+  .watch-trailer {
+    left: calc(3.5% + 164rem);
+    bottom: 15rem;
+  }
+}
+@media (max-aspect-ratio: 9/10) {
+  .watch-trailer {
+    top: 12rem;
+    bottom: auto;
+    left: auto;
+    right: calc(3% + 162rem);
+    height: 46rem;
+    padding: 0 12rem;
+  }
+}
