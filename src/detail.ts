@@ -63,17 +63,44 @@ type Options = {
 }
 
 // Bake each finish once, then give individual rigs independent GPU lifetimes.
-const templates = new Map<string, T.BufferGeometry>()
+type Levels = { near: T.BufferGeometry; far: T.BufferGeometry }
+const templates = new Map<string, Levels>()
+
 function geometry(scene: T.Group, name: string, paint?: string) {
-  const key = name + (paint ?? '')
-  let template = templates.get(key)
-  if (!template) {
-    const part = scene.getObjectByName(name)
-    if (!part) throw new Error('Missing Blender part ' + name)
-    template = rangerGeometry(part, paint)
-    templates.set(key, template)
+  const part = scene.getObjectByName(name)
+  if (!part) throw new Error('Missing Blender part ' + name)
+  return rangerGeometry(part, paint)
+}
+
+function install(
+  lod: T.LOD,
+  levels: Levels,
+  distance: number,
+  cast: boolean,
+  receive: boolean,
+  mirror = false,
+) {
+  const material = assetMaterial()
+  const level = (geometry: T.BufferGeometry) => {
+    const part = new T.Mesh(geometry.clone(), material)
+    part.castShadow = cast
+    part.receiveShadow = receive
+    if (mirror) part.scale.x = -1
+    return part
   }
-  return template.clone()
+  lod.addLevel(level(levels.near), 0)
+  lod.addLevel(level(levels.far), distance, 0.12)
+}
+
+// A pickup can happen inside the draw loop. Reuse both levels baked for
+// the pad before building or uploading a temporary procedural casing.
+export function cachedGear(name: GearPart) {
+  const levels = templates.get(name)
+  if (!levels) return
+  const lod = new T.LOD()
+  lod.name = name
+  install(lod, levels, lookup.get(name)!.distance, true, true)
+  return lod
 }
 
 export function detail(
@@ -101,21 +128,26 @@ export function detail(
     .then((scene) => {
       mesh.geometry.removeEventListener('dispose', stop)
       if (!scene || disposed) return
-      const near = geometry(scene, name, options.paint)
-      const far = geometry(scene, name + 'Far', options.paint)
-      const material = assetMaterial()
-      const level = (geo: T.BufferGeometry) => {
-        const part = new T.Mesh(geo, material)
-        part.castShadow = options.shadows ?? mesh.castShadow
-        part.receiveShadow = options.shadows ?? mesh.receiveShadow
-        if (options.mirror) part.scale.x = -1
-        return part
+      const key = name + (options.paint ?? '')
+      let levels = templates.get(key)
+      if (!levels) {
+        levels = {
+          near: geometry(scene, name, options.paint),
+          far: geometry(scene, name + 'Far', options.paint),
+        }
+        templates.set(key, levels)
       }
+      install(
+        lod,
+        levels,
+        options.distance ?? pack.distance,
+        options.shadows ?? mesh.castShadow,
+        options.shadows ?? mesh.receiveShadow,
+        options.mirror,
+      )
       lod.remove(fallback)
       dispose(fallback)
       fallback.clear()
-      lod.addLevel(level(near), 0)
-      lod.addLevel(level(far), options.distance ?? pack.distance, 0.12)
     })
     .catch((error: unknown) => console.warn('Using procedural ' + name, error))
   return lod

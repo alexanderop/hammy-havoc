@@ -17,7 +17,7 @@ import type { RidgeGate } from './basinLayout'
 import { wingAngle } from './kestrelView'
 import { distantVehicle, vehicleModel, cometTrail } from './motors'
 import { rides, openSeat, seatNames, boardingRange } from './vehicles'
-import { charging, flashDuration, healthPercent, shieldPercent } from './vitals'
+import { charging, healthPercent, shieldPercent } from './vitals'
 import { compileArena } from './maps/compiler'
 import { novaMotion } from './novaMotion'
 import { bashMotion, pipMotion, pipSeat } from './gearMotion'
@@ -284,7 +284,7 @@ export class View {
       melee: 0,
     }[shot.kind]
   }
-  draw(state: State, view: Input, dt: number, time: number) {
+  draw(state: State, view: Input, dt: number, time: number, shieldImpact: number) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
     if (state.systems) syncWalls(this.blocks, state.systems)
     if (this.scale.advance(dt)) this.resize()
@@ -409,7 +409,7 @@ export class View {
     if (fp.visible) {
       const restore = charging(me)
       this.gloves.shield(
-        restore ? 0.69 : Math.max(0, 1 - me.sinceHit / flashDuration),
+        restore ? 0.69 : shieldImpact,
         !me.shield && !restore,
         restore ? shieldPercent(me) / 100 : -1,
       )

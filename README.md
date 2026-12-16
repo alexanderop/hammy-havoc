@@ -95,7 +95,7 @@ The other three maps have four stairways each. Walk up the marked steps to reach
 
 ## Reading a fight
 
-The reticle flashes orange when its center ray reaches a vulnerable opponent. A brief X confirms a hit. A red arc points toward incoming damage and turns as you look around. The equipment panel shows one segment per remaining charge and fills during reload. A fresh tap in the final 80 milliseconds of the firing cooldown queues one shot at the next legal instant. Holding fire keeps the same cadence.
+The reticle flashes orange when its center ray reaches a vulnerable opponent. A brief X confirms a hit. Red arcs point toward recent attackers and turn as you look around. The equipment panel shows one segment per remaining charge and fills during reload. A fresh tap in the final 80 milliseconds of the firing cooldown queues one shot at the next legal instant. Holding fire keeps the same cadence.
 
 With sound enabled, incoming hits take priority over distant fights. Left and right follow your camera. You can hear footsteps change to splashes in the shallows, and the loudest sounds briefly push the ambient audio into the background. The lobby sound toggle controls all game audio.
 
@@ -125,7 +125,7 @@ Press **V** to switch between the shoulder camera and first-person view. Your pr
 
 Each pilot starts with **90 shield and 60 health**. The blue bar at the top center tracks your shield. A smaller health bar appears below it when you’re hurt, low on shield or recharging. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
 
-A flash at the edge of the visor shows the direction of a hit. Watch for an amber warning at low shield and a red pulse when it breaks. The pilot calls out a break and recovery when the radio is free. Turn off **Announcer** in Settings to silence pilot reactions and awards while keeping warning tones. The shield icon beside the critical health warning shows how long until the shield starts to recharge.
+The visor edges glow briefly after a hit and stay steady during rapid hits. Watch for an amber warning at low shield and a red pulse when it breaks. The pilot calls out a break and recovery when the radio is free. Turn off **Announcer** in Settings to silence pilot reactions and awards while keeping warning tones. The shield icon beside the critical health warning shows how long until the shield starts to recharge.
 
 Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit ten and knocks them out on hit fifteen. The Pip Pistol breaks it on hit six. A precision hit can finish the duel on hit seven, or nine body hits will do it. For both starting weapons and mounted primary fire, the shield absorbs the entire hit that breaks it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
 
@@ -180,7 +180,7 @@ At high refresh, matches cap the internal image at 1.28 megapixels (1.08 in Tide
 Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the production game and runs the same performance cases included in `pnpm e2e`. Use `pnpm exec playwright install chromium` to install the test browser if needed.
 
 - Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
-- After warm-up, each of the seven arenas gets six seconds of scripted movement, firing, zooming and equipment swaps. A separate Sunspire 4v4 case boards a vehicle and drives with seven active bots.
+- After warm-up, each of the seven arenas gets six seconds of scripted movement, firing, zooming and equipment swaps. Two additional cases run with seven bots. Splash Club exercises pickups and crossfire, and Sunspire 4v4 exercises driving.
 - The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Every rolling 120-frame window must finish in one second or less. At least 99% of frames must finish within 8.33 ms (1/120 s), and every measured frame must stay within the previous 16.67 ms budget (1/60 s). The test rejects software rendering. Other workloads and OS pauses can affect the result.
 - Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
 - The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.

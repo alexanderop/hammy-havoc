@@ -1,4 +1,4 @@
-import { detail, type GearPart } from './detail'
+import { cachedGear, detail, type GearPart } from './detail'
 import * as T from 'three'
 import { Plating } from './plating'
 import { Shapes } from './shapes'
@@ -165,7 +165,11 @@ export class Prop extends Plating {
     this.animate = fn
   }
   build(asset: GearPart | T.Object3D) {
-    if (typeof asset === 'string') {
+    const cached = !this.hero && typeof asset === 'string' ? cachedGear(asset) : undefined
+    if (cached) {
+      this.group.add(cached)
+      this.pieces.length = this.light.pieces.length = 0
+    } else if (typeof asset === 'string') {
       const body = this.pbr(this.casing, hardware)
       if (this.hero) hardSurface(body)
       if (this.light.pieces.length > 0) this.light.lights(this.casing)

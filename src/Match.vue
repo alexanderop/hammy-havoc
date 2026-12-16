@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
+import { reactive, ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
 import {
   Music2,
   Pause,
@@ -62,6 +62,7 @@ import {
   preparePilot,
   stopAnnouncer,
 } from './audio'
+import { DamageView } from './damageView'
 import ShieldHud from './ShieldHud.vue'
 import MotionTracker from './MotionTracker.vue'
 import { ShieldFeedback } from './shieldFeedback'
@@ -193,8 +194,7 @@ function buttons(e: MouseEvent) {
 }
 // Remember short taps that land between simulation frames.
 const pending = new Set<string>()
-const bearing = ref(0)
-const dangerUntil = ref(0)
+const damage = reactive(new DamageView())
 const hitIndex = ref(0)
 const zoomAmount = ref(0)
 const onTarget = ref(false)
@@ -446,11 +446,6 @@ function update(now: number) {
     view.shot(shot)
     if (shot.id === id.value && !shot.extra && shot.kind !== 'pop' && shot.kind !== 'jelly')
       firedAt = now
-    if (shot.hit === id.value && shot.id !== id.value) {
-      const here = snapshot.players[id.value].p
-      bearing.value = Math.atan2(shot.start.x - here.x, here.z - shot.start.z)
-      dangerUntil.value = 0.85
-    }
     if (
       shot.id === id.value &&
       shot.hit !== id.value &&
@@ -467,6 +462,8 @@ function update(now: number) {
       }
     }
   }
+  const player = snapshot.players[id.value]
+  damage.advance(player, shots, dt)
   // A single blast can award several KOs. Play just the highest one.
   if (best && !paused.value) {
     knockout.value = snapshot.players[best.hit]?.name ?? 'Opponent'
@@ -479,8 +476,6 @@ function update(now: number) {
   if (now > knockoutUntil) knockout.value = ''
   hit.value = now < hitUntil
   kick.value = Math.exp(-(now - firedAt) / 68)
-  dangerUntil.value = Math.max(0, dangerUntil.value - dt)
-  const player = snapshot.players[id.value]
   if (player.dance && snapshot.winner === -1) {
     stopBeat ??= heartbeat(player.dance)
   } else silenceBeat()
@@ -539,7 +534,7 @@ function update(now: number) {
     : game
       ? snapshot
       : renderMotion.sampleRoom(snapshot, now)
-  labels.value = view.draw(scene, control, dt, now / 1000)
+  labels.value = view.draw(scene, control, dt, now / 1000, damage.impact)
   record(now)
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
@@ -739,7 +734,7 @@ onUnmounted(() => {
           {{ rides[nearby.kind].name }}
         </button>
       </template>
-      <ShieldHud :pilot="me" :angle="dangerUntil ? bearing - control.yaw : undefined" />
+      <ShieldHud :pilot="me" :impact="damage.impact" />
       <div
         v-for="l in labels"
         :key="l.id"
@@ -792,12 +787,13 @@ onUnmounted(() => {
         :class="[ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
       >
         <svg
-          v-if="dangerUntil"
+          v-for="[attacker, arc] in damage.incoming"
+          :key="attacker"
           class="incoming"
           viewBox="0 0 100 100"
           :style="{
-            transform: 'rotate(' + (bearing - control.yaw) + 'rad)',
-            opacity: Math.min(1, dangerUntil * 3),
+            transform: 'rotate(' + (arc.bearing - control.yaw) + 'rad)',
+            opacity: Math.min(1, arc.remaining * 3),
           }"
           aria-hidden="true"
         >

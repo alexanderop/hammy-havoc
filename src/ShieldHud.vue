@@ -3,17 +3,9 @@ import { computed } from 'vue'
 import { Shield, ShieldAlert, HeartPulse } from '@lucide/vue'
 import type { Pilot } from './arena'
 import { critical } from './shieldFeedback'
-import {
-  charging,
-  healing,
-  flashDuration,
-  maxShield,
-  maxHealth,
-  shieldPercent,
-  healthPercent,
-} from './vitals'
+import { charging, healing, maxShield, maxHealth, shieldPercent, healthPercent } from './vitals'
 
-const props = defineProps<{ pilot: Pilot; angle: number | undefined }>()
+const props = defineProps<{ pilot: Pilot; impact: number }>()
 const p = computed(() => props.pilot)
 const charge = computed(() => charging(p.value))
 const heal = computed(() => healing(p.value))
@@ -29,12 +21,6 @@ const status = computed(() => {
   if (p.value.shield <= maxShield * 0.3) return 'Shield low'
   return heal.value ? 'Healing' : ''
 })
-const impact = computed(() => Math.max(0, 1 - p.value.sinceHit / flashDuration))
-const source = computed(() =>
-  props.angle === undefined
-    ? '50% 50%'
-    : 50 + 49 * Math.sin(props.angle) + '% ' + (50 - 49 * Math.cos(props.angle)) + '%',
-)
 </script>
 
 <template>
@@ -55,7 +41,7 @@ const source = computed(() =>
         v-if="impact || charge"
         class="field"
         aria-hidden="true"
-        :style="{ opacity: charge ? 0.48 : impact, '--source': source }"
+        :style="{ opacity: charge ? 0.48 : impact * 0.46 }"
       >
         <div class="cells"></div>
       </div>
@@ -271,13 +257,15 @@ const source = computed(() =>
   filter: drop-shadow(0 0 6px var(--rim));
 }
 .field {
-  background:
-    radial-gradient(ellipse 52% 54% at var(--source), var(--rim), transparent),
-    radial-gradient(ellipse closest-side, transparent 72%, var(--signal) 177%);
+  will-change: opacity;
+  color: var(--rim);
+  transition: color 0.16s ease;
+  background: radial-gradient(ellipse closest-side, transparent 76%, currentColor 145%);
   mask: radial-gradient(ellipse closest-side, transparent 53%, black 112%);
 }
 .cells {
   background: var(--shine);
+  transition: background-color 0.16s ease;
   opacity: 0.64;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='21'%3E%3Cpath d='M0 10.5h6L12 0h12l6 10.5h6M6 10.5L12 21h12l6-10.5' stroke='white' stroke-width='1.2' fill='none'/%3E%3C/svg%3E");
 }

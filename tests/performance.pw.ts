@@ -18,14 +18,16 @@ test.use({
   },
 })
 
-for (const scene of [...maps, 'Sunspire 4v4 CTF']) {
+for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
   test(`${targetFps} FPS during combat in ${scene}`, async ({ page, browser }) => {
     const ctf = scene === 'Sunspire 4v4 CTF'
+    const pool = scene === 'Splash Club 8 players'
     const canvas = page.getByLabel('Arena', { exact: true })
-    await page.goto(ctf ? '/?mode=ctf&fps' : '/?fps')
-    if (ctf) {
-      await page.getByRole('button', { name: 'More players' }).click()
-      await page.getByRole('button', { name: 'More players' }).click()
+    await page.goto(ctf ? '/?mode=ctf&fps' : pool ? '/?map=splash-club&fps' : '/?fps')
+    if (ctf || pool) {
+      const more = page.getByRole('button', { name: 'More players' })
+      for (let i = 0; i < (ctf ? 2 : 4); i++) await more.click()
+      await expect(page.getByLabel('Total players')).toHaveText('8')
     }
     if (maps.includes(scene) && scene !== 'Tidebreak Cove') {
       await page.getByRole('button', { name: 'Tidebreak Cove', exact: true }).click()
