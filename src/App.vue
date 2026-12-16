@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
 import {
+  GraduationCap,
   Orbit,
   Gamepad2,
   Shirt,
@@ -46,6 +47,9 @@ import {
   tutorial,
   type Options,
 } from './catalog'
+import { missions, practiceOptions, type Mission } from './academy'
+import Academy from './Academy.vue'
+import type { Play as PlayStyle } from './roomProtocol'
 import RangerBadge from './RangerBadge.vue'
 import LobbyMusic from './LobbyMusic.vue'
 import { arenaDefinition, arenaSlot, arenas } from './maps/registry'
@@ -61,7 +65,8 @@ const roomsAvailable = import.meta.env.MODE !== 'pages'
 // The sky URL is consumed in a separate stylesheet, so resolve it against the page.
 const artRoot = new URL('art/', document.baseURI).href
 const canFullscreen = document.fullscreenEnabled
-const page = ref('Play'),
+const params = new URLSearchParams(location.search)
+const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   overlay = ref(''),
   muted = ref(localStorage.getItem('silent') === 'true'),
   music = ref(
@@ -71,7 +76,6 @@ const page = ref('Play'),
   preview = ref(''),
   sensitivity = ref(saved('sensitivity')),
   playing = ref(false)
-const params = new URLSearchParams(location.search)
 const editing = ref(params.has('editor'))
 const initialMode = params.get('mode')
 const flags = initialMode === 'ctf'
@@ -115,10 +119,12 @@ const stats = reactive({
   wins: saved('wins'),
   kos: saved('kos'),
 })
+const play = ref<PlayStyle>()
 const join = ref(''),
   issue = ref('')
 const tabs = [
   { name: 'Play', icon: Gamepad2 },
+  { name: 'Tutorial', icon: GraduationCap },
   { name: 'Locker', icon: Shirt },
   { name: 'Stats', icon: Trophy },
 ]
@@ -146,6 +152,11 @@ function openJoin() {
   join.value = ''
   overlay.value = 'Join room'
 }
+const invite = params.get('room')?.toUpperCase()
+if (roomsAvailable && invite && /^[A-Z0-9]{5}$/.test(invite)) {
+  openJoin()
+  join.value = invite
+}
 function openWorkshop() {
   close()
   editing.value = true
@@ -163,7 +174,17 @@ function close() {
   localStorage.setItem('nickname', config.name)
   overlay.value = ''
 }
-function start(code = '') {
+const lesson = shallowRef<Mission>()
+const attempt = ref(0)
+function train(mission: Mission) {
+  lesson.value = mission
+  attempt.value++
+  playing.value = true
+  tone(380, 0.32, 1100, 0.11)
+}
+function start(code = '', style?: PlayStyle) {
+  play.value = style
+  if (!code) config.gunner = false
   close()
   config.room = code.trim().toUpperCase()
   playing.value = true
@@ -181,6 +202,7 @@ function record(kos: number, won: boolean) {
   })
 }
 function exit(error = '') {
+  lesson.value = undefined
   playing.value = false
   if (error) {
     issue.value = error
@@ -241,7 +263,23 @@ async function fullscreen() {
   />
   <template v-else-if="playing">
     <div class="loading">Entering arena…</div>
-    <Match :config="{ ...config }" :sensitivity="sensitivity" @exit="exit" @record="record" />
+    <Match
+      v-if="lesson"
+      :key="attempt"
+      :mission="lesson"
+      :config="practiceOptions(config, lesson)"
+      :sensitivity="sensitivity"
+      @exit="exit"
+      @train="train"
+    />
+    <Match
+      v-else
+      :config="{ ...config }"
+      :sensitivity="sensitivity"
+      @exit="exit"
+      :play="play"
+      @record="record"
+    />
   </template>
   <main v-else class="lobby" @click.capture="buttonTone">
     <LobbyMusic :enabled="music && !muted" :previewing="!!preview" />
@@ -283,7 +321,8 @@ async function fullscreen() {
         ><button aria-label="Settings" @click="overlay = 'Settings'"><Settings /></button>
       </div>
     </header>
-    <section class="hero" aria-label="Reef Ranger preview">
+    <Academy v-if="page === 'Tutorial'" :missions="missions" @train="train" @play="page = 'Play'" />
+    <section v-else class="hero" aria-label="Reef Ranger preview">
       <div class="pad"><div></div></div>
       <LockerPilot v-if="page === 'Locker'" :name="title" :skin="config.skin" />
       <template v-else>
@@ -302,7 +341,7 @@ async function fullscreen() {
         <button aria-label="Next color" @click="cycleColor(1)"><ChevronRight /></button>
       </div>
     </section>
-    <div class="right">
+    <div v-if="page !== 'Tutorial'" class="right">
       <section class="panel setup" v-if="page === 'Play'">
         <div v-if="roomsAvailable" class="switch" role="group" aria-label="Match type">
           <button
@@ -392,10 +431,23 @@ async function fullscreen() {
             </button>
           </div>
         </div>
-        <button v-else class="join" @click="openJoin"><Globe />Join with room code</button>
-        <button class="cta" @click="start()">
-          <Play fill="currentColor" />{{ config.online ? 'Create room' : 'Start Match' }}
-        </button>
+        <div v-else class="room-choices">
+          <button class="join" @click="openJoin" aria-label="Join with room code">
+            <Globe />Join with code
+          </button>
+          <button class="join" @click="start('', 'party')"><Users />Party lobby</button>
+        </div>
+        <div v-if="config.online" class="room-choices primary-choices">
+          <button
+            class="cta"
+            @click="start('', 'quick')"
+            title="Find players with the same arena, mode and roster size"
+          >
+            <Play fill="currentColor" />Quick Play
+          </button>
+          <button class="cta private-room" @click="start()">Create room</button>
+        </div>
+        <button v-else class="cta" @click="start()"><Play fill="currentColor" />Start Match</button>
       </section>
       <section class="panel extra" v-else>
         <button class="back" @click="page = 'Play'"><ArrowLeft />Play</button>
@@ -451,7 +503,9 @@ async function fullscreen() {
         </template>
       </section>
     </div>
-    <button class="controls" @click="overlay = 'Controls'"><Keyboard />Controls</button>
+    <button v-if="page !== 'Tutorial'" class="controls" @click="overlay = 'Controls'">
+      <Keyboard />Controls
+    </button>
     <div class="veil" v-if="overlay" @click.self="close">
       <section role="dialog" aria-modal="true" :aria-label="overlay" class="panel extra modal">
         <button class="close" aria-label="Close" @click="close"><X /></button>

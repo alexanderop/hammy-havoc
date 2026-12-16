@@ -7,8 +7,8 @@
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "pnpm lint --fix",
     "typecheck": "vue-tsc --noEmit",
-    "format": "prettier --write src tests tools/mapBenchmark.ts \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
-    "format:check": "prettier --check src tests tools/mapBenchmark.ts \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
+    "format": "prettier --write src tests tools/*.ts \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
+    "format:check": "prettier --check src tests tools/*.ts \"*.ts\" index.html package.json tsconfig.json .oxlintrc.json",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "build": "pnpm typecheck && vite build",
     "build:pages": "pnpm typecheck && vite build --mode pages --base=./",
@@ -17,13 +17,18 @@
     "e2e": "playwright test",
     "maps:check": "vitest run tests/layout.test.ts tests/game.test.ts tests/navigation.test.ts tests/roomProtocol.test.ts tests/spatial.test.ts tests/terrainTiles.test.ts tests/splash.test.ts",
     "maps:bench": "tsx tools/mapBenchmark.ts",
-    "test:fps": "pnpm build && playwright test tests/performance.pw.ts"
+    "test:fps": "pnpm build && playwright test tests/performance.pw.ts",
+    "protocol:check": "buf lint && buf build && buf generate && git diff --exit-code -- src/net/gen",
+    "net:bench": "tsx tools/binaryBenchmark.ts"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@effect/platform-node": "4.2.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
     "@fontsource/nunito-sans": "^5.3.1",
     "@lucide/vue": "^1.91.0",
+    "effect": "4.2.1",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
     "valibot": "^1.6.0",
@@ -31,6 +36,8 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0",
     "@oxlint/plugins": "1.98.0",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",

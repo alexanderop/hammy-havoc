@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+dist
+test-results
+playwright-report
+.ruff_cache
+.env*
+*.local
+/*.mp4
+/*.mp3
+/*.jpg
+/*.png
+/*.md
+*.log

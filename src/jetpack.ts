@@ -1,61 +1,85 @@
 import type { Input, Pilot } from './arena.ts'
+import { flightBytes } from './sim/flightBytes.ts'
 
-export const thrustSeconds = 1.5
-export const refillSeconds = 2
-export const jetCeiling = 13
-export const ledgeGrace = 0.095
-const bufferSeconds = 0.12
+type Flight = WebAssembly.Exports & {
+  memory: WebAssembly.Memory
+  init(): number
+  jump(
+    time: number,
+    grace: number,
+    buffer: number,
+    speed: number,
+    height: number,
+    pressed: boolean,
+    held: boolean,
+    dt: number,
+  ): number
+  thrust(
+    fuel: number,
+    locked: boolean,
+    y: number,
+    speed: number,
+    held: boolean,
+    dt: number,
+    lowGravity: boolean,
+  ): number
+  refuel(fuel: number, locked: boolean, active: boolean, held: boolean, dt: number): number
+}
 
-// A press is sent separately from held thrust so a short tap survives
-// a slow render frame or a room update. Only real ground renews grace.
+function isFlight(api: WebAssembly.Exports): api is Flight {
+  return (
+    api['memory'] instanceof WebAssembly.Memory &&
+    typeof api['init'] === 'function' &&
+    api['init'].length === 0 &&
+    typeof api['jump'] === 'function' &&
+    api['jump'].length === 8 &&
+    typeof api['thrust'] === 'function' &&
+    api['thrust'].length === 7 &&
+    typeof api['refuel'] === 'function' &&
+    api['refuel'].length === 5
+  )
+}
+
+function loadFlight() {
+  const bytes = Uint8Array.from(atob(flightBytes), (c) => c.codePointAt(0)!)
+  const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes))
+  if (!isFlight(exports)) throw new Error('Incompatible flight simulation')
+  return exports
+}
+
+const flight = loadFlight()
+// The module has no imports, async calls or memory growth. Read each
+// result immediately, before the next pilot reuses the four slots.
+const result = new Float64Array(flight.memory.buffer, flight.init(), 4)
+export const [thrustSeconds, refillSeconds, jetCeiling, ledgeGrace] = result
+
 export function jump(p: Pilot, input: Input, dt: number, floor: number) {
-  p.jumpTime = Math.max(0, p.jumpTime - dt)
-  if (input.jump) {
-    // Buffer only within reach of a landing. A mid-air tap still gives
-    // immediate thrust even when the pilot is already falling.
-    const distance = p.p.y - floor
-    const nearLanding = distance <= Math.max(0, -p.v.y) * bufferSeconds + 0.18
-    p.jumpBuffer = p.jumpGrace || nearLanding ? bufferSeconds : 0
-    p.jumpTime = 0
-  }
-  if (p.p.y <= floor && p.v.y === 0) p.jumpGrace = ledgeGrace
-  if (p.jumpBuffer > 0 && p.jumpGrace > 0 && p.v.y <= 0) {
-    p.v.y = 10.1
-    p.jumpTime = 0.17
-    p.jumpGrace = p.jumpBuffer = 0
-  } else {
-    p.jumpGrace = Math.max(0, p.jumpGrace - dt)
-    p.jumpBuffer = Math.max(0, p.jumpBuffer - dt)
-  }
-  // An early tap during the last few frames of a fall queues the next hop.
-  // Holding through the buffer (or pressing again on ascent) ignites the pack.
-  return input.fly && !p.jumpTime && !(p.jumpBuffer && p.v.y < 0)
+  const thrust = flight.jump(
+    p.jumpTime,
+    p.jumpGrace,
+    p.jumpBuffer,
+    p.v.y,
+    p.p.y - floor,
+    input.jump,
+    input.fly,
+    dt,
+  )
+  p.jumpTime = result[0]
+  p.jumpGrace = result[1]
+  p.jumpBuffer = result[2]
+  p.v.y = result[3]
+  return Boolean(thrust)
 }
 
 export function jetThrust(p: Pilot, held: boolean, dt: number, lowGravity = false) {
-  if (p.jetLocked && p.fuel === 100 && !held) p.jetLocked = false
-  p.jet = held && !p.jetLocked && p.fuel > 0 && p.p.y <= jetCeiling
-  if (!p.jet) {
-    p.v.y = Math.max(-24, p.v.y - (lowGravity ? 10 : 26) * dt)
-    return
-  }
-
-  // Airborne bursts have to arrest the fall first.
-  p.v.y = p.v.y === 0 ? 8 : Math.min(9, p.v.y + 47 * dt)
-  p.fuel -= (100 * dt) / thrustSeconds
-  if (p.fuel < 1e-8) {
-    p.fuel = 0
-    p.jet = false
-    p.jetLocked = true
-  }
+  p.jet = Boolean(flight.thrust(p.fuel, p.jetLocked, p.p.y, p.v.y, held, dt, lowGravity))
+  p.fuel = result[0]
+  p.v.y = result[1]
+  p.jetLocked = Boolean(result[2])
 }
 
-// Only ground contact counts. A zero vertical speed can also mean a ceiling hit.
+// Ground contact is resolved by the caller after movement and collisions.
 export function refuel(p: Pilot, held: boolean, dt: number) {
-  if (p.jet || p.fuel === 100) return
-  p.fuel += (100 * dt) / refillSeconds
-  if (p.fuel >= 100 - 1e-8) {
-    p.fuel = 100
-    p.jetLocked = held
-  }
+  p.jetLocked = Boolean(flight.refuel(p.fuel, p.jetLocked, p.jet, held, dt))
+  p.fuel = result[0]
 }

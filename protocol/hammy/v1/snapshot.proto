@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package hammy.v1;
+
+// Ordered WebSocket stream. Each room starts at sequence 1.
+message Snapshot {
+  uint32 sequence = 1;
+  oneof body {
+    string keyframe = 2;
+    Patch patch = 3;
+  }
+}
+
+// Lossless edits to the exact previous updateFrame JSON. Run lengths are
+// UTF-16 code units. Each edit copies (run >> 1) unchanged units, removes
+// the corresponding cut, and appends the next literal if (run & 1), or the
+// next binary64 number in ECMAScript decimal notation otherwise. Copy the
+// untouched suffix after the last edit. All three input lists must be spent.
+message Patch {
+  uint32 base = 1;
+  repeated uint32 runs = 2;
+  repeated uint32 cuts = 3;
+  repeated double numbers = 4;
+  repeated string literals = 5;
+}

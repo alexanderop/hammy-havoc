@@ -1,10 +1,18 @@
 # Hammy Havoc
 
-[Play with bots](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Host an online game](#host-an-online-game)
+[Play online](https://hammy-havoc-production.up.railway.app/) · [Play with bots](https://alexanderop.github.io/hammy-havoc/) · [Sunspire Basin](https://alexanderop.github.io/hammy-havoc/?map=sunspire) · [Host an online game](#host-an-online-game)
 
 Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Customize your Reef Ranger, pick one of seven arenas and compete in Free for All, Zone Control, Capture the Flag or Sunspire’s Invasion mode.
 
 Choose **Online** to create or join a room. The host sets the roster size from 2 to 8. Bots fill open slots, give way to friends when they join and return when they leave. Choose **Bots** for a local match with adjustable difficulty.
+
+## Ranger Academy
+
+Choose **Tutorial** in the lobby or open `/?tutorial`. Start at Splash Club with Coach Sunny or jump straight to any of 12 missions. Follow the gold markers and the current instruction. On a touchscreen, a gold outline marks the control to try.
+
+Learn movement, jet fuel, shields, gear and the four match modes. Practice with each vehicle, find a golden crab and take on Mochi in a short bot duel. The **Field guide** covers gear, radar, map routes, online rooms and scoring.
+
+Press **Esc** or tap **Pause** to review steps, retry, skip or return to Missions. Finished missions earn patches on this device. **Continue** picks the first unfinished mission. Practice runs locally with no time limit and leaves match stats, camera preference and lobby settings alone.
 
 ## Judas × Heartbeat
 
@@ -209,9 +217,27 @@ On touch screens use the swap, reload, zoom, camera and grenade selector buttons
 
 Run `pnpm build` then `pnpm start` from this folder. The Node process serves both the game and WebSockets on port 3000 or the PORT environment variable. Other devices on a trusted network can use the host machine's LAN address and port if local firewall settings allow.
 
-Choose **Online → Create room**. The round starts immediately. Share the five-character code and the game URL. Friends choose **Online → Join with room code** on the same server. Bot difficulty in rooms is Normal. An online menu leaves the match running. Rooms close when everyone leaves or the round ends.
+Open [Hammy Havoc on Railway](https://hammy-havoc-production.up.railway.app/) and choose **Online**.
 
-For internet hosting use a single persistent Node process with the project files, dependencies and built dist folder. Route HTTPS and WebSocket upgrades for `/arena` and `/race` to that process. Static hosting supports bot matches only. Room codes are temporary invitations. The prototype uses in-memory rooms with no accounts, matchmaking, reconnect or cross-server persistence.
+- **Quick Play** finds an open public round with the same arena, mode and roster size, or starts one with bots. It skips games in their last 30 seconds.
+- **Party lobby** lets friends vote for an arena and ready up. Copy the invitation link to share your five-character room code. When everyone is ready, a three-second countdown starts. Changing a vote cancels that player's ready status. Bots fill vacant seats.
+- **Create room** starts a private round immediately. Copy the code from the HUD or open the pause menu for a link. Friends can also use **Join with code**.
+- **Play again** after a round keeps the group together for another vote. A lobby expires after ten minutes.
+
+The online menu leaves the match running. The server reserves a disconnected arena player's seat for 30 seconds, with a bot taking over while the tab reconnects. A unique ticket stays in memory and rotates after recovery. Reloading the tab loses that ticket. Leaving from the menu frees the seat immediately. Slipstream races use their own lobby and protocol.
+
+### Multiplayer hosting
+
+The Docker image runs Node 26 with Effect managing configuration, the matchmaker service, status logging and shutdown. Serve HTTP and WebSocket upgrades for `/arena` and `/race` from the same origin. The readiness check is `GET /health`. The process listens on `PORT` (default 3000). Set `MAX_ROOMS` from 1 to 100 to limit arena rooms, with a default of 40. This is a guardrail, not a measured hosting capacity.
+
+Run one replica. The current Railway service runs in Amsterdam and deploys from a local upload. A restart ends in-memory matches. Statistics remain local to each browser. Static GitHub Pages builds continue to support solo play.
+
+The server advances each arena at 60 Hz. Protocol v5 uses JSON joins and controls, with a four-byte little-endian input acknowledgement followed by a Protobuf snapshot on each binary update. The encoder sends a full baseline at least every 120 frames, on join or recovery, after skipped sends and at round end. Valibot checks reconstructed game data before use. The browser predicts on-foot movement, then replays outstanding inputs against server state. Vehicles, damage and scoring remain authoritative. [Rust flight rules](rust/README.md) run as WebAssembly on both sides.
+
+- `pnpm protocol:check` lints and regenerates the protocol and checks for tracked binding changes.
+- `pnpm net:bench 1200` checks lossless decoding and measures snapshot payload size, excluding the acknowledgement and transport headers.
+- `pnpm exec tsx tools/roomSmoke.ts http://localhost:3000` joins a private game with two clients, forces a disconnect and verifies recovery. Supply the Railway origin to check production.
+- `pnpm exec playwright test tests/multiplayer.pw.ts` exercises invitation links, voting, countdown cancellation and matchmaking. Set `MULTIPLAYER_ORIGIN` to an already-running server to test that origin.
 
 ## Checking frame rate
 

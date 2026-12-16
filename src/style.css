@@ -983,13 +983,33 @@ input {
 }
 
 @media (max-aspect-ratio: 9/10) {
+  header {
+    top: 12rem;
+  }
+  .controls {
+    top: 12rem;
+    right: calc(3% + 108rem);
+    left: auto;
+    bottom: auto;
+    height: 46rem;
+    width: 46rem;
+    z-index: 4;
+  }
+  .logo {
+    font-size: 31rem;
+  }
+  .logo span:last-child {
+    font-size: 35rem;
+  }
   nav {
-    gap: 1rem;
-    margin-right: 6rem;
-    font-size: 21rem;
+    position: absolute;
+    inset: 62rem 4% auto;
+    justify-content: space-between;
+    margin: 0;
+    font-size: 22rem;
   }
   nav button {
-    padding: 0 7rem;
+    padding: 0 9rem;
   }
 }
 
@@ -1027,4 +1047,41 @@ input {
   color: #ffe668;
   background: linear-gradient(110deg, transparent 4%, #291f60e6 4% 96%, transparent 96%);
   filter: drop-shadow(0 3rem #6b51ff);
+}
+
+.room-choices {
+  display: flex;
+  gap: 10rem;
+}
+.room-choices .join {
+  margin-top: 0;
+  font-size: 21rem;
+}
+.primary-choices .cta {
+  font-size: 29rem;
+  gap: 6rem;
+  letter-spacing: 0;
+}
+.primary-choices .cta svg {
+  width: 23rem;
+  height: 23rem;
+}
+.primary-choices .private-room {
+  color: white;
+  background: linear-gradient(145deg, #167f9f, #104564);
+  box-shadow:
+    inset 0 2rem #58dbec,
+    0 3rem #072236,
+    0 9rem #0d1438;
+}
+.reconnecting {
+  position: absolute;
+  z-index: 10;
+  top: 15%;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 12px;
+  background: #102e47;
+  padding: 12px 20px;
+  font-size: 16px;
 }

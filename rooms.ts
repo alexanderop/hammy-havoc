@@ -1,123 +1,130 @@
 import { raceRooms } from './raceRooms.ts'
-import { parseClientMessage, parseInput, welcomeFrame, updateFrame } from './src/roomProtocol.ts'
-import { dropFlag } from './src/flags.ts'
-import { joinHostVehicle, dismount } from './src/vehicles.ts'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { IncomingMessage, Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { Http2SecureServer } from 'node:http2'
-import { randomInt } from 'node:crypto'
-import { Game, input, joinPlayer } from './src/game.ts'
-type Room = { game: Game; clients: Map<WebSocket, number>; finished: number }
-export function attach(server: Server | Http2SecureServer) {
-  const rooms = new Map<string, Room>()
+import { Matchmaker, type ArenaRoom } from './matchmaker.ts'
+
+function supervise(ws: WebSocket, stale: Set<WebSocket>) {
+  let start = performance.now()
+  let messages = 0
+  ws.on('error', () => ws.terminate())
+  ws.on('pong', () => stale.delete(ws))
+  ws.on('close', () => stale.delete(ws))
+  ws.on('message', () => {
+    const now = performance.now()
+    if (now - start >= 1000) {
+      start = now
+      messages = 0
+    }
+    if (++messages > 100) ws.close(4008, 'Too many messages.')
+  })
+}
+
+export function attach(
+  server: Server | Http2SecureServer,
+  matches = new Matchmaker(),
+  production = false,
+) {
   const races = raceRooms()
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 })
-  server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (req.url === '/race')
-      races.handleUpgrade(req, socket, head, (ws) => races.emit('connection', ws, req))
-    else if (req.url === '/arena')
-      wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req))
-  })
+  const stale = new Set<WebSocket>()
+  let accepting = true
+  const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const target = req.url === '/race' ? races : req.url === '/arena' ? wss : undefined
+    if (!target) {
+      if (production) socket.destroy()
+      return
+    }
+    const { origin, host } = req.headers
+    if (
+      !accepting ||
+      wss.clients.size + races.clients.size >= 1000 ||
+      (origin && origin !== 'https://' + host && origin !== 'http://' + host)
+    ) {
+      socket.destroy()
+      return
+    }
+    target.handleUpgrade(req, socket, head, (ws) => {
+      supervise(ws, stale)
+      target.emit('connection', ws, req)
+    })
+  }
+  server.on('upgrade', upgrade)
   wss.on('connection', (ws) => {
-    let room: Room | undefined,
-      code = '',
-      id = -1
-    const idle = setTimeout(() => ws.close(), 12_000)
-    ws.on('error', () => ws.terminate())
-    ws.on('message', (data) => {
+    let room: ArenaRoom | undefined
+    const idle = setTimeout(() => ws.close(4008, 'Join timed out.'), 12_000)
+    ws.on('message', (data, binary) => {
+      if (ws.readyState !== WebSocket.OPEN) return
       try {
-        const bytes = Array.isArray(data)
-          ? Buffer.concat(data)
-          : Buffer.isBuffer(data)
-            ? data
-            : Buffer.from(data)
-        const text = bytes.toString('utf8')
-        if (room) {
-          room.game.inputs[id] = parseInput(text, room.game.inputs[id])
-          return
+        if (binary || !Buffer.isBuffer(data)) throw new TypeError('Expected JSON')
+        const text = data.toString('utf8')
+        const now = performance.now()
+        if (room) room.receive(ws, text, now)
+        else {
+          room = matches.join(ws, text, now)
+          if (room) clearTimeout(idle)
         }
-        const { options: opts, gunner } = parseClientMessage(text)
-        code = opts.room
-        if (!code) {
-          if (rooms.size >= 100) {
-            ws.close(4000, 'Server busy. Try again later.')
-            return
-          }
-          do {
-            code = Array.from(
-              { length: 5 },
-              () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)],
-            ).join('')
-          } while (rooms.has(code))
-          rooms.set(code, {
-            clients: new Map(),
-            game: new Game({ ...opts, room: code }),
-            finished: 0,
-          })
-        }
-        const target = rooms.get(code)
-        if (!target || target.game.state.winner !== -1) {
-          ws.close(4001, 'Room not found or match ended.')
-          return
-        }
-        const ids = [...target.clients.values()]
-        const open = target.game.state.players.filter((p) => !ids.includes(p.id))
-        if (target.game.state.ctf) {
-          const balance = ids.reduce((n, i) => n + (i % 2 ? -1 : 1), 0)
-          const preferred = gunner ? 0 : balance > 0 ? 1 : 0
-          open.sort((a, b) => Number(b.team === preferred) - Number(a.team === preferred))
-        }
-        id = open[0]?.id ?? -1
-        if (id === -1) {
-          ws.close(4002, 'This room is full.')
-          return
-        }
-        clearTimeout(idle)
-        room = target
-        room.clients.set(ws, id)
-        const { state } = room.game
-        const name = state.players.some((p) => p.id !== id && p.name === opts.name)
-          ? opts.name + ' ' + (id + 1)
-          : opts.name
-        dropFlag(state, state.players[id], room.game.blocks)
-        dismount(state.players[id], state, room.game.blocks)
-        joinPlayer(state, id, opts.skin, name, room.game.spawns[id])
-        if (gunner && opts.room) joinHostVehicle(state, id)
-        room.game.inputs[id] = { ...input(), yaw: state.players[id].yaw }
-        ws.send(welcomeFrame(room.game, id))
       } catch {
         ws.close(4003, 'Invalid game message.')
       }
     })
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       clearTimeout(idle)
-      if (!room) return
-      room.clients.delete(ws)
-      const pilot = room.game.state.players[id]
-      dropFlag(room.game.state, pilot, room.game.blocks)
-      dismount(pilot, room.game.state, room.game.blocks)
-      pilot.bot = true
-      pilot.name = 'Bot ' + (id + 1)
-      if (room.clients.size === 0) rooms.delete(code)
+      room?.leave(ws, code === 1006 || code === 1001 || code === 1005, performance.now())
     })
   })
-  const clock = setInterval(() => {
-    for (const room of rooms.values()) {
-      const { game, clients } = room
-      if (game.state.winner !== -1) {
-        if (++room.finished === 150) for (const ws of clients.keys()) ws.close()
-        continue
-      }
-      for (let i = 0; i < 2; i++) game.step(1 / 60)
-      const frame = updateFrame(game.state, game.shots.splice(0))
-      for (const ws of clients.keys())
-        if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 64_000) ws.send(frame)
+  // Keep the 60 Hz simulation independent of timer jitter. Bound catch-up
+  // work so an overloaded process still services connections and heartbeats.
+  const interval = 1000 / 30
+  let next = performance.now() + interval
+  let skipped = 0
+  const advance = () => {
+    const now = performance.now()
+    for (let count = 0; count < 3 && next <= now; count++) {
+      matches.tick(now)
+      next += interval
     }
-  }, 1000 / 30)
-  server.once('close', () => {
-    clearInterval(clock)
-    wss.close()
-    races.close()
-  })
+    if (next <= now) {
+      skipped++
+      next = now + interval
+    }
+    clock = setTimeout(advance, Math.max(1, next - performance.now()))
+  }
+  let clock = setTimeout(advance, interval)
+  const heartbeat = setInterval(() => {
+    for (const ws of stale) ws.terminate()
+    stale.clear()
+    for (const group of [wss, races])
+      for (const ws of group.clients) {
+        if (ws.readyState !== WebSocket.OPEN) continue
+        stale.add(ws)
+        ws.ping()
+      }
+  }, 10_000)
+  function shutdown() {
+    if (!accepting) return
+    accepting = false
+    server.off('upgrade', upgrade)
+    clearTimeout(clock)
+    clearInterval(heartbeat)
+    for (const group of [wss, races]) {
+      for (const ws of group.clients) ws.close(4010, 'Server restarting. Please create a new room.')
+      group.close()
+      setTimeout(() => {
+        for (const ws of group.clients) ws.terminate()
+      }, 1500).unref()
+    }
+  }
+  server.once('close', shutdown)
+  return {
+    shutdown,
+    status: () => ({
+      ready: accepting,
+      rooms: matches.size,
+      arena: wss.clients.size,
+      race: races.clients.size,
+      skipped,
+    }),
+  }
 }

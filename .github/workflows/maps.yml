@@ -17,16 +17,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: pnpm/action-setup@v4
         with:
           version: 12.29.0
       - run: pnpm install --frozen-lockfile
+      - run: pnpm protocol:check
+      - name: Check protocol compatibility with the pull request base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE_SHA:protocol"; then
+            git archive "$BASE_SHA" protocol | tar -x -C "$RUNNER_TEMP"
+            pnpm exec buf breaking --against "$RUNNER_TEMP/protocol"
+          fi
+      - run: rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
+      - run: RUSTUP_TOOLCHAIN=1.95.0 rust/build.sh check
+      - run: RUSTUP_TOOLCHAIN=1.95.0 rust/benchmark.sh
       - run: pnpm check
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm exec playwright test tests/workshop.pw.ts tests/flags.pw.ts
+      - run: pnpm exec playwright test tests/workshop.pw.ts tests/flags.pw.ts tests/multiplayer.pw.ts
       - if: github.event_name != 'pull_request'
         run: pnpm maps:bench 1200

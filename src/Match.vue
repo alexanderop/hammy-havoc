@@ -21,13 +21,20 @@ import {
 import { chompHealth, inSplash } from './chomp'
 import { attraction, crossing } from './valley'
 import { valleySites } from './valleySites'
+import AcademyHud from './AcademyHud.vue'
+import { Course, earnedKey, type Mission, type TrainingControl } from './academy'
+import { academyMarker } from './academyMarker'
 import RangerBadge from './RangerBadge.vue'
 import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
 import { teams, teamColors, won } from './flags'
 import { nearbyTerminal } from './basinSystems'
 import { simulationHz } from './performance'
-import { parseRoomMessage, joinRequest, type Session } from './roomProtocol'
+import type { Play } from './roomProtocol'
+import { ArenaConnection } from './arenaConnection'
+import type { Party, Seat } from './party'
+import PartyLobby from './PartyLobby.vue'
+import { FootPrediction } from './prediction'
 import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
 import DualHud from './DualHud.vue'
@@ -70,11 +77,21 @@ import MotionTracker from './MotionTracker.vue'
 import { ShieldFeedback } from './shieldFeedback'
 import './match.css'
 const suit = new ShieldFeedback()
-const props = defineProps<{ config: Options; sensitivity: number; draft?: ArenaDefinition }>()
+const props = defineProps<{
+  config: Options
+  play?: Play | undefined
+  sensitivity: number
+  draft?: ArenaDefinition
+  mission?: Mission
+}>()
 const emit = defineEmits<{
   exit: [error?: string]
+  train: [mission: Mission]
   record: [kos: number, won: boolean]
 }>()
+let course: Course | undefined
+let beacon: ReturnType<typeof academyMarker> | undefined
+const mark = shallowRef<ReturnType<ReturnType<typeof academyMarker>>>()
 const canvas = ref<HTMLCanvasElement>(),
   options = shallowRef(props.config),
   id = ref(0)
@@ -99,7 +116,7 @@ function stopEngine() {
 let environment: ReturnType<typeof ambience>
 let game: Game | undefined,
   view: View | undefined,
-  socket: WebSocket | undefined,
+  socket: ArenaConnection | undefined,
   snapshot: State | undefined
 let frame = 0,
   last = 0,
@@ -111,7 +128,12 @@ let frame = 0,
   firing = false,
   drag = false
 const shots: Shot[] = []
-const renderMotion = new RenderMotion()
+let renderMotion = new RenderMotion()
+const prediction = new FootPrediction()
+const lobby = shallowRef<{ seat: Seat; party: Party }>()
+const rematch = ref(false)
+const connectionStatus = ref('')
+const inviteCopied = ref(false)
 const tick = 1 / simulationHz
 const markers = shallowRef<View['objectives']>([])
 const site = computed(() => state.value && me.value && attraction(state.value, me.value))
@@ -189,7 +211,7 @@ function tap(code: string) {
   }
   if (code === 'KeyV') {
     first.value = !first.value
-    localStorage.setItem('firstPerson', String(first.value))
+    if (!course) localStorage.setItem('firstPerson', String(first.value))
   } else if (code === 'KeyZ') toggleZoom.value = !toggleZoom.value
   else pending.add(code)
 }
@@ -315,8 +337,11 @@ function pause() {
     paused.value = true
     release()
     unlock()
-    if (socket?.readyState === WebSocket.OPEN)
-      socket.send(JSON.stringify({ ...input(), yaw: control.yaw, pitch: control.pitch }))
+    if (socket?.active) {
+      prediction.reset()
+      const neutral = { ...input(), yaw: control.yaw, pitch: control.pitch }
+      socket.send(JSON.stringify(prediction.send(neutral, performance.now())))
+    }
   }
 }
 function lock() {
@@ -326,6 +351,7 @@ function lock() {
   } catch {}
 }
 function resume() {
+  if (course?.complete) return
   environment?.listen(true)
   paused.value = false
   last = performance.now()
@@ -339,6 +365,7 @@ function keydown(e: KeyboardEvent) {
     return
   }
   if (e.code === 'Escape') {
+    if (lobby.value) return
     if (paused.value) resume()
     else pause()
     return
@@ -407,6 +434,9 @@ function moveStick(e: PointerEvent) {
     y: clamp(((e.clientY - b.top - b.height / 2) * 2) / b.height, -1, 1),
   }
 }
+function guided(control: TrainingControl) {
+  return touch && course?.current?.control === control
+}
 function touchKey(e: PointerEvent, key: string) {
   const target = e.currentTarget
   if (!(target instanceof HTMLElement)) return
@@ -468,12 +498,18 @@ function update(now: number) {
     while (acc >= tick) {
       if (interpolateLocal && acc < 2 * tick) renderMotion.capture(snapshot)
       game.step(tick)
+      if (course) {
+        const previous = course.index
+        course.advance()
+        if (previous !== course.index) tone(560, 0.2, 930, 0.07, 'triangle')
+      }
       pending.clear()
       acc -= tick
+      if (course?.complete) break
     }
     shots.push(...game.shots.splice(0))
-  } else if (socket?.readyState === WebSocket.OPEN && now - lastSend > 33) {
-    socket.send(JSON.stringify(control))
+  } else if (socket?.active && now - lastSend > 33) {
+    socket.send(JSON.stringify(prediction.send(control, now)))
     lastSend = now
     pending.clear()
   }
@@ -606,7 +642,9 @@ function update(now: number) {
     : game
       ? snapshot
       : renderMotion.sampleRoom(snapshot, now)
+  if (!game) prediction.apply(scene, snapshot, id.value, control, view.blocks, now)
   labels.value = view.draw(scene, control, dt, now / 1000, damage.impact)
+  if (course && beacon) mark.value = beacon(course, player, now)
   record(now)
   zoomAmount.value = view.zoom.amount
   padLabels.value = view.padLabels
@@ -632,7 +670,13 @@ function update(now: number) {
     })),
     players: snapshot.players.map((p) => ({ ...p, offhand: { ...p.offhand } })),
   }
-  showTip.value = now - started < 4500
+  showTip.value = !course && now - started < 4500
+  if (course?.complete) {
+    localStorage.setItem(earnedKey(course.mission), 'yes')
+    pause()
+    tone(480, 0.55, 1440, 0.09)
+    return
+  }
   if (done.value) {
     unlock()
     release()
@@ -640,7 +684,7 @@ function update(now: number) {
     stopEngine()
     suit.reset()
     environment?.listen(false)
-    emit('record', player.kos, won(snapshot, id.value))
+    if (!course) emit('record', player.kos, won(snapshot, id.value))
     tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
     return
   }
@@ -666,11 +710,27 @@ function begin(data: State, layout: Layout) {
       ? coastal.value || canyon.value || poolCourt.value
       : localStorage.getItem('firstPerson') === 'true'
   control.pitch = coastal.value && first.value ? -0.095 : -0.1
+  if (course) {
+    beacon = academyMarker(view)
+    first.value = true
+    control.pitch = data.players[0].pitch
+  }
   environment = ambience(coastal.value)
   preparePilot()
   prepareAnnouncer()
   last = started = performance.now()
   update(last)
+}
+async function copyInvite() {
+  const url = new URL(location.pathname, location.origin)
+  url.searchParams.set('room', room.value)
+  try {
+    await navigator.clipboard.writeText(url.href)
+    inviteCopied.value = true
+    setTimeout(() => (inviteCopied.value = false), 1600)
+  } catch {
+    window.prompt('Invite link', url.href)
+  }
 }
 async function copyCode() {
   try {
@@ -696,37 +756,58 @@ onMounted(() => {
   window.addEventListener('pointerup', up)
   if (!props.config.online) {
     game = new Game(options.value, props.draft)
+    if (props.mission) course = new Course(props.mission, game.state)
     begin(game.state, compileArena(game.options, props.draft))
     return
   }
-  socket = new WebSocket(
-    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena',
-  )
-  socket.addEventListener('open', () => socket?.send(joinRequest(props.config)), { once: true })
-  let session: Session | undefined
-  socket.addEventListener('message', (event) => {
-    const msg = parseRoomMessage(event.data, session)
-    if (!msg) {
-      socket?.close(
-        4003,
-        session ? 'Invalid game message.' : 'Incompatible arena or server. Reload the game.',
-      )
-      return
-    }
-    if ('options' in msg) {
-      session = { options: msg.options, id: msg.id, layout: msg.layout }
-      options.value = msg.options
-      id.value = msg.id
-      begin(msg.state, msg.layout)
-    } else {
-      if (snapshot) renderMotion.captureRoom(snapshot, msg.state, id.value)
-      snapshot = msg.state
-      if (!document.hidden) shots.push(...msg.shots)
-    }
+  socket = new ArenaConnection(props.config, props.play, {
+    welcome(session, data, resuming) {
+      clearTimeout(timeout)
+      prediction.reset()
+      renderMotion = new RenderMotion()
+      options.value = session.options
+      id.value = session.id
+      shots.length = 0
+      lobby.value = undefined
+      rematch.value = false
+      if (resuming && view) {
+        snapshot = data
+        return
+      }
+      if (view) {
+        cancelAnimationFrame(frame)
+        view.destroy()
+        environment?.stop()
+        release()
+        paused.value = false
+        state.value = undefined
+        Object.assign(control, input())
+        lastEvent = 0
+      }
+      begin(data, session.layout)
+    },
+    frame(data, events, ack) {
+      if (snapshot) renderMotion.captureRoom(snapshot, data, id.value)
+      prediction.reconcile(data, id.value, ack, performance.now())
+      snapshot = data
+      if (!document.hidden) shots.push(...events)
+    },
+    lobby(seat, party) {
+      clearTimeout(timeout)
+      lobby.value = { seat, party }
+    },
+    status(message) {
+      connectionStatus.value = message
+      if (message) {
+        prediction.reset()
+        release()
+      }
+    },
+    exit(reason) {
+      if (!disposed) emit('exit', reason)
+    },
   })
-  socket.addEventListener('close', (e) => {
-    if (!disposed && !done.value) emit('exit', e.reason || 'Disconnected from the arena server.')
-  })
+  socket.connect()
 })
 onUnmounted(() => {
   disposed = true
@@ -754,8 +835,17 @@ onUnmounted(() => {
 <template>
   <main
     class="arena visor"
+    :class="{ 'guide-pickup': guided('KeyE') }"
     :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
+    <PartyLobby
+      v-if="lobby && (!state || rematch)"
+      v-bind="lobby"
+      :rematch="rematch"
+      @exit="emit('exit')"
+      @vote="socket?.vote($event)"
+    />
+    <div v-if="connectionStatus" role="status" class="reconnecting">{{ connectionStatus }}</div>
     <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
     <div v-if="showFps && !paused" class="frame-meter">{{ reading }}</div>
     <template v-if="state && me && active">
@@ -835,18 +925,18 @@ onUnmounted(() => {
         <div><i :style="{ width: l.health + '%', background: l.immune ? '#55eaff' : '' }"></i></div>
       </div>
       <ValleyHud
-        v-if="state.valley && !paused && !done"
+        v-if="state.valley && !paused && !done && !course"
         :state="state"
         :me="me"
         :busy="!!knockout || eggDanger"
         :waypoint="destination ? stops.find((stop) => stop.name === destination) : undefined"
       />
-      <FlagHud v-if="state.ctf" :ctf="state.ctf" :me="me" :clock="clock" />
-      <div v-else class="match-info">
+      <FlagHud v-if="state.ctf" :ctf="state.ctf" :me="me" :clock="course ? '∞' : clock" />
+      <div v-else-if="!course" class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
         ><span>{{ Math.floor(me.score) }} / {{ targets[options.mode] }}</span>
       </div>
-      <div class="objective" v-if="options.mode === 1">{{ zoneText }}</div>
+      <div class="objective" v-if="options.mode === 1 && !course">{{ zoneText }}</div>
       <button class="pause" aria-label="Pause" @click="pause"><Pause fill="currentColor" /></button>
       <button class="room" v-if="room" @click="copyCode">
         Room {{ room }}<Check v-if="copied" /><Copy v-else />
@@ -1300,6 +1390,7 @@ onUnmounted(() => {
       <template v-if="touch">
         <div v-if="ride" class="touchkit seats">
           <button
+            :class="{ guided: guided('KeyQ') }"
             v-if="ride.airframe"
             aria-label="Barrel roll"
             :disabled="!ride.airframe.canRoll"
@@ -1307,22 +1398,24 @@ onUnmounted(() => {
           >
             {{ ride.airframe.rollCooldown ? rollLabel : 'Roll' }}
           </button>
-          <button v-if="nextSeat" @click="tap('KeyQ')">Switch to {{ seatNames[nextSeat] }}</button>
-          <button @click="tap('KeyE')">Exit vehicle</button>
+          <button :class="{ guided: guided('KeyQ') }" v-if="nextSeat" @click="tap('KeyQ')">
+            Switch to {{ seatNames[nextSeat] }}
+          </button>
+          <button :class="{ guided: guided('KeyE') }" @click="tap('KeyE')">Exit vehicle</button>
         </div>
         <div v-else class="touchkit">
           <button
             aria-label="Dance"
             :aria-pressed="!!me.dance"
-            :class="{ on: me.dance }"
+            :class="{ guided: guided('KeyB'), on: me.dance }"
             @click="tap('KeyB')"
           >
             <Music2 />
           </button>
-          <button aria-label="Swap" @click="tap('KeyQ')">
+          <button :class="{ guided: guided('KeyQ') }" aria-label="Swap" @click="tap('KeyQ')">
             <Repeat2 />
           </button>
-          <button aria-label="Reload" @click="tap('KeyR')">
+          <button :class="{ guided: guided('KeyR') }" aria-label="Reload" @click="tap('KeyR')">
             <RefreshCw />
           </button>
           <button
@@ -1336,23 +1429,42 @@ onUnmounted(() => {
           <button
             v-if="!me.dual"
             aria-label="Zoom"
-            :class="{ on: toggleZoom }"
+            :class="{ guided: guided('KeyZ'), on: toggleZoom }"
             @click="tap('KeyZ')"
           >
             <ZoomIn />
           </button>
-          <button aria-label="Camera" @click="tap('KeyV')"><ScanEye /></button>
-          <button aria-label="Change grenade" @click="tap('KeyH')">
+          <button :class="{ guided: guided('KeyV') }" aria-label="Camera" @click="tap('KeyV')">
+            <ScanEye />
+          </button>
+          <button
+            :class="{ guided: guided('KeyH') }"
+            aria-label="Change grenade"
+            @click="tap('KeyH')"
+          >
             {{ me.bomb === 'pop' ? 'B' : 'S' }}
           </button>
         </div>
-        <button v-if="!ride" class="action toss" aria-label="Throw grenade" @click="tap('KeyG')">
+        <button
+          :class="{ guided: guided('KeyG') }"
+          v-if="!ride"
+          class="action toss"
+          aria-label="Throw grenade"
+          @click="tap('KeyG')"
+        >
           <Bomb />
         </button>
-        <button v-if="!ride" class="action strike" aria-label="Melee" @click="tap('KeyC')">
+        <button
+          :class="{ guided: guided('KeyC') }"
+          v-if="!ride"
+          class="action strike"
+          aria-label="Melee"
+          @click="tap('KeyC')"
+        >
           <Swords />
         </button>
         <button
+          :class="{ guided: guided('Rocket') }"
           v-if="ride?.kind === 'plane'"
           class="action strike launch"
           aria-label="Launch rocket"
@@ -1365,6 +1477,7 @@ onUnmounted(() => {
           class="stick"
           role="group"
           aria-label="Movement stick"
+          :class="{ guided: guided('move') }"
           @pointerdown="moveStick"
           @pointermove="moveStick"
           @lostpointercapture="stick = { x: 0, y: 0 }"
@@ -1372,6 +1485,7 @@ onUnmounted(() => {
           <i :style="{ translate: stick.x * 65 + '% ' + stick.y * 65 + '%' }"></i>
         </div>
         <button
+          :class="{ guided: guided('KeyF') }"
           v-if="!ride || canShoot(me, ride)"
           class="action blast"
           :style="me.dual ? { backgroundColor: gear[active.kind].color + 'a8' } : undefined"
@@ -1390,6 +1504,7 @@ onUnmounted(() => {
           <Crosshair /><span>L</span>
         </button>
         <button
+          :class="{ guided: guided('KeyC') }"
           v-if="ride?.kind === 'plane' || ride?.mech"
           class="action toss"
           :aria-label="ride?.mech ? 'Dive' : 'Descend'"
@@ -1400,13 +1515,14 @@ onUnmounted(() => {
         <button
           v-if="!ride || ride.kind === 'plane' || ride.mech"
           class="action fly"
-          :class="{ depleted: !ride && me.jetLocked && me.fuel < 100 }"
+          :class="{ guided: guided('Space'), depleted: !ride && me.jetLocked && me.fuel < 100 }"
           aria-label="Fly"
           @pointerdown="touchKey($event, 'Space')"
         >
           <ArrowUp />
         </button>
         <button
+          :class="{ guided: guided('Space') }"
           v-if="ride?.kind === 'buggy' && me.seat === 'driver'"
           class="action fly handbrake"
           aria-label="Handbrake"
@@ -1415,6 +1531,7 @@ onUnmounted(() => {
           Brake
         </button>
         <button
+          :class="{ guided: guided('ShiftLeft') }"
           v-if="!ride || me.seat === 'driver'"
           class="action dash"
           :aria-label="ride ? 'Boost' : 'Dash'"
@@ -1436,7 +1553,20 @@ onUnmounted(() => {
       </div>
       <div v-else-if="notice" class="knockout break">{{ notice }}</div>
       <div v-if="me.dead > 0" class="respawn">Respawning in {{ Math.ceil(me.dead) }}</div>
-      <div v-if="paused || showScores || done" class="veil">
+      <AcademyHud
+        v-if="course"
+        :course="course"
+        :task="course.current"
+        :index="course.index"
+        :mark="mark"
+        :score="me.score"
+        :paused="paused"
+        :touch="touch"
+        @resume="resume"
+        @train="emit('train', $event)"
+        @exit="emit('exit')"
+      />
+      <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
         <section class="panel extra modal">
           <h2>
             {{
@@ -1493,6 +1623,9 @@ onUnmounted(() => {
             <button v-if="room" class="join" @click="copyCode">
               {{ copied ? 'Copied!' : 'Room ' + room }}<Copy />
             </button>
+            <button v-if="room" class="join" @click="copyInvite">
+              {{ inviteCopied ? 'Link copied' : 'Copy invite link' }}<Copy />
+            </button>
             <p v-if="!touch">
               {{
                 tutorial
@@ -1503,7 +1636,12 @@ onUnmounted(() => {
             </p>
             <button class="cta" @click="resume">Resume</button>
           </template>
-          <button v-if="paused || done" :class="done ? 'cta' : 'join'" @click="emit('exit')">
+          <button v-if="done && lobby" class="cta" @click="rematch = true">Play again</button>
+          <button
+            v-if="paused || done"
+            :class="done && !lobby ? 'cta' : 'join'"
+            @click="emit('exit')"
+          >
             {{ draft ? 'Back to workshop' : done ? 'Back to lobby' : 'Leave match' }}
           </button>
         </section>
@@ -1511,3 +1649,12 @@ onUnmounted(() => {
     </template>
   </main>
 </template>
+
+<style scoped>
+.visor .guided,
+.visor.guide-pickup .pickup {
+  outline: 3px solid #ffe458;
+  outline-offset: 3px;
+  box-shadow: 0 0 18px #ffbf26b8;
+}
+</style>

@@ -11,7 +11,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 4
+export const roomVersion = 5
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -42,6 +42,7 @@ const roomCode = v.fallback(
 )
 
 // Only the lobby fields below can be supplied by a client.
+const resumeTicket = v.pipe(v.string(), v.regex(/^[a-f0-9]{48}$/))
 const join = v.pipe(
   json,
   v.object({
@@ -53,12 +54,15 @@ const join = v.pipe(
     mode: v.fallback(modeIndex, 0),
     room: roomCode,
     gunner: button,
+    play: v.exactOptional(v.picklist(['quick', 'party'])),
+    ticket: v.exactOptional(resumeTicket),
   }),
 )
 
 const controls = v.pipe(
   json,
   v.object({
+    seq: v.optional(integer(0, 0xffffffff), 0),
     forward: axis(1),
     right: axis(1),
     yaw: axis(1e6),
@@ -71,18 +75,22 @@ const controls = v.pipe(
 )
 
 export function parseClientMessage(text: string) {
-  const { gunner, map, name, players, mode, room, skin } = v.parse(join, text)
+  const { gunner, map, name, players, mode, room, skin, play, ticket } = v.parse(join, text)
   const settings = { map, name, players, mode, room, skin }
   if (!room && !arenaDefinition(map).modes.includes(mode)) throw new Error('Unsupported map mode')
   const options: Options = { ...settings, online: true, level: 1 }
-  return { options, gunner }
+  return { options, gunner, play, ticket }
 }
 
 export function parseInput(text: string, previous: Input): Input {
-  const next = v.parse(controls, text)
+  return readControls(text, previous).next
+}
+
+export function readControls(text: string, previous: Input) {
+  const { seq, ...next } = v.parse(controls, text)
   // Latch taps across packets until the simulation consumes them.
   for (const key of actions) next[key] ||= previous[key]
-  return next
+  return { seq, next }
 }
 
 const options = v.object({
@@ -109,11 +117,18 @@ const welcome = v.pipe(
 )
 const update = v.pipe(json, v.strictObject({ state: snapshot, shots: v.array(shot) }))
 
-export function joinRequest(config: Options) {
-  return JSON.stringify({ ...config, protocol: roomVersion, map: arenaDefinition(config.map).id })
+export type Play = 'quick' | 'party'
+export function joinRequest(config: Options, play?: Play, ticket?: string) {
+  return JSON.stringify({
+    ...config,
+    play,
+    ticket,
+    protocol: roomVersion,
+    map: arenaDefinition(config.map).id,
+  })
 }
 
-// Each frame stands alone, even when backpressure drops an earlier one.
+// Complete game state before binary delta encoding. A skipped send requires a keyframe.
 // Slot order is part of the compatibility fingerprint agreed on at join.
 export function dynamicState(state: State) {
   const { systems, vehicles, pads, ...rest } = state

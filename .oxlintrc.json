@@ -8,7 +8,7 @@
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": ["tools/oxlint/anti-slop/**"],
+  "ignorePatterns": ["tools/oxlint/anti-slop/**", "src/net/gen/**"],
   "jsPlugins": [
     {
       "name": "anti-slop",
