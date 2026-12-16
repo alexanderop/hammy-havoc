@@ -23,9 +23,13 @@ function locker(s: Shapes, tiles: Shapes, b: Block) {
     if (alongX) s.box(x + u, y, z + v, length, height, depth, paint)
     else s.box(x + v, y, z + u, depth, height, length, paint)
   }
-  tiles.box(x, h / 2, z, w - 0.08, h, d - 0.08, ivory)
-  s.box(x, h - 0.41, z, w, 0.53, d, color)
-  s.box(x, h - 0.075, z, w, 0.15, d, marine)
+  // Stack the trim above the tiles so only the cap has a face at landing height.
+  const cap = 0.15
+  const band = 0.525
+  const body = h - cap - band
+  tiles.box(x, body / 2, z, w - 0.08, body, d - 0.08, ivory)
+  s.box(x, body + band / 2, z, w, band, d, color)
+  s.box(x, h - cap / 2, z, w, cap, d, marine)
   s.box(x, 0.13, z, w, 0.26, d, marine)
   const n = Math.floor(span / 0.87)
   for (const sign of both) {
@@ -59,7 +63,7 @@ function locker(s: Shapes, tiles: Shapes, b: Block) {
       box(u, 0.3 + height / 2, face, size - 0.04, height, 0.05, color)
       box(u + size * 0.28, 0.3 + height * 0.48, face * 1.04, 0.086, 0.36, 0.065, ivory)
       for (let j = 0; j < 3; j++)
-        box(u, height - 0.02 - j * 0.095, face + sign * 0.03, size * 0.52, 0.034, 0.02, marine)
+        box(u, height - 0.02 - j * 0.095, face + sign * 0.035, size * 0.52, 0.034, 0.02, marine)
     }
   }
 }
@@ -88,16 +92,18 @@ function tower(s: Shapes, tiles: Shapes, b: Block) {
 function perimeter(s: Shapes, tiles: Shapes, b: Block) {
   const { x, z, w, d, h } = b
   const alongX = w > d
-  const stripe = (y: number, height: number, color: string) => {
-    tiles.box(x, y, z, w + (alongX ? 0 : 0.04), height, d + (alongX ? 0.04 : 0), color)
+  const stripe = (y: number, height: number, color: string, extraDepth = 0.04) => {
+    tiles.box(x, y, z, w + (alongX ? 0 : extraDepth), height, d + (alongX ? extraDepth : 0), color)
   }
-  tiles.box(x, h / 2, z, w, h, d, ivory)
+  const cap = 0.32
+  const body = h - cap
+  tiles.box(x, body / 2, z, w, body, d, ivory)
   stripe(0.3, 0.6, marine)
   stripe(1, 0.34, team(z || x))
   stripe(4.5, 0.57, team(z || x))
   stripe(5.83, 1.95, '#225680')
-  stripe(6.6, 0.24, '#509db5')
-  stripe(h - 0.16, 0.32, marine)
+  stripe(6.6, 0.24, '#509db5', 0.06)
+  stripe(h - cap / 2, cap, marine)
   for (let i = -(alongX ? w : d) / 2; i < (alongX ? w : d) / 2; i += 2.6) {
     s.box(
       x + (alongX ? i : 0),
