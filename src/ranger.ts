@@ -1,4 +1,6 @@
-import { detail as modelDetail } from './detail'
+import { regalia, trimColor } from './regalia'
+import { outfit, lenses } from './wardrobe'
+import { finishes, detail as modelDetail } from './detail'
 import { armorColor, helmets, helmetIndex, isTracker } from './catalog'
 import { rangerFit, torsoBase, hipSocket } from './rangerFit'
 import { decorate } from './helmet'
@@ -19,7 +21,7 @@ const rubber = '#101920',
 const sides = [-1, 1]
 
 // Keep a closed silhouette during the suit download and when playing offline.
-function sealedHelmet(head: T.Group, s: Plating, paint: string) {
+function sealedHelmet(head: T.Group, s: Plating, paint: string, lens: number) {
   s.plate(
     0,
     0,
@@ -47,11 +49,11 @@ function sealedHelmet(head: T.Group, s: Plating, paint: string) {
     s.box(k * 0.482, 0.039, 0, 0.113, 0.275, 0.366, gunmetal, 0.032)
   }
   modelDetail(head, 'Sentinel', s.armor(head), { paint })
-  visor(head, true)
+  visor(head, true, lens)
   return []
 }
 
-function openHelmet(head: T.Group, s: Plating, paint: string, trim: string) {
+function openHelmet(head: T.Group, s: Plating, paint: string, trim: string, lens: number) {
   s.plate(
     0,
     0,
@@ -246,7 +248,7 @@ function openHelmet(head: T.Group, s: Plating, paint: string, trim: string) {
       s.box(k * 0.078, 0.268 + 0.037 * j, 0.439 - 0.036 * j, 0.037, 0.012, 0.023, steel)
   }
   modelDetail(head, 'Helmet', s.armor(head), { paint })
-  visor(head)
+  visor(head, false, lens)
   return sides.map((k) => {
     const ear = pivot(head, 0.405 * k, 0.282, 0.028)
     s.ball(0.049 * k, 0.059, 0, 0.181, 0.18, 0.109, rubber, 28)
@@ -451,7 +453,10 @@ export function ranger(
   skin: number,
   team: number,
 ) {
-  const paint = armorColor(skin, team),
+  const kit = outfit(skin)
+  if (kit.finish) finishes.set(group, kit.finish)
+  const paint = kit.finish === 6 && team === -1 ? '#ffc036' : armorColor(skin, team),
+    trim = trimColor(kit, paint),
     s = new Plating(detail, {
       [rubber]: 'rubber',
       [gunmetal]: 'graphite',
@@ -463,13 +468,17 @@ export function ranger(
   const sealed = design === 'Classic'
   const tracker = isTracker(skin)
   const ears = tracker
-    ? trackerHelmet(head, detail, paint)
+    ? trackerHelmet(head, detail, paint, kit.visor ? lenses[kit.visor] : undefined)
     : sealed
-      ? sealedHelmet(head, s, paint)
-      : openHelmet(head, s, paint, armorColor(skin))
+      ? sealedHelmet(head, s, paint, kit.visor)
+      : openHelmet(head, s, paint, armorColor(skin), kit.visor)
   const topper = decorate(head, s, design)
   const pack = chest(torso, s, paint)
-  const cape = tracker ? trackerMantle(torso, detail, paint) : undefined
+  const cape =
+    kit.cape >= 2 || (tracker && !kit.cape)
+      ? trackerMantle(torso, detail, paint, kit.cape, kit.suit)
+      : undefined
+  const ornament = regalia(head, torso, detail, kit, paint, trim)
   const claws = sealed ? [] : pincers(pack, s)
   // Separate the hip sockets and flexible undersuit from the chest plates.
   const pelvis = pivot(group, 0, rangerFit.hips)
@@ -549,14 +558,14 @@ export function ranger(
       [-0.016, 0.154, 0.214],
       [0.077, 0.123, 0.132, 0.029],
     ])
-    s.plate(0, 0, -0.157, paint, [
+    s.plate(0, 0, -0.157, trim, [
       [-0.085, 0.146, 0.119],
       [-0.019, 0.143, 0.107],
       [0.034, 0.112, 0.071, 0.029],
     ])
     s.box(0, -0.044, 0.17, 0.176, 0.041, 0.018, gunmetal)
     for (const i of [-1, 0, 1]) s.box(i * 0.092, -0.126, -0.278, 0.036, 0.066, 0.018, '#41474c')
-    modelDetail(foot, 'Boot', s.armor(foot), { paint })
+    modelDetail(foot, 'Boot', s.armor(foot), { paint: trim })
     foot.scale.set(0.87, 1, 0.92)
     return { hip, thigh, shin, foot }
   })
@@ -572,7 +581,7 @@ export function ranger(
       [0.076, 0.164, 0.195],
       [0.148, 0.108, 0.13],
     ])
-    s.plate(0.044 * k, 0.031, 0, paint, [
+    s.plate(0.044 * k, 0.031, 0, trim, [
       [-0.097, 0.179, 0.209],
       [0.035, 0.172, 0.204],
       [0.137, 0.111, 0.142],
@@ -582,7 +591,7 @@ export function ranger(
       [0.013, 0.177, 0.203],
       [0.115, 0.119, 0.144],
     ])
-    s.plate(k * 0.048, 0.094, 0, paint, [
+    s.plate(k * 0.048, 0.094, 0, trim, [
       [-0.04, 0.178, 0.211],
       [0.03, 0.161, 0.192],
       [0.092, 0.122, 0.151],
@@ -593,7 +602,7 @@ export function ranger(
     for (let i = 0; i < 3; i++)
       s.box(k * 0.238, -0.014, 0.054 * (i - 1), 0.012, 0.051, 0.028, ivory).rotation.x = -0.44 * k
 
-    modelDetail(shoulder, 'Shoulder', s.armor(shoulder), { paint, mirror: k < 0 })
+    modelDetail(shoulder, 'Shoulder', s.armor(shoulder), { paint: trim, mirror: k < 0 })
     s.cylinder(0, -0.169, 0, 0.114, 0.317, gunmetal, 0.098, 10)
     s.cylinder(0, -0.185, 0, 0.119, 0.071, steel, 0.119, 10)
     s.ball(0, -0.323, 0, 0.106, 0.107, 0.105, rubber)
@@ -603,7 +612,7 @@ export function ranger(
       [-0.068, 0.117, 0.117],
       [0, 0.086, 0.084],
     ])
-    s.plate(0, 0, 0, paint, [
+    s.plate(0, 0, 0, trim, [
       [-0.261, 0.113, 0.113],
       [-0.084, 0.132, 0.132],
       [-0.04, 0.111, 0.111],
@@ -612,14 +621,14 @@ export function ranger(
     s.cylinder(0, -0.301, 0, 0.098, 0.022, gunmetal, 0.094, 10)
     s.box(k * 0.119, -0.134, 0, 0.029, 0.124, 0.061, gunmetal, 0.008)
     s.box(k * 0.136, -0.134, 0, 0.014, 0.089, 0.026, light)
-    modelDetail(lower, 'Vambrace', s.armor(lower), { paint, mirror: k < 0 })
+    modelDetail(lower, 'Vambrace', s.armor(lower), { paint: trim, mirror: k < 0 })
     s.box(0, 0, 0, 0.178, 0.166, 0.173, rubber, 0.045)
     for (let i = 0; i < 3; i++)
       s.box(0, 0.055 - i * 0.057, -0.062, 0.159, 0.05, 0.106, gunmetal, 0.016)
     s.oval(-k * 0.084, 0.029, -0.011, 0.052, 0.061, 0.089, steel)
-    s.box(k * 0.086, 0, 0, 0.033, 0.123, 0.124, paint, 0.012)
+    s.box(k * 0.086, 0, 0, 0.033, 0.123, 0.124, trim, 0.012)
     s.armor(hand)
     return { shoulder, upper, lower, hand }
   })
-  return { topper, pack, claws, ears, pelvis, legs, sleeves, cape }
+  return { topper, pack, claws, ears, pelvis, legs, sleeves, cape, ornament }
 }

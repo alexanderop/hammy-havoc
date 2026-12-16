@@ -9,6 +9,10 @@ const count = (max: number) => v.fallback(v.pipe(decimal, integer(0, max)), 0)
 
 const settings = {
   nickname: playerName,
+  teams: count(1e7),
+  fiestas: count(1e7),
+  flags: count(1e8),
+  streak: count(1e7),
   matchPlayers: v.fallback(v.pipe(decimal, rosterSize), defaultPlayers),
   sensitivity: v.fallback(v.pipe(decimal, integer(20, 180)), 85),
   rangerLook: v.fallback(v.pipe(decimal, skinIndex), 0),
@@ -21,5 +25,8 @@ export function saved<K extends keyof typeof settings>(
   key: K,
   storage: Pick<Storage, 'getItem'> = localStorage,
 ) {
-  return v.parse(settings[key], storage.getItem(key))
+  return v.parse(
+    settings[key],
+    storage.getItem(['teams', 'fiestas', 'flags', 'streak'].includes(key) ? 'style.' + key : key),
+  )
 }

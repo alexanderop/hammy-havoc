@@ -1173,3 +1173,63 @@ input {
   padding: 12px 20px;
   font-size: 16px;
 }
+
+.right:has(.wardrobe) {
+  width: min(515rem, 44vw);
+}
+.right .extra.wardrobe {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  height: min(766rem, 83dvh);
+  max-height: 83dvh;
+  overflow: hidden;
+}
+.wardrobe .back {
+  position: absolute;
+  top: 17rem;
+  right: 20rem;
+}
+.wardrobe h2 {
+  margin-bottom: 14rem;
+}
+.wardrobe .helmets button {
+  height: 88rem;
+}
+.wardrobe .helmets .ranger-badge {
+  height: 55rem;
+}
+.wardrobe .paints button {
+  height: 35rem;
+}
+.wardrobe .pilots button {
+  margin: 0;
+}
+@media (max-aspect-ratio: 9/10) {
+  .right:has(.wardrobe) {
+    width: min(94vw, 540px);
+  }
+  .right .extra.wardrobe {
+    height: 47dvh;
+    max-height: 47dvh;
+    padding: 14rem 20rem;
+  }
+  .right .extra.wardrobe h2 {
+    font-size: 35rem;
+    margin: 0 0 8rem;
+  }
+  .wardrobe .back {
+    top: 7rem;
+  }
+  .wardrobe .helmets button {
+    height: 76rem;
+  }
+}
+.player-title {
+  display: block;
+  color: #9beaff;
+  font: 800 11px 'Nunito Sans';
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -101,9 +101,11 @@ test('a team victory shows per-player reports and banks achievements after reloa
   game.state.teamScores = [24, 17]
   game.combat.damage(p, q, 200, { kind: 'pulse', id: 0, hit: -1, start: p.p, end: q.p, ko: false })
   await expect(page.getByRole('heading', { name: 'Victory!' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /Victory celebration · Hammy/ })).toBeVisible()
   const report = page.getByRole('region', { name: 'Match report' })
   await expect(report).toContainText('First blood')
   await expect(report).toContainText('Champion')
+  await expect(report).toContainText('Locker · Golden visor')
   await expect(report).toContainText('150')
   const row = report.getByRole('button', { name: /Mochi/ })
   await row.click()

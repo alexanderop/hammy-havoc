@@ -1,3 +1,4 @@
+import { bakeSurface } from './materials'
 import { isMesh } from './mesh'
 import * as T from 'three'
 import { assetMaterial } from './finish'
@@ -109,6 +110,34 @@ export function cachedGear(name: GearPart) {
   return lod
 }
 
+// Only touch this pilot's geometry. The cached Blender templates are shared.
+export const finishes = new WeakMap<T.Object3D, number>()
+function finishArmor(root: T.Object3D, style: number) {
+  if (!style) return
+  const [rough, metal] = [
+    [0, 0],
+    [0.95, 0],
+    [0.34, 0.62],
+    [0.13, 0.91],
+    [0.38, 0.46],
+    [0.21, 0.69],
+    [0.2, 0.79],
+  ][style]
+  root.traverse((child) => {
+    if (!isMesh(child)) return
+    const geo = child.geometry
+    bakeSurface(geo, rough, metal)
+    if (style !== 4) return
+    const { color, position } = geo.attributes
+    if (!color) return
+    for (let i = 0; i < position.count; i++) {
+      const u = position.getX(i) + position.getZ(i),
+        v = position.getY(i)
+      const shade = (Math.floor((u + v) * 45) + Math.floor((u - v) * 45)) & 1 ? 0.64 : 0.32
+      color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade)
+    }
+  })
+}
 export function detail(
   parent: T.Object3D,
   name: ModelName,
@@ -120,6 +149,14 @@ export function detail(
   parent.add(lod)
   lod.add(fallback)
   const pack = lookup.get(name)!
+  let finish = 0
+  if (pack === packs.suit) {
+    for (let ancestor: T.Object3D | null = parent; ancestor; ancestor = ancestor.parent) {
+      finish = finishes.get(ancestor) ?? 0
+      if (finish) break
+    }
+    finishArmor(fallback, finish)
+  }
   if (typeof document === 'undefined') return lod
   // Keep the original draw visible until both levels are ready. A locker
   // preview or a whole match may be disposed before its download finishes.
@@ -152,6 +189,7 @@ export function detail(
         options.mirror,
       )
       lod.remove(fallback)
+      finishArmor(lod, finish)
       dispose(fallback)
       fallback.clear()
     })

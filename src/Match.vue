@@ -38,6 +38,8 @@ import type { Play } from './roomProtocol'
 import { ArenaConnection } from './arenaConnection'
 import { Vector3 } from 'three'
 import { medals, medalIds } from './report'
+import Podium from './Podium.vue'
+import { outfit, styles } from './wardrobe'
 import RoundReport from './RoundReport.vue'
 import { pingDuration, type TeamPing, type Party, type Seat } from './party'
 import PartyLobby from './PartyLobby.vue'
@@ -97,7 +99,7 @@ const emit = defineEmits<{
   exit: [error?: string]
   rename: [name: string]
   train: [mission: Mission]
-  record: [player: Pilot, won: boolean]
+  record: [player: Pilot, won: boolean, mode: number]
 }>()
 let course: Course | undefined
 let beacon: ReturnType<typeof academyMarker> | undefined
@@ -347,6 +349,10 @@ const ribbon = ref('')
 let ribbonUntil = 0
 let lastAwards: number[] = []
 const done = computed(() => !!state.value && state.value.winner !== -1)
+const winners = computed(() => {
+  const s = state.value
+  return s && s.winner >= 0 ? s.players.filter((p) => won(s, p.id)) : []
+})
 const ranks = computed(() => (state.value ? standings(state.value) : []))
 const clock = computed(() => {
   const t = Math.max(0, Math.ceil(state.value?.time ?? 180))
@@ -761,7 +767,7 @@ function update(now: number) {
     stopEngine()
     suit.reset()
     environment?.listen(false)
-    if (!course) emit('record', player, won(snapshot, id.value))
+    if (!course) emit('record', player, won(snapshot, id.value), options.value.mode)
     tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
     return
   }
@@ -1007,6 +1013,9 @@ onUnmounted(() => {
         :style="{ left: l.x + '%', top: l.y + '%' }"
       >
         {{ l.name }}
+        <small v-if="outfit(state.players[l.id].skin).title" class="player-title">{{
+          styles.title[outfit(state.players[l.id].skin).title]
+        }}</small>
         <div><i :style="{ width: l.shield + '%', background: '#68edff' }"></i></div>
         <div><i :style="{ width: l.health + '%', background: l.immune ? '#55eaff' : '' }"></i></div>
       </div>
@@ -1720,6 +1729,7 @@ onUnmounted(() => {
           <p v-if="scores" class="team-result">
             Red {{ scores[0] }} &nbsp; / &nbsp; {{ scores[1] }} Blue
           </p>
+          <Podium v-if="done && winners.length" :winners="winners" />
           <RoundReport
             v-if="done"
             :players="ranks"
@@ -1751,8 +1761,10 @@ onUnmounted(() => {
               >
               <Trophy v-else-if="i === 0" />
               <RangerBadge :skin="player.skin" labeled /><strong
-                >{{ player.name }}
-                {{ player.id === id ? '(You)' : player.bot ? '· Bot' : '' }}</strong
+                >{{ player.name }} {{ player.id === id ? '(You)' : player.bot ? '· Bot' : ''
+                }}<small v-if="outfit(player.skin).title" class="player-title">{{
+                  styles.title[outfit(player.skin).title]
+                }}</small></strong
               ><PlayerName
                 v-if="paused && player.id === id"
                 :name="player.name"

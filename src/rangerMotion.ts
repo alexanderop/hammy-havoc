@@ -80,6 +80,7 @@ export function animateRanger(
     step = sin(phase),
     impact = sin(PI * landing) * landing
   r.cape?.animate(t, m, p.ride >= 0)
+  r.ornament(t, p.ride >= 0, p.dead, p.name)
   if (r.topper) {
     const { mount, design } = r.topper
     if (design === 'Propeller') mount.rotation.y = t * 9 + phase
@@ -142,7 +143,7 @@ export function animateRanger(
   const hot = !paired && heatsUp(active)
   const vent = hot ? ventPose(active, p[active].vent) : 0
   const relaxed = launcher || sword ? 0 : carryLow * (1 - actions.reload) * (1 - punch.swing)
-  held.group.visible = !p.dead && p.ride < 0 && !m.danceWeight
+  held.group.visible = m.victory < 0 && !p.dead && p.ride < 0 && !m.danceWeight
   r.offhand.group.visible = paired && held.group.visible
   const swingArm = gait * sin(phase - 0.39) * (0.32 + 0.68 * relaxed)
   if (!paired) {
@@ -228,11 +229,32 @@ export function animateRanger(
   const dance = m.danceWeight ? dancePose(m.danceAge) : undefined
   r.heart.visible = false
   if (dance) danceBody(r, m, dance)
+  const cycle = t % 3.8
+  const jump = Math.min(1, Math.max(0, (cycle - 0.28) / 1.16))
+  const arc = 4 * jump * (1 - jump)
+  const tuck = m.victory === 1 ? arc : 0
+  const land =
+    m.victory === 2 ? Math.max(0, Math.min(1, (cycle - 0.35) * 6, (1.86 - cycle) * 1.8)) : 0
+  if (m.victory === 1) {
+    const spin = Math.PI * 2 * jump * jump * (3 - 2 * jump)
+    r.group.translateY(rangerFit.hips + arc * 1.01)
+    r.group.rotateX(spin)
+    r.group.translateY(-rangerFit.hips)
+  }
+  if (m.victory === 2) r.group.position.y += Math.max(0, 1 - cycle * 2.35) ** 2 * 0.9
+  if (land || tuck) {
+    pelvis.position.y -= land * 0.58
+    body.position.y = pelvis.position.y
+    body.rotation.x -= 0.7 * land + 0.36 * tuck
+    head.rotation.x += 0.32 * land
+  }
   r.legs.forEach(({ hip, thigh, shin, foot }, i) => {
     const k = i === 0 ? -1 : 1
     const boot = m.feet.boot(m, p, k, impact, showcase)
     foot.position.set(boot.x, boot.y, boot.z)
     foot.rotation.set(boot.pitch, boot.yaw, 0.063 * air * k, 'YXZ')
+    foot.position.y += tuck * 0.59
+    foot.position.z += tuck * 0.18 + land * k * 0.46
     if (dance) danceFoot(foot, k, dance, m.danceWeight)
     if (seated) foot.position.set(0.265 * k, 0.32, -0.65)
     hipPoint.copy(hip.position).applyQuaternion(pelvis.quaternion).add(pelvis.position)
@@ -284,6 +306,14 @@ export function animateRanger(
       shoulder.position.y += (0.045 * dance.pulse - 0.09 * k * dance.lean) * m.danceWeight
     }
     if (p.ride >= 0) grip.set(0.4 * k, 1.26, -0.58)
+    if (m.victory >= 0) {
+      grip.set(0.49 * k, 0.78, -0.16)
+      if (m.victory === 0 && i) grip.set(0.27, 1.98 + 0.026 * sin(t * 4), -0.34)
+      if (m.victory === 1) grip.set(k * 0.48, 0.86 + 0.18 * tuck, -0.18 - 0.46 * tuck)
+      if (m.victory === 2)
+        grip.set(k * 0.51, 0.77 + (i ? 0 : 0.47) * land, -0.13 + (i ? -0.34 : 0.65) * land)
+      if (m.victory === 3) grip.set(0.62 * k, 2.18 + 0.13 * sin(t * 7 + k), -0.23)
+    }
     const reachVector = grip.sub(shoulder.position)
     reachVector.clampLength(0, 2 * rangerFit.armLink + 0.032)
     hand.position.copy(shoulder.position).add(reachVector)

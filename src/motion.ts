@@ -72,6 +72,7 @@ export class DeckMotion {
 
 // Presentation state belongs to the rig. The match simulation remains authoritative.
 export class Motion {
+  victory = -1
   danceWeight = 0
   danceAge = 0
   feet = new Footwork()
@@ -279,5 +280,6 @@ export function animate(
   uniforms.fracture.value = fracture
   uniforms.sweep.value = restoring ? shieldPercent(p) / 100 : -1
   bubble.scale.set(0.87, 1.115, 0.87).multiplyScalar(1 + fracture * (1 - fracture) * 0.74)
+  rig.steps?.(p, dt, showcase)
   animateRanger(rig, m, p, t, showcase, { punch, nova, toss, reload, recoil })
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { outfit, dress, advance, rewards, styles, type Progress } from './wardrobe'
+import Wardrobe from './Wardrobe.vue'
 import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
 import { cleanName, nameLimit } from './names'
@@ -64,7 +66,7 @@ import {
   tutorial,
   type Options,
 } from './catalog'
-import { missions, practiceOptions, type Mission } from './academy'
+import { earnedKey, missions, practiceOptions, type Mission } from './academy'
 import Academy from './Academy.vue'
 import type { Play as PlayStyle } from './roomProtocol'
 import RangerBadge from './RangerBadge.vue'
@@ -178,10 +180,13 @@ const tracker = computed(() => isTracker(config.skin))
 const design = ref(helmetIndex(config.skin))
 function chooseRanger(helmet: number) {
   design.value = helmet
-  config.skin = rangerLook(color.value, helmet)
+  config.skin = dress(rangerLook(color.value, helmet), outfit(config.skin))
 }
 function chooseColor(i: number) {
-  config.skin = tracker.value ? trackerLook(i) : rangerLook(i, design.value)
+  config.skin = dress(
+    tracker.value ? trackerLook(i) : rangerLook(i, design.value),
+    outfit(config.skin),
+  )
 }
 const title = computed(() => lookName(config.skin))
 function cycleColor(step: number) {
@@ -252,11 +257,34 @@ const collected = reactive(
   ),
 )
 const unlocked = ref<string[]>([])
-function record(player: Pilot, won: boolean) {
+const progress = reactive<Progress>({
+  wins: stats.wins,
+  kos: stats.kos,
+  teams: saved('teams'),
+  fiestas: saved('fiestas'),
+  flags: Math.max(Number(collected.has('capture')), saved('flags')),
+  streak: collected.has('spree') ? 5 : saved('streak'),
+  training: 0,
+})
+function syncTraining() {
+  progress.training = missions.filter((m) => localStorage.getItem(earnedKey(m)) === 'yes').length
+}
+syncTraining()
+function equip(skin: number) {
+  config.skin = skin
+  if (!isTracker(skin)) design.value = helmetIndex(skin)
+}
+function record(player: Pilot, won: boolean, mode: number) {
+  const pending = rewards.filter((r) => progress[r.key] < r.target)
   const { kos } = player
   stats.matches++
   stats.kos += kos
   if (won) stats.wins++
+  advance(progress, mode, won, player.report)
+  progress.kos = stats.kos
+  progress.wins = stats.wins
+  for (const key of ['teams', 'fiestas', 'flags', 'streak'] as const)
+    localStorage.setItem('style.' + key, String(progress[key]))
   unlocked.value = unlocks(player, won, stats.matches, stats.kos).filter(
     (key) => !collected.has(key),
   )
@@ -264,6 +292,8 @@ function record(player: Pilot, won: boolean) {
     collected.add(key)
     localStorage.setItem('earned.' + key, 'yes')
   }
+  for (const r of pending)
+    if (progress[r.key] >= r.target) unlocked.value.push('style:' + styles[r.part][r.index])
   Object.assign(localStorage, {
     matches: String(stats.matches),
     kos: String(stats.kos),
@@ -271,6 +301,7 @@ function record(player: Pilot, won: boolean) {
   })
 }
 function exit(error = '') {
+  syncTraining()
   lesson.value = undefined
   playing.value = false
   if (error) {
@@ -398,14 +429,19 @@ async function fullscreen() {
     <Academy v-if="page === 'Tutorial'" :missions="missions" @train="train" @play="page = 'Play'" />
     <section v-else class="hero" :aria-label="pilotName(config.skin) + ' preview'">
       <div class="pad"><div></div></div>
-      <LockerPilot v-if="page === 'Locker'" :name="title" :skin="config.skin" />
+      <LockerPilot
+        v-if="page === 'Locker'"
+        :pilot-name="config.name"
+        :name="title"
+        :skin="config.skin"
+      />
       <template v-else>
-        <LockerPilot idle :name="title" :skin="config.skin" />
+        <LockerPilot idle :pilot-name="config.name" :name="title" :skin="config.skin" />
         <button class="inspect" aria-label="Preview animations in Locker" @click="page = 'Locker'">
           <span>Preview in 3D</span>
         </button>
       </template>
-      <PlayerName profile :name="config.name" @rename="rename" />
+      <PlayerName v-if="page !== 'Locker'" profile :name="config.name" @rename="rename" />
       <div class="skin-picker">
         <button aria-label="Previous color" @click="cycleColor(-1)"><ChevronLeft /></button>
         <button class="skin-name" @click="page = 'Locker'">
@@ -552,10 +588,18 @@ async function fullscreen() {
         </div>
         <button v-else class="cta" @click="start()"><Play fill="currentColor" />Start Match</button>
       </section>
-      <section class="panel extra" v-else>
+      <section class="panel extra" :class="{ wardrobe: page === 'Locker' }" v-else>
         <button class="back" @click="page = 'Play'"><ArrowLeft />Play</button>
         <h2>{{ page }}</h2>
-        <template v-if="page === 'Locker'">
+        <Wardrobe
+          v-if="page === 'Locker'"
+          :skin="config.skin"
+          :name="config.name"
+          :progress="progress"
+          @equip="equip"
+          @rename="rename"
+          @ready="page = 'Play'"
+        >
           <div class="switch pilots" role="group" aria-label="Pilot">
             <button
               :class="{ selected: !tracker }"
@@ -567,7 +611,7 @@ async function fullscreen() {
             <button
               :class="{ selected: tracker }"
               :aria-pressed="tracker"
-              @click="config.skin = trackerLook(color)"
+              @click="config.skin = dress(trackerLook(color), outfit(config.skin))"
             >
               <RangerBadge :skin="trackerLook(color)" /> Dusk Tracker
             </button>
@@ -609,8 +653,7 @@ async function fullscreen() {
               </button>
             </div>
           </template>
-          <button class="cta" @click="page = 'Play'"><Check />Ready</button>
-        </template>
+        </Wardrobe>
         <template v-else>
           <button class="profile" @click="overlay = 'Settings'">
             <RangerBadge :skin="config.skin" />{{ config.name }} <Pencil />

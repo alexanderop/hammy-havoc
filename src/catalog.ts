@@ -1,3 +1,5 @@
+import { baseLooks, outfit, styles } from './wardrobe.ts'
+export { lookCount } from './wardrobe.ts'
 import { goal, targets, type Rules } from './customRules.ts'
 export { maps, coast, basin } from './maps/registry.ts'
 // Appearance IDs are persisted and sent over the wire. The first six rows
@@ -16,14 +18,18 @@ export const paints = [
 ]
 export const helmets = ['Classic', 'Mohawk', 'Crown', 'Sprout', 'Propeller', 'Lucky Duck'] as const
 const trackerStart = 60
-export const lookCount = trackerStart + paints.length
 export const trackerLook = (color: number) => trackerStart + color
-export const isTracker = (skin: number) => skin >= trackerStart
-export const pilotName = (skin: number) => (isTracker(skin) ? 'Dusk Tracker' : 'Reef Ranger')
+export const isTracker = (skin: number) => skin % baseLooks >= trackerStart
+export const pilotName = (skin: number) =>
+  outfit(skin).suit
+    ? styles.suit[outfit(skin).suit]
+    : isTracker(skin)
+      ? 'Dusk Tracker'
+      : 'Reef Ranger'
 export const rangerLook = (color: number, design: number) => design * paints.length + color
 export const paintIndex = (skin: number) => skin % paints.length
 export const helmetIndex = (skin: number) =>
-  isTracker(skin) ? 0 : Math.floor(skin / paints.length)
+  isTracker(skin) ? 0 : Math.floor((skin % baseLooks) / paints.length)
 export const lookName = (skin: number) =>
   isTracker(skin)
     ? [pilotName(skin), paints[paintIndex(skin)].name].join(' · ')

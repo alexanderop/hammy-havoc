@@ -1,3 +1,6 @@
+import { footsteps } from './trails'
+import { outfit, lenses } from './wardrobe'
+import { capeColor } from './duskTracker'
 import * as T from 'three'
 import { rangerFit, hipSocket, torsoBase } from './rangerFit'
 import { ranger } from './ranger'
@@ -8,7 +11,8 @@ import { pivot, navy } from './sculpt'
 
 // Keep the full rig's timing at range. All the plates share one draw call.
 export function distantPilot(skin: number, team: number) {
-  const paint = armorColor(skin, team)
+  const kit = outfit(skin)
+  const paint = kit.finish === 6 && team === -1 ? '#ffc036' : armorColor(skin, team)
   const { helmet, shoulders, hips, ankle } = rangerFit
   const sealed = helmets[helmetIndex(skin)] === 'Classic'
   const chest = new T.Matrix4().makeTranslation(0, hips, 0)
@@ -33,11 +37,11 @@ export function distantPilot(skin: number, team: number) {
   if (isTracker(skin)) {
     plate(head, 0, 0, 0, 0.53, 0.46, 0.5, '#a4b7ca')
     plate(head, 0, 0, -0.21, 0.485, 0.16, 0.18, '#071428')
-    plate(head, 0, 0, -0.299, 0.38, 0.032, 0.024, '#48f5ff')
+    plate(head, 0, 0, -0.299, 0.38, 0.032, 0.024, kit.visor ? lenses[kit.visor] : '#48f5ff')
     plate(chest, 0, 0.81, 0, 0.72, 0.148, 0.68, '#da4b20')
   } else {
     plate(head, 0, 0, 0, 0.53, 0.46, 0.5, paint)
-    plate(head, 0, 0, -0.202, 0.485, 0.187, 0.18, '#eaa231')
+    plate(head, 0, 0, -0.202, 0.485, 0.187, 0.18, lenses[kit.visor])
   }
   const collar = shoulders - hips
   plate(chest, 0, collar / 2, 0, 0.524, 0.829, 0.397, paint)
@@ -60,7 +64,17 @@ export function distantPilot(skin: number, team: number) {
   })
   // Keep the cape last so seated pilots can omit it from the draw call.
   const bodyCount = parts.length
-  if (isTracker(skin)) plate(chest, 0, 0.11, 0.56, 0.94, 1.31, 0.07, '#b34122')
+  if (kit.cape >= 2 || (!kit.cape && isTracker(skin)))
+    plate(
+      chest,
+      0,
+      0.11,
+      0.56,
+      0.94,
+      kit.cape === 3 ? 0.74 : 1.31,
+      0.07,
+      capeColor(kit.cape, kit.suit),
+    )
   const mesh = new T.InstancedMesh(
     new RoundedBoxGeometry(1, 1, 1, 1, 0.19),
     new T.MeshPhongMaterial({ shininess: 4, specular: 0x090909 }),
@@ -195,5 +209,6 @@ export function hamster(skin: number, detail = 1, team = -1) {
     bubble,
     bubbleUniforms,
     ...suit,
+    steps: footsteps(group, outfit(skin).trail),
   }
 }

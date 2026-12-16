@@ -1,3 +1,4 @@
+import { lenses } from './wardrobe'
 import * as T from 'three'
 import type { Palette } from './materials'
 import { Sculpt } from './sculpt'
@@ -92,7 +93,7 @@ export class Plating extends Sculpt {
 
 // A curved wraparound lens. The reflected skyline and light cards move across
 // the visor with the viewer, even in the transparent locker scene.
-export function visor(parent: T.Group, sealed = false) {
+export function visor(parent: T.Group, sealed = false, style = 0) {
   const shape = new T.PlaneGeometry(1, 1, 40, 14)
   const pos = shape.attributes['position']
   for (let i = 0; i < pos.count; i++) {
@@ -131,6 +132,7 @@ export function visor(parent: T.Group, sealed = false) {
   const glass = new T.Mesh(
     shape,
     new T.ShaderMaterial({
+      uniforms: { tint: { value: new T.Color(lenses[style]) }, style: { value: style } },
       vertexShader: `
       varying vec3 n,v; varying vec2 st;
       void main(){
@@ -138,7 +140,7 @@ export function visor(parent: T.Group, sealed = false) {
         v=-eye.xyz; n=normalMatrix*normal; st=uv;
         gl_Position=projectionMatrix*eye;
       }`,
-      fragmentShader: `
+      fragmentShader: `uniform vec3 tint;uniform float style;
       varying vec3 n,v; varying vec2 st;
       void main(){
         vec3 N=normalize(n),V=normalize(v),R=reflect(-V,N);
@@ -153,6 +155,10 @@ export function visor(parent: T.Group, sealed = false) {
         vec2 rim=min(st,1.-st);
         col*=.22+.78*smoothstep(0.,.095,min(rim.y,rim.x*2.7));
         col+=vec3(.98,.59,.19)*.66*(1.-smoothstep(.0,.012,abs(st.y-.087)))*smoothstep(.02,.08,rim.x);
+        if(style>0.){
+          vec3 hue=style==3. ? .55+.45*cos(vec3(0.,2.1,4.2)+st.x*6.+R.x*1.6) : tint;
+          col=hue*(.09+col.r*.98)+vec3(pow(sun,28.));
+        }
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,

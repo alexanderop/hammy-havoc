@@ -6,12 +6,9 @@ const titanium = '#a4b7ca'
 const rim = '#e0edfa'
 const slate = '#455567'
 const lens = '#071428'
-const glow = '#48f5ff'
-const scarf = '#bf391c'
-const lining = '#802613'
 
 // The two swept fins and inset optics form a fox mask at both detail levels.
-export function trackerHelmet(head: T.Group, detail: number, paint: string) {
+export function trackerHelmet(head: T.Group, detail: number, paint: string, glow = '#48f5ff') {
   const s = new Plating(detail, {
     [titanium]: 'brushed',
     [rim]: 'polished',
@@ -101,7 +98,22 @@ export function trackerHelmet(head: T.Group, detail: number, paint: string) {
   return []
 }
 
-export function trackerMantle(torso: T.Group, detail: number, paint: string) {
+export function capeColor(style: number, suit: number) {
+  return [
+    '#bf391c',
+    '',
+    suit === 2 ? '#cd1033' : '#151529',
+    '#bc2639',
+    '#572d74',
+    '#851737',
+    '#36f6ff',
+    '#254cec',
+  ][style]
+}
+export function trackerMantle(torso: T.Group, detail: number, paint: string, style = 0, suit = 0) {
+  const scarf = capeColor(style, suit)
+  const lining =
+    style === 0 ? '#802613' : style === 6 ? '#afbaff' : style === 5 ? '#ffcd57' : '#34415c'
   const s = new Plating(detail, {
     [scarf]: 'fabric',
     [lining]: 'fabric',
@@ -138,7 +150,14 @@ export function trackerMantle(torso: T.Group, detail: number, paint: string) {
   for (let i = 0; i < pos.count; i++) {
     const u = pos.getX(i) * 2
     const v = 0.5 - pos.getY(i)
-    const length = 1.53 - Math.max(0, 0.37 - Math.abs(u) * 1.46) - 0.19 * u * u
+    const length =
+      style === 3
+        ? 0.79 - 0.08 * u * u
+        : style === 4
+          ? 1.31 + 0.17 * Math.sin(29 * u)
+          : style
+            ? 1.51 - 0.085 * u * u
+            : 1.53 - Math.max(0, 0.37 - Math.abs(u) * 1.46) - 0.19 * u * u
     const fold = Math.cos(4 * Math.PI * u)
     folds.push({ u, v, fold, length })
     color
@@ -174,6 +193,11 @@ export function trackerMantle(torso: T.Group, detail: number, paint: string) {
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.43,.115),max(trim,crest));
       `,
       )
+  }
+  if (style === 6) {
+    fabric.transparent = true
+    fabric.opacity = 0.58
+    fabric.depthWrite = false
   }
   const cape = new T.Mesh(shape, fabric)
   cape.name = 'Tracker cape'

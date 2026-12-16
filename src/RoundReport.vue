@@ -19,11 +19,14 @@ const mvp = computed(
         a.report.deaths - b.report.deaths,
     )[0],
 )
-const latest = computed(() =>
-  Object.entries(achievements).flatMap(([key, [name]]) =>
+const latest = computed(() => [
+  ...props.unlocked
+    .filter((key) => key.startsWith('style:'))
+    .map((key) => 'Locker · ' + key.slice(6)),
+  ...Object.entries(achievements).flatMap(([key, [name]]) =>
     props.unlocked.includes(key) ? [name] : [],
   ),
-)
+])
 </script>
 <template>
   <section class="report" aria-label="Match report">

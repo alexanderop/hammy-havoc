@@ -134,7 +134,7 @@ function seated(skin: number, buggy: boolean) {
   }
   root.position.set(buggy ? -0.41 : 0, buggy ? 1.06 : 1.13, buggy ? -0.3 : 0.12)
   root.scale.setScalar(buggy ? 0.72 : 0.91)
-  return { root, head }
+  return { root, head, ornament: pilot.ornament }
 }
 
 export function raceCar(p: Driver) {
@@ -228,6 +228,7 @@ export function raceCar(p: Driver) {
     shadow.visible = !car.fall
     body.rotation.x = car.air ? car.vy * 0.015 : car.boost ? 0.033 : 0
     body.rotation.z = -car.steer * 0.076 - car.drift * 0.064
+    pilot.ornament(time, true, 0, car.name)
     pilot.head.rotation.y = car.steer * -0.36
     if ('wheels' in rig) {
       for (const wheel of rig.wheels) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { outfit, styles, banners } from './wardrobe'
 import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
 import { computed, onUnmounted, ref } from 'vue'
@@ -158,7 +159,7 @@ function choose(event: Event) {
       </section>
       <div v-if="showPilot" class="pilot">
         <div class="pad"><div></div></div>
-        <LockerPilot idle :name="me.name" :skin="me.skin" />
+        <LockerPilot idle :pilot-name="me.name" :name="me.name" :skin="me.skin" />
         <div class="nameplate"><Crown v-if="host" />{{ me.name }}<Check v-if="me.ready" /></div>
       </div>
       <section class="team glass" aria-label="Players">
@@ -171,6 +172,12 @@ function choose(event: Event) {
             v-for="(member, i) in party.members"
             :key="member.id"
             :class="{ self: member.id === me.id }"
+            :style="{
+              backgroundImage:
+                'linear-gradient(112deg,' +
+                banners[outfit(member.skin).card] +
+                '99, #08223888 72%)',
+            }"
           >
             <RangerBadge :skin="member.skin" labeled />
             <div class="identity">
@@ -178,6 +185,9 @@ function choose(event: Event) {
                 ><Crown v-if="i === 0" role="img" aria-label="Host" /><bdi>{{ member.name }}</bdi
                 ><small v-if="member.id === me.id">You</small></strong
               >
+              <small v-if="outfit(member.skin).title" class="player-title">{{
+                styles.title[outfit(member.skin).title]
+              }}</small>
               <span
                 ><b v-if="isTeamMode(party.mode)" :style="{ color: teamColors[member.id % 2] }"
                   >{{ teams[member.id % 2] }} · </b

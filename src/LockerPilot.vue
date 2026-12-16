@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { outfit } from './wardrobe'
 import * as T from 'three'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import {
+  Trophy,
+  Sun,
+  RefreshCw,
   Rotate3d,
   PersonStanding,
   Footprints,
@@ -23,7 +27,7 @@ import { fireflyMotion, fireflyPreview } from './fireflyMotion'
 import { equipmentModel } from './arsenal'
 import { prismPreview, ventPose } from './prism'
 import { gear, heatsUp, weapons } from './equipment'
-const props = defineProps<{ skin: number; name: string; idle?: boolean }>()
+const props = defineProps<{ skin: number; name: string; pilotName?: string; idle?: boolean }>()
 const canvas = ref<HTMLCanvasElement>()
 const failed = ref(false)
 const poses = [
@@ -31,8 +35,24 @@ const poses = [
   { label: 'Run', icon: Footprints },
   { label: 'Fly', icon: Rocket },
   { label: 'Gear', icon: Box },
+  { label: 'Victory', icon: Trophy },
 ]
 const pose = ref(0)
+const rotating = ref(false)
+const light = ref(0)
+const lights = ['Studio', 'Dusk', 'Neon']
+const key = new T.DirectionalLight(0xffefce, 2.1)
+const sky = new T.HemisphereLight(0xfffcf4, 0xb7d8ff, 1.33)
+function lighting() {
+  const i = (light.value = (light.value + 1) % 3)
+  key.color.set([0xffefce, 0xff8840, 0x55eaff][i])
+  sky.color.set([0xfffcf4, 0x888bd0, 0xff60ce][i])
+  sky.groundColor.set([0xb7d8ff, 0x371438, 0x2834ff][i])
+  key.position.set([-4, 5, 3][i], i ? 2 : 6, 3)
+}
+watch(pose, () => {
+  elapsed = 0
+})
 const inspecting = computed(() => pose.value === 3)
 const selection = ref(0)
 const current = computed(() => weapons[selection.value])
@@ -115,6 +135,7 @@ function draw(now: number) {
   elapsed += dt
   const moving = !still || pose.value !== 0
   const t = moving && !(inspecting.value && still) ? elapsed : 0
+  if (rotating.value && dragX === undefined) target += dt * 0.78
   yaw += (target - yaw) * (1 - Math.exp(-dt * 16))
   const angle = yaw + 0.09 * Math.sin(t * 1.41)
   model.group.visible = !inspecting.value
@@ -186,6 +207,8 @@ function draw(now: number) {
     frame = requestAnimationFrame(draw)
     return
   }
+  sample.name = props.pilotName ?? props.name
+  motion.victory = pose.value === 4 ? outfit(props.skin).pose : -1
   const flying = pose.value === 2
   const land = motion.ignition
   sample.v = pose.value === 1 ? add(pt(), aim(angle, 0), 6.2) : pt()
@@ -196,13 +219,16 @@ function draw(now: number) {
   const air = land * (0.5 + 0.054 * Math.sin(t * 4.25))
   model.group.position.set(0, 0.288 + jump * 0.246 + air, 0)
   animate(model, motion, sample, dt, t, angle, true)
-  const scale = 0.907 - land * 0.176 - jump * 0.066
+  const scale =
+    (motion.victory === 1 || motion.victory === 2 ? 0.71 : 0.865) - land * 0.176 - jump * 0.066
+  model.group.position.multiplyScalar(scale)
   model.group.scale.setScalar(scale)
   renderer.render(scene, lens)
   frame = requestAnimationFrame(draw)
 }
 function down(e: PointerEvent) {
   canvas.value?.setPointerCapture(e.pointerId)
+  rotating.value = false
   dragX = e.clientX
   travel = 0
 }
@@ -211,6 +237,10 @@ function move(e: PointerEvent) {
   travel += Math.abs(e.clientX - dragX)
   target += (e.clientX - dragX) * 0.013
   dragX = e.clientX
+}
+function reset() {
+  target = startAngle
+  rotating.value = false
 }
 function up() {
   if (dragX !== undefined && travel < 4) {
@@ -232,9 +262,8 @@ onMounted(() => {
   renderer.toneMapping = T.NeutralToneMapping
   probe = roomLight(renderer, scene, 0.54)
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
-  const key = new T.DirectionalLight(0xffefce, 2.1)
   key.position.set(-4, 6, 3)
-  scene.add(preview, key, new T.HemisphereLight(0xfffcf4, 0xb7d8ff, 1.33))
+  scene.add(preview, key, sky)
   lens.position.set(0, 1.89, 9)
   lens.lookAt(0, 1.58, 0)
   resize()
@@ -284,8 +313,14 @@ onUnmounted(() => {
       <span aria-live="polite">{{ gear[current].name }}</span>
       <button aria-label="Next gear" @click="cycle(1)"><ChevronRight /></button>
     </div>
+    <div v-if="!idle" class="poses lighting">
+      <button aria-label="Auto rotate" :aria-pressed="rotating" @click="rotating = !rotating">
+        <RefreshCw />
+      </button>
+      <button aria-label="Change lighting" @click="lighting"><Sun />{{ lights[light] }}</button>
+    </div>
     <div v-if="!idle" class="poses">
-      <button title="Reset rotation" aria-label="Reset rotation" @click="target = startAngle">
+      <button title="Reset rotation" aria-label="Reset rotation" @click="reset">
         <Rotate3d />
       </button>
       <button v-for="(p, i) in poses" :key="p.label" :aria-pressed="pose === i" @click="pose = i">
@@ -355,7 +390,23 @@ onUnmounted(() => {
   border-radius: 16rem;
   pointer-events: auto;
 }
+.poses.lighting {
+  top: 26%;
+  left: 3%;
+  translate: 0;
+  flex-direction: column;
+}
+.poses.lighting button {
+  display: flex;
+  flex-direction: column;
+  min-height: 30px;
+  min-width: 38px;
+  justify-content: center;
+  gap: 4px;
+  font-size: max(11px, 17rem);
+}
 .poses button {
+  white-space: nowrap;
   border-radius: 11rem;
   padding: 7rem 12rem;
   font: 19rem var(--round);
@@ -366,7 +417,7 @@ onUnmounted(() => {
 }
 @media (max-aspect-ratio: 9/10) {
   .poses {
-    top: 0%;
+    top: 2%;
   }
   .turntable {
     bottom: 9%;

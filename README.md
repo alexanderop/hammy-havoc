@@ -6,6 +6,12 @@ Hammy Havoc is a multiplayer arena game built with Three.js and Vue. Choose a pi
 
 Choose **Online** to create or join a room. The host sets the roster size from 2 to 8. Bots fill open slots, give way to friends when they join and return when they leave. Choose **Bots** for a local match with adjustable difficulty.
 
+## Pilot locker
+
+Open **Locker** to choose a pilot and paint, or start with any of the eight outfits in **Heroes**. Mix headgear, visors, armor finishes, accents, capes, back accessories, emblems, costumes and footsteps in **Style**. Drag to turn, try the lighting button, and select **Run** for trails. **Identity** sets your lobby card, title and celebration. Select **Victory** to preview it. Winning pilots celebrate together after an arena match.
+
+**Saved** holds three looks. The active outfit, slots and **Rewards** progress live in the current browser. Existing wins, KOs, tutorial patches and relevant medals count toward unlocks. New mode-specific totals start when you play those modes. Outfits travel with you to private rooms, public matches and races. They do not change collision, movement or scoring. Team colors still take precedence over primary paint.
+
 ## Ranger Academy
 
 Choose **Tutorial** in the lobby or open `/?tutorial`. Start at Splash Club with Coach Sunny or jump straight to any of 12 missions. Follow the gold markers and the current instruction. On a touchscreen, a gold outline marks the control to try.
