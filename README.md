@@ -32,11 +32,11 @@ The [original music video](https://www.youtube.com/watch?v=wagn8Wrmzuc&t=102s) p
 
 Choose **Slipstream → Grand Prix** or open `/?mode=race&track=golden-paw` for the Golden Paw Cup. Race three laps each on **Sunflower Speedway**, **Willow Creek**, **Inferno Foundry** and **Aurora Run**. The highest total wins. See the [cup guide](docs/user/gameplay.md#golden-paw-cup) for shortcuts and scoring.
 
-Choose any circuit in the garage to race it on its own. Opening `/?mode=race` selects Aurora Run. Your Ranger wears the outfit from the Locker.
+Choose any circuit in the garage to race it on its own. Opening `/?mode=race` selects Aurora Run. Choose Ranger, Hamcrab, Princess Hamcrab, Crab or Zombie Hamcrab. Ranger wears the outfit from the Locker. Each driver can race any car.
 
 [Watch the 53-second gameplay montage](Slipstream-Aurora-Run.mp4). It combines three recorded races with scripted inputs and the original Aurora Run score.
 
-Pick one of three open karts built for Slipstream. **Riptide** has wide fenders and the most armor, **Manta** has folding wheels and the quickest launch, and **Vortex** has a raised wing and the highest top speed. Choose Solo for seven bots, or **Host → Create room** for a private grid. Friends choose **Join** on the same server and enter the five-character code before the host starts. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
+Pick one of three open karts built for Slipstream. **Riptide** has wide fenders and the most armor, **Manta** has folding wheels and the quickest launch, and **Vortex** has a raised wing and the highest top speed. Choose Solo for seven bots, or **Host → Create room** for a private grid. Share the invite link or have friends choose **Join** and enter the five-character code. Chat, vote for an event and choose **Ready up** together. Choose **Play again** after a race or cup to vote again with the same group. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
 
 | Action | Keyboard or mouse | Standard gamepad |
 | --- | --- | --- |
@@ -294,7 +294,7 @@ Open [Hammy Havoc on Railway](https://hammy-havoc-production.up.railway.app/) an
 
 Room chat keeps the last 20 messages and arrival or departure notices in memory, including for players who join later. Messages are limited to 160 characters. Use the eye button to hide chat. The history clears when the round starts.
 
-The online menu leaves the match running. The server reserves a disconnected arena player's seat for 30 seconds, with a bot taking over while the tab reconnects. A unique ticket stays in memory and rotates after recovery. Reloading the tab loses that ticket. Leaving from the menu frees the seat immediately. Slipstream races use their own lobby and protocol.
+The online menu leaves the match running. In both arena and Slipstream rooms, the server reserves a disconnected player's seat for 30 seconds, with a bot taking over while the tab reconnects. A unique ticket stays in memory and rotates after recovery. Reloading the tab loses that ticket. Leaving from the menu frees the seat immediately. Slipstream shares the party lobby and uses a separate race protocol.
 
 ### Multiplayer hosting
 

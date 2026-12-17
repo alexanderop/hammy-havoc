@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Trophy, Flag } from '@lucide/vue'
+import DriverBadge from './DriverBadge.vue'
 import { goldenPaw, cupOrder } from './grandPrix'
 import { course } from './tracks/registry'
 import { clock, standings, type Race } from './simulation'
-const props = defineProps<{ state: Race; id: number; host: boolean; newBest: boolean }>()
+const props = defineProps<{
+  state: Race
+  id: number
+  host: boolean
+  rematch: boolean
+  newBest: boolean
+}>()
 defineEmits<{ next: []; exit: []; restart: [] }>()
 const order = computed(() => standings(props.state))
 const board = computed(() => cupOrder(props.state))
@@ -37,7 +44,7 @@ const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
         class="grid-row"
         :class="{ you: q.id === id }"
       >
-        <span>{{ index + 1 }} &nbsp; {{ q.name }}</span>
+        <span>{{ index + 1 }} <DriverBadge :character="q.character" /> {{ q.name }}</span>
         <span>{{
           cup.awarded
             ? '+' + goldenPaw.points[order.indexOf(q)]
@@ -53,8 +60,12 @@ const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
         </button>
         <p v-else>Waiting for the host · {{ course(next).name }}</p>
       </template>
-      <button v-if="host && cup.awarded && !next" class="race-primary" @click="$emit('restart')">
-        Race cup again
+      <button
+        v-if="(host || rematch) && cup.awarded && !next"
+        class="race-primary"
+        @click="$emit('restart')"
+      >
+        {{ rematch ? 'Play again' : 'Race cup again' }}
       </button>
       <button class="secondary" @click="$emit('exit')">Return to garage</button>
     </section>

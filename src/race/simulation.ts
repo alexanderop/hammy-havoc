@@ -13,6 +13,7 @@ import {
   type Cast,
   type Orb,
 } from './racePowers.ts'
+import { characters, type Character } from './characters.ts'
 import { botLooks } from '../botLooks.ts'
 import { grid, pressHeight, surfaceSpeed } from './tracks/definition.ts'
 import { course, defaultCourse } from './tracks/registry.ts'
@@ -58,11 +59,12 @@ export function controls() {
   return { gas: false, brake: false, steer: 0, drift: false, fire: false, use: false }
 }
 export type Controls = ReturnType<typeof controls>
-export type Entry = { name: string; skin: number; car: Car }
+export type Entry = { name: string; skin: number; character: Character; car: Car }
 export function botEntry(i: number, skin = botLooks()[i]): Entry {
   return {
     car: chassis[(i + 1) % 3],
     skin,
+    character: characters[i % characters.length],
     name: ['Fizz', 'Orbit', 'Pepper', 'Cosmo', 'Bubbles', 'Jet', 'Echo', 'Ziggy'][i],
   }
 }

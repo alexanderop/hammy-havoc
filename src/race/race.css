@@ -75,9 +75,9 @@
     background: var(--cyan);
   }
   .course-brand h1 {
-    font: italic 900 113rem/0.93 var(--bold);
+    font: italic 900 99rem/0.93 var(--bold);
     letter-spacing: -4rem;
-    margin: 2rem 0 18rem -6rem;
+    margin: 2rem 0 12rem -6rem;
     text-transform: uppercase;
     filter: drop-shadow(0 6rem #5835e0);
     -webkit-text-stroke: 9rem #0c0c33;
@@ -126,11 +126,44 @@
     font: italic 900 45rem/1 var(--bold);
     letter-spacing: 0.5rem;
   }
+  .garage-title h2 {
+    font-size: 37rem;
+    color: var(--gold);
+  }
+  .driver-options {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7rem;
+    margin-top: 15rem;
+  }
+  .driver-options button {
+    flex-direction: column;
+    gap: 3rem;
+    border-radius: 12rem;
+    border: 2rem solid #b1b8fa36;
+    background: linear-gradient(160deg, #393564, #1d2142);
+    font: italic 800 17rem/1 var(--bold);
+    text-transform: uppercase;
+    padding: 5rem 0 8rem;
+  }
+  .driver-options .driver-badge {
+    width: 88%;
+    height: 58rem;
+    filter: drop-shadow(0 3rem 2rem #0a0a26aa);
+  }
+  .driver-options button[aria-pressed='true'] {
+    color: var(--gold);
+    border-color: var(--gold);
+    background: linear-gradient(160deg, #8b5118, #35233b);
+  }
+  .grid-row .driver-badge {
+    margin-right: 5rem;
+  }
   .car-options,
   .race-modes {
     display: flex;
     gap: 8rem;
-    margin: 24rem 0 0;
+    margin: 16rem 0 0;
   }
   .car-options button,
   .race-modes button,
@@ -145,13 +178,12 @@
     padding: 13rem 0;
   }
   .car-options button {
-    flex-direction: column;
     text-transform: uppercase;
-    gap: 7rem;
+    gap: 6rem;
   }
   .car-options button svg {
-    width: 35rem;
-    height: 35rem;
+    width: 25rem;
+    height: 25rem;
   }
   & button[aria-pressed='true'] {
     color: var(--cyan);
@@ -165,9 +197,15 @@
     margin: 15rem 0;
   }
   .race-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 22rem;
     font: 700 20rem var(--bold);
     text-transform: uppercase;
     letter-spacing: 1.6rem;
+  }
+  .race-stats > div > div {
+    max-width: 57%;
   }
   .race-stats i {
     transition: width 0.19s ease-out;
@@ -322,10 +360,6 @@
     justify-content: center;
     margin: 0 0 10rem;
   }
-  .race-panel .room-code {
-    letter-spacing: 10rem;
-    color: var(--gold);
-  }
   .race-panel .race-primary,
   .secondary {
     margin-top: 16rem;
@@ -383,8 +417,18 @@
       width: 90vw;
     }
 
-    .race-settings h2 {
-      font-size: 38rem;
+    .race-settings .garage-title h2 {
+      font-size: 34rem;
+    }
+    .driver-options {
+      margin-top: 10rem;
+    }
+    .driver-options button {
+      font-size: min(19rem, 3.2vw);
+    }
+
+    .race-settings .race-stats > div {
+      margin: 3rem 0;
     }
     .race-settings p,
     .race-settings .race-stats,
@@ -412,7 +456,7 @@
       font-size: 21rem;
     }
     .course-brand {
-      top: 8%;
+      top: 6%;
       left: 6%;
     }
     .race-back {
@@ -421,7 +465,7 @@
       padding: 6rem 12rem;
     }
     .course-brand h1 {
-      font-size: 80rem;
+      font-size: 70rem;
     }
     .course-brand small,
     .course-brand > span {
@@ -532,7 +576,7 @@
       display: none;
     }
     .course-brand h1 {
-      margin-bottom: 6rem;
+      margin-bottom: 4rem;
     }
     .race-settings {
       max-height: 48dvh;

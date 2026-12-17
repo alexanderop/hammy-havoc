@@ -81,12 +81,13 @@ export function createView(
     truth: Race,
     id: number,
     dt: number,
-    garage: boolean,
+    preview: boolean | 'room',
     reverse: boolean,
     elapsed: number,
     finishPlace: number,
     inspect?: () => void,
   ) {
+    const garage = !!preview
     const state = motion(truth, elapsed)
     time += dt
     const p = state.drivers[id]
@@ -116,7 +117,7 @@ export function createView(
         if (rig) rig.root.visible = false
         continue
       }
-      if (!rig || rig.car !== q.car || rig.skin !== q.skin) {
+      if (!rig || rig.car !== q.car || rig.skin !== q.skin || rig.character !== q.character) {
         if (rig) {
           scene.remove(rig.root)
           dispose(rig.root)
@@ -155,6 +156,7 @@ export function createView(
       rig.update(q, time, dt, {
         rival: rival ? Math.sign(rival.x - q.x) : 0,
         rear: reverse && q.id === id,
+        garage,
         place: finishPlace,
         coast,
       })
@@ -205,24 +207,32 @@ export function createView(
     if (garage || p.finish) {
       const reveal = garage ? 1 : T.MathUtils.smootherstep(coast, 0.12, 1.97)
       const angle = garage
-        ? 2.36 + 0.39 * Math.sin(time * 0.49)
+        ? 2.47 + 0.25 * Math.sin(time * 0.49)
         : reveal * (2.37 + 0.37 * Math.sin(coast * 0.72))
       const narrow = camera.aspect < 1.17
-      const radius = narrow ? Math.max(10, 6.65 / camera.aspect) : (garage ? 11 : 9.45) - reveal
+      const radius =
+        preview === 'room'
+          ? Math.max(12, 16 / camera.aspect)
+          : narrow
+            ? garage
+              ? Math.max(15, 7.35 / camera.aspect)
+              : Math.max(10, 6.65 / camera.aspect)
+            : (garage ? 12.95 : 9.45) - reveal
       camera.fov = garage ? (narrow ? 57 : 43) : (narrow ? 61 : 59) - reveal * (narrow ? 6 : 15)
       camera.position.copy(
         relative(
           Math.sin(angle) * radius,
-          4.12 - reveal * (1.07 - Math.sin(time * 0.67) * 0.32),
+          (garage ? 5.44 : 4.12) - reveal * (1.07 - Math.sin(time * 0.67) * 0.32),
           Math.cos(angle) * radius,
         ),
       )
       camera.up.copy(localUp)
-      const shift = narrow ? 0 : radius * camera.aspect * (garage ? 0.15 : 0.18) * reveal
+      const shift =
+        narrow || preview === 'room' ? 0 : radius * camera.aspect * (garage ? 0.15 : 0.18) * reveal
       camera.lookAt(
         relative(
           Math.cos(angle) * shift,
-          narrow ? 1.26 - radius * (garage ? 0.22 : 0.18) * reveal : garage ? 1.91 : 1.18,
+          narrow ? 1.26 - radius * (garage ? 0.234 : 0.18) * reveal : garage ? 1.7 : 1.18,
           -Math.sin(angle) * shift - (1 - reveal) * 16,
         ),
       )

@@ -24,7 +24,7 @@ export function raceCar(p: Driver, track = defaultCourse) {
   let sail: ReturnType<typeof solarSail> | undefined
   let drone: ReturnType<typeof rescueDrone> | undefined
   const exhaust = afterburner(group)
-  const pilot = driverView(body, p.skin)
+  const pilot = driverView(body, p.skin, p.character)
   const effects = kartPowers(root, group, track)
   const burst = pickupBurst(root)
   const orbit = starOrbit(group)
@@ -232,5 +232,5 @@ export function raceCar(p: Driver, track = defaultCourse) {
       sparks.instanceMatrix.needsUpdate = true
     }
   }
-  return { root, group, update, car: p.car, skin: p.skin }
+  return { root, group, update, car: p.car, skin: p.skin, character: p.character }
 }

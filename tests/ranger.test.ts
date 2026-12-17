@@ -120,7 +120,9 @@ describe('Reef Ranger', () => {
   })
 
   it('wears the mask without trailing a cape through the Slipstream cockpit', () => {
-    const car = raceCar(driver(0, { name: 'Tracker', skin: trackerLook(3), car: 'interceptor' }))
+    const car = raceCar(
+      driver(0, { name: 'Tracker', character: 'ranger', skin: trackerLook(3), car: 'interceptor' }),
+    )
     expect(car.root.getObjectByName('Tracker mask')?.visible).toBe(true)
     expect(car.root.getObjectByName('Tracker cape')?.visible).toBe(false)
     dispose(car.root)

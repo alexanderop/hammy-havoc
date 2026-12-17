@@ -39,7 +39,7 @@ const {
 function practice(random = () => 0) {
   const state = race()
   state.time = 1
-  const p = driver(0, { name: 'Pilot', car: 'buggy', skin: 0 }, false)
+  const p = driver(0, { name: 'Pilot', character: 'ranger', car: 'buggy', skin: 0 }, false)
   state.drivers = [p]
   const input = { ...controls(), gas: true }
   function advance(seconds: number) {
@@ -586,7 +586,7 @@ describe('Aurora Run', () => {
     'finishes a three-lap %s race with seven opponents and stable finish order',
     (car) => {
       const state = race(1)
-      const p = driver(0, { car, skin: 0, name: 'Pip' }, false)
+      const p = driver(0, { car, skin: 0, character: 'ranger', name: 'Pip' }, false)
       state.drivers[0] = p
       let draw = 0
       const random = () => (draw = (draw + 0.37) % 1)
@@ -790,6 +790,18 @@ describe('comeback items', () => {
   })
 })
 describe('race room messages', () => {
+  it('accepts trimmed chat and rejects spoofed senders, invalid votes and forced starts', () => {
+    expect(parseAction(JSON.stringify({ chat: '  Hi  ' }))).toEqual({ chat: 'Hi' })
+    for (const invalid of [
+      { chat: '  ' },
+      { chat: 'x'.repeat(161) },
+      { chat: 'Hi', name: 'Spoof' },
+      { vote: 999, ready: true },
+      'start',
+    ])
+      expect(() => parseAction(JSON.stringify(invalid))).toThrow()
+  })
+
   it('roundtrips complete frames and rejects forged controls or incompatible grids', () => {
     const state = race(2)
     state.drivers[0].power = 'Banana'

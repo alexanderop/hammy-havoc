@@ -1,6 +1,7 @@
+import { ballot, grace, LobbySession, lobbyTimeout, token, type Ballot } from './lobbySession.ts'
 import { availableName } from './src/names.ts'
 import { standardRules, sameRules, scoreChoices, type Rules } from './src/customRules.ts'
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { Game, input, joinPlayer } from './src/game.ts'
 import { dropFlag } from './src/flags.ts'
@@ -8,36 +9,25 @@ import { joinHostVehicle, dismount } from './src/vehicles.ts'
 import { arenaDefinition } from './src/maps/registry.ts'
 import type { Options } from './src/catalog.ts'
 import { FrameEncoder } from './src/net/frames.ts'
-import {
-  historyLimit,
-  readLobbyAction,
-  sendNotice,
-  winningMap,
-  type Party,
-  type TeamPing,
-} from './src/party.ts'
+import { readLobbyAction, sendNotice, winningMap, type TeamPing } from './src/party.ts'
 import { parseClientMessage, readControls, updateFrame, welcomeFrame } from './src/roomProtocol.ts'
 
-export const grace = 30_000
+export { grace } from './lobbySession.ts'
 type Peer = {
   readonly readyState: number
   readonly bufferedAmount: number
   send: (packet: string | Uint8Array) => void
   close: (code: number, message: string) => void
 }
-type Member = {
+type Member = Ballot & {
   id: number
   name: string
   skin: number
   ticket: string
-  ready: boolean
-  vote: number
   seq: number
   lastInput: number
-  chatTimes: number[]
 }
 type Reserved = { member: Member; expires: number }
-const token = () => randomBytes(24).toString('hex')
 
 function release(game: Game, id: number) {
   const { state, blocks } = game
@@ -56,12 +46,8 @@ export class ArenaRoom {
   game: Game
   private round = 1
   private lobbySince = 0
-  private locked = false
+  private lobby = new LobbySession()
   private rules: Rules
-  private history: Party['history'] = []
-  private eventIndex = 0
-  private countdown = 0
-  private startAt = 0
   private encoder = new FrameEncoder()
   private keyframe = true
   constructor(
@@ -111,12 +97,6 @@ export class ArenaRoom {
     this.keyframe = true
   }
 
-  private record(member: Member, kind: 'joined' | 'left' | 'chat', text?: string) {
-    if (!this.lobbySince) return
-    this.history.push({ index: ++this.eventIndex, name: member.name, kind, text })
-    if (this.history.length > historyLimit) this.history.shift()
-  }
-
   private broadcastLobby(now: number) {
     if (!this.lobbySince) return
     const members = Array.from(this.clients.values(), ({ id, name, ready, vote, skin }) => ({
@@ -126,35 +106,32 @@ export class ArenaRoom {
       ready,
       vote,
     }))
-    if (members.length > 0 && members.every((m) => m.ready)) this.startAt ||= now + 3000
-    else this.startAt = 0
-    // Fractional monotonic timestamps can round a 3 s interval up to 3.0000000000000004.
-    this.countdown = Math.min(3, Math.max(0, Math.ceil((this.startAt - now) / 1000)))
+    this.lobby.sync(members, now)
     const { mode, players, map } = this.game.options
     const message = sendNotice({
       kind: 'party',
       ...(!this.listed && { rules: this.rules }),
-      history: this.history,
-      locked: this.locked,
+      history: this.lobby.history,
+      locked: this.lobby.locked,
       reserved: this.reserved.size,
       members,
       mode,
       players,
       map,
-      countdown: this.countdown,
+      countdown: this.lobby.countdown,
     })
     for (const ws of this.clients.keys()) if (ws.readyState === WebSocket.OPEN) ws.send(message)
   }
 
   private nextRound() {
     const map = winningMap(Array.from(this.clients.values(), (m) => m.vote))
-    this.history = []
+    this.lobby.clear()
     const { rules: _previous, ...options } = this.game.options
     const custom = !sameRules(this.rules, standardRules(options.mode))
     this.game = new Game({ ...options, map, ...(custom && { rules: this.rules }) })
     this.game.onPing = this.sendPing
     this.round++
-    this.lobbySince = this.startAt = this.countdown = 0
+    this.lobbySince = 0
     this.encoder = new FrameEncoder()
     // Game reserves seat zero for a local player. The original host may have left.
     release(this.game, 0)
@@ -202,12 +179,12 @@ export class ArenaRoom {
       Object.assign(pilot, { bot: false, name: member.name, skin: member.skin })
       game.inputs[member.id] = { ...input(), yaw: pilot.yaw, pitch: pilot.pitch }
       this.clients.set(ws, member)
-      this.record(member, 'joined')
+      if (this.lobbySince) this.lobby.record(member.name, 'joined')
       this.welcome(ws, member)
       this.broadcastLobby(now)
       return true
     }
-    if (this.locked) {
+    if (this.lobby.locked) {
       ws.close(4005, 'Room locked. Ask the host to unlock it.')
       return false
     }
@@ -239,14 +216,12 @@ export class ArenaRoom {
       name,
       skin: opts.skin,
       ticket: token(),
-      ready: false,
-      vote: game.options.map,
+      ...ballot(game.options.map),
       seq: 0,
       lastInput: now,
-      chatTimes: [],
     }
     this.clients.set(ws, member)
-    this.record(member, 'joined')
+    if (this.lobbySince) this.lobby.record(member.name, 'joined')
     this.welcome(ws, member)
     this.broadcastLobby(now)
     return true
@@ -256,7 +231,7 @@ export class ArenaRoom {
     const member = this.clients.get(ws)
     if (!member) return
     this.clients.delete(ws)
-    this.record(member, 'left')
+    if (this.lobbySince) this.lobby.record(member.name, 'left')
     release(this.game, member.id)
     member.ready = false
     if (unexpected) this.reserved.set(member.ticket, { member, expires: now + grace })
@@ -278,11 +253,7 @@ export class ArenaRoom {
       }
       if (!this.lobbySince) return
       if ('chat' in ballot) {
-        m.chatTimes = m.chatTimes.filter((time) => now - time < 3000)
-        if (m.chatTimes.length >= 4) return
-        m.chatTimes.push(now)
-        this.record(m, 'chat', ballot.chat)
-        this.broadcastLobby(now)
+        if (this.lobby.chat(m, m.name, ballot.chat, now)) this.broadcastLobby(now)
         return
       }
       if ('rules' in ballot) {
@@ -299,9 +270,13 @@ export class ArenaRoom {
         return
       }
       if ('locked' in ballot) {
-        if (this.listed || this.clients.keys().next().value !== ws || this.locked === ballot.locked)
+        if (
+          this.listed ||
+          this.clients.keys().next().value !== ws ||
+          this.lobby.locked === ballot.locked
+        )
           return
-        this.locked = ballot.locked
+        this.lobby.locked = ballot.locked
         this.broadcastLobby(now)
         return
       }
@@ -325,15 +300,13 @@ export class ArenaRoom {
     for (const [key, seat] of this.reserved) if (now >= seat.expires) this.reserved.delete(key)
     if (this.clients.size === 0) return this.reserved.size > 0
     if (this.lobbySince) {
-      if (now - this.lobbySince > 600_000) {
+      if (now - this.lobbySince > lobbyTimeout) {
         this.close('Lobby timed out.')
         return false
       }
-      if (this.startAt && now >= this.startAt) this.nextRound()
-      else if (
-        reservedBefore !== this.reserved.size ||
-        (this.startAt && this.countdown !== Math.ceil((this.startAt - now) / 1000))
-      )
+      const action = this.lobby.tick(now)
+      if (action === 'start') this.nextRound()
+      else if (reservedBefore !== this.reserved.size || action === 'update')
         this.broadcastLobby(now)
       return true
     }

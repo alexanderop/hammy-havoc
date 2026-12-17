@@ -33,7 +33,7 @@
 .access,
 .person,
 .identity strong,
-.person b,
+.person :deep(b),
 .nameplate,
 .party :deep(.section-title) {
   display: flex;
@@ -279,7 +279,7 @@ select {
   border-color: #62e8ff95;
   box-shadow: inset 3px 0 var(--ice);
 }
-.person .ranger-badge {
+.person :deep(.ranger-badge) {
   width: clamp(32px, 4vw, 48px);
   height: auto;
 }
@@ -294,17 +294,17 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.identity small {
+.identity :deep(small) {
   text-transform: uppercase;
   color: var(--ice);
   font-size: 10px;
   letter-spacing: 0.6px;
 }
-.identity span {
+.identity :deep(span) {
   color: #b7d6e7;
   font-size: 12px;
 }
-.person b {
+.person :deep(b) {
   gap: 2px;
   margin-left: auto;
   font-size: 12px;
@@ -333,7 +333,7 @@ select {
   min-height: clamp(41px, 5.9vh, 60px);
   padding-block: 2px;
 }
-.crowded .ranger-badge {
+.crowded :deep(.ranger-badge) {
   width: 35px;
 }
 .launch {
@@ -543,7 +543,7 @@ select {
     min-height: 44px;
     padding: 3px 8px;
   }
-  .person .ranger-badge {
+  .person :deep(.ranger-badge) {
     width: 34px;
   }
   .vacancy {
@@ -621,7 +621,7 @@ select {
     padding: 1px 5px;
     font-size: 13px;
   }
-  .person .ranger-badge {
+  .person :deep(.ranger-badge) {
     width: 32px;
   }
   .launch {
@@ -633,4 +633,32 @@ select {
   .launch span {
     margin: 0;
   }
+}
+
+.party.racing {
+  background:
+    linear-gradient(180deg, #04152bef, #03132c24 38%, #03132c55 64%, #03142de6),
+    linear-gradient(90deg, #011633aa, transparent 42% 58%, #011633aa);
+}
+.racing .poster {
+  background:
+    repeating-linear-gradient(120deg, #fff1 0 3px, transparent 3px 25px),
+    linear-gradient(140deg, #014e74, #5053a8 62%, #b653c2);
+}
+.racing .poster strong {
+  max-width: 100%;
+  text-wrap: balance;
+}
+.racing .person :deep(.driver-badge) {
+  width: 36px;
+  height: 34px;
+}
+.racing .identity :deep(span) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.racing .nameplate {
+  bottom: -6%;
 }

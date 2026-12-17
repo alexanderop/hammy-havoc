@@ -63,10 +63,12 @@ it('shares a four-race grid, freezes points once and resets transient controls a
   let state = eventRace(goldenPaw.id, 1, 1)
   state.drivers[0].bot = false
   state.drivers[1].bot = false
-  const roster = state.drivers.map((p) => p.name)
+  state.drivers[0].character = 'zombie'
+  state.drivers[1].character = 'princess'
+  const roster = state.drivers.map((p) => [p.name, p.character])
   for (const [round, id] of goldenPaw.tracks.entries()) {
     expect(state.track).toBe(id)
-    expect(state.drivers.map((p) => p.name)).toEqual(roster)
+    expect(state.drivers.map((p) => [p.name, p.character])).toEqual(roster)
     expect(state.coinTimers).toEqual(course(id).coins.map(() => 0))
     expect(state.drivers[0].power).toBe('')
     expect(nextRound(state)).toBeUndefined()
@@ -87,7 +89,7 @@ it('shares a four-race grid, freezes points once and resets transient controls a
       expect(next).toBeUndefined()
       const rematch = nextRound(state, true)
       expect(rematch?.cup?.points).toEqual(roster.map(() => 0))
-      expect(rematch?.drivers.map((p) => p.name)).toEqual(roster)
+      expect(rematch?.drivers.map((p) => [p.name, p.character])).toEqual(roster)
     } else if (next) state = next
     else throw new Error('Round failed to advance')
   }
@@ -95,6 +97,7 @@ it('shares a four-race grid, freezes points once and resets transient controls a
 it('rejects unknown circuits, incompatible builds and mismatched cup rounds', () => {
   const join = {
     name: 'Pip',
+    character: 'princess',
     car: 'buggy',
     room: '',
     skin: 0,
@@ -104,6 +107,7 @@ it('rejects unknown circuits, incompatible builds and mismatched cup rounds', ()
     event: goldenPaw.id,
   }
   expect(parseJoin(JSON.stringify(join))).toEqual(join)
+  expect(() => parseJoin(JSON.stringify({ ...join, character: 'unknown' }))).toThrow()
   expect(() => parseJoin(JSON.stringify({ ...join, event: 'bad' }))).toThrow()
   expect(() => parseJoin(JSON.stringify({ ...join, catalogue: 'old' }))).toThrow()
   const state = eventRace(goldenPaw.id, 1, 0)

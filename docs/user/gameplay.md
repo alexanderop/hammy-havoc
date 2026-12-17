@@ -4,7 +4,11 @@
 
 **Play with friends** · In the online game choose **Create room** and share the invite. Friends can open the link, choose a name and join. Ready up together. To change the group before a match, cancel ready and wait for everyone to join.
 
-**Race** · Choose **Slipstream**. Pick a car for a solo run or choose **Host** and share the room code. Friends choose **Join** in Slipstream. The host starts the race when the grid is ready.
+**Race** · Choose **Slipstream**. Pick a driver portrait and a car for a solo run or choose **Host → Create room**. Select **Copy invite link** to open the garage for friends with the code filled in. They can also choose **Join** and enter the code. The host can lock the room to stop new arrivals.
+
+Use **Room chat** while you wait and vote for a circuit or the Golden Paw Cup. Ties go to the earliest connected driver among the tied choices. Choose **Ready up** together to start a three-second countdown. Changing your vote or choosing **Cancel ready** takes you out of ready status. Bots fill open seats. Chat clears at the start. If your connection drops, keep the tab open. Your seat is held for 30 seconds while you reconnect, even in a locked room. After a single race or the final podium, choose **Play again** to chat and vote with the same group.
+
+Your browser remembers the driver and car separately. Ranger uses your Locker outfit. Hamcrab, Princess Hamcrab, Crab and Zombie Hamcrab have their own looks. Only the car changes your driving stats. Pick your driver before joining a room. You keep that choice for the entire cup.
 
 ## Golden Paw Cup
 
@@ -17,7 +21,7 @@ Choose **Grand Prix** in the Slipstream garage, then **Start Grand Prix** for so
 
 First through eighth earn 15, 12, 10, 8, 6, 4, 2 and 1 point. The standings show the points added and the running total. The latest race breaks ties. Use **Next** between rounds. **Restart cup** in the solo pause menu resets all points.
 
-In a room, the host advances the cup and can start a rematch from the podium. Each round ends when the last human finishes, 45 seconds after the first human finishes, or at 10 minutes, whichever comes first. Unfinished racers are ranked by distance. A bot takes over a departing driver's seat and points. If the host leaves, another player gets the controls for the room.
+In a room, the host advances the cup between races. Each round ends when the last human finishes, 45 seconds after the first human finishes, or at 10 minutes, whichever comes first. Unfinished racers are ranked by distance. A bot takes over a departing driver's seat and points. If the host leaves, another player gets the controls for the room.
 
 ## Your first lap on Aurora Run
 

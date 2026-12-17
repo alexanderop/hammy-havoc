@@ -1,16 +1,9 @@
 <script setup lang="ts">
 import { Trophy } from '@lucide/vue'
-import { tracks } from './tracks/registry'
+import { routes } from './trackOutlines'
 import { goldenPaw } from './grandPrix'
 defineProps<{ selection: string }>()
 defineEmits<{ select: [id: string] }>()
-const routes = tracks.map((t) => ({
-  ...t,
-  line: Array.from({ length: 160 }, (_, i) => {
-    const p = t.pose((i * t.length) / 160).position
-    return p.x + ',' + p.z
-  }).join(' '),
-}))
 </script>
 <template>
   <div role="group" aria-label="Race event" class="track-picker">

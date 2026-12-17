@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { Eye, EyeOff, MessageSquare, Send } from '@lucide/vue'
-import { chatLimit, type Party } from './party'
+import { chatLimit, type ChatHistory } from './lobby'
 
-const props = defineProps<{ history: Party['history']; offline: boolean }>()
+const props = defineProps<{ history: ChatHistory; offline: boolean }>()
 const emit = defineEmits<{ send: [message: string] }>()
 const draft = ref('')
 const visible = ref(true)

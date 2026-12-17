@@ -37,14 +37,18 @@ import { incomingPower } from './racePowers'
 import { inputDevice } from './input'
 import { createView, type Marker } from './view'
 import { connectRace } from './connection'
-import type { Frame } from './protocol'
+import type { Frame, RaceLobby } from './protocol'
+import RaceParty from './RaceParty.vue'
+import { winningMap } from '../lobby'
 import RaceHud from './RaceHud.vue'
 import { tone } from '../audio'
 import { raceAudio } from './audio'
+import { characters, characterNames, savedCharacter, type Character } from './characters'
+import DriverBadge from './DriverBadge.vue'
 import TrackPicker from './TrackPicker.vue'
 import CupResults from './CupResults.vue'
 import { course, defaultCourse, knownTrack } from './tracks/registry'
-import { goldenPaw, eventRace, nextRound, settleCup } from './grandPrix'
+import { goldenPaw, raceEvents, eventRace, nextRound, settleCup } from './grandPrix'
 import './race.css'
 import './hud.css'
 
@@ -57,18 +61,27 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ exit: []; sound: []; rename: [name: string] }>()
 const canvas = ref<HTMLCanvasElement>()
+const character = ref(savedCharacter(localStorage.getItem('raceCharacter')))
 const car = ref<Car>(chassis.find((c) => c === localStorage.getItem('raceCar')) ?? 'buggy')
 const level = ref(1)
-const mode = ref<'Solo' | 'Host' | 'Join'>('Solo')
+const params = new URLSearchParams(location.search)
+const invite = params.get('room')?.toUpperCase() ?? ''
+const invited = props.online && params.get('mode') === 'race' && /^[A-Z0-9]{5}$/.test(invite)
+const mode = ref<'Solo' | 'Host' | 'Join'>(invited ? 'Join' : 'Solo')
+const lobby = shallowRef<RaceLobby>()
+const connectionStatus = ref('')
+const leading = computed(() =>
+  lobby.value ? raceEvents[winningMap(lobby.value.members.map((m) => m.vote))] : undefined,
+)
 const modes = ['Solo', 'Host', 'Join'] as const
 const phase = ref<'garage' | 'connecting' | 'room' | 'racing' | 'results'>('garage')
 const paused = ref(false),
   ready = ref(false),
   issue = ref(''),
-  code = ref(''),
+  code = ref(invited ? invite : ''),
   host = ref(0),
   id = ref(0)
-const requested = new URLSearchParams(location.search).get('track') ?? ''
+const requested = params.get('track') ?? ''
 const selection = ref(
   knownTrack(requested) || requested === goldenPaw.id ? requested : defaultCourse.id,
 )
@@ -125,7 +138,12 @@ const finishPlace = computed(() =>
   me.value.finish ? order.value.findIndex((q) => q.id === id.value) + 1 : 0,
 )
 const machine = computed(() => specs[car.value])
-const entry = () => ({ name: props.name, skin: props.skin, car: car.value })
+const entry = () => ({
+  name: props.name,
+  skin: props.skin,
+  character: character.value,
+  car: car.value,
+})
 const isGarage = computed(() => phase.value === 'garage' || phase.value === 'connecting')
 const device = inputDevice()
 const autoGas = ref(false)
@@ -169,6 +187,12 @@ function rename(name: string) {
   }
   emit('rename', name)
 }
+function chooseDriver(next: Character) {
+  character.value = next
+  localStorage.setItem('raceCharacter', next)
+  state.value.drivers[0].character = next
+  triggerRef(state)
+}
 function choose(next: Car) {
   car.value = next
   localStorage.setItem('raceCar', next)
@@ -180,6 +204,8 @@ function garage() {
   audio = undefined
   socket?.close()
   socket = undefined
+  connectionStatus.value = ''
+  lobby.value = undefined
   paused.value = false
   id.value = 0
   phase.value = 'garage'
@@ -213,27 +239,51 @@ function begin() {
       level: level.value,
     },
     receive,
+    receiveLobby,
+    (message) => {
+      connectionStatus.value = message
+      resetControls()
+    },
     (reason) => {
-      if (phase.value === 'results' && !state.value.cup) return
       issue.value = reason || 'Race connection lost. Try again.'
       garage()
     },
   )
 }
+function showLobby() {
+  const event = leading.value
+  if (!event || !lobby.value) return
+  const previous = state.value.cup ? goldenPaw.id : state.value.track
+  if (phase.value !== 'room' || previous !== event.id) {
+    loadRace(eventRace(event.id, lobby.value.level, props.skin))
+    state.value.drivers[id.value] = driver(id.value, entry(), false)
+    phase.value = 'room'
+  }
+}
+function receiveLobby(data: RaceLobby) {
+  lobby.value = data
+  code.value = data.room
+  id.value = data.id
+  host.value = data.members[0].id
+  // Keep the finish screen until the player chooses Play again.
+  if (!data.rematch || phase.value === 'room') showLobby()
+}
 function receive(data: Frame) {
+  if (!data.started && lobby.value?.rematch) return
   id.value = data.id
   host.value = data.host
   code.value = data.room
-  if (state.value.track !== data.state.track || state.value.cup?.round !== data.state.cup?.round) {
+  if (
+    lobby.value ||
+    state.value.track !== data.state.track ||
+    state.value.cup?.round !== data.state.cup?.round
+  ) {
+    lobby.value = undefined
     loadRace(data.state)
     restartAudio()
-    phase.value = 'room'
+    phase.value = 'racing'
   } else state.value = data.state
-  if (phase.value === 'results') return
-  phase.value = data.started ? 'racing' : 'room'
-  if (data.started) {
-    received = performance.now()
-  }
+  received = performance.now()
 }
 function toggle() {
   if (phase.value !== 'racing') return
@@ -241,6 +291,11 @@ function toggle() {
   paused.value = !paused.value
 }
 function onKey(e: KeyboardEvent) {
+  if (
+    phase.value === 'room' &&
+    (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)
+  )
+    return
   if (e.code === 'Escape' && !e.repeat) {
     if (phase.value === 'garage') emit('exit')
     else if (phase.value === 'racing') toggle()
@@ -298,7 +353,7 @@ function animate(now: number) {
       state.value = { ...state.value }
     }
     if (!socket && state.value.cup && me.value.finish) settleCup(state.value)
-    if (me.value.finish || state.value.cup?.awarded) {
+    if (me.value.finish || state.value.cup?.awarded || lobby.value?.rematch) {
       phase.value = 'results'
       paused.value = false
       if (me.value.finish && (!record.value || me.value.finish < record.value)) {
@@ -322,7 +377,7 @@ function animate(now: number) {
       state.value,
       id.value,
       dt,
-      isGarage.value,
+      phase.value === 'room' ? 'room' : isGarage.value,
       reverse.value && active,
       active ? elapsed : 0,
       finishPlace.value,
@@ -360,7 +415,18 @@ onUnmounted(() => {
 })
 </script>
 <template>
+  <div v-if="connectionStatus" role="status" class="reconnecting">{{ connectionStatus }}</div>
+  <RaceParty
+    :offline="!!connectionStatus"
+    v-if="phase === 'room' && lobby && leading"
+    :party="lobby"
+    :leader="leading"
+    @action="socket?.send($event)"
+    @rename="rename"
+    @exit="garage"
+  />
   <main
+    :inert="phase === 'room'"
     class="slipstream"
     :class="{
       boosting: phase === 'racing' && (me.boost || me.comet),
@@ -396,13 +462,27 @@ onUnmounted(() => {
       />
       <div class="race-settings">
         <div class="garage-title">
-          <h2>Choose your ride</h2>
+          <h2 aria-live="polite">{{ characterNames[character] }}</h2>
           <PlayerName v-if="phase === 'garage'" :name="name" compact @rename="rename" />
           <button aria-label="Toggle race sound" @click="emit('sound')">
             <VolumeX v-if="muted" /><Volume2 v-else />
           </button>
         </div>
-        <div class="car-options">
+        <div class="driver-options" role="group" aria-label="Choose your driver">
+          <button
+            v-for="c in characters"
+            :key="c"
+            :aria-pressed="character === c"
+            :aria-label="characterNames[c]"
+            :title="characterNames[c]"
+            :disabled="phase === 'connecting'"
+            @click="chooseDriver(c)"
+          >
+            <DriverBadge :character="c" />
+            {{ characterNames[c].split(' ')[0] }}
+          </button>
+        </div>
+        <div class="car-options" role="group" aria-label="Choose your ride">
           <button v-for="(c, i) in chassis" :key="c" :aria-pressed="car === c" @click="choose(c)">
             <component :is="[Shield, Zap, Gauge][i]" />{{ specs[c].name }}
           </button>
@@ -480,24 +560,6 @@ onUnmounted(() => {
         >
       </div>
     </template>
-    <div v-else-if="phase === 'room'" class="race-cover">
-      <section class="race-panel">
-        <small>{{ state.cup ? 'Golden Paw Cup · ' : '' }}{{ track.name }}</small>
-        <p>Share your room code</p>
-        <h2 class="room-code">{{ code }}</h2>
-        <PlayerName :name="me.name" online @rename="rename" />
-        <div v-for="q in state.drivers" :key="q.id" class="grid-row" :class="{ you: q.id === id }">
-          <span>{{ q.name }} {{ q.id === id ? '· YOU' : '' }}</span
-          ><span>{{ specs[q.car].name }}</span
-          ><b>{{ q.bot ? 'BOT' : q.id === host ? 'HOST' : 'READY' }}</b>
-        </div>
-        <button v-if="id === host" class="race-primary" @click="socket?.send('start')">
-          <Flag />Start race
-        </button>
-        <p v-else>Waiting for the host to start</p>
-        <button class="secondary" @click="garage">Leave room</button>
-      </section>
-    </div>
     <template v-else-if="phase === 'racing'">
       <RaceHud
         :key="track.id"
@@ -574,30 +636,32 @@ onUnmounted(() => {
       </div>
     </template>
     <CupResults
-      v-else-if="state.cup"
+      v-else-if="phase === 'results' && state.cup"
+      :rematch="!!lobby?.rematch"
       :state="state"
       :id="id"
       :host="!socket || host === id"
       :new-best="newBest"
       @next="advance"
       @exit="garage"
-      @restart="socket ? socket.send('rematch') : begin()"
+      @restart="socket ? showLobby() : begin()"
     />
-    <div v-else class="race-cover results">
+    <div v-else-if="phase === 'results'" class="race-cover results">
       <div class="finish-flag" aria-hidden="true">Finish!</div>
       <section class="race-panel">
         <small>{{ newBest ? 'New personal best' : track.name + ' · Finish' }}</small>
         <h2>
-          <template v-if="finishPlace === 1">Victory!</template>
+          <template v-if="!finishPlace">Race over</template>
+          <template v-else-if="finishPlace === 1">Victory!</template>
           <template v-else
             >{{ finishPlace
             }}{{ finishPlace === 2 ? 'nd' : finishPlace === 3 ? 'rd' : 'th' }} place</template
           >
         </h2>
         <div v-for="(q, index) in order" :key="q.id" class="grid-row" :class="{ you: q.id === id }">
-          <span>{{ index + 1 }} &nbsp; {{ q.name }}</span
+          <span>{{ index + 1 }} <DriverBadge :character="q.character" /> {{ q.name }}</span
           ><span>{{ specs[q.car].name }}</span
-          ><b>{{ q.finish ? clock(q.finish) : 'Racing' }}</b>
+          ><b>{{ q.finish ? clock(q.finish) : lobby?.rematch ? 'DNF' : 'Racing' }}</b>
         </div>
         <div class="lap-results">
           <div
@@ -612,9 +676,11 @@ onUnmounted(() => {
           {{ me.kos }} {{ me.kos === 1 ? 'spinout' : 'spinouts' }} &nbsp; / &nbsp; {{ me.coins }}
           {{ me.coins === 1 ? 'coin' : 'coins' }} at the flag
         </p>
-        <button v-if="mode === 'Solo'" class="race-primary" @click="begin">
-          <RotateCcw />Race again
+        <button v-if="lobby?.rematch" class="race-primary" @click="showLobby">
+          <RotateCcw />Play again
         </button>
+        <p v-else-if="socket">Waiting for the other drivers…</p>
+        <button v-else class="race-primary" @click="begin"><RotateCcw />Race again</button>
         <button class="secondary" @click="garage">Return to garage</button>
       </section>
     </div>

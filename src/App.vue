@@ -231,7 +231,7 @@ function openJoin() {
   overlay.value = 'Join room'
 }
 const invite = params.get('room')?.toUpperCase()
-if (roomsAvailable && invite && /^[A-Z0-9]{5}$/.test(invite)) {
+if (!racing.value && roomsAvailable && invite && /^[A-Z0-9]{5}$/.test(invite)) {
   openJoin()
   join.value = invite
 }

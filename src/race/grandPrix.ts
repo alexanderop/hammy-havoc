@@ -1,5 +1,5 @@
 import { driver, race, standings, type Race } from './simulation.ts'
-import { course } from './tracks/registry.ts'
+import { course, tracks } from './tracks/registry.ts'
 
 export const goldenPaw = {
   id: 'golden-paw',
@@ -7,6 +7,8 @@ export const goldenPaw = {
   tracks: ['sunflower-speedway', 'willow-creek', 'inferno-foundry', 'aurora-run'],
   points: [15, 12, 10, 8, 6, 4, 2, 1],
 }
+export const raceEvents = [goldenPaw, ...tracks].map(({ id, name }, index) => ({ id, name, index }))
+
 export function eventRace(event: string, level: number, skin: number) {
   const cup = event === goldenPaw.id
   const state = race(level, skin, course(cup ? goldenPaw.tracks[0] : event))
@@ -39,8 +41,8 @@ export function nextRound(state: Race, rematch = false) {
   if (!id) return
   const next = race(state.level, 0, course(id))
   next.cup = { round, points: rematch ? cup.points.map(() => 0) : [...cup.points], awarded: false }
-  next.drivers = state.drivers.map(({ id, name, skin, car, bot }) =>
-    driver(id, { name, skin, car }, bot),
+  next.drivers = state.drivers.map(({ id, name, skin, character, car, bot }) =>
+    driver(id, { name, skin, character, car }, bot),
   )
   return next
 }

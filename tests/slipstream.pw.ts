@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { roomCode } from './roomCode'
 import { powers } from '../src/race/powerDeck'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const slot = (page: Page) => page.getByRole('status', { name: 'Race item' })
@@ -36,6 +37,28 @@ async function garage(page: Page) {
   await page.goto('/?mode=race')
   await expect(button(page, 'Start race')).toBeEnabled({ timeout: 15_000 })
 }
+test('choose a driver independently of the car and keep it across events and reloads', async ({
+  page,
+}) => {
+  await page.goto('/?mode=race')
+  await page.evaluate(() => localStorage.setItem('raceCharacter', 'retired'))
+  await garage(page)
+  await expect(button(page, 'Ranger')).toHaveAttribute('aria-pressed', 'true')
+  for (const name of ['Hamcrab', 'Crab', 'Zombie Hamcrab', 'Princess Hamcrab']) {
+    await button(page, name).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  }
+  await button(page, 'Vortex').click()
+  await button(page, 'Willow Creek').click()
+  await expect(button(page, 'Princess Hamcrab')).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(button(page, 'Vortex')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(page, 'Princess Hamcrab')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, 'Start race').click()
+  await button(page, 'Race menu').click()
+  await button(page, 'Return to garage').click()
+  await expect(button(page, 'Princess Hamcrab')).toHaveAttribute('aria-pressed', 'true')
+})
 test('launch from the lobby, switch cars, drive, fire and restart', async ({ page }) => {
   const errors: Error[] = []
   page.on('pageerror', (error) => errors.push(error))
@@ -104,25 +127,23 @@ test('two people can share a grid, transfer hosting and race together', async ({
   await garage(page)
   await button(page, 'Host').click()
   await button(page, 'Create room').click()
-  const code = await page
-    .getByRole('heading')
-    .filter({ hasText: /^[A-Z0-9]{5}$/ })
-    .textContent({ timeout: 10_000 })
-  if (!code) throw new Error('No room code')
+  const code = await roomCode(page)
   await garage(friend)
   await button(friend, 'Manta').click()
   await button(friend, 'Join').click()
   await friend.getByLabel('Room code').fill(code)
   await button(friend, 'Join room').click()
-  await expect(friend.getByText(/Waiting for the host/)).toBeVisible()
-  await expect(page.getByText('READY', { exact: true })).toBeVisible()
-  await button(page, 'Leave room').click()
-  await expect(button(friend, 'Start race')).toBeVisible()
+  await expect(friend.getByText('2 of 8 players')).toBeVisible()
+  await expect(page.getByText('2 of 8 players')).toBeVisible()
+  await button(page, 'Leave party').click()
+  await expect(button(friend, 'Lock room')).toBeEnabled()
+  await expect(friend.getByRole('log')).toContainText('left the room')
   await button(page, 'Join').click()
   await page.getByLabel('Room code').fill(code)
   await button(page, 'Join room').click()
-  await expect(page.getByText(/Waiting for the host/)).toBeVisible()
-  await button(friend, 'Start race').click()
+  await expect(page.getByText('2 of 8 players')).toBeVisible()
+  await button(friend, 'Ready up').click()
+  await button(page, 'Ready up').click()
   for (const client of [friend, page]) {
     await expect(button(client, 'Race menu')).toBeVisible()
     await client.keyboard.down('Space')
@@ -148,6 +169,8 @@ test.describe('phone controls', () => {
   test.use({ hasTouch: true, viewport: { width: 393, height: 852 } })
   test('gas stays engaged while the player uses another control', async ({ page }) => {
     await garage(page)
+    await button(page, 'Crab').tap()
+    await expect(button(page, 'Crab')).toHaveAttribute('aria-pressed', 'true')
     await button(page, 'Start race').tap()
     const gas = button(page, 'Automatic gas')
     await gas.tap()
@@ -195,18 +218,129 @@ test('switch circuits without borrowing an Aurora record and reset a solo cup', 
 test('guests inherit the cup and keep it when the host leaves', async ({ page, context }) => {
   const friend = await context.newPage()
   await page.goto('/?mode=race&track=golden-paw')
+  await button(page, 'Zombie Hamcrab').click()
   await button(page, 'Host').click()
   await button(page, 'Create room').click()
-  const code = await page.getByRole('heading', { name: /^[A-Z0-9]{5}$/ }).textContent()
-  if (!code) throw new Error('Missing cup room code')
+  const code = await roomCode(page)
   await garage(friend)
+  await button(friend, 'Princess Hamcrab').click()
   await button(friend, 'Join').click()
   await friend.getByLabel('Room code').fill(code)
   await button(friend, 'Join room').click()
-  await expect(friend.getByText(/Golden Paw Cup · Sunflower Speedway/)).toBeVisible()
-  await button(page, 'Leave room').click()
-  await button(friend, 'Start race').click()
-  await expect(friend.getByLabel('Sunflower Speedway', { exact: true })).toBeVisible()
+  await expect(friend.getByLabel('Vote for a race')).toHaveValue('0')
+  const hostRow = friend
+    .getByRole('group')
+    .filter({ has: friend.getByRole('img', { name: 'Host' }) })
+  await expect(hostRow.getByRole('img', { name: 'Zombie Hamcrab' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Princess Hamcrab' })).toBeVisible()
+  await button(page, 'Leave party').click()
+  await expect(hostRow.getByRole('img', { name: 'Princess Hamcrab' })).toBeVisible()
+  await button(friend, 'Ready up').click()
+  await expect(friend.getByLabel('Sunflower Speedway', { exact: true })).toBeVisible({
+    timeout: 10_000,
+  })
   await expect(button(friend, 'Race menu')).toBeVisible()
   await friend.close()
+})
+
+test('friends use a Slipstream invite, chat, vote and cancel the start on a phone', async ({
+  page,
+  browser,
+  context,
+}) => {
+  const friend = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    await garage(page)
+    await button(page, 'Host').click()
+    await button(page, 'Create room').click()
+    const code = await roomCode(page)
+    await context.grantPermissions(['clipboard-write', 'clipboard-read'])
+    await button(page, 'Copy invite link').click()
+    const url = await page.evaluate(() => navigator.clipboard.readText())
+    expect(new URL(url).searchParams.get('mode')).toBe('race')
+    await button(page, 'Lock room').click()
+    await expect(button(page, 'Unlock room')).toBeEnabled()
+    await friend.goto(url)
+    await expect(friend.getByLabel('Room code')).toHaveValue(code)
+    await button(friend, 'Join room').tap()
+    await expect(friend.getByRole('alert')).toContainText('Room locked')
+    await button(page, 'Unlock room').click()
+    await expect(button(page, 'Lock room')).toBeEnabled()
+    await button(friend, 'Join room').tap()
+    await expect(page.getByText('2 of 8 players')).toBeVisible()
+    const chat = friend.getByRole('textbox', { name: 'Chat message', exact: true })
+    await chat.fill('Willow Creek? <b>Yes!</b>')
+    await chat.press('Enter')
+    await expect(page.getByRole('log')).toContainText('Willow Creek? <b>Yes!</b>')
+    await button(page, 'Hide chat').click()
+    await expect(page.getByRole('log')).toBeHidden()
+    await button(page, 'Show chat').click()
+    await page.getByRole('textbox', { name: 'Chat message', exact: true }).fill('Let’s race! 🏁')
+    await button(page, 'Send message').click()
+    await expect(friend.getByRole('log')).toContainText('Let’s race! 🏁')
+    for (const client of [friend, page]) {
+      await client.getByLabel('Vote for a race').selectOption({ label: 'Willow Creek' })
+      await button(client, 'Ready up').click()
+    }
+    await expect(page.getByRole('status')).toContainText('Starting in')
+    await button(friend, 'Cancel ready').tap()
+    await expect(page.getByRole('status')).toContainText('Everyone must be ready')
+    await button(friend, 'Ready up').tap()
+    for (const client of [page, friend]) {
+      await expect(button(client, 'Race menu')).toBeVisible({ timeout: 15_000 })
+      await expect(client.getByLabel('Willow Creek', { exact: true })).toBeVisible()
+      await expect(client.getByRole('log')).toHaveCount(0)
+    }
+  } finally {
+    await friend.close()
+  }
+})
+
+test('a driver reconnects to a locked lobby and keeps control after another drop on track', async ({
+  page,
+}) => {
+  let connections = 0
+  let disconnect: (() => Promise<void>) | undefined
+  await page.routeWebSocket('**/race', (client) => {
+    const server = client.connectToServer()
+    connections++
+    disconnect = async () => {
+      await server.close()
+      await client.close()
+    }
+  })
+  await garage(page)
+  await button(page, 'Princess Hamcrab').click()
+  await button(page, 'Host').click()
+  await button(page, 'Create room').click()
+  const code = await roomCode(page)
+  await button(page, 'Lock room').click()
+  await expect(button(page, 'Unlock room')).toBeEnabled()
+  await page.getByRole('textbox', { name: 'Chat message', exact: true }).fill('See you on track!')
+  await button(page, 'Send message').click()
+  await expect(page.getByRole('log')).toContainText('See you on track!')
+  if (!disconnect) throw new Error('Missing race connection')
+  await disconnect()
+  await expect.poll(() => connections).toBe(2)
+  await expect(page.getByRole('log')).toContainText('left the room')
+  await expect(page.getByRole('log')).toContainText('See you on track!')
+  expect(await roomCode(page)).toBe(code)
+  await expect(button(page, 'Unlock room')).toBeEnabled()
+  await expect(page.getByRole('img', { name: 'Princess Hamcrab' })).toBeVisible()
+  await button(page, 'Ready up').click()
+  await expect(button(page, 'Race menu')).toBeVisible({ timeout: 10_000 })
+  await disconnect()
+  await expect.poll(() => connections).toBe(3)
+  await expect(page.getByText(/Reconnecting/)).toHaveCount(0)
+  await page.keyboard.down('w')
+  await expect(page.getByRole('meter', { name: 'Speed in km/h' })).toHaveAttribute(
+    'aria-valuenow',
+    /^[1-9]/,
+    { timeout: 10_000 },
+  )
+  await page.keyboard.up('w')
 })

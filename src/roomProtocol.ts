@@ -1,3 +1,4 @@
+import { resumeTicket } from './lobby.ts'
 import { ruleSchema, scoreChoices } from './customRules.ts'
 import * as v from 'valibot'
 import { clamp, type Input, type Shot, type State } from './arena.ts'
@@ -43,7 +44,6 @@ const roomCode = v.fallback(
 )
 
 // Only the lobby fields below can be supplied by a client.
-const resumeTicket = v.pipe(v.string(), v.regex(/^[a-f0-9]{48}$/))
 const join = v.pipe(
   json,
   v.object({

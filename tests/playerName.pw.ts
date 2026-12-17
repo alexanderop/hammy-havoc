@@ -85,16 +85,20 @@ test('Slipstream drivers can change name on the grid and in the race menu', asyn
     await change(page, 'Dash')
     await button(page, 'Host').click()
     await button(page, 'Create room').click()
-    const code = await page.getByRole('heading', { name: /^[A-Z0-9]{5}$/ }).textContent()
-    if (!code) throw new Error('No race code')
+    const code = await roomCode(page)
     await guest.goto('/?mode=race')
     await button(guest, 'Join').click()
     await guest.getByLabel('Room code').fill(code)
     await button(guest, 'Join room').click()
-    await expect(guest.getByText('Dash', { exact: true })).toBeVisible()
+    await expect(
+      guest.getByRole('region', { name: 'Players' }).getByText('Dash', { exact: true }),
+    ).toBeVisible()
     await change(guest, 'Comet')
-    await expect(page.getByText('Comet', { exact: true })).toBeVisible()
-    await button(page, 'Start race').click()
+    await expect(
+      page.getByRole('region', { name: 'Players' }).getByText('Comet', { exact: true }),
+    ).toBeVisible()
+    await button(guest, 'Ready up').click()
+    await button(page, 'Ready up').click()
     await button(guest, 'Race menu').click()
     await change(guest, 'Orbit')
     await expect(button(guest, 'Change name')).toHaveText('Orbit')

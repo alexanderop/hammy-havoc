@@ -14,6 +14,6 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src ./src
-COPY package.json server.ts rooms.ts raceRooms.ts matchmaker.ts ./
+COPY package.json server.ts rooms.ts raceRooms.ts matchmaker.ts lobbySession.ts ./
 USER node
 CMD ["node", "--import", "tsx", "server.ts"]

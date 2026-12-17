@@ -1,9 +1,11 @@
 import * as v from 'valibot'
 import { integer, playerName, renameAction, skinIndex } from '../validation.ts'
+import { characters } from './characters.ts'
 import { powers } from './powerDeck.ts'
 import { cometTime, maxOrbs, orbKinds } from './racePowers.ts'
 import { course, knownTrack, tracks } from './tracks/registry.ts'
-import { goldenPaw } from './grandPrix.ts'
+import { chatAction, history, lockAction, voteAction, seat, resumeTicket } from '../lobby.ts'
+import { goldenPaw, raceEvents } from './grandPrix.ts'
 import {
   chassis,
   coinKickTime,
@@ -20,7 +22,7 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 6
+export const raceProtocol = 8
 export const catalogue = tracks.map((t) => t.id + '/' + t.fingerprint).join(',')
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
@@ -32,6 +34,7 @@ const join = v.pipe(
   json,
   v.object({
     protocol: v.literal(raceProtocol),
+    ticket: v.exactOptional(resumeTicket),
     catalogue: v.literal(catalogue),
     event: v.pipe(
       v.string(),
@@ -40,6 +43,7 @@ const join = v.pipe(
     room: v.union([v.literal(''), code]),
     name: playerName,
     skin: skinIndex,
+    character: v.picklist(characters),
     car,
     level,
   }),
@@ -50,14 +54,56 @@ const buttons = v.strictObject({
 })
 const action = v.pipe(
   json,
-  v.union([v.literal('start'), v.literal('next'), v.literal('rematch'), renameAction, buttons]),
+  v.union([
+    v.literal('next'),
+    voteAction(raceEvents.length),
+    chatAction,
+    lockAction,
+    renameAction,
+    buttons,
+  ]),
 )
+const lobbyMember = v.object({
+  id: slot,
+  name: playerName,
+  skin: skinIndex,
+  car,
+  character: v.picklist(characters),
+  vote: integer(0, raceEvents.length - 1),
+  ready: v.boolean(),
+})
+const lobby = v.pipe(
+  v.object({
+    kind: v.literal('raceLobby'),
+    reserved: integer(0, gridSize - 1),
+    room: code,
+    id: slot,
+    level,
+    locked: v.boolean(),
+    rematch: v.boolean(),
+    countdown: integer(0, 3),
+    history,
+    members: v.pipe(v.array(lobbyMember), v.maxLength(gridSize)),
+  }),
+  v.check(
+    ({ id, members, reserved }) =>
+      reserved + members.length <= gridSize &&
+      members.some((m) => m.id === id) &&
+      new Set(members.map((m) => m.id)).size === members.length,
+  ),
+)
+export type RaceLobby = v.InferOutput<typeof lobby>
+const notice = v.pipe(json, v.variant('kind', [seat, lobby]))
+export function parseRaceNotice(text: string) {
+  return v.parse(notice, text)
+}
 const item = v.picklist(['', ...powers])
 const participant = v.object({
   id: slot,
   name: playerName,
   car,
   skin: skinIndex,
+  character: v.picklist(characters),
   bot: v.boolean(),
   used: v.boolean(),
   driftHeld: v.boolean(),
