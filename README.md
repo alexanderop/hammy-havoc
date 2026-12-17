@@ -30,7 +30,9 @@ The [original music video](https://www.youtube.com/watch?v=wagn8Wrmzuc&t=102s) p
 
 ## Slipstream
 
-Choose **Slipstream** in the lobby or open `/?mode=race` to race on **Aurora Run**. This 2.38 km orbital circuit has a high crossing over the opening straight, banked turns, three jumps and stretches without guardrails. The first racer across the line after three laps wins. Your Ranger wears the outfit from the Locker.
+Choose **Slipstream → Grand Prix** or open `/?mode=race&track=golden-paw` for the Golden Paw Cup. Race three laps each on **Sunflower Speedway**, **Willow Creek**, **Inferno Foundry** and **Aurora Run**. The highest total wins. See the [cup guide](docs/user/gameplay.md#golden-paw-cup) for shortcuts and scoring.
+
+Choose any circuit in the garage to race it on its own. Opening `/?mode=race` selects Aurora Run. Your Ranger wears the outfit from the Locker.
 
 [Watch the 53-second gameplay montage](Slipstream-Aurora-Run.mp4). It combines three recorded races with scripted inputs and the original Aurora Run score.
 
@@ -50,7 +52,7 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 - Start accelerating as **1** appears for a perfect launch. Follow a rival closely to build a slipstream, or ride across the orange arrows for an immediate boost.
 - Hold **Drift** and steer into a bend. Ease off the steering as the kart turns in. Countersteer to go wider. To tighten your line, briefly press Brake while holding both gas and Drift. Braking without gas cancels the charge. Release Drift on blue, gold or pink sparks to boost. Pink lasts longest.
 - Tap Drift while going straight to hop a peel. Tap again at the lip of a blue ramp for a barrel roll or steer as you tap for a corkscrew. Both earn a boost on landing. The second ramp opens a glider automatically. Steer toward the floating boxes or hold Brake to dive.
-- In the two glowing blue **Flux** tunnels, the wheels fold out and bumping another moving kart boosts both racers. Outside the tunnels a boosted bump can damage a rival’s shield. See the [first-lap guide](docs/user/gameplay.md#your-first-lap-on-aurora-run) for a route through the course.
+- In glowing blue **Flux** tunnels, the wheels fold out and bumping another moving kart boosts both racers. Outside the tunnels a boosted bump can damage a rival’s shield. See the [first-lap guide](docs/user/gameplay.md#your-first-lap-on-aurora-run) for a route through the course.
 - Pulse bolts aim at the marked rival. Give the heat bar time to cool between bursts. Breaking a shield spins the rival out and gives them a short recovery window.
 - Drive through gold paw coins to collect them automatically. Each gives a brief kick and raises top speed by 1%, up to 10 coins. The first racer through collects the coin, and it reappears after 2.5 seconds. Spin out or fall off the track and you lose all your coins and their speed bonus.
 - Drive through a floating **?** box for a random item. Aim for the stacked pair in the middle of the first row to fill both slots. A single box can also fill **Next** while you hold an item. Each racer gets a separate draw. Rank and distance behind the leader both affect the odds. Browse all 23 items in the race menu.
@@ -59,7 +61,7 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 - **Surge** adds speed, **Aegis** refills your shield and blocks hits, and **Nova** hits nearby racers and clears hazards. Save a defense for the **Crown** warning if you’re leading.
 - Racers in sixth through eighth can draw **Comet**, **Storm** or **Orbit**. Comet steers and accelerates automatically, protects you and spins out rivals you touch. It releases control back to you shortly after taking the lead. Storm shrinks and slows rivals. Orbit fires eight effects from one press. See the [item guide](docs/user/gameplay.md#slipstream-items) for the full set.
 
-The browser and race server share the fixed-step simulation in `src/race/simulation.ts`. Your fastest race time stays in this browser, separate from arena stats. Run `pnpm exec vitest run tests/slipstream.test.ts` for race logic and `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for lobby, room and touch journeys.
+The browser and race server share the fixed-step simulation in `src/race/simulation.ts`. Your fastest time on each circuit stays in this browser, separate from arena stats. Run `pnpm tracks:check` for [track checks](MAPS.md#slipstream-circuits) and race logic and `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for lobby, room and touch journeys.
 
 ## Player names
 

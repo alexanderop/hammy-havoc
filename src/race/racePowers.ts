@@ -1,4 +1,4 @@
-import { gap, width } from './course.ts'
+import { course } from './tracks/registry.ts'
 import { cards, type Power } from './powerDeck.ts'
 import type { Driver, Race } from './simulation.ts'
 
@@ -213,6 +213,7 @@ export function advancePowers(p: Driver, state: Race, armor: number, dt: number,
 }
 
 export function resolvePowers(state: Race, casts: Cast[]) {
+  const { gap } = course(state.track)
   for (const { p, move } of casts) {
     if (move === 'Nova') {
       state.orbs = state.orbs.filter((o) => o.owner === p.id || Math.abs(gap(p.d, o.d)) > 28)
@@ -274,6 +275,7 @@ export function incomingPower(state: Race, p: Driver) {
 }
 
 function interceptTracker(o: Orb, state: Race) {
+  const { gap } = course(state.track)
   // A peel occupies a lane on every lap. One peel absorbs one seeker.
   const index = state.peels.findIndex(
     (peel) => Math.abs(peel.x - o.x) < 1.9 && Math.abs(gap(peel.d, o.d)) < 1.6,
@@ -286,6 +288,7 @@ function interceptTracker(o: Orb, state: Race) {
 }
 
 function moveOrb(o: Orb, state: Race, dt: number) {
+  const { gap, widthAt } = course(state.track)
   const owner = state.drivers[o.owner]
   o.age += dt
   if (o.kind === 'Crown' || o.kind === 'Tracker') {
@@ -331,7 +334,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
   } else {
     o.d += 112 * dt
     o.x += o.side * dt
-    if (Math.abs(o.x) > width - 1) o.side = -Math.sign(o.x) * Math.abs(o.side)
+    if (Math.abs(o.x) > widthAt(o.d) - 1) o.side = -Math.sign(o.x) * Math.abs(o.side)
   }
   for (const q of state.drivers) {
     if (

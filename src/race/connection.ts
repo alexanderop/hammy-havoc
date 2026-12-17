@@ -1,6 +1,13 @@
-import { parseFrame, raceProtocol, type Frame, type parseAction, type parseJoin } from './protocol'
+import {
+  catalogue,
+  parseFrame,
+  raceProtocol,
+  type Frame,
+  type parseAction,
+  type parseJoin,
+} from './protocol'
 
-type Join = Omit<ReturnType<typeof parseJoin>, 'protocol'>
+type Join = Omit<ReturnType<typeof parseJoin>, 'protocol' | 'catalogue'>
 type Action = ReturnType<typeof parseAction>
 
 export function connectRace(
@@ -15,7 +22,7 @@ export function connectRace(
   const { signal } = listeners
   socket.addEventListener(
     'open',
-    () => socket.send(JSON.stringify({ ...join, protocol: raceProtocol })),
+    () => socket.send(JSON.stringify({ ...join, catalogue, protocol: raceProtocol })),
     { signal },
   )
   socket.addEventListener(

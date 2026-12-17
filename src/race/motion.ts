@@ -1,3 +1,4 @@
+import { course } from './tracks/registry'
 import { MathUtils } from 'three'
 import { recoveryTime, roadSpeed, tick, type Driver, type Race } from './simulation'
 
@@ -25,7 +26,7 @@ export function raceMotion() {
         q.vy = 0
         continue
       }
-      q.d += roadSpeed(p) * dt
+      q.d += roadSpeed(p, course(state.track).bendAt(p.d)) * dt
       q.x += p.side * dt
       q.hop = Math.max(0, p.hop - dt)
       if (p.air && !p.comet) {

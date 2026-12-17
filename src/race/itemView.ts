@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { powerModel, roadPowers } from './powerView'
 import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
-import { coins, gap, gates, pose, skyGate } from './course'
+import type { Course } from './tracks/compiler'
 import {
   coinKickTime,
   gridSize,
@@ -92,8 +92,9 @@ function pawCoin() {
   return s.lights(new T.Group())
 }
 
-export function raceItems(scene: T.Scene) {
-  const drawPowers = roadPowers(scene)
+export function raceItems(scene: T.Scene, track: Course) {
+  const { coins, gap, gates, pose } = track
+  const drawPowers = roadPowers(scene, track)
   const boxes = gates.flatMap(({ d, lanes, double }) =>
     lanes.map((x) => ({ d, x, stacked: x === double, frame: pose(d, x) })),
   )
@@ -159,7 +160,8 @@ export function raceItems(scene: T.Scene) {
       temp.quaternion.copy(frame.rotation)
       // The airborne row can also be taken from the road after a dive.
       // Keep the ground ring as a target while the boxes float at wing height.
-      if (d === skyGate) temp.translateY(2.85)
+      if (track.gliders.some((ramp) => gap(ramp, d) > 0 && gap(ramp, d) < 130))
+        temp.translateY(2.85)
       temp.translateY((stacked ? 1.6 : 1.95) + 0.23 * Math.sin(time * 3 + x))
       temp.rotateY(1.5 * time + x)
       if (stacked) temp.scale.multiplyScalar(0.85)

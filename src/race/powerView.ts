@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Shapes } from '../shapes'
 import { plume } from '../aircraft'
-import { bendAt, gap, pose } from './course'
+import type { Course } from './tracks/compiler'
 import { cards, type Power } from './powerDeck'
 import { maxOrbs, orbKinds } from './racePowers'
 import type { Driver, Race } from './simulation'
@@ -58,7 +58,7 @@ export function powerModel(name: Power) {
   return s.lights(new T.Group())
 }
 
-export function roadPowers(scene: T.Scene) {
+export function roadPowers(scene: T.Scene, { gap, pose }: Course) {
   const models = orbKinds.map((kind) => {
     const model = powerModel(kind)
     const mesh = new T.InstancedMesh(model.geometry, model.material, maxOrbs)
@@ -94,7 +94,7 @@ export function roadPowers(scene: T.Scene) {
   }
 }
 
-function cometPod(root: T.Group) {
+function cometPod(root: T.Group, { bendAt }: Course) {
   const pod = new T.Group()
   const s = new Shapes()
   const wind = { value: 0 }
@@ -135,14 +135,14 @@ function cometPod(root: T.Group) {
   }
 }
 
-export function kartPowers(root: T.Group, group: T.Group) {
+export function kartPowers(root: T.Group, group: T.Group, track: Course) {
   let fly: ReturnType<typeof cometPod> | undefined
   let liftOff = 0
   let flower: T.Mesh | undefined
   let gems: T.InstancedMesh | undefined
   const temp = new T.Object3D()
   return (p: Driver, time: number, dt: number) => {
-    if (p.comet) fly ??= cometPod(root)
+    if (p.comet) fly ??= cometPod(root, track)
     liftOff = p.comet ? Math.min(1, liftOff + dt * 5) : 0
     const amount = Math.min(liftOff, p.comet * 5)
     fly?.(p, time, amount)

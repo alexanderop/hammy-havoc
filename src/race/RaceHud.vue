@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Box, Coins, Rocket, Star, Shield, Pause, Flag, Crosshair, Timer } from '@lucide/vue'
+import { goldenPaw } from './grandPrix'
+import {
+  Trophy,
+  Box,
+  Coins,
+  Rocket,
+  Star,
+  Shield,
+  Pause,
+  Flag,
+  Crosshair,
+  Timer,
+} from '@lucide/vue'
 import { icons } from './powerIcons'
 import { cards, powers, type Power } from './powerDeck'
 import { incomingPower, cometTime } from './racePowers'
 import { roulette } from './feedback'
-import { gap, inFlux, length, pose, ramps } from './course'
+import { course } from './tracks/registry'
 import {
   canTrick,
   clock,
@@ -32,6 +44,9 @@ const props = defineProps<{
 defineEmits<{ pause: [] }>()
 const p = computed(() => ({ ...props.state.drivers[props.id] }))
 const rank = computed(() => standings(props.state).findIndex((q) => q.id === props.id) + 1)
+const track = course(props.state.track)
+const { gap, inFlux, length, pose, ramps } = track
+const start = pose(0).position
 const path = Array.from({ length: 200 }, (_, i) => {
   const a = pose((length * i) / 200).position
   return a.x + ',' + a.z
@@ -69,6 +84,7 @@ const timedLaunch = computed(
 const countdown = computed(() => Math.min(3, Math.ceil(-live.value)))
 const nextJump = computed(
   () =>
+    track.stripAt(p.value.d, p.value.x)?.kind !== 'shortcut' &&
     !p.value.air &&
     p.value.speed > 15 &&
     ramps.some((d) => {
@@ -106,6 +122,9 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         <b>+{{ p.coins }}%</b>
       </span>
     </div>
+    <span v-if="state.cup && live < 0" class="cup-leg"
+      ><Trophy />{{ state.cup.round + 1 }} / {{ goldenPaw.tracks.length }} · {{ track.name }}</span
+    >
     <span class="race-clock"><Timer />{{ clock(live) }}</span>
     <div
       v-if="p.ink"
@@ -114,7 +133,7 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
       :style="{ opacity: Math.min(1, p.ink * 1.6) }"
     ></div>
     <button class="race-pause" aria-label="Race menu" @click="$emit('pause')"><Pause /></button>
-    <svg viewBox="-390 -215 760 670" class="track-map" aria-label="Circuit map">
+    <svg :viewBox="track.bounds" class="track-map" aria-label="Circuit map">
       <polygon
         :points="path"
         stroke="#15133b"
@@ -129,7 +148,7 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         stroke-width="17"
         stroke-linejoin="round"
       />
-      <path d="M -35 112 H 35" stroke="#ff5c81" stroke-width="19" />
+      <path :d="`M ${start.x - 35} ${start.z} h 70`" stroke="#ff5c81" stroke-width="19" />
       <circle
         v-for="(q, i) in dots"
         :key="i"
@@ -206,11 +225,11 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
       {{ p.comet < 0.75 ? 'Get ready to steer' : 'Comet rush' }}
     </div>
     <div
-      v-else-if="(nextJump || canTrick(p)) && !p.trick && !p.stun && !p.fall"
+      v-else-if="(nextJump || canTrick(p, track)) && !p.trick && !p.stun && !p.fall"
       class="launch-tip"
-      :class="{ primed: canTrick(p) }"
+      :class="{ primed: canTrick(p, track) }"
     >
-      <template v-if="canTrick(p)"
+      <template v-if="canTrick(p, track)"
         >Tap <span class="desktop-key">{{ gamepad ? 'RB' : 'Shift' }}</span><span class="touch-key"
           >Drift</span
         >

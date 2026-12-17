@@ -726,3 +726,31 @@
     transform: scale(1.32) rotate(-7deg);
   }
 }
+
+.slipstream .cup-leg {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8rem;
+  padding: 8rem 18rem;
+  background: var(--glass);
+  color: var(--gold);
+  border-radius: 20rem;
+  font: italic 800 24rem var(--bold);
+  text-transform: uppercase;
+}
+@media (max-aspect-ratio: 7/6) {
+  .slipstream .cup-leg {
+    top: 3%;
+    left: 58%;
+    padding-inline: 12rem;
+    font-size: min(20rem, 3.2vw);
+  }
+  .slipstream .on-grid .track-map {
+    visibility: hidden;
+  }
+}

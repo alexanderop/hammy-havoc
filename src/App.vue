@@ -79,6 +79,10 @@ import { teamRosterSize } from './flags'
 import { saved } from './savedSettings'
 import { minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
 import { tone, announce, calls, stopAnnouncer } from './audio'
+const TrackStudio =
+  import.meta.env.DEV && new URLSearchParams(location.search).has('track-studio')
+    ? defineAsyncComponent(() => import('./race/TrackStudio.vue'))
+    : undefined
 const Slipstream = defineAsyncComponent(() => import('./race/Slipstream.vue'))
 const MapWorkshop = defineAsyncComponent(() => import('./MapWorkshop.vue'))
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
@@ -362,8 +366,9 @@ async function fullscreen() {
 }
 </script>
 <template>
+  <TrackStudio v-if="TrackStudio" />
   <Slipstream
-    v-if="racing"
+    v-else-if="racing"
     :name="config.name"
     :skin="config.skin"
     :muted="muted"

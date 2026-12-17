@@ -5,12 +5,12 @@ import {
   botEntry,
   controls,
   driver,
-  race,
   step,
   type Race,
   type Controls,
 } from './src/race/simulation.ts'
 import { parseAction, parseJoin, type Frame } from './src/race/protocol.ts'
+import { eventRace, nextRound, settleCup } from './src/race/grandPrix.ts'
 
 type Room = {
   room: string
@@ -23,10 +23,10 @@ type Room = {
   started: boolean
   closedAt: number
 }
-function broadcast(room: Room) {
+function broadcast(room: Room, final = false) {
   const { state, host, started } = room
   for (const [socket, id] of room.clients) {
-    if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 64_000) continue
+    if (socket.readyState !== WebSocket.OPEN || (!final && socket.bufferedAmount > 64_000)) continue
     const frame: Frame = { room: room.room, id, host, state, started }
     socket.send(JSON.stringify(frame))
   }
@@ -45,7 +45,16 @@ export function raceRooms() {
         const text = Buffer.isBuffer(data) ? data.toString('utf8') : ''
         if (room) {
           const action = parseAction(text)
-          if (action === 'start') {
+          if (action === 'next' || action === 'rematch') {
+            if (id !== room.host) return
+            const next = nextRound(room.state, action === 'rematch')
+            if (!next) return
+            room.state = next
+            room.inputs = next.drivers.map(() => controls())
+            room.driftPresses.clear()
+            room.closedAt = 0
+            broadcast(room)
+          } else if (action === 'start') {
             if (room.host === id && !room.started) {
               room.started = true
               broadcast(room)
@@ -58,7 +67,7 @@ export function raceRooms() {
               drivers.filter((p) => p.id !== id).map((p) => p.name),
               ' #',
             )
-            if (!room.started) broadcast(room)
+            if (!room.started || room.state.cup?.awarded) broadcast(room)
           } else if (room.started) {
             if (action.drift && !room.inputs[id].drift) room.driftPresses.add(id)
             action.use ||= room.inputs[id].use
@@ -66,7 +75,7 @@ export function raceRooms() {
           }
           return
         }
-        const { room: requested, level, name, skin, car } = parseJoin(text)
+        const { room: requested, event, level, name, skin, car } = parseJoin(text)
         let code = requested
         if (!code) {
           if (rooms.size >= 100) {
@@ -79,7 +88,7 @@ export function raceRooms() {
               () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)],
             ).join('')
           } while (rooms.has(code))
-          const state = race(level, skin)
+          const state = eventRace(event, level, skin)
           rooms.set(code, {
             room: code,
             clients: new Map(),
@@ -142,7 +151,7 @@ export function raceRooms() {
   })
   const timer = setInterval(() => {
     for (const room of rooms.values()) {
-      if (!room.started) continue
+      if (!room.started || room.state.cup?.awarded) continue
       // Preserve a hop even if press and release arrive in the same server update.
       const inputs =
         room.driftPresses.size > 0
@@ -154,7 +163,10 @@ export function raceRooms() {
       step(room.state, inputs)
       for (const input of room.inputs) if (input) input.use = false
       step(room.state, room.inputs)
-      broadcast(room)
+      settleCup(room.state)
+      // An intermission has no subsequent snapshot to repair a skipped result.
+      broadcast(room, room.state.cup?.awarded)
+      if (room.state.cup) continue
       if (!room.closedAt && [...room.clients.values()].every((id) => room.state.drivers[id].finish))
         room.closedAt = room.state.time + 4
       if (room.state.time > 600 || (room.closedAt && room.state.time >= room.closedAt)) {

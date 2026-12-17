@@ -236,7 +236,9 @@
         "src/maps/*.ts",
         "src/maps/*/definition.ts",
         "src/maps/overdrive/shutters.ts",
-        "src/race/{simulation,protocol}.ts"
+        "src/race/{simulation,protocol,grandPrix,racePowers}.ts",
+        "src/race/tracks/{definition,registry,validation}.ts",
+        "src/race/tracks/*/definition.ts"
       ],
       "rules": {
         "no-restricted-imports": [

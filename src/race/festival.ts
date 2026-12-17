@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Shapes } from '../shapes'
 import { paint, paw, randomSequence, texture } from '../surface'
-import { pose } from './course'
+import type { Course } from './tracks/compiler'
 
 const orange = '#ff992e'
 const cream = '#fff2d6'
@@ -90,7 +90,7 @@ function audience(seed: number) {
   return new T.MeshBasicMaterial({ map: texture(c), side: T.DoubleSide, alphaTest: 0.5 })
 }
 
-function stands(scene: T.Group) {
+function stands(scene: T.Group, { pose }: Course) {
   const fans = [audience(481), audience(915)]
   const row = new T.PlaneGeometry(19.8, 3.3)
   const seating = new Shapes()
@@ -137,18 +137,23 @@ function stands(scene: T.Group) {
   }
 }
 
-export function festival(scene: T.Scene) {
+export function festival(scene: T.Scene, track: Course) {
+  const { pose } = track
   const seats = new T.Group()
   scene.add(seats)
-  const wave = stands(seats)
+  const wave = stands(seats, track)
   const model = mascot()
-  const floats = [
-    [84, 34, 18, 9],
-    [490, -42, 17, 13],
-    [1410, 41, 20, 15],
-    [1745, -48, 20, 12],
-    [2260, 44, 13, 12],
-  ].map(([d, x, h, r]) => {
+  const floats = (
+    track.theme === 'orbit'
+      ? [
+          [84, 34, 18, 9],
+          [490, -42, 17, 13],
+          [1410, 41, 20, 15],
+          [1745, -48, 20, 12],
+          [2260, 44, 13, 12],
+        ]
+      : [[84, 34, 18, 9]]
+  ).map(([d, x, h, r]) => {
     const mount = new T.Group()
     const frame = pose(d, x, h)
     mount.position.copy(frame.position)

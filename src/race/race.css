@@ -54,7 +54,7 @@
   .course-brand {
     position: absolute;
     left: 5%;
-    top: 13%;
+    top: 10%;
     text-shadow: 0 3rem 10rem #100d39;
     transform: rotate(-3deg);
   }
@@ -513,5 +513,30 @@
   from {
     opacity: 0;
     transform: translateY(45rem);
+  }
+}
+.slipstream {
+  .course-brand p {
+    color: white;
+    max-width: 670rem;
+    font-size: 18rem;
+    margin: 6rem 0;
+  }
+  .race-settings {
+    max-height: 88dvh;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  @media (max-aspect-ratio: 7/6) {
+    .course-brand p {
+      display: none;
+    }
+    .course-brand h1 {
+      margin-bottom: 6rem;
+    }
+    .race-settings {
+      max-height: 48dvh;
+      bottom: 2%;
+    }
   }
 }

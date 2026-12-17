@@ -170,3 +170,43 @@ test.describe('phone controls', () => {
     await expect(gas).toHaveAttribute('aria-pressed', 'false')
   })
 })
+
+test('switch circuits without borrowing an Aurora record and reset a solo cup', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('slipstreamBest', '110'))
+  await garage(page)
+  await expect(page.getByText(/Personal best/)).toBeVisible()
+  for (const name of ['Willow Creek', 'Inferno Foundry', 'Sunflower Speedway']) {
+    await button(page, name).click()
+    await expect(page.getByLabel(name, { exact: true })).toBeVisible()
+    await expect(page.getByText(/Personal best/)).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: /Grand Prix/ }).click()
+  await button(page, 'Start Grand Prix').click()
+  await button(page, 'Race menu').click()
+  await button(page, 'Restart cup').click()
+  await expect(page.getByRole('timer', { name: 'Starting lights' })).toBeVisible()
+  await button(page, 'Race menu').click()
+  await button(page, 'Return to garage').click()
+  await button(page, 'Aurora Run').click()
+  await expect(page.getByText(/Personal best/)).toBeVisible()
+})
+test('guests inherit the cup and keep it when the host leaves', async ({ page, context }) => {
+  const friend = await context.newPage()
+  await page.goto('/?mode=race&track=golden-paw')
+  await button(page, 'Host').click()
+  await button(page, 'Create room').click()
+  const code = await page.getByRole('heading', { name: /^[A-Z0-9]{5}$/ }).textContent()
+  if (!code) throw new Error('Missing cup room code')
+  await garage(friend)
+  await button(friend, 'Join').click()
+  await friend.getByLabel('Room code').fill(code)
+  await button(friend, 'Join room').click()
+  await expect(friend.getByText(/Golden Paw Cup · Sunflower Speedway/)).toBeVisible()
+  await button(page, 'Leave room').click()
+  await button(friend, 'Start race').click()
+  await expect(friend.getByLabel('Sunflower Speedway', { exact: true })).toBeVisible()
+  await expect(button(friend, 'Race menu')).toBeVisible()
+  await friend.close()
+})

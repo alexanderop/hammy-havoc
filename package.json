@@ -17,6 +17,7 @@
     "test": "vitest run --project node",
     "test:browser": "vitest run --project browser",
     "e2e": "playwright test",
+    "tracks:check": "vitest run --project node tests/tracks.test.ts tests/slipstream.test.ts && tsx tools/trackReport.ts",
     "maps:check": "vitest run --project node tests/layout.test.ts tests/game.test.ts tests/navigation.test.ts tests/roomProtocol.test.ts tests/spatial.test.ts tests/terrainTiles.test.ts tests/splash.test.ts tests/heaven.test.ts tests/canopy.test.ts tests/overdrive.test.ts",
     "maps:bench": "tsx tools/mapBenchmark.ts",
     "test:fps": "pnpm build && playwright test tests/performance.pw.ts",

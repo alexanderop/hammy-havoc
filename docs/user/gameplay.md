@@ -6,6 +6,19 @@
 
 **Race** · Choose **Slipstream**. Pick a car for a solo run or choose **Host** and share the room code. Friends choose **Join** in Slipstream. The host starts the race when the grid is ready.
 
+## Golden Paw Cup
+
+Choose **Grand Prix** in the Slipstream garage, then **Start Grand Prix** for solo play or **Host → Create room** for friends. Pick a circuit instead to practise one race. Your best time for each circuit counts in both modes.
+
+1. **Sunflower Speedway** opens with wide bends. Charge a drift through the field and tap Drift at the ramp by the wheel.
+2. **Willow Creek** has a muddy strip on the left. Cross it with a boost or stay on the boards. Jump the gap in the bridge at speed or take the narrow green plank on the right. Red posts mark an open edge.
+3. **Inferno Foundry** has moving presses above red markings. Pass on the opposite side, ride the orange belts and look for the wing beacons at the crater.
+4. **Aurora Run** closes the cup with an orbital crossing. See the [lap guide](#your-first-lap-on-aurora-run) below.
+
+First through eighth earn 15, 12, 10, 8, 6, 4, 2 and 1 point. The standings show the points added and the running total. The latest race breaks ties. Use **Next** between rounds. **Restart cup** in the solo pause menu resets all points.
+
+In a room, the host advances the cup and can start a rematch from the podium. Each round ends when the last human finishes, 45 seconds after the first human finishes, or at 10 minutes, whichever comes first. Unfinished racers are ranked by distance. A bot takes over a departing driver's seat and points. If the host leaves, another player gets the controls for the room.
+
 ## Your first lap on Aurora Run
 
 1. **Wait for 1.** Start holding **W**, **RT** or tap **Gas** as the last countdown light turns red. If you rev too early, release the accelerator and try again on 1. On a phone, Gas stays on until you tap it again.

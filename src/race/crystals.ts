@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { randomSequence } from '../surface'
-import { pose } from './course'
+import type { Course } from './tracks/compiler'
 
 // A six-sided quartz prism. Vary the facet brightness from root to tip
 // in the mesh so all the different heights and hues share one material.
@@ -32,7 +32,7 @@ function quartz() {
   return geo
 }
 
-export function crystals(scene: T.Scene) {
+export function crystals(scene: T.Scene, { pose }: Course) {
   const rand = randomSequence(1537)
   const tint = ['#7664ff', '#2cddff', '#fa72dd', '#4991ff', '#5df4e9'].map((c) => new T.Color(c))
   const clusters = 22

@@ -3,7 +3,7 @@ import { Shapes } from '../shapes'
 import { shuttle } from '../shuttle'
 import { wingVapor } from '../kestrelView'
 import { randomSequence } from '../surface'
-import { pose, wrap } from './course'
+import type { Course } from './tracks/compiler'
 import type { Driver } from './simulation'
 
 // A rotating orbital port inside the western loop. Keep the hub and outer
@@ -103,7 +103,7 @@ function city(scene: T.Scene) {
   blocks.count = n
   scene.add(blocks)
 }
-export function skyline(scene: T.Scene) {
+export function skyline(scene: T.Scene, { pose, wrap }: Course) {
   const port = shipyard()
   scene.add(port)
   city(scene)

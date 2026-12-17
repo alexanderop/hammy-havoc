@@ -1,13 +1,12 @@
 import * as T from 'three'
 import { roomLight } from '../lighting'
 import { dispose } from '../sculpt'
-import { gap, pose } from './course'
+import type { Course } from './tracks/compiler'
 import { raceMotion } from './motion'
 import { raceCar } from './garage'
 import { tyreTrails } from './tyres'
 import { particles } from './particles'
-import { skyline } from './skyline'
-import { orbit } from './orbit'
+import { scenery } from './tracks/scenery'
 import { raceItems } from './itemView'
 import { buildRoad } from './road'
 import { recoveryTime, targetFor, type Race } from './simulation'
@@ -15,16 +14,15 @@ import { recoveryTime, targetFor, type Race } from './simulation'
 export type Marker = { id: number; x: number; y: number; lock: boolean }
 const localUp = new T.Vector3(0, 1, 0)
 
-export function createView(canvas: HTMLCanvasElement) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-  })
+export function createView(
+  canvas: HTMLCanvasElement,
+  track: Course,
+  renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }),
+) {
+  const { gap, pose } = track
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(61, 1, 0.15, 3700)
-  const sky = orbit(scene)
-  const flyBy = skyline(scene)
+  const { sky, flyBy, update } = scenery(scene, track)
   const effects = particles(scene, camera)
   const probe = roomLight(renderer, scene, 0.65)
   const key = new T.DirectionalLight('#fff0d6', 2.15),
@@ -34,8 +32,8 @@ export function createView(canvas: HTMLCanvasElement) {
   scene.add(key, rim, new T.HemisphereLight('#fff5fe', '#d877ff', 1.23))
   const trails = tyreTrails(scene)
   const motion = raceMotion()
-  const road = buildRoad(scene)
-  const items = raceItems(scene)
+  const road = buildRoad(scene, track)
+  const items = raceItems(scene, track)
   const fleet = new Array<ReturnType<typeof raceCar>>()
   const bolts = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial(), 128)
   const glow = new T.InstancedMesh(
@@ -87,6 +85,7 @@ export function createView(canvas: HTMLCanvasElement) {
     reverse: boolean,
     elapsed: number,
     finishPlace: number,
+    inspect?: () => void,
   ) {
     const state = motion(truth, elapsed)
     time += dt
@@ -109,7 +108,8 @@ export function createView(canvas: HTMLCanvasElement) {
     trails.now.value = time
     road(time, state.time, garage)
     items(time, state, p)
-    flyBy(time, p, garage)
+    flyBy?.(time, p, garage)
+    update?.(time, state.time)
     for (const q of state.drivers) {
       let rig = fleet[q.id]
       if (garage && q.id !== id) {
@@ -121,7 +121,7 @@ export function createView(canvas: HTMLCanvasElement) {
           scene.remove(rig.root)
           dispose(rig.root)
         }
-        rig = raceCar(q)
+        rig = raceCar(q, track)
         fleet[q.id] = rig
         scene.add(rig.root)
       }
@@ -208,7 +208,7 @@ export function createView(canvas: HTMLCanvasElement) {
         ? 2.36 + 0.39 * Math.sin(time * 0.49)
         : reveal * (2.37 + 0.37 * Math.sin(coast * 0.72))
       const narrow = camera.aspect < 1.17
-      const radius = narrow ? Math.max(10, 6.65 / camera.aspect) : 9.45 - reveal
+      const radius = narrow ? Math.max(10, 6.65 / camera.aspect) : (garage ? 11 : 9.45) - reveal
       camera.fov = garage ? (narrow ? 57 : 43) : (narrow ? 61 : 59) - reveal * (narrow ? 6 : 15)
       camera.position.copy(
         relative(
@@ -222,7 +222,7 @@ export function createView(canvas: HTMLCanvasElement) {
       camera.lookAt(
         relative(
           Math.cos(angle) * shift,
-          narrow ? 1.26 - radius * 0.18 * reveal : garage ? 1.91 : 1.18,
+          narrow ? 1.26 - radius * (garage ? 0.22 : 0.18) * reveal : garage ? 1.91 : 1.18,
           -Math.sin(angle) * shift - (1 - reveal) * 16,
         ),
       )
@@ -268,6 +268,7 @@ export function createView(canvas: HTMLCanvasElement) {
       camera.lookAt(aim)
       camera.rotateZ(-0.02 * p.steer - 0.047 * swing)
     }
+    inspect?.()
     camera.updateProjectionMatrix()
     effects(time, garage ? 0 : surge, !!p.finish)
     sky.position.copy(camera.position)
@@ -296,11 +297,11 @@ export function createView(canvas: HTMLCanvasElement) {
     }
     return visible
   }
-  function destroy() {
+  function destroy(keepRenderer = false) {
     observer.disconnect()
     dispose(scene)
     probe?.dispose()
-    renderer.dispose()
+    if (!keepRenderer) renderer.dispose()
   }
-  return { draw, destroy }
+  return { draw, destroy, renderer, track, scene, camera, key }
 }

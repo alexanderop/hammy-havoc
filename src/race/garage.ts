@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { plume } from '../aircraft'
 import { footfall } from '../footfall'
-import { inFlux } from './course'
+import { defaultCourse } from './tracks/registry'
 import { afterburner } from './afterburner'
 import { trickPhase } from './motion'
 import { solarSail } from './sail'
@@ -12,7 +12,8 @@ import { pickupBurst, starOrbit } from './itemView'
 import { kartPowers } from './powerView'
 import { fluxTime, hopHeight, tier, type Driver } from './simulation'
 
-export function raceCar(p: Driver) {
+export function raceCar(p: Driver, track = defaultCourse) {
+  const { inFlux } = track
   const root = new T.Group(),
     group = new T.Group()
   const shadow = footfall().mesh
@@ -24,7 +25,7 @@ export function raceCar(p: Driver) {
   let drone: ReturnType<typeof rescueDrone> | undefined
   const exhaust = afterburner(group)
   const pilot = driverView(body, p.skin)
-  const effects = kartPowers(root, group)
+  const effects = kartPowers(root, group, track)
   const burst = pickupBurst(root)
   const orbit = starOrbit(group)
   const tint = new T.Color()

@@ -24,7 +24,7 @@ import {
   clock,
   controls,
   driver,
-  race,
+  type Race,
   specs,
   standings,
   step,
@@ -41,6 +41,10 @@ import type { Frame } from './protocol'
 import RaceHud from './RaceHud.vue'
 import { tone } from '../audio'
 import { raceAudio } from './audio'
+import TrackPicker from './TrackPicker.vue'
+import CupResults from './CupResults.vue'
+import { course, defaultCourse, knownTrack } from './tracks/registry'
+import { goldenPaw, eventRace, nextRound, settleCup } from './grandPrix'
 import './race.css'
 import './hud.css'
 
@@ -64,9 +68,56 @@ const paused = ref(false),
   code = ref(''),
   host = ref(0),
   id = ref(0)
-const record = ref(Number(localStorage.getItem('slipstreamBest')) || 0),
-  newBest = ref(false)
-const state = shallowRef(race(level.value, props.skin))
+const requested = new URLSearchParams(location.search).get('track') ?? ''
+const selection = ref(
+  knownTrack(requested) || requested === goldenPaw.id ? requested : defaultCourse.id,
+)
+const state = shallowRef(eventRace(selection.value, level.value, props.skin))
+const track = computed(() => course(state.value.track))
+const newBest = ref(false)
+function recordKey() {
+  return track.value.id === defaultCourse.id ? 'slipstreamBest' : 'slipstreamBest:' + track.value.id
+}
+function readRecord() {
+  const value = Number(localStorage.getItem(recordKey()))
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+const record = ref(readRecord())
+function loadRace(next: Race) {
+  state.value = next
+  record.value = readRecord()
+  newBest.value = false
+  paused.value = false
+  acc = 0
+  resetControls()
+  markers.value = []
+  if (view && canvas.value && view.track !== track.value) {
+    const renderer = view.renderer
+    view.destroy(true)
+    view = createView(canvas.value, track.value, renderer)
+  }
+}
+function selectEvent(event: string) {
+  selection.value = event
+  loadRace(eventRace(event, level.value, props.skin))
+  choose(car.value)
+}
+function advance() {
+  if (socket) {
+    socket.send('next')
+    return
+  }
+  const next = nextRound(state.value)
+  if (next) {
+    loadRace(next)
+    restartAudio()
+    phase.value = 'racing'
+  }
+}
+function restartAudio() {
+  audio?.stop()
+  audio = raceAudio(state.value.track)
+}
 const markers = shallowRef<Marker[]>([])
 const me = computed(() => ({ ...state.value.drivers[id.value] }))
 const order = computed(() => standings(state.value))
@@ -132,9 +183,7 @@ function garage() {
   paused.value = false
   id.value = 0
   phase.value = 'garage'
-  resetControls()
-  state.value = race(level.value, props.skin)
-  choose(car.value)
+  selectEvent(selection.value)
 }
 function selectMode(next: (typeof modes)[number]) {
   mode.value = next
@@ -146,25 +195,26 @@ function begin() {
   newBest.value = false
   resetControls()
   tone(340, 0.27, 1120)
-  audio?.stop()
-  audio = raceAudio()
   acc = 0
   if (mode.value === 'Solo') {
-    state.value = race(level.value, props.skin)
+    loadRace(eventRace(selection.value, level.value, props.skin))
+    restartAudio()
     state.value.drivers[0] = driver(0, entry(), false)
     phase.value = 'racing'
     return
   }
+  restartAudio()
   phase.value = 'connecting'
   socket = connectRace(
     {
       ...entry(),
+      event: selection.value,
       room: mode.value === 'Host' ? '' : code.value.toUpperCase().trim(),
       level: level.value,
     },
     receive,
     (reason) => {
-      if (phase.value === 'results') return
+      if (phase.value === 'results' && !state.value.cup) return
       issue.value = reason || 'Race connection lost. Try again.'
       garage()
     },
@@ -174,7 +224,11 @@ function receive(data: Frame) {
   id.value = data.id
   host.value = data.host
   code.value = data.room
-  state.value = data.state
+  if (state.value.track !== data.state.track || state.value.cup?.round !== data.state.cup?.round) {
+    loadRace(data.state)
+    restartAudio()
+    phase.value = 'room'
+  } else state.value = data.state
   if (phase.value === 'results') return
   phase.value = data.started ? 'racing' : 'room'
   if (data.started) {
@@ -212,7 +266,12 @@ function animate(now: number) {
   last = now
   if (!view) return
   const active = phase.value === 'racing'
-  if (phase.value === 'results' && !socket && state.value.drivers.some((q) => !q.finish)) {
+  if (
+    phase.value === 'results' &&
+    !socket &&
+    !state.value.cup &&
+    state.value.drivers.some((q) => !q.finish)
+  ) {
     acc += dt
     while (acc >= tick) {
       step(state.value, [])
@@ -238,13 +297,14 @@ function animate(now: number) {
       }
       state.value = { ...state.value }
     }
-    if (me.value.finish) {
+    if (!socket && state.value.cup && me.value.finish) settleCup(state.value)
+    if (me.value.finish || state.value.cup?.awarded) {
       phase.value = 'results'
       paused.value = false
-      if (!record.value || me.value.finish < record.value) {
+      if (me.value.finish && (!record.value || me.value.finish < record.value)) {
         newBest.value = true
         record.value = me.value.finish
-        localStorage.setItem('slipstreamBest', String(record.value))
+        localStorage.setItem(recordKey(), String(record.value))
       }
     }
   }
@@ -279,7 +339,7 @@ onMounted(async () => {
   await document.fonts.ready
   if (!canvas.value) return
   try {
-    view = createView(canvas.value)
+    view = createView(canvas.value, track.value)
     ready.value = true
     frame = requestAnimationFrame(animate)
   } catch (error) {
@@ -309,7 +369,7 @@ onUnmounted(() => {
   >
     <canvas
       ref="canvas"
-      aria-label="Aurora Run"
+      :aria-label="track.name"
       @pointerdown="
         (e) => {
           if (phase === 'racing' && !paused && e.button === 0) device.key('Mouse', true)
@@ -322,8 +382,18 @@ onUnmounted(() => {
       <div class="course-brand">
         <small><Flag /> Hammy Havoc <i></i> Combat racing</small>
         <h1>Slip<span>stream</span></h1>
-        <b>Aurora Run</b> <span>3 laps &nbsp; / &nbsp; 8 racers &nbsp; / &nbsp; 2.38 km</span>
+        <b>{{ track.name }}</b>
+        <span
+          >3 laps &nbsp; / &nbsp; 8 racers &nbsp; / &nbsp;
+          {{ (track.length / 1000).toFixed(2) }} km</span
+        >
+        <p>{{ state.cup ? 'Golden Paw Cup · Race 1 of 4' : track.tip }}</p>
       </div>
+      <TrackPicker
+        v-if="phase === 'garage' && mode !== 'Join'"
+        :selection="selection"
+        @select="selectEvent"
+      />
       <div class="race-settings">
         <div class="garage-title">
           <h2>Choose your ride</h2>
@@ -381,7 +451,9 @@ onUnmounted(() => {
               : phase === 'connecting'
                 ? 'Connecting…'
                 : mode === 'Solo'
-                  ? 'Start race'
+                  ? state.cup
+                    ? 'Start Grand Prix'
+                    : 'Start race'
                   : mode === 'Host'
                     ? 'Create room'
                     : 'Join room'
@@ -410,7 +482,8 @@ onUnmounted(() => {
     </template>
     <div v-else-if="phase === 'room'" class="race-cover">
       <section class="race-panel">
-        <small>Share your room code</small>
+        <small>{{ state.cup ? 'Golden Paw Cup · ' : '' }}{{ track.name }}</small>
+        <p>Share your room code</p>
         <h2 class="room-code">{{ code }}</h2>
         <PlayerName :name="me.name" online @rename="rename" />
         <div v-for="q in state.drivers" :key="q.id" class="grid-row" :class="{ you: q.id === id }">
@@ -427,6 +500,7 @@ onUnmounted(() => {
     </div>
     <template v-else-if="phase === 'racing'">
       <RaceHud
+        :key="track.id"
         :state="state"
         :id="id"
         :markers="markers"
@@ -465,7 +539,7 @@ onUnmounted(() => {
           </p>
           <p>
             Tap Drift to hop a peel. Tap on the blue arrows for a stunt boost on landing. Steer as
-            you tap to corkscrew. On the second jump, steer the glider or hold Brake to dive. Bump
+            you tap to corkscrew. At the wing beacons, steer the glider or hold Brake to dive. Bump
             other racers in the blue tunnels for a shared boost.
           </p>
           <p>
@@ -489,7 +563,9 @@ onUnmounted(() => {
             </div>
           </details>
           <button class="race-primary" @click="toggle"><Play />Resume</button>
-          <button v-if="!socket" class="secondary" @click="begin"><RotateCcw />Restart race</button>
+          <button v-if="!socket" class="secondary" @click="begin">
+            <RotateCcw />{{ state.cup ? 'Restart cup' : 'Restart race' }}
+          </button>
           <button class="secondary" @click="emit('sound')">
             {{ muted ? 'Enable sound' : 'Mute sound' }}
           </button>
@@ -497,10 +573,20 @@ onUnmounted(() => {
         </section>
       </div>
     </template>
+    <CupResults
+      v-else-if="state.cup"
+      :state="state"
+      :id="id"
+      :host="!socket || host === id"
+      :new-best="newBest"
+      @next="advance"
+      @exit="garage"
+      @restart="socket ? socket.send('rematch') : begin()"
+    />
     <div v-else class="race-cover results">
       <div class="finish-flag" aria-hidden="true">Finish!</div>
       <section class="race-panel">
-        <small>{{ newBest ? 'New personal best' : 'Aurora Run · Finish' }}</small>
+        <small>{{ newBest ? 'New personal best' : track.name + ' · Finish' }}</small>
         <h2>
           <template v-if="finishPlace === 1">Victory!</template>
           <template v-else

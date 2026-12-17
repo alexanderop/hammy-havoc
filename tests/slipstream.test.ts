@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bendAt, coins, fluxZones, gap, length, pose, ramps, skyRamp } from '../src/race/course'
+import { defaultCourse } from '../src/race/tracks/registry'
 import { inputDevice } from '../src/race/input'
 import { raceMotion } from '../src/race/motion'
 import { drawPower, powers } from '../src/race/powerDeck'
@@ -26,6 +26,16 @@ import {
   tier,
 } from '../src/race/simulation'
 
+const {
+  bendAt,
+  coins,
+  fluxZones,
+  gap,
+  length,
+  pose,
+  ramps,
+  gliders: [skyRamp],
+} = defaultCourse
 function practice(random = () => 0) {
   const state = race()
   state.time = 1

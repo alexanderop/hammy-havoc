@@ -2,7 +2,8 @@ import * as v from 'valibot'
 import { integer, playerName, renameAction, skinIndex } from '../validation.ts'
 import { powers } from './powerDeck.ts'
 import { cometTime, maxOrbs, orbKinds } from './racePowers.ts'
-import { coins } from './course.ts'
+import { course, knownTrack, tracks } from './tracks/registry.ts'
+import { goldenPaw } from './grandPrix.ts'
 import {
   chassis,
   coinKickTime,
@@ -19,7 +20,8 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 5
+export const raceProtocol = 6
+export const catalogue = tracks.map((t) => t.id + '/' + t.fingerprint).join(',')
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
 const car = v.picklist(chassis),
@@ -30,6 +32,11 @@ const join = v.pipe(
   json,
   v.object({
     protocol: v.literal(raceProtocol),
+    catalogue: v.literal(catalogue),
+    event: v.pipe(
+      v.string(),
+      v.check((id) => knownTrack(id) || id === goldenPaw.id),
+    ),
     room: v.union([v.literal(''), code]),
     name: playerName,
     skin: skinIndex,
@@ -41,7 +48,10 @@ const buttons = v.strictObject({
   steer: v.pipe(number, v.minValue(-1), v.maxValue(1)),
   ...v.entriesFromList(['gas', 'brake', 'fire', 'use', 'drift'], v.boolean()),
 })
-const action = v.pipe(json, v.union([v.literal('start'), renameAction, buttons]))
+const action = v.pipe(
+  json,
+  v.union([v.literal('start'), v.literal('next'), v.literal('rematch'), renameAction, buttons]),
+)
 const item = v.picklist(['', ...powers])
 const participant = v.object({
   id: slot,
@@ -130,10 +140,21 @@ const orbs = v.pipe(
   ),
 )
 const peels = v.pipe(v.array(peel), v.maxLength(maxPeels))
-const coinTimers = v.pipe(v.array(integer(0, coinRespawnTicks)), v.length(coins.length))
+const coinTimers = v.array(integer(0, coinRespawnTicks))
 const drivers = v.pipe(
   v.array(participant),
   v.check((drivers) => drivers.length === gridSize && drivers.every((p, i) => p.id === i)),
+)
+const scores = v.pipe(
+  v.array(integer(0, goldenPaw.points[0] * goldenPaw.tracks.length)),
+  v.length(gridSize),
+)
+const cupState = v.nullable(
+  v.object({
+    round: integer(0, goldenPaw.tracks.length - 1),
+    points: scores,
+    awarded: v.boolean(),
+  }),
 )
 const snapshot = v.pipe(
   json,
@@ -143,6 +164,9 @@ const snapshot = v.pipe(
     host: slot,
     started: v.boolean(),
     state: v.object({
+      track: v.string(),
+      fingerprint: v.string(),
+      cup: cupState,
       level,
       time: number,
       drivers,
@@ -158,5 +182,12 @@ export const parseJoin = (text: string) => v.parse(join, text)
 export const parseAction = (text: string) => v.parse(action, text)
 export function parseFrame(data: unknown): Frame | undefined {
   const result = v.safeParse(snapshot, data, { abortEarly: true })
-  return result.success ? result.output : undefined
+  if (!result.success) return
+  const { state } = result.output
+  if (!knownTrack(state.track)) return
+  const track = course(state.track)
+  if (state.fingerprint !== track.fingerprint || state.coinTimers.length !== track.coins.length)
+    return
+  if (state.cup && goldenPaw.tracks[state.cup.round] !== track.id) return
+  return result.output
 }

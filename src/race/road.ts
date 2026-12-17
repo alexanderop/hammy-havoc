@@ -1,42 +1,41 @@
+import { buildPresses } from './trackKit/presses'
 import * as T from 'three'
 import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
-import { crystals } from './crystals'
 import { festival } from './festival'
-import {
-  bendAt,
-  exposed,
-  fluxZones,
-  grid,
-  length,
-  pads,
-  pose,
-  ramps,
-  skyRamp,
-  width,
-} from './course'
+import type { Course } from './tracks/compiler'
+import { grid } from './tracks/definition'
+import { pavement } from './trackKit/pavement'
 
 function ribbon(
+  track: Course,
   left: number,
   right: number,
   y: number,
   dy = 0,
   start = 0,
-  end = length,
+  end = track.length,
   seg = 1600,
   rail = false,
+  scale = true,
 ) {
   const vertices: number[] = [],
     uv: number[] = [],
     indices: number[] = []
   for (let i = 0; i <= seg; i++) {
     const d = start + ((end - start) * i) / seg
-    const a = pose(d, left, y),
-      b = pose(d, right, y + dy)
+    const factor = scale ? track.widthAt(d) / 13 : 1
+    const a = track.pose(d, left * factor, y),
+      b = track.pose(d, right * factor, y + dy)
     vertices.push(...a.position.toArray(), ...b.position.toArray())
     uv.push(0, i / seg, 1, i / seg)
     const n = i * 2
-    if (i > 0 && (!rail || !exposed(d))) indices.push(n - 2, n - 1, n, n - 1, n + 1, n)
+    if (
+      i > 0 &&
+      (start !== 0 || end !== track.length || !track.breakAt(d)) &&
+      (!rail || !track.exposed(d, left))
+    )
+      indices.push(n - 2, n - 1, n, n - 1, n + 1, n)
   }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
@@ -44,7 +43,7 @@ function ribbon(
   geo.setIndex(indices)
   return geo
 }
-function spectrum() {
+function spectrum({ length, fluxZones }: Course) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
@@ -114,7 +113,7 @@ function spectrum() {
   })
 }
 
-function locate(node: T.Object3D, d: number, x = 0, h = 0) {
+function locate({ pose }: Course, node: T.Object3D, d: number, x = 0, h = 0) {
   const frame = pose(d, x, h)
   node.position.copy(frame.position)
   node.quaternion.copy(frame.rotation)
@@ -143,9 +142,9 @@ function chevrons(air: boolean) {
   return new T.MeshBasicMaterial({ map: texture(c) })
 }
 
-function finishGate(scene: T.Scene) {
+function finishGate(scene: T.Scene, track: Course) {
   const root = new T.Group()
-  locate(root, 0)
+  locate(track, root, 0)
   scene.add(root)
   const s = new Shapes(),
     lights = new Shapes()
@@ -216,10 +215,15 @@ function finishGate(scene: T.Scene) {
   }
 }
 
-function fixtures(scene: T.Scene) {
+function fixtures(scene: T.Scene, track: Course) {
+  const { length, bendAt, exposed, fluxZones, widthAt } = track
   // Instance the roadside markers and tunnel ribs so the number of draws
   // stays constant as the course winds back into view.
-  const posts = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial(), 1400)
+  const posts = new T.InstancedMesh(
+    new T.BoxGeometry(1, 1, 1),
+    new T.MeshBasicMaterial(),
+    Math.ceil(length / 12) * 7 + grid.length * 5 + track.gliders.length * 24 + 48,
+  )
   let n = 0
   const temp = new T.Object3D()
   function place(color: string, w: number, h: number, l: number) {
@@ -230,16 +234,16 @@ function fixtures(scene: T.Scene) {
   }
   for (let d = 9; d < length; d += 12) {
     for (const k of [-1, 1]) {
-      locate(temp, d, k * 13.1, 0.55)
-      place(exposed(d) ? '#fc4266' : '#ebfaff', 0.38, 1.14, 0.36)
+      locate(track, temp, d, k * (widthAt(d) + 0.1), 0.55)
+      place(exposed(d, k) ? '#fc4266' : '#ebfaff', 0.38, 1.14, 0.36)
       const curve = bendAt(d)
       if (Math.abs(curve) < 0.006 || k * curve > 0 || d % 24 !== 9) continue
       for (let j = 0; j < 3; j++) {
-        locate(temp, d + j * 2.7, k * 14.1, 3)
+        locate(track, temp, d + j * 2.7, k * (widthAt(d) + 1.1), 3)
         temp.rotateY(-k * 0.61)
         place('#151537', 2.68, 3.15, 0.22)
         for (const side of [-1, 1]) {
-          locate(temp, d + j * 2.7, k * 14, 3 + side * 0.49)
+          locate(track, temp, d + j * 2.7, k * (widthAt(d) + 1), 3 + side * 0.49)
           temp.rotateY(-k * 0.61)
           temp.translateZ(0.16)
           temp.rotateZ(-k * side * 0.77)
@@ -250,7 +254,7 @@ function fixtures(scene: T.Scene) {
   }
   scene.add(posts)
   const sections = [
-    ...Array.from({ length: 10 }, (_, i) => 145 + i * 9),
+    ...Array.from({ length: track.theme === 'orbit' ? 10 : 0 }, (_, i) => 145 + i * 9),
     ...fluxZones.flatMap(([start, end]) =>
       Array.from({ length: 1 + (end - start) / 10 }, (_, i) => start + i * 10),
     ),
@@ -262,7 +266,7 @@ function fixtures(scene: T.Scene) {
       sections.length,
     )
     for (const [i, d] of sections.entries()) {
-      locate(temp, d, 0, 1.45)
+      locate(track, temp, d, 0, 1.45)
       temp.rotateZ((i % 8) * 0.081)
       temp.scale.setScalar(1)
       temp.updateMatrix()
@@ -274,61 +278,75 @@ function fixtures(scene: T.Scene) {
     }
     scene.add(rings)
   }
-  for (let d = 583; d < 740; d += 10) {
-    for (const k of [-1, 1]) {
-      locate(temp, d, k * 15, 1)
-      place('#5555ad', 0.8, 0.7, 10.3)
+  if (track.theme === 'orbit')
+    for (let d = 583; d < 740; d += 10) {
+      for (const k of [-1, 1]) {
+        locate(track, temp, d, k * 15, 1)
+        place('#5555ad', 0.8, 0.7, 10.3)
+      }
     }
-  }
   for (const { d, x } of grid) {
     for (const k of [-1, 1]) {
-      locate(temp, d + 1.57, x + k * 2.13, 0.057)
+      locate(track, temp, d + 1.57, x + k * 2.13, 0.057)
       place('#fff7d5', 0.15, 0.035, 1.9)
-      locate(temp, d - 1.91, x + k * 1.53, 0.057)
+      locate(track, temp, d - 1.91, x + k * 1.53, 0.057)
       place('#fff7d5', 1.33, 0.035, 0.16)
     }
-    locate(temp, d + 2.42, x, 0.057)
+    locate(track, temp, d + 2.42, x, 0.057)
     place('#fff7d5', 4.24, 0.035, 0.19)
   }
-  // Wing-shaped beacons mark the one launch that deploys the sail.
-  for (const k of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const d = skyRamp - i * 4
-      const height = 8.5 - i * 1.72
-      locate(temp, d, k * 14.15, 0.8)
-      temp.rotateZ(-k * 0.55)
-      temp.translateY(height * 0.5)
-      place('#263873', 1.58, height, 1.28)
-      temp.translateZ(0.68)
-      place(i % 2 ? '#fb75eb' : '#54fffc', 1.14, height - 0.64, 0.18)
-      temp.translateY(height * 0.41)
-      temp.translateZ(0.12)
-      place('#ffffff', 1.42, 0.28, 0.14)
+  for (const skyRamp of track.gliders)
+    for (const k of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const d = skyRamp - i * 4
+        const height = 8.5 - i * 1.72
+        locate(track, temp, d, k * (widthAt(d) + 1.15), 0.8)
+        temp.rotateZ(-k * 0.55)
+        temp.translateY(height * 0.5)
+        place('#263873', 1.58, height, 1.28)
+        temp.translateZ(0.68)
+        place(i % 2 ? '#fb75eb' : '#54fffc', 1.14, height - 0.64, 0.18)
+        temp.translateY(height * 0.41)
+        temp.translateZ(0.12)
+        place('#ffffff', 1.42, 0.28, 0.14)
+      }
     }
-  }
+  if (n > posts.instanceMatrix.count) throw new RangeError('Track fixture capacity exceeded')
   posts.count = n
 }
 
-export function buildRoad(scene: T.Scene) {
-  const mat = spectrum()
-  scene.add(new T.Mesh(ribbon(-width, width, 0), mat))
+export function buildRoad(scene: T.Scene, track: Course) {
+  const { length, pads, ramps, theme } = track
+  const width = 13
+  const mat = theme === 'orbit' ? spectrum(track) : undefined
+  const surface = mat ?? pavement(track, 'road')
+  scene.add(new T.Mesh(ribbon(track, -width, width, 0), surface))
   const slab = new T.MeshBasicMaterial({ color: '#242351', side: T.DoubleSide })
-  scene.add(new T.Mesh(ribbon(-width, width, -1.34), slab))
+  scene.add(new T.Mesh(ribbon(track, -width, width, -1.34), slab))
   const neon = new T.MeshBasicMaterial({ color: '#76faff', side: T.DoubleSide })
   for (const k of [-1, 1]) {
     const x = width * k
     scene.add(
-      new T.Mesh(ribbon(x, x, -1.35, 1.36), slab),
-      new T.Mesh(ribbon(x * 1.001, x * 1.001, -0.63, 0.18), neon),
+      new T.Mesh(ribbon(track, x, x, -1.35, 1.36), slab),
+      new T.Mesh(ribbon(track, x * 1.001, x * 1.001, -0.63, 0.18), neon),
     )
     const rail = new T.MeshBasicMaterial({
-      color: k > 0 ? '#62ffff' : '#ff75ca',
+      color:
+        theme === 'forge'
+          ? '#ff9b1d'
+          : theme === 'lake'
+            ? '#ffc989'
+            : theme === 'meadow'
+              ? '#ffe859'
+              : k > 0
+                ? '#62ffff'
+                : '#ff75ca',
       side: T.DoubleSide,
     })
-    scene.add(new T.Mesh(ribbon(x, x, 0.75, 0.22, 0, length, 1600, true), rail))
+    scene.add(new T.Mesh(ribbon(track, x, x, 0.75, 0.22, 0, length, 1600, true), rail))
     scene.add(
       new T.Mesh(
-        ribbon(x, x, 0.02, 0.74, 0, length, 1600, true),
+        ribbon(track, x, x, 0.02, 0.74, 0, length, 1600, true),
         new T.MeshBasicMaterial({
           color: rail.color,
           side: T.DoubleSide,
@@ -342,15 +360,44 @@ export function buildRoad(scene: T.Scene) {
   const turbo = chevrons(false),
     jump = chevrons(true)
   for (const { d, x } of pads)
-    scene.add(new T.Mesh(ribbon(x - 3.1, x + 3.1, 0.065, 0, d - 5, d + 4, 10), turbo))
-  for (const d of ramps) scene.add(new T.Mesh(ribbon(-11.8, 11.8, 0.08, 0, d - 11, d, 12), jump))
-  fixtures(scene)
-  crystals(scene)
-  const signals = finishGate(scene)
-  const cheer = festival(scene)
+    scene.add(
+      new T.Mesh(ribbon(track, x - 3.1, x + 3.1, 0.065, 0, d - 5, d + 4, 10, false, false), turbo),
+    )
+  for (const d of ramps) {
+    const lane = track.strips.find((s) => s.kind === 'shortcut' && d >= s.start && d <= s.end)
+    const right = lane ? ((lane.x - lane.radius) * 13) / track.widthAt(d) : 11.8
+    scene.add(new T.Mesh(ribbon(track, -11.8, right, 0.08, 0, d - 11, d, 12), jump))
+  }
+  for (const strip of track.strips) {
+    const { x, radius, start, end } = strip
+    scene.add(
+      new T.Mesh(
+        ribbon(track, x - radius, x + radius, 0.038, 0, start, end, 80, false, false),
+        pavement(track, strip.kind),
+      ),
+    )
+  }
+  if (!mat) {
+    for (const [a, b] of track.fluxZones)
+      scene.add(new T.Mesh(ribbon(track, -13, 13, 0.025, 0, a, b, 120), pavement(track, 'flux')))
+    scene.add(new T.Mesh(ribbon(track, -13, 13, 0.05, 0, 0, 4, 8), pavement(track, 'finish')))
+    if (theme === 'meadow')
+      for (const k of [-1, 1])
+        scene.add(
+          new T.Mesh(
+            ribbon(track, k * 13, k * 38, -0.09, -3),
+            new T.MeshBasicMaterial({ side: T.DoubleSide, color: '#83ce43' }),
+          ),
+        )
+  }
+  const presses = buildPresses(scene, track)
+  fixtures(scene, track)
+  const signals = finishGate(scene, track)
+  const cheer = festival(scene, track)
   return (t: number, clock: number, garage: boolean) => {
     signals(clock)
+    presses(clock)
     cheer(t, garage)
-    mat.uniforms['time'].value = t
+    if (mat) mat.uniforms['time'].value = t
   }
 }

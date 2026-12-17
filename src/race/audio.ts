@@ -1,5 +1,5 @@
 import { sound, tone } from '../audio'
-import { gap } from './course'
+import { course } from './tracks/registry'
 import { raceFeedback } from './feedback'
 import { lap, laps, tier, type Driver, type Race } from './simulation'
 
@@ -82,7 +82,7 @@ function engine(ctx: AudioContext) {
     let pitch = 80
     for (const q of state.drivers) {
       if (q.id === p.id || q.finish || q.fall) continue
-      const ahead = gap(p.d, q.d)
+      const ahead = course(state.track).gap(p.d, q.d)
       const range = Math.hypot(ahead, q.x - p.x, q.air - p.air)
       if (range >= nearest) continue
       nearest = range
@@ -97,8 +97,8 @@ function engine(ctx: AudioContext) {
   }
 }
 
-export function raceAudio() {
-  const music = new Audio(new URL('score/aurora-run.mp3', document.baseURI).href)
+export function raceAudio(id: string) {
+  const music = new Audio(new URL('score/' + id + '.mp3', document.baseURI).href)
   music.loop = true
   music.volume = 0.38
   const ctx = window.AudioContext ? new AudioContext() : undefined
