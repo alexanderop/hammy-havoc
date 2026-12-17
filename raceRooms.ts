@@ -7,6 +7,7 @@ import {
   botEntry,
   controls,
   driver,
+  gridSize,
   step,
   type Race,
   type Controls,
@@ -14,6 +15,42 @@ import {
 import { parseAction, parseJoin, type Frame, type RaceLobby } from './src/race/protocol.ts'
 import { eventRace, nextRound, raceEvents, settleCup, goldenPaw } from './src/race/grandPrix.ts'
 import { sendNotice } from './src/party.ts'
+
+// A browser can stop sending controls while its socket still answers pings.
+export class RaceInputs {
+  private held = Array.from({ length: gridSize }, controls)
+  private taps = new Map<number, Controls>()
+  private expires = new Map<number, number>()
+
+  clear(id: number) {
+    this.held[id] = controls()
+    this.taps.delete(id)
+    this.expires.delete(id)
+  }
+
+  receive(id: number, input: Controls, now: number) {
+    // Preserve taps even if the release arrives before the next broadcast.
+    const pending = this.taps.get(id)
+    this.taps.set(id, {
+      ...input,
+      use: input.use || !!pending?.use,
+      fire: input.fire || !!pending?.fire,
+      drift: input.drift || !!pending?.drift,
+    })
+    this.held[id] = input.use ? { ...input, use: false } : input
+    this.expires.set(id, now + 500)
+  }
+
+  advance(state: Race, now: number) {
+    for (const [id, until] of this.expires) if (now >= until) this.clear(id)
+    step(
+      state,
+      this.held.map((held, id) => this.taps.get(id) ?? held),
+    )
+    step(state, this.held)
+    this.taps.clear()
+  }
+}
 
 type Member = Ballot & { id: number; ticket: string }
 type Room = {
@@ -27,8 +64,7 @@ type Room = {
   host: number
   state: Race
   botSkins: number[]
-  inputs: Controls[]
-  driftPresses: Set<number>
+  inputs: RaceInputs
 }
 function broadcastLobby(room: Room) {
   const { lobby, state } = room
@@ -93,8 +129,7 @@ function launch(room: Room) {
   room.lobby.clear()
   room.waitingSince = 0
   room.state = state
-  room.inputs = state.drivers.map(() => controls())
-  room.driftPresses.clear()
+  room.inputs = new RaceInputs()
   broadcast(room, true)
 }
 
@@ -128,8 +163,7 @@ function welcome(room: Room, ws: WebSocket, member: Member) {
   if (room.clients.size === 0) room.host = id
   room.clients.set(ws, member)
   room.state.drivers[id].bot = false
-  room.inputs[id] = controls()
-  room.driftPresses.delete(id)
+  room.inputs.clear(id)
   if (room.waitingSince) room.lobby.record(room.state.drivers[id].name, 'joined')
   ws.send(
     sendNotice({
@@ -181,8 +215,7 @@ export function raceRooms() {
             const next = nextRound(room.state)
             if (!next) return
             room.state = next
-            room.inputs = next.drivers.map(() => controls())
-            room.driftPresses.clear()
+            room.inputs = new RaceInputs()
             broadcast(room, true)
           } else if ('chat' in action) {
             if (
@@ -213,9 +246,7 @@ export function raceRooms() {
             )
             if (room.waitingSince || room.state.cup?.awarded) broadcast(room)
           } else if (!room.waitingSince) {
-            if (action.drift && !room.inputs[id].drift) room.driftPresses.add(id)
-            action.use ||= room.inputs[id].use
-            room.inputs[id] = action
+            room.inputs.receive(id, action, Date.now())
           }
           return
         }
@@ -262,8 +293,7 @@ export function raceRooms() {
             host: 0,
             state,
             botSkins: state.drivers.map((p) => p.skin),
-            inputs: [],
-            driftPresses: new Set(),
+            inputs: new RaceInputs(),
             lobby: new LobbySession(),
             waitingSince: Date.now(),
             rematch: false,
@@ -344,17 +374,7 @@ export function raceRooms() {
         continue
       }
       if (room.state.cup?.awarded) continue
-      // Preserve a hop even if press and release arrive in the same server update.
-      const inputs =
-        room.driftPresses.size > 0
-          ? room.inputs.map((input, id) =>
-              room.driftPresses.has(id) ? { ...input, drift: true } : input,
-            )
-          : room.inputs
-      room.driftPresses.clear()
-      step(room.state, inputs)
-      for (const input of room.inputs) if (input) input.use = false
-      step(room.state, room.inputs)
+      room.inputs.advance(room.state, now)
       settleCup(room.state)
       const { cup, time, drivers } = room.state
       const ended = cup

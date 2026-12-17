@@ -54,11 +54,11 @@ export class ArenaConnection {
       const message = partyMessage(raw)
       if (message.kind === 'ping') {
         if (this.session && message.from % 2 === this.session.id % 2) this.events.ping(message)
-        return
+        return 'streaming'
       }
       if (message.kind === 'seat') this.socket.accept(message)
       else if (seat) this.events.lobby(seat, message)
-      return
+      return message.kind === 'party' && !message.countdown ? 'idle' : 'streaming'
     }
     const binary = raw instanceof ArrayBuffer
     const ack = binary ? new DataView(raw).getUint32(0, true) : 0
@@ -71,6 +71,7 @@ export class ArenaConnection {
       this.round = seat?.round ?? 1
       this.events.welcome(this.session, msg.state, resume)
     } else this.events.frame(msg.state, msg.shots, ack)
+    return 'streaming'
   }
   get active() {
     return !!this.session && this.socket.active

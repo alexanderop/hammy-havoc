@@ -177,6 +177,30 @@ test('a broken socket reconnects to the same arena and accepts new movement', as
   await page.keyboard.up('Space')
 })
 
+test('a silent arena stream recovers even when the socket stays open', async ({ page }) => {
+  let connections = 0
+  let stalled = false
+  await page.routeWebSocket('**/arena', (client) => {
+    const server = client.connectToServer()
+    const first = ++connections === 1
+    server.onMessage((packet) => {
+      if (!first || !stalled) client.send(packet)
+    })
+  })
+  await page.goto('/')
+  await button(page, 'Instant room').click()
+  const code = await roomCode(page)
+  stalled = true
+  await expect.poll(() => connections, { timeout: 10_000 }).toBe(2)
+  await expect(page.getByText(/Reconnecting/)).toHaveCount(0)
+  expect(await roomCode(page)).toBe(code)
+  await page.keyboard.down('Space')
+  await expect(page.getByRole('meter', { name: /Jetpack fuel/ })).toHaveAttribute(
+    'aria-valuenow',
+    /^\d{1,2}$/,
+  )
+})
+
 // Use the real matchmaker with an accelerated clock so we can exercise the
 // round boundary without a three-minute wait or any server-only test routes.
 test('a finished match opens voting and starts a fresh round in the same room', async ({
@@ -184,6 +208,7 @@ test('a finished match opens voting and starts a fresh round in the same room', 
 }) => {
   const games = new Matchmaker()
   let arena: ArenaRoom | undefined
+  let disconnect: (() => Promise<void>) | undefined
   let now = 1000
   await page.routeWebSocket('**/arena', (ws) => {
     const peer = {
@@ -196,9 +221,13 @@ test('a finished match opens voting and starts a fresh round in the same room', 
         void ws.close({ code, reason })
       },
     }
+    disconnect = async () => {
+      arena?.leave(peer, true, now)
+      await ws.close()
+    }
     ws.onMessage((packet) => {
       if (typeof packet !== 'string') throw new TypeError('Expected controls')
-      if (!arena) {
+      if (!arena?.clients.has(peer)) {
         arena = games.join(peer, packet, now)
         return
       }
@@ -213,7 +242,13 @@ test('a finished match opens voting and starts a fresh round in the same room', 
   if (!arena) throw new Error('Missing arena')
   arena.game.state.time = 0.01
   await button(page, 'Play again').click({ timeout: 5000 })
-  await page.getByLabel('Vote for an arena').selectOption({ label: 'Skyfall Isles' })
+  const vote = page.getByLabel('Vote for an arena')
+  await vote.selectOption({ label: 'Skyfall Isles' })
+  await expect(page.getByLabel('Players', { exact: true })).toContainText('Skyfall Isles')
+  if (!disconnect) throw new Error('Missing arena connection')
+  await disconnect()
+  await expect(page.getByRole('log')).toContainText('joined the room')
+  await expect(vote.locator('option:checked')).toHaveText('Skyfall Isles')
   await button(page, 'Ready up').click()
   await expect(page.getByRole('status')).toContainText('Starting in')
   games.tick((now += 3100))

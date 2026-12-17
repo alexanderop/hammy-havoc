@@ -33,11 +33,12 @@ export function connectRace(
         const message = parseRaceNotice(data.slice(1))
         if (message.kind === 'seat') socket.accept(message)
         else onLobby(message)
-        return
+        return message.kind === 'raceLobby' && !message.countdown ? 'idle' : 'streaming'
       }
       const frame = parseFrame(data)
       if (!frame) throw new Error('Rejected race frame')
       onFrame(frame)
+      return frame.state.cup?.awarded ? 'idle' : 'streaming'
     },
     status,
     exit,

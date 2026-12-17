@@ -2,14 +2,14 @@ import type { Seat } from './party'
 
 type Events = {
   join: (seat: Seat | undefined) => string
-  receive: (data: unknown) => void
+  receive: (data: unknown) => 'streaming' | 'idle'
   status: (message: string) => void
   exit: (reason: string) => void
 }
 
 // The ticket stays in this tab. The server replaces it on every successful recovery.
 export class RoomSocket {
-  private socket?: WebSocket
+  private socket: WebSocket | undefined
   private deadline = 0
   private retries = 0
   private timer = 0
@@ -28,7 +28,20 @@ export class RoomSocket {
     )
     this.socket = ws
     ws.binaryType = 'arraybuffer'
-    this.timer = window.setTimeout(() => ws.close(), 6000)
+    const timeout = 6000
+    let due = performance.now() + timeout
+    const check = () => {
+      if (this.closed || ws !== this.socket) return
+      const remaining = due - performance.now()
+      if (remaining > 0) {
+        this.timer = window.setTimeout(check, remaining)
+        return
+      }
+      // A stalled connection may never complete its close handshake.
+      this.disconnected(ws, 1006, 'Room connection timed out.')
+      ws.close()
+    }
+    this.timer = window.setTimeout(check, timeout)
     ws.addEventListener(
       'open',
       () => {
@@ -38,28 +51,35 @@ export class RoomSocket {
     )
     ws.addEventListener('message', (event: MessageEvent<unknown>) => {
       if (this.closed || ws !== this.socket) return
-      clearTimeout(this.timer)
       try {
-        this.events.receive(event.data)
+        if (this.events.receive(event.data) === 'streaming') {
+          due = performance.now() + timeout
+          if (!this.timer) this.timer = window.setTimeout(check, timeout)
+        } else {
+          clearTimeout(this.timer)
+          this.timer = 0
+        }
       } catch (error) {
         console.error('Room connection failed', error)
         this.close()
         this.events.exit('Invalid or incompatible room data. Reload the game.')
       }
     })
-    ws.addEventListener('close', (event) => {
-      if (this.closed || ws !== this.socket) return
-      clearTimeout(this.timer)
-      const now = performance.now()
-      this.deadline ||= now + 28_000
-      if (this.seat && event.code < 4000 && now < this.deadline) {
-        this.events.status('Reconnecting… Your seat is reserved.')
-        const delay = Math.min(3000, 300 * 2 ** this.retries++)
-        this.timer = window.setTimeout(() => this.connect(), delay)
-        return
-      }
-      this.events.exit(event.reason || 'Disconnected from the room server.')
-    })
+    ws.addEventListener('close', (event) => this.disconnected(ws, event.code, event.reason))
+  }
+  private disconnected(ws: WebSocket, code: number, reason: string) {
+    if (this.closed || ws !== this.socket) return
+    this.socket = undefined
+    clearTimeout(this.timer)
+    const now = performance.now()
+    this.deadline ||= now + 28_000
+    if (this.seat && code < 4000 && now < this.deadline) {
+      this.events.status('Reconnecting… Your seat is reserved.')
+      const delay = Math.min(3000, 300 * 2 ** this.retries++)
+      this.timer = window.setTimeout(() => this.connect(), delay)
+      return
+    }
+    this.events.exit(reason || 'Disconnected from the room server.')
   }
   accept(seat: Seat) {
     this.seat = seat

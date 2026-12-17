@@ -931,12 +931,12 @@ onMounted(() => {
       options.value = session.options
       id.value = session.id
       shots.length = 0
-      lobby.value = undefined
-      rematch.value = false
       if (resuming && view) {
         snapshot = data
         return
       }
+      lobby.value = undefined
+      rematch.value = false
       if (view) {
         cancelAnimationFrame(frame)
         view.destroy()

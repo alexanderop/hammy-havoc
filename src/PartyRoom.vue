@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PlayerName from './PlayerName.vue'
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import {
   ArrowLeft,
   Check,
@@ -40,6 +40,14 @@ const emit = defineEmits<{
   rename: [name: string]
 }>()
 const me = computed(() => props.party.members.find((m) => m.id === props.id))
+// Ready can be pressed before the server echoes the latest selection.
+const selectedVote = ref<number>()
+watch(
+  () => props.offline,
+  () => {
+    selectedVote.value = undefined
+  },
+)
 const host = computed(() => props.party.members[0]?.id === props.id)
 const open = computed(() => props.party.players - props.party.members.length - props.party.reserved)
 const ready = computed(() => props.party.members.filter((m) => m.ready).length)
@@ -71,8 +79,9 @@ async function copy(kind: 'code' | 'link') {
   }
 }
 function choose(event: Event) {
-  if (event.target instanceof HTMLSelectElement)
-    emit('action', { vote: Number(event.target.value), ready: false })
+  if (!(event.target instanceof HTMLSelectElement)) return
+  selectedVote.value = Number(event.target.value)
+  emit('action', { vote: selectedVote.value, ready: false })
 }
 </script>
 <template>
@@ -134,7 +143,11 @@ function choose(event: Event) {
         <label
           >{{ race ? 'Vote for a race' : 'Vote for an arena' }}
           <span class="select-box">
-            <select :value="me.vote" :disabled="offline || choices.length === 1" @change="choose">
+            <select
+              :value="selectedVote ?? me.vote"
+              :disabled="offline || choices.length === 1"
+              @change="choose"
+            >
               <option v-for="choice in choices" :key="choice.index" :value="choice.index">
                 {{ choice.name }}
               </option>
@@ -225,7 +238,7 @@ function choose(event: Event) {
           class="cta"
           :class="{ cancel: me.ready }"
           :disabled="offline"
-          @click="emit('action', { ready: !me.ready, vote: me.vote })"
+          @click="emit('action', { ready: !me.ready, vote: selectedVote ?? me.vote })"
         >
           <X v-if="me.ready" /><Check v-else />{{ me.ready ? 'Cancel ready' : 'Ready up' }}
         </button>

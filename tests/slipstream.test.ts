@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RaceInputs } from '../raceRooms'
 import { defaultCourse } from '../src/race/tracks/registry'
 import { inputDevice } from '../src/race/input'
 import { raceMotion } from '../src/race/motion'
@@ -47,6 +48,41 @@ function practice(random = () => 0) {
   }
   return { state, p, input, advance }
 }
+describe('hosted race controls', () => {
+  it('coasts when a driver stops sending controls and accepts new input after the stall', () => {
+    const { state, p, input } = practice()
+    const inputs = new RaceInputs()
+    inputs.receive(0, input, 1000)
+    inputs.advance(state, 1033)
+    const initial = p.speed
+    inputs.advance(state, 1499)
+    const moving = p.speed
+    expect(moving).toBeGreaterThan(initial)
+    inputs.advance(state, 1500)
+    expect(p.speed).toBeLessThan(moving)
+    inputs.receive(0, input, 1510)
+    inputs.advance(state, 1543)
+    expect(p.speed).toBeGreaterThan(moving)
+  })
+
+  it('honors a short fire, drift and item tap without sticking or spending the reserve', () => {
+    const { state, p } = practice()
+    const inputs = new RaceInputs()
+    p.speed = 40
+    p.power = 'Banana'
+    p.reserve = 'Aegis'
+    inputs.receive(0, { ...controls(), fire: true, drift: true, use: true }, 1000)
+    inputs.receive(0, controls(), 1010)
+    inputs.advance(state, 1033)
+    expect(p.heat).toBeGreaterThan(0)
+    expect(p.hop).toBeGreaterThan(0)
+    expect(p.driftHeld).toBe(false)
+    expect(p.power).toBe('Aegis')
+    inputs.advance(state, 1066)
+    expect(p.power).toBe('Aegis')
+  })
+})
+
 describe('Aurora Run', () => {
   it('joins without a seam, and crossing the elevated bridge does not change progress', () => {
     expect(pose(-0.02).position.distanceTo(pose(0.02).position)).toBeCloseTo(0.04, 2)

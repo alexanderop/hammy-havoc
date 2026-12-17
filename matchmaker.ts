@@ -135,6 +135,7 @@ export class ArenaRoom {
     this.encoder = new FrameEncoder()
     // Game reserves seat zero for a local player. The original host may have left.
     release(this.game, 0)
+    for (const { member } of this.reserved.values()) member.vote = map
     for (const member of this.clients.values()) {
       const { id, skin, name } = member
       joinPlayer(this.game.state, id, skin, name, this.game.spawns[id])
@@ -172,7 +173,6 @@ export class ArenaRoom {
       this.reserved.delete(ticket)
       const member = seat.member
       member.ticket = token()
-      member.vote = game.options.map
       member.seq = 0
       member.lastInput = now
       const pilot = state.players[member.id]
