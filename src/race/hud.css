@@ -1,0 +1,728 @@
+.slipstream {
+  .race-hud {
+    pointer-events: none;
+    font: var(--race-font);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2rem 4rem #1010339e;
+    --edge: max(12px, 3vw);
+    --bottom: 5%;
+  }
+  .race-hud > div,
+  .race-clock,
+  .track-map,
+  .race-pause {
+    position: absolute;
+  }
+  .race-pause {
+    right: var(--edge);
+    top: 4%;
+    width: max(44px, 50rem);
+    height: max(44px, 50rem);
+    padding: 0;
+    pointer-events: auto;
+    border-radius: 50%;
+    background: #101131dc;
+    border: 2rem solid #ffffff50;
+  }
+  .race-lap,
+  .race-clock,
+  .race-lap div,
+  .coin-count,
+  .race-shield,
+  .pulse-slot,
+  .rival,
+  .launch-tip {
+    display: flex;
+    align-items: center;
+    gap: 9rem;
+  }
+  .race-lap {
+    right: calc(var(--edge) + max(50px, 60rem));
+    top: 4%;
+    gap: 4rem;
+  }
+  .race-lap div,
+  .coin-count,
+  .race-clock {
+    background: var(--glass);
+    border-radius: 24rem;
+    padding: 0 18rem;
+    line-height: 1;
+    height: 49rem;
+    font-size: 24rem;
+  }
+  .race-lap strong {
+    color: var(--gold);
+    font-size: 38rem;
+  }
+  .last-lap .race-lap div {
+    background: #bc2454;
+  }
+  .coin-count {
+    color: var(--gold);
+    gap: 5rem;
+  }
+  .coin-count small {
+    color: #ebecff;
+    font-size: 0.81em;
+  }
+  .coin-count b {
+    font-size: 0.77em;
+    color: var(--cyan);
+  }
+  .coin-count.collected svg {
+    animation: race-catch 0.3s ease-out;
+  }
+  .coin-count.full {
+    box-shadow:
+      inset 0 0 0 2rem var(--gold),
+      0 0 14rem #ffce3744;
+  }
+  .race-clock {
+    top: 4%;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 40rem;
+    min-width: 151rem;
+    justify-content: center;
+  }
+  .race-clock svg,
+  .race-lap svg,
+  .race-shield svg,
+  .pulse-slot svg {
+    width: 1em;
+    height: 1em;
+  }
+  .on-grid .race-clock {
+    visibility: hidden;
+  }
+  .track-map {
+    right: var(--edge);
+    top: 13%;
+    width: 241rem;
+    height: 216rem;
+    filter: drop-shadow(0 3rem 5rem #0008);
+  }
+  .rival {
+    font: 900 max(10px, 15rem)/1 'Nunito Sans';
+    transform: translate(-50%, -100%);
+    background: #0d0e30cf;
+    padding: 6rem 10rem;
+    border-radius: 7rem;
+    gap: 5rem;
+    white-space: nowrap;
+    max-width: min(23vw, 182rem);
+    overflow: hidden;
+  }
+  .rival i {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3rem;
+    background: var(--cyan);
+  }
+  .rival.locked {
+    color: var(--gold);
+    outline: 2rem solid currentColor;
+    z-index: 1;
+  }
+  .rival svg {
+    flex: none;
+    width: 1.13em;
+    height: 1.13em;
+  }
+  .race-count,
+  .launch-tip,
+  .notice,
+  .drive-cue {
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .race-count,
+  .notice,
+  .rank,
+  .velocity {
+    paint-order: stroke fill;
+    -webkit-text-stroke: 9rem #10112e;
+    filter: drop-shadow(0 5rem #231350);
+  }
+  .race-count {
+    font-size: 147rem;
+    color: var(--gold);
+    top: 19%;
+    animation: race-count-in 0.48s cubic-bezier(0.15, 0.7, 0.25, 1.29);
+  }
+  .race-count.go {
+    color: #87ffd5;
+  }
+  .notice,
+  .launch-tip {
+    top: 11%;
+    font-size: 40rem;
+    color: var(--gold);
+    text-transform: uppercase;
+    animation: race-count-in 0.23s ease-out;
+  }
+  .launch-tip {
+    font-size: 23rem;
+    background: #100e2dec;
+    border-radius: 99rem;
+    padding: 10rem 21rem;
+    color: white;
+  }
+  @media (min-aspect-ratio: 7/6) and (pointer: fine) {
+    .on-grid .launch-tip {
+      top: auto;
+      bottom: 9%;
+    }
+  }
+  @media (min-aspect-ratio: 7/6) and (pointer: coarse) {
+    .on-grid .launch-tip {
+      top: 15.5%;
+      font-size: max(11px, 22rem);
+    }
+    .on-grid .race-count {
+      top: 22%;
+    }
+  }
+  .launch-tip.primed {
+    color: #121933;
+    background: var(--cyan);
+    text-shadow: none;
+  }
+  .launch-tip.incoming {
+    background: #ae1f4d;
+    border: 2rem solid #ffdfa3;
+  }
+  .lap-split {
+    font-size: 64rem;
+  }
+  .lap-split svg {
+    margin-right: 12rem;
+    width: 0.79em;
+    height: 0.79em;
+    fill: currentColor;
+  }
+  .lap-split small {
+    display: block;
+    text-align: center;
+    color: #fff;
+    font-size: 0.6em;
+  }
+  .rank,
+  .speedometer {
+    bottom: var(--bottom);
+  }
+  .rank {
+    left: var(--edge);
+    font-size: 32rem;
+  }
+  .rank strong {
+    display: inline-block;
+    font-size: 123rem;
+    letter-spacing: -4rem;
+    line-height: 0.9;
+    color: #fff;
+    animation: race-position 0.32s ease-out;
+  }
+  .rank.leader strong {
+    color: var(--gold);
+  }
+  .rank sup {
+    font-size: 53rem;
+    letter-spacing: 0;
+  }
+  .rank b {
+    margin-left: -39rem;
+  }
+  .speedometer {
+    right: var(--edge);
+    text-align: right;
+    width: 245rem;
+    display: grid;
+    gap: 4rem;
+  }
+  .velocity strong {
+    font-size: 85rem;
+    letter-spacing: -3rem;
+  }
+  .velocity b {
+    font-size: 24rem;
+  }
+  .speed-bar {
+    display: flex;
+    gap: 3rem;
+    background: #0c1032;
+    padding: 5rem;
+    transform: skew(-17deg);
+    margin-top: -6rem;
+  }
+  .speed-bar i {
+    flex: 1;
+    height: 14rem;
+    background: #464568;
+  }
+  .speed-bar .on {
+    background: var(--cyan);
+  }
+  .speed-bar .on.turbo {
+    background: var(--gold);
+  }
+  .race-shield,
+  .pulse-slot {
+    font-size: 21rem;
+    background: var(--glass);
+    padding: 6rem 14rem;
+    color: var(--cyan);
+    border-radius: 16rem;
+    gap: 8rem;
+  }
+  .race-shield div,
+  .pulse-slot .heat {
+    flex: 1;
+  }
+  .race-shield i {
+    background: currentColor;
+  }
+  .race-shield.invincible {
+    color: var(--gold);
+  }
+  .race-shield.danger {
+    color: #ff879d;
+  }
+  .pulse-slot > div {
+    display: flex;
+    align-items: center;
+    gap: 8rem;
+    flex: 1;
+    flex-direction: row-reverse;
+    color: #fff;
+  }
+  .pulse-slot .heat i {
+    background: #ff7955;
+  }
+  .drive-cue {
+    text-align: center;
+    bottom: var(--bottom);
+    padding: 9rem 18rem;
+    background: var(--glass);
+    border-radius: 17rem;
+    font-size: 25rem;
+    min-width: 271rem;
+    text-transform: uppercase;
+  }
+  .drive-cue strong {
+    display: block;
+    animation: race-position 0.26s ease-out;
+  }
+  .stage-1 {
+    color: #4cecff;
+  }
+  .stage-2 {
+    color: #ffb32f;
+  }
+  .stage-3 {
+    color: #ff82f6;
+    box-shadow: 0 0 30rem #ff41ed73;
+  }
+  .drift-gauge {
+    display: flex;
+    gap: 6rem;
+    transform: skew(-22deg);
+    margin: 7rem 0 3rem;
+  }
+  .drift-gauge i {
+    flex: 1;
+    background: #494864;
+  }
+  .drift-gauge b {
+    display: block;
+    height: 10rem;
+    transform-origin: left;
+    background: #4cecff;
+  }
+  .drift-gauge i:nth-child(2) b {
+    background: #ffb32f;
+  }
+  .drift-gauge i:nth-child(3) b {
+    background: #ff66f6;
+  }
+  .equipment {
+    left: var(--edge);
+    top: 4%;
+    display: flex;
+    gap: 4rem;
+    align-items: flex-start;
+  }
+  .item-slot {
+    --item: #bec1e0;
+    display: grid;
+    justify-items: center;
+    position: relative;
+    color: var(--item);
+    font-size: 25rem;
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+  .item-slot span {
+    display: block;
+    padding: 6rem 13rem;
+    border-radius: 10rem;
+    margin-top: -6rem;
+    position: relative;
+    text-align: center;
+    white-space: nowrap;
+    background: var(--glass);
+  }
+  .item-slot small {
+    display: block;
+    font:
+      800 max(11px, 15rem)/1.2 'Nunito Sans',
+      sans-serif;
+    color: white;
+    text-transform: none;
+  }
+  .item-slot kbd {
+    position: absolute;
+    top: 66rem;
+    right: -5rem;
+    margin: 0;
+  }
+  .item-badge {
+    border: 5rem solid #fff;
+    outline: 4rem solid #171530;
+    border-radius: 50%;
+    width: 110rem;
+    height: 110rem;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 50% 20%, #555478, #191a38 78%);
+    box-shadow: 0 7rem #171535;
+  }
+  .item-badge svg {
+    width: 61%;
+    height: 61%;
+    stroke-width: 2.6;
+  }
+  .reserve {
+    font-size: 19rem;
+    margin-top: 8rem;
+  }
+  .reserve small {
+    color: #d3d5ff;
+    text-transform: uppercase;
+    font-size: 12rem;
+  }
+  .reserve .item-badge {
+    width: 75rem;
+    height: 75rem;
+    border-width: 4rem;
+  }
+  .loaded .item-badge,
+  .rolling .item-badge {
+    color: #141039;
+    background: radial-gradient(
+      circle at 40% 24%,
+      white -32%,
+      var(--item) 57%,
+      color-mix(in srgb, var(--item), #181637 46%)
+    );
+    box-shadow:
+      inset 0 -7rem #11153636,
+      0 0 29rem color-mix(in srgb, var(--item) 63%, transparent);
+  }
+  .rolling .item-badge {
+    overflow: hidden;
+    transform: rotate(-8deg) scale(1.09);
+  }
+  .rolling .item-badge svg {
+    animation: race-roll 0.09s ease-out;
+  }
+  .loaded .item-badge {
+    animation: race-catch 0.47s ease-out;
+  }
+  .item-slot.loaded {
+    animation: race-award 0.5s ease-out;
+  }
+  .race-touch,
+  .touch-key {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .touch-key {
+      display: inline;
+    }
+    .desktop-key,
+    .item-slot kbd {
+      display: none;
+    }
+    .race-hud {
+      --bottom: max(15%, 85px);
+    }
+    .race-touch {
+      position: absolute;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 2%;
+      width: 96%;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 3fr) repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      pointer-events: none;
+    }
+    .race-touch button {
+      pointer-events: auto;
+      height: clamp(48px, 12vh, 70px);
+      border-radius: 35px;
+      padding: 0;
+      background: #101437d9;
+      border: 2px solid #fff6;
+      box-shadow: inset 0 -4px #090e248c;
+      touch-action: none;
+      font-size: clamp(14px, 28rem, 21px);
+    }
+    .race-touch button:nth-child(-n + 2) {
+      font-size: 22px;
+    }
+    .race-touch button:nth-child(4) {
+      grid-column: 5;
+    }
+    .race-touch button:nth-child(6) {
+      background: #622f99eb;
+      border-color: #ffc9ff;
+    }
+    .race-touch button:nth-child(n + 7) {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      width: 15%;
+      height: 44px;
+    }
+    .race-touch button:nth-child(8) {
+      right: 0;
+    }
+    .race-touch button:is(:active, .held, [aria-pressed='true']) {
+      background: #166a84;
+      color: white;
+      border-color: var(--cyan);
+    }
+    .race-touch button.item-ready {
+      background: var(--gold);
+      color: #171436;
+      border-color: white;
+    }
+    .rank,
+    .speedometer {
+      bottom: calc(var(--bottom) + 35px);
+    }
+  }
+  @media (max-aspect-ratio: 7/6) {
+    .race-lap {
+      right: var(--edge);
+      top: calc(3% + 49px);
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    .race-pause {
+      top: 3%;
+    }
+    .race-lap div,
+    .coin-count {
+      font-size: 20rem;
+      height: 37rem;
+      padding: 0 10rem;
+    }
+    .race-lap strong {
+      font-size: 25rem;
+    }
+    .race-clock {
+      font-size: 20rem;
+      top: 3%;
+      height: 39rem;
+      min-width: 0;
+    }
+    .track-map {
+      top: calc(3% + 55px + 83rem);
+      width: 144rem;
+      height: 126rem;
+    }
+    .notice,
+    .launch-tip {
+      top: 23%;
+      font-size: min(4vw, 25rem);
+    }
+    .notice {
+      font-size: min(6vw, 36rem);
+    }
+    .race-count {
+      top: 29%;
+      font-size: 114rem;
+    }
+    .equipment {
+      top: 3%;
+      gap: 3rem;
+    }
+    .item-badge {
+      width: 86rem;
+      height: 86rem;
+    }
+    .reserve .item-badge {
+      width: 61rem;
+      height: 61rem;
+    }
+    .item-slot {
+      font-size: 19rem;
+    }
+    .item-slot span {
+      padding: 5rem 8rem;
+    }
+    .item-slot small {
+      font-size: 10px;
+    }
+    .item-slot.reserve {
+      font-size: 16rem;
+    }
+    .reserve small {
+      display: none;
+    }
+    .rank strong {
+      font-size: 87rem;
+    }
+    .rank sup {
+      font-size: 37rem;
+    }
+    .rank b {
+      font-size: 23rem;
+      margin-left: -27rem;
+    }
+    .speedometer {
+      width: 182rem;
+    }
+    .velocity strong {
+      font-size: 57rem;
+    }
+    .velocity b {
+      font-size: 17rem;
+    }
+    .race-shield,
+    .pulse-slot {
+      font-size: max(12px, 17rem);
+      padding: 4rem 10rem;
+    }
+    .drive-cue {
+      bottom: calc(var(--bottom) - 16rem);
+      font-size: 19rem;
+      min-width: 225rem;
+    }
+    .race-touch {
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+    .race-touch button:nth-child(4) {
+      grid-column: 4;
+    }
+    .race-touch button:nth-child(n + 7) {
+      width: 17%;
+    }
+  }
+  @media (pointer: coarse) and (min-aspect-ratio: 7/6) {
+    .race-touch button:nth-child(n + 7) {
+      position: static;
+      width: auto;
+      grid-area: 1/4;
+      align-self: center;
+      justify-self: start;
+      min-width: 44px;
+      padding: 0 9px;
+    }
+    .race-touch button:nth-child(8) {
+      justify-self: end;
+    }
+    .rank,
+    .speedometer {
+      bottom: var(--bottom);
+    }
+    .speedometer {
+      width: max(133px, 245rem);
+    }
+    .race-shield,
+    .pulse-slot {
+      font-size: max(11px, 21rem);
+    }
+    .drive-cue {
+      bottom: calc(max(10px, env(safe-area-inset-bottom)) + clamp(24px, 6vh, 35px));
+      transform: translate(-50%, 50%);
+      font-size: clamp(12px, 1.6vw, 22px);
+      min-width: 0;
+      width: min(16vw, 260rem);
+      padding: 5px 0.5vw;
+    }
+  }
+  @media (pointer: coarse) and (min-aspect-ratio: 7/6) and (max-width: 720px) {
+    .race-touch {
+      grid-template-columns: repeat(3, 1fr) 3.65fr repeat(3, 1fr);
+      gap: 3px;
+    }
+    .drive-cue {
+      width: 18vw;
+      font-size: 11px;
+    }
+  }
+  .ink-splash {
+    inset: 0;
+    background:
+      radial-gradient(ellipse 4% 5% at 17% 29%, #25134dda 90%, transparent),
+      radial-gradient(ellipse 12% 9% at 24% 43%, #221745eb 85%, transparent),
+      radial-gradient(ellipse 6% 6% at 33% 48%, #221745e6 85%, transparent),
+      radial-gradient(ellipse 3% 3% at 65% 32%, #221745da 85%, transparent),
+      radial-gradient(ellipse 10% 12% at 76% 45%, #221745ed 88%, transparent),
+      radial-gradient(ellipse 5% 8% at 69% 51%, #221745da 85%, transparent),
+      radial-gradient(ellipse 4% 5% at 87% 63%, #221745da 85%, transparent);
+    animation: race-ink 3.4s ease-out both;
+  }
+}
+@keyframes race-roll {
+  from {
+    transform: translateY(-85%) scaleY(1.6);
+  }
+}
+@keyframes race-catch {
+  0% {
+    transform: translateY(-8rem) rotate(-12deg) scale(0.8);
+  }
+  36% {
+    transform: translateY(-19rem) rotate(12deg) scale(1.54);
+  }
+  72% {
+    transform: translateY(3rem) rotate(-12deg) scale(0.92);
+  }
+}
+@keyframes race-award {
+  25% {
+    box-shadow:
+      inset 0 0 22rem var(--item),
+      0 0 34rem var(--item);
+  }
+}
+
+@keyframes race-ink {
+  0% {
+    transform: scale(0.5);
+  }
+  8% {
+    transform: scale(1);
+  }
+  100% {
+    transform: translateY(12%);
+  }
+}
+@keyframes race-count-in {
+  from {
+    transform: translateX(-50%) scale(1.4) rotate(-5deg);
+    opacity: 0;
+  }
+}
+@keyframes race-position {
+  from {
+    transform: scale(1.32) rotate(-7deg);
+  }
+}

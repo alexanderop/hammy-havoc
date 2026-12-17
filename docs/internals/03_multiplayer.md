@@ -13,3 +13,5 @@ A reconnect must establish a fresh validated session. Rebuild static layout data
 Check the sender, Valibot decoder, restored state and late-join behavior together. A valid Protobuf envelope can carry incompatible game data. Review [roomVersion](../../src/roomProtocol.ts) for incompatible semantics, the map version for changed layouts, and the [schema](../../protocol/) for binary changes. Exercise malformed input as well as a round trip.
 
 Slipstream validates complete JSON frames and transfers hosting when a host leaves. Keep its actions typed from [its own schemas](../../src/race/protocol.ts). An intentional close detaches listeners before a new race can begin.
+
+The [race host](../../raceRooms.ts) steps twice per broadcast. It keeps short item presses and drift taps that arrive between updates. The browser [projects display poses](../../src/race/motion.ts) for at most two broadcast intervals. Only the renderer uses those copies for motion, rescue and the finish roll. Standings, item targets, lap times and contacts use the shared simulation state. When the driver schema changes, bump the race protocol and ship the client and host together.

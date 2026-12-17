@@ -30,11 +30,10 @@ import {
   step,
   tick,
   type Car,
-  type Race,
 } from './simulation'
 import { cards, powers } from './powerDeck'
 import { icons } from './powerIcons'
-import { incomingCrown } from './racePowers'
+import { incomingPower } from './racePowers'
 import { inputDevice } from './input'
 import { createView, type Marker } from './view'
 import { connectRace } from './connection'
@@ -43,6 +42,7 @@ import RaceHud from './RaceHud.vue'
 import { tone } from '../audio'
 import { raceAudio } from './audio'
 import './race.css'
+import './hud.css'
 
 const props = defineProps<{
   name: string
@@ -69,27 +69,34 @@ const record = ref(Number(localStorage.getItem('slipstreamBest')) || 0),
 const state = shallowRef(race(level.value, props.skin))
 const markers = shallowRef<Marker[]>([])
 const me = computed(() => ({ ...state.value.drivers[id.value] }))
+const order = computed(() => standings(state.value))
+const finishPlace = computed(() =>
+  me.value.finish ? order.value.findIndex((q) => q.id === id.value) + 1 : 0,
+)
 const machine = computed(() => specs[car.value])
 const entry = () => ({ name: props.name, skin: props.skin, car: car.value })
 const isGarage = computed(() => phase.value === 'garage' || phase.value === 'connecting')
 const device = inputDevice()
 const autoGas = ref(false)
 function resetControls() {
+  reverse.value = false
   autoGas.value = false
   device.reset()
 }
 function readControls() {
   const data = device.read()
+  gamepad.value = data.usingPad
   if (autoGas.value) data.input.gas = true
   return data
 }
 const touchButtons = [
   ['KeyA', '◀'],
   ['KeyD', '▶'],
-  ['ShiftLeft', 'Drift'],
-  ['KeyE', 'Item'],
-  ['Space', 'Fire'],
   ['KeyS', 'Brake'],
+  ['Space', 'Fire'],
+  ['KeyE', 'Item'],
+  ['ShiftLeft', 'Drift'],
+  ['KeyC', 'Rear'],
 ]
 let audio: ReturnType<typeof raceAudio> | undefined
 let view: ReturnType<typeof createView> | undefined
@@ -99,8 +106,8 @@ let frame = 0,
   acc = 0,
   received = 0,
   lastSend = 0
-let latest: Race | undefined
-let reverse = false
+const reverse = ref(false)
+const gamepad = ref(false)
 function rename(name: string) {
   if (socket) {
     if (!socket.active) return
@@ -122,7 +129,6 @@ function garage() {
   audio = undefined
   socket?.close()
   socket = undefined
-  latest = undefined
   paused.value = false
   id.value = 0
   phase.value = 'garage'
@@ -172,7 +178,6 @@ function receive(data: Frame) {
   if (phase.value === 'results') return
   phase.value = data.started ? 'racing' : 'room'
   if (data.started) {
-    latest = data.state
     received = performance.now()
   }
 }
@@ -219,27 +224,15 @@ function animate(now: number) {
     if (socket) {
       if (now - lastSend > 25 && socket.active) {
         const data = readControls()
-        reverse = data.reverse
+        reverse.value = data.reverse
         lastSend = now
         socket.send(paused.value ? controls() : data.input)
-      }
-      // Extrapolate at most two frames between independent server snapshots.
-      if (latest) {
-        const delta = Math.min(0.066, Math.max(0, (now - received) / 1000))
-        state.value = {
-          ...latest,
-          drivers: latest.drivers.map((p) => ({
-            ...p,
-            d: p.d + (p.finish ? 0 : p.speed * delta),
-            x: p.x + p.side * delta,
-          })),
-        }
       }
     } else {
       acc += dt
       while (acc >= tick) {
         const data = readControls()
-        reverse = data.reverse
+        reverse.value = data.reverse
         step(state.value, [data.input])
         acc -= tick
       }
@@ -257,13 +250,23 @@ function animate(now: number) {
   }
   audio?.update(
     me.value,
-    state.value.time,
+    state.value,
     !paused.value && !props.muted && (active || phase.value === 'results'),
     props.music,
-    incomingCrown(state.value, me.value),
+    incomingPower(state.value, me.value),
+    finishPlace.value,
   )
   if (!paused.value || socket) {
-    markers.value = view.draw(state.value, id.value, dt, isGarage.value, reverse && active)
+    const elapsed = socket ? (now - received) / 1000 : acc
+    markers.value = view.draw(
+      state.value,
+      id.value,
+      dt,
+      isGarage.value,
+      reverse.value && active,
+      active ? elapsed : 0,
+      finishPlace.value,
+    )
   }
   frame = requestAnimationFrame(animate)
 }
@@ -340,6 +343,7 @@ onUnmounted(() => {
             v-for="[label, value] in [
               ['Speed', machine.max / 56],
               ['Launch', machine.acceleration / 34],
+              ['Grip', machine.grip / 1.16],
               ['Armor', machine.armor / 122],
             ]"
             :key="label"
@@ -422,12 +426,23 @@ onUnmounted(() => {
       </section>
     </div>
     <template v-else-if="phase === 'racing'">
-      <RaceHud :state="state" :id="id" :markers="markers" @pause="toggle" />
+      <RaceHud
+        :state="state"
+        :id="id"
+        :markers="markers"
+        :reverse="reverse"
+        :gamepad="gamepad"
+        @pause="toggle"
+      />
       <div class="race-touch">
         <button
           v-for="[key, label] in touchButtons"
           :key="key"
-          :class="{ 'item-ready': key === 'KeyE' && me.power }"
+          :class="{
+            'item-ready': key === 'KeyE' && me.power,
+            held: (key === 'ShiftLeft' && me.driftHeld) || (key === 'KeyC' && reverse),
+          }"
+          :aria-label="key === 'KeyA' ? 'Steer left' : key === 'KeyD' ? 'Steer right' : label"
           @pointerdown.prevent="device.touch($event, key)"
           @lostpointercapture="device.release"
           @pointerup="device.release"
@@ -444,8 +459,14 @@ onUnmounted(() => {
           <h2>{{ socket ? 'Race in progress' : 'Paused' }}</h2>
           <PlayerName :name="me.name" :online="!!socket" @rename="rename" />
           <p>
-            WASD or arrows to drive. Hold Shift into a turn, countersteer to go wider and release on
-            blue or gold sparks. Tap Shift on takeoff for a barrel roll and landing boost.
+            Steer with WASD or arrows. Hold Shift or Drift into a bend. Countersteer to go wider, or
+            tap Brake with gas held to tighten the turn. Release Drift on blue, gold or pink sparks
+            to boost. Pink lasts longest.
+          </p>
+          <p>
+            Tap Drift to hop a peel. Tap on the blue arrows for a stunt boost on landing. Steer as
+            you tap to corkscrew. On the second jump, steer the glider or hold Brake to dive. Bump
+            other racers in the blue tunnels for a shared boost.
           </p>
           <p>
             Hold Space or click to fire. Stacked ? boxes fill both slots. Press E or tap Item to use
@@ -454,13 +475,13 @@ onUnmounted(() => {
           </p>
           <p>
             Gamepad · Steer with the left stick, RT / LT for gas and brake, RB to drift, X to fire,
-            B for items.
+            B for items and LB to look back. Hold C or Rear for the same view.
           </p>
           <details class="power-guide">
             <summary>Item guide · {{ powers.length }} items</summary>
             <p>
-              The further you trail, the stronger the draw. Comet steers for you. Block a Crown with
-              Aegis or use Nova just before it lands.
+              The further you trail, the stronger the draw. Comet steers for you. Drop a Banana to
+              stop a Tracker. Block a Crown with Aegis or use Nova just before it lands.
             </p>
             <div v-for="name in powers" :key="name" :style="{ color: cards[name][1] }">
               <component :is="icons[name]" /><b>{{ name }}</b
@@ -477,20 +498,34 @@ onUnmounted(() => {
       </div>
     </template>
     <div v-else class="race-cover results">
+      <div class="finish-flag" aria-hidden="true">Finish!</div>
       <section class="race-panel">
         <small>{{ newBest ? 'New personal best' : 'Aurora Run · Finish' }}</small>
-        <h2>{{ standings(state)[0].id === id ? 'Victory!' : 'Race complete' }}</h2>
-        <div
-          v-for="(q, index) in standings(state)"
-          :key="q.id"
-          class="grid-row"
-          :class="{ you: q.id === id }"
-        >
+        <h2>
+          <template v-if="finishPlace === 1">Victory!</template>
+          <template v-else
+            >{{ finishPlace
+            }}{{ finishPlace === 2 ? 'nd' : finishPlace === 3 ? 'rd' : 'th' }} place</template
+          >
+        </h2>
+        <div v-for="(q, index) in order" :key="q.id" class="grid-row" :class="{ you: q.id === id }">
           <span>{{ index + 1 }} &nbsp; {{ q.name }}</span
           ><span>{{ specs[q.car].name }}</span
           ><b>{{ q.finish ? clock(q.finish) : 'Racing' }}</b>
         </div>
-        <p>{{ me.kos }} spinouts &nbsp; / &nbsp; Best lap {{ clock(Math.min(...me.lapTimes)) }}</p>
+        <div class="lap-results">
+          <div
+            v-for="(split, i) in me.lapTimes"
+            :key="i"
+            :class="{ fastest: split === Math.min(...me.lapTimes) }"
+          >
+            Lap {{ i + 1 }} <b>{{ clock(split) }}</b>
+          </div>
+        </div>
+        <p>
+          {{ me.kos }} {{ me.kos === 1 ? 'spinout' : 'spinouts' }} &nbsp; / &nbsp; {{ me.coins }}
+          {{ me.coins === 1 ? 'coin' : 'coins' }} at the flag
+        </p>
         <button v-if="mode === 'Solo'" class="race-primary" @click="begin">
           <RotateCcw />Race again
         </button>

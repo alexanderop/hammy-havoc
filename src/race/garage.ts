@@ -1,21 +1,28 @@
 import * as T from 'three'
 import { plume } from '../aircraft'
 import { footfall } from '../footfall'
-import { bendAt } from './course'
-import { driverView } from './driverView'
+import { inFlux } from './course'
+import { afterburner } from './afterburner'
+import { trickPhase } from './motion'
+import { solarSail } from './sail'
+import { rescueDrone } from './rescue'
+import { driverView, type Reaction } from './driverView'
 import { kart } from './kart'
 import { pickupBurst, starOrbit } from './itemView'
 import { kartPowers } from './powerView'
-import { tier, type Driver } from './simulation'
+import { fluxTime, hopHeight, tier, type Driver } from './simulation'
 
 export function raceCar(p: Driver) {
   const root = new T.Group(),
     group = new T.Group()
   const shadow = footfall().mesh
-  shadow.scale.set(2.15, 2.52, 1)
-  shadow.position.y = 0.075
+  shadow.scale.set(2.6, 3.1, 1)
+  shadow.position.y = 0.105
   root.add(group, shadow)
   const { body, wheels } = kart(group, p.car, p.skin)
+  let sail: ReturnType<typeof solarSail> | undefined
+  let drone: ReturnType<typeof rescueDrone> | undefined
+  const exhaust = afterburner(group)
   const pilot = driverView(body, p.skin)
   const effects = kartPowers(root, group)
   const burst = pickupBurst(root)
@@ -72,11 +79,7 @@ export function raceCar(p: Driver) {
     }),
   )
   group.add(flash)
-  const sparks = new T.InstancedMesh(
-    new T.BoxGeometry(0.046, 0.05, 1),
-    new T.MeshBasicMaterial(),
-    40,
-  )
+  const sparks = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), 40)
   sparks.frustumCulled = false
   group.add(sparks)
   const temp = new T.Object3D()
@@ -84,19 +87,35 @@ export function raceCar(p: Driver) {
     lean = 0,
     drive = 0,
     bank = 0,
-    hop = 0,
+    punch = 0,
+    previousBoost = 0,
     landing = 0,
     previousAir = 0,
-    previousDrift = 0,
+    previousHop = 0,
     smoothSpeed = 0
-  function update(car: Driver, time: number, dt: number) {
+  function update(car: Driver, time: number, dt: number, reaction: Reaction) {
+    if (car.fall) drone ??= rescueDrone(root)
+    drone?.(car, time)
     const ease = 1 - Math.exp(-dt * 12)
     if (car.d < 0 && !car.speed) {
-      slide = lean = drive = bank = hop = landing = previousAir = previousDrift = smoothSpeed = 0
+      slide =
+        lean =
+        drive =
+        bank =
+        punch =
+        previousBoost =
+        landing =
+        previousAir =
+        previousHop =
+        smoothSpeed =
+          0
     }
-    if (car.drift && !previousDrift) hop = 1
+    if (car.boost > previousBoost) punch = 1
+    punch *= Math.exp(-dt * 6)
+    previousBoost = car.boost
+    if (previousHop && !car.hop && !car.vy) landing = 0.48
     if (!car.air && previousAir && !car.fall) landing = 1
-    const lift = car.air || car.fall ? 0 : 0.33 * 4 * hop * (1 - hop)
+    const lift = car.air || car.fall ? 0 : hopHeight(car)
     const compression = Math.sin(landing * Math.PI * 2) * landing
     // A snapshot can span several display frames. Smooth speed before deriving body pitch.
     smoothSpeed += (car.speed - smoothSpeed) * (1 - Math.exp(-dt * 9))
@@ -105,39 +124,61 @@ export function raceCar(p: Driver) {
     slide += (car.drift - slide) * (1 - Math.exp(-dt * 17))
     lean += ((0.64 * car.steer + 0.46 * slide) * tilt - lean) * ease
     drive += (T.MathUtils.clamp(acceleration / 52, -1, 1) + 0.26 * tilt - drive) * ease
-    const fold = T.MathUtils.smoothstep(Math.abs(bendAt(car.d)), 0.006, 0.019)
+    const fold = inFlux(car.d) ? 1 : 0
     bank +=
       ((car.car === 'skimmer' ? 0.74 + 0.26 * fold : fold) * tilt - bank) * (1 - Math.exp(-dt * 6))
     previousAir = car.air
-    previousDrift = car.drift
-    hop = Math.max(0, hop - dt * 4.5)
+    previousHop = car.hop
     landing = Math.max(0, landing - dt * 3)
     wind.value = time * 7
     flash.visible = car.cool > 0.062
     flash.scale.setScalar(Math.max(0, car.cool - 0.06) * 14)
     flash.position.set(car.flash * 0.72, 0.73, -1.96)
     const roll = car.stun ? (car.stun / 0.74) * Math.PI * 2 : 0
-    group.rotation.z = car.trick ? Math.PI * 2 * T.MathUtils.smootherstep(5 - car.vy, 0, 17) : 0
-    group.rotation.y = roll - car.steer * 0.17 - slide * 0.44 - car.side * 0.009
+    const trick = trickPhase(car)
+    if (car.gliding) sail ??= solarSail(group, car.car)
+    sail?.(car, time)
+    const flip = trick * Math.PI * 2
+    const twist = car.trickSide * Math.sin(trick * Math.PI)
+    const spin =
+      car.flux > 0.58 && !car.stun ? T.MathUtils.smootherstep(fluxTime - car.flux, 0, 0.62) : 0
+    const yaw = roll - car.heading - car.steer * 0.1 - slide * 0.51
+    group.rotation.set(
+      0.37 * Math.abs(twist),
+      yaw - twist * 1.24 + spin * Math.PI * 2 * (car.id % 2 ? 1 : -1),
+      -(car.trickSide || 1) * flip - (car.gliding ? lean * 0.36 : 0),
+      'YXZ',
+    )
+    shadow.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
+    const pivot = -1.17 * Math.sin((car.trickSide || 1) * flip)
+    group.position.x = pivot * Math.cos(group.rotation.y)
+    group.position.z = -pivot * Math.sin(group.rotation.y)
     group.position.y =
       0.022 +
       lift +
       car.air +
-      bank * 0.12 +
-      (car.trick ? 1.28 * (1 - Math.cos(group.rotation.z)) : 0) -
-      (car.fall ? 22 * (1.24 - car.fall) ** 2 : 0)
+      bank * 0.17 +
+      0.47 * Math.sin(spin * Math.PI) +
+      (car.trick ? 1.28 * (1 - Math.cos(group.rotation.z)) : 0)
     shadow.visible = !car.fall
     shadow.material.uniforms['height'].value = car.air + lift
     shadow.material.uniforms['impact'].value = landing
+    const rev = car.speed === 0 && car.d < 0 && car.launch ? Math.min(car.launch * 4, 1) : 0
     body.position.y =
-      0.012 * Math.sin(car.d * 0.58) * tilt + compression * 0.17 + 0.06 * bank * Math.sin(time * 5)
-    body.rotation.x = car.air ? car.vy * 0.016 : drive * 0.089 + compression * 0.045
+      rev * (0.038 * Math.sin(time * 42) - 0.059) +
+      0.012 * Math.sin(car.d * 0.58) * tilt +
+      compression * 0.17 +
+      0.06 * bank * Math.sin(time * 5)
+    body.rotation.x = car.air
+      ? car.vy * 0.016
+      : drive * 0.102 + compression * 0.045 + punch * 0.075 + rev * 0.057
     body.rotation.z = lean * 0.116 + slide * lift * 0.37
-    pilot(car, time, dt, lean, drive, -compression)
+    pilot(car, time, dt, lean, drive, -compression, reaction)
     for (const { hub, tire, front, side } of wheels) {
       hub.rotation.set(0, front ? -0.46 * car.steer + 0.32 * slide : 0, -side * bank * 1.38, 'YXZ')
       hub.position.x = side * ((front ? 1.04 : 1.14) + bank * 0.17)
-      tire.rotation.x -= (car.speed * dt) / (front ? 0.45 : 0.53)
+      hub.position.y = (front ? 0.45 : 0.53) - 0.08 * bank + 0.14 * lift * (front ? 1 : -1)
+      tire.rotation.x -= ((car.speed + (front ? 0 : rev * 12)) * dt) / (front ? 0.45 : 0.53)
     }
     effects(car, time, dt)
     burst(car.roll, car.air)
@@ -150,33 +191,45 @@ export function raceCar(p: Driver) {
     nova.scale.setScalar(1 + 27 * (1 - car.wave / 0.62))
     nova.material.opacity = Math.min(1, car.wave * 4)
     for (const jet of jets) {
-      jet.visible = car.boost > 0 || car.speed > 12
-      jet.scale.y = (car.boost ? 4.7 : 0.28 + car.speed * 0.006) * (1 + 0.15 * Math.sin(time * 38))
+      jet.visible = !!rev || car.boost > 0 || car.speed > 12
+      jet.scale.y =
+        (car.boost ? 3.6 + punch * 1.55 : 0.28 + rev * 0.84 + car.speed * 0.006) *
+        (1 + 0.15 * Math.sin(time * 38))
     }
-    sparks.visible = !!(car.drift || car.boost || car.hit > 0.8)
+    exhaust(car, time, rev, punch, acceleration < -18 && !car.stun && !car.fall && !car.finish)
+    const stage = tier(car)
+    sparks.visible = !!(car.drift || car.boost || car.hit > 0.8 || rev || car.draft > 0.23)
     if (sparks.visible) {
+      const turbo = !car.drift && !!car.boost
+      const wake = !turbo && !car.drift && car.draft > 0.23
       sparks.material.color.set(
-        car.hit > 0.8
-          ? '#ff8138'
-          : car.boost
-            ? '#caffff'
-            : ['#fff', '#45faff', '#ff9c34'][tier(car)],
+        car.drift
+          ? ['#fff8df', '#23e6ff', '#ff9c22', '#ff46f6'][stage]
+          : car.hit > 0.8
+            ? '#ff8138'
+            : rev
+              ? '#ffc259'
+              : '#caffff',
       )
+      sparks.count = car.drift ? 16 + stage * 8 : turbo ? 28 : 12
       for (let i = 0; i < sparks.count; i++) {
-        const a = (time * 2.9 + i * 0.379) % 1
+        const a = (time * (wake ? 1.6 : 3.7) + i * 0.379) % 1
         const k = i % 2 ? 1 : -1
+        const spread = Math.sin(i * 42)
+        const height = 0.18 + (0.43 + spread * 0.33) * Math.sin(a * Math.PI)
         temp.position.set(
-          k * (1.14 + a * Math.sin(i) * 1.2),
-          0.14 + Math.abs(Math.sin(i * 42)) * a * 0.95,
-          1.16 + a * (car.boost ? 5 : 2.8),
+          k * (1.14 + bank * 0.17 + a * Math.sin(i) * 1.04 + (wake ? 1.1 : 0)) + slide * a * 1.36,
+          wake ? 1.15 + Math.sin(i + a * 4) : height,
+          wake ? a * 8 - 4 : 1.13 + a * (turbo ? 4.65 : rev ? 1.6 : 2.65),
         )
-        temp.scale.set(1.45, 1.45, (1 - a) * (car.boost ? 1.56 : 0.76))
-        temp.rotation.set(-0.17, k * Math.sin(i) * 0.27, 0)
+        const size = (0.04 + stage * 0.01) * (1 - a * a)
+        temp.scale.set(size, size, (1 - a) * (turbo || wake ? 0.84 : 0.42))
+        temp.rotation.set(-0.25 + a * 0.46, k * Math.sin(i) * 0.27 + slide * 0.45, 0)
         temp.updateMatrix()
         sparks.setMatrixAt(i, temp.matrix)
       }
       sparks.instanceMatrix.needsUpdate = true
     }
   }
-  return { root, update, car: p.car, skin: p.skin }
+  return { root, group, update, car: p.car, skin: p.skin }
 }

@@ -90,7 +90,8 @@ export function activate(p: Driver, move: Power, state: Race, armor: number, cas
       const lead = Math.max(...state.drivers.map((q) => q.d))
       p.comet = Math.min(cometTime, 2.8 + (lead - p.d) / 110)
       p.shock = p.ink = p.drift = p.charge = p.vy = 0
-      p.trick = false
+      p.gliding = p.trick = false
+      p.trickSide = p.hop = 0
       break
     }
     case 'Ghost': {
@@ -257,6 +258,33 @@ export function incomingCrown(state: Race, p: Driver) {
   )
 }
 
+const trackerSpeed = 105
+const trackerLife = 4
+
+export function incomingPower(state: Race, p: Driver) {
+  if (protectedDriver(p)) return ''
+  if (incomingCrown(state, p)) return 'Crown'
+  const closingSpeed = Math.max(1, trackerSpeed - p.speed)
+  for (const o of state.orbs) {
+    if (o.kind !== 'Tracker' || o.target !== p.id) continue
+    const eta = (p.d - o.d) / closingSpeed
+    if (eta <= Math.min(1.24, trackerLife - o.age)) return 'Tracker'
+  }
+  return ''
+}
+
+function interceptTracker(o: Orb, state: Race) {
+  // A peel occupies a lane on every lap. One peel absorbs one seeker.
+  const index = state.peels.findIndex(
+    (peel) => Math.abs(peel.x - o.x) < 1.9 && Math.abs(gap(peel.d, o.d)) < 1.6,
+  )
+  if (index === -1) return false
+  const [peel] = state.peels.splice(index, 1)
+  const defender = state.drivers[peel.owner]
+  if (!defender.finish && !defender.fall) tell(defender, 'Tracker blocked')
+  return true
+}
+
 function moveOrb(o: Orb, state: Race, dt: number) {
   const owner = state.drivers[o.owner]
   o.age += dt
@@ -265,8 +293,9 @@ function moveOrb(o: Orb, state: Race, dt: number) {
     const target = state.drivers[o.target]
     if (target.finish || target.fall) return false
     const distance = target.d - o.d
-    o.d += Math.min(distance, (crown ? 235 : 105) * dt)
+    o.d += Math.min(distance, (crown ? 235 : trackerSpeed) * dt)
     o.x += Math.max(-1, Math.min(1, target.x - o.x))
+    if (!crown && interceptTracker(o, state)) return false
     if (o.d >= target.d && Math.abs(target.x - o.x) < 2) {
       // The crown circles overhead before diving. Even a close launch is counterable.
       if (crown && o.age < 1.35) return true
@@ -274,7 +303,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
         impact(target, owner, target.shield, crown ? 'Crown strike' : 'Tracked')
       return false
     }
-    return o.age < (crown ? 12 : 4)
+    return o.age < (crown ? 12 : trackerLife)
   }
   if (o.kind === 'Mine') {
     o.d += Math.max(0, 100 - 75 * o.age) * dt

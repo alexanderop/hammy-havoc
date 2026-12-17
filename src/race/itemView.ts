@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { powerModel, roadPowers } from './powerView'
 import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
-import { coins, gap, gates, pose } from './course'
+import { coins, gap, gates, pose, skyGate } from './course'
 import {
   coinKickTime,
   gridSize,
@@ -118,6 +118,8 @@ export function raceItems(scene: T.Scene) {
   const temp = new T.Object3D()
   return (time: number, state: Race, p: Driver) => {
     drawPowers(state, p)
+    for (const mesh of meshes) mesh.visible = !p.finish
+    if (p.finish) return
     tokens.count = 0
     for (const [i, frame] of locations.entries()) {
       if (state.coinTimers[i]) continue
@@ -155,6 +157,9 @@ export function raceItems(scene: T.Scene) {
       temp.updateMatrix()
       rings.setMatrixAt(rings.count++, temp.matrix)
       temp.quaternion.copy(frame.rotation)
+      // The airborne row can also be taken from the road after a dive.
+      // Keep the ground ring as a target while the boxes float at wing height.
+      if (d === skyGate) temp.translateY(2.85)
       temp.translateY((stacked ? 1.6 : 1.95) + 0.23 * Math.sin(time * 3 + x))
       temp.rotateY(1.5 * time + x)
       if (stacked) temp.scale.multiplyScalar(0.85)

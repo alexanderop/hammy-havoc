@@ -70,6 +70,7 @@ export function roadPowers(scene: T.Scene) {
   return (state: Race, p: Driver) => {
     for (const { mesh, kind } of models) {
       mesh.count = 0
+      if (p.finish) continue
       for (const o of state.orbs) {
         if (o.kind !== kind || Math.abs(gap(p.d, o.d)) > 165) continue
         const crown = kind === 'Crown'

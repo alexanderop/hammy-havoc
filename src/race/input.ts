@@ -3,15 +3,20 @@ import { controls } from './simulation'
 export function inputDevice() {
   const held = new Set<string>()
   const pointers = new Map<number, string>()
-  let queued = false
+  let itemPresses = 0
+  let usingItem = false
   let shot = false
+  let driftTap = false
   let padUse = false
+  let usingPad = false
   function tap(code: string) {
-    if (code === 'KeyE') queued = true
+    if (code === 'ShiftLeft' || code === 'ShiftRight') driftTap = true
+    if (code === 'KeyE') itemPresses = Math.min(2, itemPresses + 1)
     if (code === 'Space' || code === 'Mouse') shot = true
   }
   function key(code: string, down: boolean) {
     if (down) {
+      usingPad = false
       held.add(code)
       tap(code)
     } else held.delete(code)
@@ -19,6 +24,7 @@ export function inputDevice() {
   function touch(event: PointerEvent, code: string) {
     if (event.currentTarget instanceof Element)
       event.currentTarget.setPointerCapture(event.pointerId)
+    usingPad = false
     pointers.set(event.pointerId, code)
     tap(code)
   }
@@ -28,13 +34,18 @@ export function inputDevice() {
   function reset() {
     held.clear()
     pointers.clear()
-    queued = false
+    itemPresses = 0
+    usingItem = false
     shot = false
+    driftTap = false
   }
   function read() {
     const gamepad = navigator.getGamepads?.().find((g) => g?.mapping === 'standard')
     const axis = gamepad?.axes[0] ?? 0
     const down = (i: number) => !!gamepad?.buttons[i]?.pressed
+    if (!gamepad) usingPad = false
+    else if (Math.abs(axis) > 0.13 || gamepad.buttons.some((button) => button.pressed))
+      usingPad = true
     const keys = new Set([...held, ...pointers.values()])
     const input = controls()
     input.steer =
@@ -43,19 +54,23 @@ export function inputDevice() {
         : keys.has('KeyD') || keys.has('ArrowRight')
           ? 1
           : Math.abs(axis) > 0.13
-            ? axis
+            ? Math.sign(axis) * Math.min(1, (Math.abs(axis) - 0.13) / 0.82)
             : 0
     input.gas = keys.has('KeyW') || keys.has('ArrowUp') || down(7) || down(0)
     input.brake = keys.has('KeyS') || keys.has('ArrowDown') || down(6)
-    input.drift = keys.has('ShiftLeft') || keys.has('ShiftRight') || down(5)
+    input.drift = driftTap || keys.has('ShiftLeft') || keys.has('ShiftRight') || down(5)
     input.fire = shot || keys.has('Space') || keys.has('Mouse') || down(2)
-    // The host queues one press across two ticks. Holding a button must not spend the next item.
+    // The simulation needs a released tick between presses. Buffer up to
+    // both slots so two fast taps never collapse into a single held button.
     const pressed = down(1)
-    input.use = queued || (pressed && !padUse)
+    if (pressed && !padUse) tap('KeyE')
     padUse = pressed
-    queued = false
+    input.use = !usingItem && itemPresses > 0
+    usingItem = input.use
+    if (input.use) itemPresses--
     shot = false
-    return { input, reverse: keys.has('KeyC') || down(4) }
+    driftTap = false
+    return { input, usingPad, reverse: keys.has('KeyC') || down(4) }
   }
   return { key, touch, release, reset, read }
 }

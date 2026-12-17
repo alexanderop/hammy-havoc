@@ -4,6 +4,7 @@ import { bendLimb } from '../limb'
 import { hipSocket, rangerFit, torsoBase } from '../rangerFit'
 import { pivot } from '../sculpt'
 import { Shapes } from '../shapes'
+import { trickPhase } from './motion'
 import { itemProp } from './itemView'
 import type { Driver, Power } from './simulation'
 
@@ -19,12 +20,14 @@ function steeringWheel(root: T.Group) {
   return rim
 }
 
+export type Reaction = { rival: number; rear: boolean; place: number; coast: number }
+
 export function driverView(body: T.Group, skin: number) {
   const root = pivot(body, 0, 0.955, 0.13)
-  root.scale.setScalar(1.13)
+  root.scale.setScalar(1.23)
   const torso = pivot(root, 0, -hipSocket)
   const head = pivot(torso, 0, rangerFit.helmet - torsoBase)
-  head.scale.setScalar(0.87)
+  head.scale.setScalar(1.03)
   const pilot = ranger(root, torso, head, 1, skin, -1)
   for (const limb of pilot.legs)
     limb.thigh.visible = limb.shin.visible = limb.foot.visible = limb.hip.visible = false
@@ -41,8 +44,17 @@ export function driverView(body: T.Group, skin: number) {
     hadReserve = false,
     raise = 0,
     toss = 0,
+    glance = 0,
     reveal = 0
-  return (car: Driver, time: number, dt: number, lean: number, drive: number, landing: number) => {
+  return (
+    car: Driver,
+    time: number,
+    dt: number,
+    lean: number,
+    drive: number,
+    landing: number,
+    { rival, rear, place, coast }: Reaction,
+  ) => {
     const held = car.power
     const promoted = hadReserve && !car.reserve && !!held
     hadReserve = !!car.reserve
@@ -69,25 +81,35 @@ export function driverView(body: T.Group, skin: number) {
     reveal = Math.max(0, reveal - dt * 2.15)
     toss = Math.max(0, toss - dt * 3.6)
     raise += ((held || toss ? 1 : 0) - raise) * (1 - Math.exp(-dt * 17))
-    const cheer = car.finish
-      ? 0.88 + 0.12 * Math.sin(time * 8)
-      : car.trick
-        ? Math.sin(Math.PI * T.MathUtils.smoothstep(5 - car.vy, 0, 17))
+    const salute = T.MathUtils.smoothstep(coast, 0.28, 1.04)
+    const wave = Math.sin(coast * 7.6)
+    const cheer = car.trick
+      ? Math.sin(Math.PI * trickPhase(car))
+      : place === 1
+        ? salute * (0.89 + 0.11 * wave)
         : 0
-    const bob = Math.sin(time * 3 + car.id) * 0.015
+    const podium = place === 2 || place === 3
+    const nod = place > 3 ? salute * (0.28 + 0.14 * Math.sin(coast * 4.4)) : 0
+    const tuck = car.boost ? 0.14 : car.launch && !car.speed ? 0.22 : 0
+    const bob = Math.sin(time * 3 + car.id) * 0.024
+    const look = car.stun || car.air ? 0 : rear ? 1.52 : car.drift ? 0 : rival
+    glance += (look - glance) * (1 - Math.exp(-dt * 8))
     const jolt = car.stun * Math.sin(car.stun * 14)
     // Pivot the suit around the seat. The wheel stays on the chassis as the shoulders move.
     root.rotation.set(
-      -0.1 - drive * 0.14 + landing * 0.12 + jolt * 0.23 + cheer * 0.16,
-      -lean * 0.16 + 0.17 * raise,
-      -lean * 0.31 + jolt * 0.18,
+      -0.1 - drive * 0.14 - tuck + landing * 0.12 + jolt * 0.23 + cheer * 0.16 - nod * 0.38,
+      -lean * 0.16 + 0.17 * raise - glance * 0.21,
+      -lean * 0.41 + jolt * 0.18,
       'YXZ',
     )
     torso.position.y = -hipSocket + bob - landing * 0.09 + show * 0.055 + cheer * 0.18
     head.rotation.set(
-      0.08 + drive * 0.08 - 0.19 * show - 0.16 * cheer,
-      -lean * 0.43 + 0.43 * show,
-      -lean * 0.1 - 0.13 * show,
+      0.08 + drive * 0.08 + tuck * 0.6 - 0.19 * show - 0.16 * cheer - nod,
+      -lean * 0.45 +
+        0.43 * show -
+        glance * 0.85 +
+        salute * (place > 3 ? Math.sin(coast * 2.7) * 0.34 : -0.37),
+      -lean * 0.15 - 0.13 * show + 0.12 * glance,
     )
     pilot.ornament(time, true, 0, car.name)
     if (pilot.topper?.design === 'Propeller') pilot.topper.mount.rotation.y = time * 10 + car.d
@@ -114,7 +136,13 @@ export function driverView(body: T.Group, skin: number) {
           ),
           raise,
         )
-      if (!held || i) grip.lerp(gesture.set(k * 0.7, 2.13, -0.09), cheer)
+      if (!held || i) {
+        const spread = car.trickSide ? 1.18 : 0.73
+        grip.lerp(gesture.set(k * spread, 2.03 + 0.17 * Math.sin(time * 11 + i), -0.09), cheer)
+      }
+      if (podium && i) {
+        grip.lerp(gesture.set(0.87 + wave * 0.26, 1.94 + wave * 0.062, -0.18), salute)
+      }
       arm.hand.position.copy(grip)
       arm.hand.rotation.set(0, 0, k * 0.21)
       bendLimb(

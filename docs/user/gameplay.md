@@ -6,13 +6,24 @@
 
 **Race** · Choose **Slipstream**. Pick a car for a solo run or choose **Host** and share the room code. Friends choose **Join** in Slipstream. The host starts the race when the grid is ready.
 
-Hold **Shift**, gamepad **RB** or **Drift** while steering to start a slide. Steer into the turn to charge, steer the other way to widen your line and release for a boost once the sparks turn blue or gold.
+## Your first lap on Aurora Run
+
+1. **Wait for 1.** Start holding **W**, **RT** or tap **Gas** as the last countdown light turns red. If you rev too early, release the accelerator and try again on 1. On a phone, Gas stays on until you tap it again.
+2. **Follow a kart out of the grid.** Stay in its wake to fill the drafting bar. Move alongside as the boost kicks in. Aim for the orange arrows before the first right turn.
+3. **Slide through the bend.** Hold **Shift**, gamepad **RB** or **Drift** and steer right. Ease off the steering while keeping Drift down. Steer into the slide to charge faster or countersteer to go wider. Release Drift when you see blue sparks. Gold and pink give progressively longer boosts. If you run wide, tap Brake while keeping gas and Drift held. Braking with the gas released cancels the charge.
+4. **Watch the blue arrows.** Release Drift before the ramp. Tap it at the lip or just after takeoff for a barrel roll and a landing boost. Add a steering direction as you tap for a corkscrew. On flat ground a quick straight hop can clear a peel.
+5. **Race side by side.** When the whole road lights up blue and the wheels fold out, a bump can boost both karts. Hold **C**, **LB** or **Rear** to check behind you. Look for red edge posts where there’s no guardrail.
+6. **Fly over the opening straight.** The second jump, marked by wing-shaped lights, opens your glider automatically. Aim left for the floating double box or hold Brake to dive. The long left bend among the crystals gives you room to build a pink boost for the third jump.
+
+After three laps, compare your splits on the results screen. Your fastest lap is marked in gold.
+
+## Pickups
 
 Drive through gold paw coins to collect them automatically, even with both item slots full. Each gives a brief kick and 1% more top speed, up to 10 coins. Coins reappear after 2.5 seconds. A spinout or fall resets your coins and speed bonus to zero.
 
 Drive through a **?** box to roll a random item. Aim for the **stacked pair** in the center of the first row to fill both slots. Single boxes fill one empty slot. Press **E**, press **B** on a gamepad or tap **Item** to use the first item. The reserve moves up automatically.
 
-Save a Banana for a close pursuer or use a Star to boost through the pack.
+Save a Banana for the **Tracker incoming!** warning. Drop it behind you before the Tracker catches up. Each peel stops one seeker in its lane. Use Aegis or Nova against a Crown.
 
 See the [controls](../../README.md#play), [arena routes](../../README.md#arena-routes) and [racing guide](../../README.md#slipstream) for more.
 

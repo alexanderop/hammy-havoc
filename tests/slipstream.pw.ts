@@ -62,6 +62,26 @@ test('launch from the lobby, switch cars, drive, fire and restart', async ({ pag
   await expect(button(page, 'Slipstream')).toBeVisible()
   expect(errors).toEqual([])
 })
+test('launch on one, hop into the first right and release the charged slide', async ({ page }) => {
+  await garage(page)
+  await button(page, 'Start race').click()
+  await expect(page.getByRole('timer', { name: 'Starting lights' })).toHaveText('1')
+  await page.keyboard.down('w')
+  await expect(page.getByText('Perfect start')).toBeVisible()
+  await expect(slot(page)).toContainText(readyItem, { timeout: 10_000 })
+  const drift = page.getByRole('meter', { name: 'Drift charge' })
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('d')
+  await expect(drift).toBeVisible()
+  await page.keyboard.up('d')
+  await expect(drift).toHaveAttribute('aria-valuenow', '1')
+  await page.keyboard.up('Shift')
+  await expect(drift).toBeHidden()
+  await expect(page.getByRole('meter', { name: 'Speed in km/h' })).toHaveAttribute(
+    'aria-valuetext',
+    /boosted/,
+  )
+})
 test('driving the centre line collects coins and the stacked pair without pressing Item', async ({
   page,
 }) => {
@@ -131,6 +151,9 @@ test.describe('phone controls', () => {
     await button(page, 'Start race').tap()
     const gas = button(page, 'Automatic gas')
     await gas.tap()
+    const rear = button(page, 'Rear')
+    await expect(rear).toBeVisible()
+    await rear.tap()
     await button(page, 'Fire').tap()
     await expect(gas).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('meter', { name: 'Speed in km/h' })).toHaveAttribute(

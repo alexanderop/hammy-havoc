@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Box, Coins, Rocket, Crown, Star, Shield, Pause, Flag, Crosshair, Timer } from '@lucide/vue'
+import { Box, Coins, Rocket, Star, Shield, Pause, Flag, Crosshair, Timer } from '@lucide/vue'
 import { icons } from './powerIcons'
 import { cards, powers, type Power } from './powerDeck'
-import { incomingCrown, cometTime } from './racePowers'
+import { incomingPower, cometTime } from './racePowers'
 import { roulette } from './feedback'
-import { length, pose } from './course'
+import { gap, inFlux, length, pose, ramps } from './course'
 import {
+  canTrick,
   clock,
+  draftTime,
+  driftStages,
   coinLimit,
   lap,
   laps,
@@ -19,7 +22,13 @@ import {
 } from './simulation'
 import type { Marker } from './view'
 
-const props = defineProps<{ state: Race; id: number; markers: Marker[] }>()
+const props = defineProps<{
+  state: Race
+  id: number
+  markers: Marker[]
+  gamepad: boolean
+  reverse: boolean
+}>()
 defineEmits<{ pause: [] }>()
 const p = computed(() => ({ ...props.state.drivers[props.id] }))
 const rank = computed(() => standings(props.state).findIndex((q) => q.id === props.id) + 1)
@@ -30,13 +39,21 @@ const path = Array.from({ length: 200 }, (_, i) => {
 const dots = computed(() => props.state.drivers.map((q) => pose(q.d).position))
 const live = computed(() => props.state.time)
 const charge = computed(() => tier(p.value))
+const stageName = computed(
+  () => ['Charging drift', 'Release · boost', 'Release · hyper', 'Release · Aurora'][charge.value],
+)
+const speed = computed(() => Math.round(p.value.speed * 3.6))
+function stageFill(index: number) {
+  const start = driftStages[index - 1] ?? 0
+  return Math.min(1, Math.max(0, (p.value.charge - start) / (driftStages[index] - start)))
+}
 function badge(name: Power) {
   return { icon: icons[name], color: cards[name][1] }
 }
 function rolling(roll: number, offset: number) {
   return badge(powers[(roulette(roll) * 5 + offset + props.id) % powers.length])
 }
-const warning = computed(() => incomingCrown(props.state, p.value))
+const warning = computed(() => incomingPower(props.state, p.value))
 const item = computed(() => {
   const { power, roll } = p.value
   return power ? badge(power) : roll ? rolling(roll, 0) : undefined
@@ -46,15 +63,34 @@ const reserve = computed(() => {
   const { reserve, roll } = p.value
   return reserve ? badge(reserve) : rollingReserve.value ? rolling(roll, 2) : undefined
 })
+const timedLaunch = computed(
+  () => live.value >= -1 && p.value.launch > 0 && p.value.launch <= live.value + 1.04,
+)
+const countdown = computed(() => Math.min(3, Math.ceil(-live.value)))
+const nextJump = computed(
+  () =>
+    !p.value.air &&
+    p.value.speed > 15 &&
+    ramps.some((d) => {
+      const ahead = gap(p.value.d, d)
+      return ahead > 0 && ahead < p.value.speed * 0.89
+    }),
+)
+const split = computed(() => p.value.lastLap && live.value - p.value.lastLap < 2.25)
+const direction = computed(() => {
+  const from = dots.value[props.id]
+  const to = pose(p.value.d + 12).position
+  return (Math.atan2(to.x - from.x, from.z - to.z) * 180) / Math.PI
+})
 const gauge = Array.from({ length: 24 }, (_, i) => i)
 </script>
 <template>
-  <div class="race-hud">
+  <div class="race-hud" :class="{ 'on-grid': live < 0, 'last-lap': lap(p) === laps }">
     <div class="race-lap">
       <div>
         <Flag /> LAP <strong>{{ lap(p) }}</strong> / {{ laps }}
       </div>
-      <span><Timer />{{ clock(live) }}</span>
+
       <span
         class="coin-count"
         :key="p.coins"
@@ -70,27 +106,13 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         <b>+{{ p.coins }}%</b>
       </span>
     </div>
+    <span class="race-clock"><Timer />{{ clock(live) }}</span>
     <div
       v-if="p.ink"
       class="ink-splash"
       aria-hidden="true"
       :style="{ opacity: Math.min(1, p.ink * 1.6) }"
     ></div>
-    <div v-if="p.comet" class="race-shield auto-rush">
-      <Rocket /> Auto
-      <div><i :style="{ width: (p.comet / cometTime) * 100 + '%' }"></i></div>
-      <b>{{ p.comet.toFixed(1) }}s</b>
-    </div>
-    <div v-else-if="p.star" class="race-shield invincible">
-      <Star fill="currentColor" /> Star
-      <div><i :style="{ width: (p.star / starTime) * 100 + '%' }"></i></div>
-      <b>{{ p.star.toFixed(1) }}s</b>
-    </div>
-    <div v-else class="race-shield" :class="{ danger: p.shield < 35 }">
-      <Shield />
-      <div><i :style="{ width: (p.shield / specs[p.car].armor) * 100 + '%' }"></i></div>
-      <b>{{ Math.ceil(p.shield) }}</b>
-    </div>
     <button class="race-pause" aria-label="Race menu" @click="$emit('pause')"><Pause /></button>
     <svg viewBox="-390 -215 760 670" class="track-map" aria-label="Circuit map">
       <polygon
@@ -114,15 +136,23 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         :cx="q.x"
         :cy="q.z"
         r="20"
-        fill="#42ebff"
+        :fill="
+          state.drivers[i].star
+            ? '#fff39a'
+            : state.drivers[i].car === 'buggy'
+              ? '#ff795d'
+              : state.drivers[i].car === 'interceptor'
+                ? '#cd89ff'
+                : '#42ebff'
+        "
         stroke-width="9"
         stroke="#131238"
       />
-      <circle
-        :cx="dots[id].x"
-        :cy="dots[id].z"
-        r="31"
-        stroke="#26203b"
+      <path
+        :transform="'translate(' + dots[id].x + ' ' + dots[id].z + ') rotate(' + direction + ')'"
+        d="M 0 -49 L 34 31 L 0 19 L -34 31 Z"
+        stroke="#211238"
+        stroke-linejoin="round"
         stroke-width="12"
         fill="#ffe431"
       />
@@ -141,34 +171,96 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         }"
       ></i>
     </div>
-    <div v-if="live < 0.72" class="race-count" :key="Math.ceil(-live)">
-      {{ live >= 0 ? 'GO!' : Math.min(3, Math.ceil(-live)) }}
+    <div
+      v-if="live < 0.72"
+      role="timer"
+      aria-label="Starting lights"
+      class="race-count"
+      :class="{ go: live >= 0 }"
+      :key="countdown"
+    >
+      {{ live >= 0 ? 'GO!' : countdown }}
     </div>
-    <div v-if="live < 0" class="launch-tip">Accelerate on 1 for a launch boost</div>
-    <div v-else-if="warning" class="launch-tip incoming" role="alert">
-      <Crown /> Crown incoming!
+    <div v-if="live < 0" class="launch-tip" :class="{ primed: timedLaunch && p.launch > 0.15 }">
+      {{
+        timedLaunch
+          ? 'Hold gas!'
+          : p.launch > 0 && live < -0.22
+            ? live < -1
+              ? 'Release gas · try again on 1'
+              : 'Release and accelerate!'
+            : 'Accelerate on 1 for a launch boost'
+      }}
+    </div>
+    <div v-else-if="warning" :key="warning" class="launch-tip incoming" role="alert">
+      <component :is="icons[warning]" /> {{ warning }} incoming!
+      <template v-if="warning === 'Tracker' && (p.power === 'Banana' || p.power === 'Bunch')">
+        · Drop peel</template
+      >
+    </div>
+    <div v-else-if="split" class="notice lap-split">
+      <Flag />{{ lap(p) === laps ? 'Final lap' : 'Lap ' + lap(p) }}
+      <small>{{ clock(p.lapTimes[p.lapTimes.length - 1]) }}</small>
     </div>
     <div v-else-if="p.comet" class="notice">
       {{ p.comet < 0.75 ? 'Get ready to steer' : 'Comet rush' }}
     </div>
-    <div v-else-if="p.air && p.vy > 5 && !p.trick" class="launch-tip">Tap Shift · Barrel roll</div>
+    <div
+      v-else-if="(nextJump || canTrick(p)) && !p.trick && !p.stun && !p.fall"
+      class="launch-tip"
+      :class="{ primed: canTrick(p) }"
+    >
+      <template v-if="canTrick(p)"
+        >Tap <span class="desktop-key">{{ gamepad ? 'RB' : 'Shift' }}</span><span class="touch-key"
+          >Drift</span
+        >
+        · Trick!</template
+      >
+      <template v-else>Trick on the blue arrows</template>
+    </div>
     <div v-else-if="p.show > 0" class="notice" :key="p.notice">{{ p.notice }}</div>
-    <div class="rank">
-      <strong
+    <div v-else-if="p.gliding" class="launch-tip primed">Gliding · Brake to dive</div>
+    <div v-else-if="reverse" class="launch-tip">Rear view</div>
+    <div v-else-if="inFlux(p.d)" class="launch-tip primed">Bump rivals to boost</div>
+    <div class="rank" :class="{ leader: rank === 1 }">
+      <strong :key="rank"
         >{{ rank }}<sup>{{ ['', 'st', 'nd', 'rd'][rank] || 'th' }}</sup></strong
       >
       <b>/ 8</b>
     </div>
     <div class="speedometer">
+      <div v-if="p.comet" class="race-shield auto-rush">
+        <Rocket /> Auto
+        <div><i :style="{ width: (p.comet / cometTime) * 100 + '%' }"></i></div>
+        <b>{{ p.comet.toFixed(1) }}s</b>
+      </div>
+      <div v-else-if="p.star" class="race-shield invincible">
+        <Star fill="currentColor" /> Star
+        <div><i :style="{ width: (p.star / starTime) * 100 + '%' }"></i></div>
+        <b>{{ p.star.toFixed(1) }}s</b>
+      </div>
+      <div v-else class="race-shield" :class="{ danger: p.shield < 35 }">
+        <Shield />
+        <div><i :style="{ width: (p.shield / specs[p.car].armor) * 100 + '%' }"></i></div>
+        <b>{{ Math.ceil(p.shield) }}</b>
+      </div>
+      <div class="pulse-slot">
+        <Crosshair />
+        <div>
+          {{ p.vent ? 'Venting' : 'Pulse' }}
+          <div class="heat"><i :style="{ width: p.heat * 100 + '%' }"></i></div>
+        </div>
+      </div>
       <div
         class="velocity"
         role="meter"
         aria-label="Speed in km/h"
         aria-valuemin="0"
         aria-valuemax="353"
-        :aria-valuenow="Math.round(p.speed * 3.6)"
+        :aria-valuenow="speed"
+        :aria-valuetext="speed + ' km/h' + (p.boost || p.comet ? ', boosted' : '')"
       >
-        <strong>{{ Math.round(p.speed * 3.6) }}</strong> <b>KM/H</b>
+        <strong>{{ speed }}</strong> <b>KM/H</b>
       </div>
       <div class="speed-bar">
         <i
@@ -177,19 +269,40 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
           :class="{ on: p.speed > i * 3.4, turbo: !!p.boost || !!p.comet }"
         ></i>
       </div>
-      <small v-if="p.drift" :class="{ charged: charge }">{{
-        ['Charging drift', 'Release · boost', 'Release · hyper'][charge]
-      }}</small>
-      <small v-else-if="p.draft > 0.15">Drafting</small>
+    </div>
+    <div v-if="p.drift" class="drive-cue" :class="'stage-' + charge">
+      <strong :key="charge">{{ stageName }}</strong>
+      <div
+        class="drift-gauge"
+        role="meter"
+        aria-label="Drift charge"
+        aria-valuemin="0"
+        :aria-valuemax="driftStages.length"
+        :aria-valuenow="charge"
+        :aria-valuetext="stageName"
+      >
+        <i v-for="(end, i) in driftStages" :key="end">
+          <b :style="{ transform: 'scaleX(' + stageFill(i) + ')' }"></b>
+        </i>
+      </div>
+    </div>
+    <div v-else-if="p.draft > 0.15" class="drive-cue">
+      <strong>Drafting</strong>
+      <div class="drift-gauge">
+        <i><b :style="{ transform: 'scaleX(' + p.draft / draftTime + ')' }"></b></i>
+      </div>
+    </div>
+    <div
+      v-else-if="p.d > 110 && p.d < 175 && p.speed > 24 && !p.driftHeld && !p.stun && !reverse"
+      class="drive-cue"
+    >
+      <strong
+        ><span class="desktop-key">{{ gamepad ? 'RB' : 'Shift' }}</span
+        ><span class="touch-key">Drift</span> + →</strong
+      >
+      Start a slide
     </div>
     <div class="equipment">
-      <div class="pulse-slot">
-        <Crosshair />
-        <div>
-          {{ p.vent ? 'Venting' : 'Pulse' }}
-          <div class="heat"><i :style="{ width: p.heat * 100 + '%' }"></i></div>
-        </div>
-      </div>
       <div
         class="item-slot"
         role="status"
@@ -205,7 +318,7 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
           >{{ p.power }}<small>{{ cards[p.power][0] }}</small></span
         >
         <span v-else>Empty<small>Find a ? box</small></span>
-        <kbd v-if="p.power">E</kbd>
+        <kbd v-if="p.power">{{ gamepad ? 'B' : 'E' }}</kbd>
       </div>
       <div
         class="item-slot reserve"

@@ -78,6 +78,12 @@ export function pose(d: number, x = 0, h = 0) {
   if (x || h) position.add(new Vector3(x, h, 0).applyQuaternion(rotation))
   return { position, rotation }
 }
+export const grid = Array.from({ length: 8 }, (_, slot) => ({
+  d: -5 - 7 * Math.floor(slot / 2) - (slot % 2) * 2,
+  x: slot % 2 ? 3.5 : -3.5,
+}))
+export const skyRamp = 1002
+export const skyGate = skyRamp + 78
 export const pads = [
   [83, 0],
   [234, 7],
@@ -100,7 +106,7 @@ export const gates = [
   [495, -8],
   [697, 0],
   [910, 8],
-  [1080, -8],
+  [skyGate, -8],
   [1290, 0],
   [1490, -8],
   [1680, 8],
@@ -147,7 +153,7 @@ export const coins = [
 ].flatMap(([start, from, to]) =>
   [0, 1, 2].map((i) => ({ d: start + 11 * i, x: from + ((to - from) * i) / 2 })),
 )
-export const ramps = [353, 1002, 1572]
+export const ramps = [353, skyRamp, 1572]
 export const openEdges = [
   [403, 545],
   [960, 1090],
@@ -156,4 +162,14 @@ export const openEdges = [
 export function exposed(d: number) {
   const s = wrap(d)
   return openEdges.some(([start, end]) => s >= start && s <= end)
+}
+
+// The two illuminated induction tunnels reward close racing.
+export const fluxZones = [
+  [563, 763],
+  [1950, 2100],
+] as const
+export function inFlux(d: number) {
+  const s = wrap(d)
+  return fluxZones.some(([start, end]) => s >= start && s <= end)
 }

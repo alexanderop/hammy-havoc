@@ -40,20 +40,22 @@ Pick one of three open karts built for Slipstream. **Riptide** has wide fenders 
 | --- | --- | --- |
 | Drive and brake | W / S or up / down | RT / LT |
 | Steer | A / D or left / right | Left stick |
-| Drift or roll | Shift | RB |
+| Hop, drift or trick | Shift | RB |
 | Fire pulse bolts | Space or left click | X |
 | Use item | E | B |
 | Look back | C | LB |
 
-Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down. Escape or the pause button opens the menu. Solo races pause while the menu is open. Online races keep running.
+Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down or **Rear** to look back. Escape or the pause button opens the menu. Solo races pause while the menu is open. Online races keep running.
 
-- Accelerate when the countdown reaches 1 for a launch boost. Follow the line of a rival to build a slipstream, or ride across the orange arrows for an immediate boost.
-- Hold drift as you steer into a bend. The kart hops into the slide. Steer into it to charge faster or countersteer to widen your line. Release on blue sparks for a boost, or wait for gold for a bigger kick. Braking cancels the charge. Tap drift after launching from a blue ramp to roll and boost on landing.
-- Pulse bolts aim at the marked rival. Give the heat bar time to cool between bursts. Breaking a shield spins the rival out and gives them a short recovery window. Boosted contact also damages shields.
+- Start accelerating as **1** appears for a perfect launch. Follow a rival closely to build a slipstream, or ride across the orange arrows for an immediate boost.
+- Hold **Drift** and steer into a bend. Ease off the steering as the kart turns in. Countersteer to go wider. To tighten your line, briefly press Brake while holding both gas and Drift. Braking without gas cancels the charge. Release Drift on blue, gold or pink sparks to boost. Pink lasts longest.
+- Tap Drift while going straight to hop a peel. Tap again at the lip of a blue ramp for a barrel roll or steer as you tap for a corkscrew. Both earn a boost on landing. The second ramp opens a glider automatically. Steer toward the floating boxes or hold Brake to dive.
+- In the two glowing blue **Flux** tunnels, the wheels fold out and bumping another moving kart boosts both racers. Outside the tunnels a boosted bump can damage a rival’s shield. See the [first-lap guide](docs/user/gameplay.md#your-first-lap-on-aurora-run) for a route through the course.
+- Pulse bolts aim at the marked rival. Give the heat bar time to cool between bursts. Breaking a shield spins the rival out and gives them a short recovery window.
 - Drive through gold paw coins to collect them automatically. Each gives a brief kick and raises top speed by 1%, up to 10 coins. The first racer through collects the coin, and it reappears after 2.5 seconds. Spin out or fall off the track and you lose all your coins and their speed bonus.
 - Drive through a floating **?** box for a random item. Aim for the stacked pair in the middle of the first row to fill both slots. A single box can also fill **Next** while you hold an item. Each racer gets a separate draw. Rank and distance behind the leader both affect the odds. Browse all 23 items in the race menu.
 - Press **E**, gamepad **B** or tap **Item** to use the item in your driver’s hand. **Next** moves up automatically. Press again to use it. Watch rivals’ raised hands to see what they are carrying.
-- **Star** gives you four seconds of speed and immunity to hits. Touch a rival to spin them out. You can still fall off the track. **Banana** leaves a peel behind you for up to nine seconds. Steer around peels, jump over them or use a shield.
+- **Star** gives you four seconds of speed and immunity to hits. Touch a rival to spin them out. You can still fall off the track. **Banana** leaves a peel behind you for up to nine seconds. Drop it when the Tracker warning appears to intercept a seeker in your lane. Steer around peels, jump over them or use a shield.
 - **Surge** adds speed, **Aegis** refills your shield and blocks hits, and **Nova** hits nearby racers and clears hazards. Save a defense for the **Crown** warning if you’re leading.
 - Racers in sixth through eighth can draw **Comet**, **Storm** or **Orbit**. Comet steers and accelerates automatically, protects you and spins out rivals you touch. It releases control back to you shortly after taking the lead. Storm shrinks and slows rivals. Orbit fires eight effects from one press. See the [item guide](docs/user/gameplay.md#slipstream-items) for the full set.
 

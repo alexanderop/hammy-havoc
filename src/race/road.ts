@@ -1,7 +1,20 @@
 import * as T from 'three'
 import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
-import { bendAt, exposed, length, pads, pose, ramps, width } from './course'
+import { crystals } from './crystals'
+import { festival } from './festival'
+import {
+  bendAt,
+  exposed,
+  fluxZones,
+  grid,
+  length,
+  pads,
+  pose,
+  ramps,
+  skyRamp,
+  width,
+} from './course'
 
 function ribbon(
   left: number,
@@ -34,11 +47,20 @@ function ribbon(
 function spectrum() {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { time: { value: 0 } },
+    uniforms: {
+      time: { value: 0 },
+      circuit: { value: length },
+      tunnels: { value: new T.Vector4(...fluxZones[0], ...fluxZones[1]) },
+    },
     vertexShader: `varying vec2 coord;varying float depth;
     void main(){coord=uv;vec4 p=modelViewMatrix*vec4(position,1.);depth=-p.z;gl_Position=projectionMatrix*p;}`,
     fragmentShader: `
     varying vec2 coord; varying float depth;uniform float time;
+    uniform float circuit;
+    uniform vec4 tunnels;
+    float zone(float s, float a, float b){
+      return smoothstep(a-6.,a,s)*(1.-smoothstep(b,b+6.,s));
+    }
     float line(float x,float w){
       float a=fwidth(x)*.55+.0001;
       return 1.-smoothstep(w-a,w+a,abs(fract(x+.5)-.5));
@@ -46,21 +68,36 @@ function spectrum() {
     void main(){
       float u=coord.x,v=coord.y;
       float edge=min(u,1.-u);
-      vec2 q=vec2(u*10.,v*832.);
+      float distanceOnTrack=v*circuit;
+      float flux=zone(distanceOnTrack,tunnels.x,tunnels.y)+zone(distanceOnTrack,tunnels.z,tunnels.w);
+      vec2 q=vec2(u*10.,v*612.);
       float stripe=sin(v*37.6991)*.19+u*.88+v*3.;
       vec3 rainbow=.5+.5*cos(6.28318*(stripe+vec3(.04,.71,.38)));
+      vec3 plasma=mix(vec3(.09,.29,.84),vec3(.11,1.,.89),.5+.5*cos(u*34.+v*110.));
+      rainbow=mix(rainbow,plasma,flux);
       vec2 cell=fract(q)-.5;
       float joint=max(line(q.x,.013),line(q.y,.014));
       float lens=1.-dot(cell,cell)*.65;
       float pulse=sin(v*351.858-time*2.+u*4.)*.06+.87;
       vec3 col=(.13+rainbow*.82)*lens*pulse+vec3(.025,.01,.09);
-      float led=1.-smoothstep(.085,.245,length(fract(q*8.)-.5));
+      float led=1.-smoothstep(.065,.205,length(fract(q*vec2(8.,12.))-.5));
       col+=led*vec3(.23,.24,.31)*exp(-depth*.032);
       float band=sin(31.4159*u+sin(v*125.66)*2.+v*100.53);
       col+=vec3(.23,.22,.33)*pow(.5+.5*band,12.)*.55;
       col=mix(col,vec3(.08,.065,.22)+rainbow*.18,joint*.84);
       col+=.28*max(line(q.x+.026,.005),line(q.y+.027,.005))*exp(-depth*.017);
+      // Dark glass in the driving lane keeps road hazards and wheel sparks legible.
+      float lane=smoothstep(.04,.31,edge);
+      col=mix(col,vec3(.065,.063,.20)+.22*rainbow,(.12+.48*lane)+flux*.21);
+      float strips=line(q.x,.016)*(.54+.46*sin(v*553.+time*3.));
+      col+=flux*strips*vec3(.12,.87,.91);
+      float dash=line(v*119.-abs(u-.5)*.8,.028);
+      col+=flux*dash*vec3(.31,.82,1.)*(1.-smoothstep(.06,.33,edge));
       col+=.28*exp(-abs(edge-.049)*76.);
+      if(edge>.048&&edge<.082){
+        float curb=step(.5,fract(v*336.+edge*7.));
+        col=mix(vec3(.17,.13,.36),mix(rainbow,vec3(1.),.55),curb);
+      }
       if(edge<.046){
         col=vec3(.09,.08,.23)+.09*rainbow;
         if(edge<.017)col=mix(vec3(.24,.91,1.),vec3(1.,.34,.66),step(.5,fract(v*380.)));
@@ -153,6 +190,30 @@ function finishGate(scene: T.Scene) {
   )
   sign.position.set(0, 10.6, 1.44)
   root.add(sign)
+  const lamp = new T.SphereGeometry(0.47, 16, 10)
+  const bulbs: { lens: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial>; i: number }[] = []
+  const rig = new Shapes()
+  for (const k of [-1, 1]) {
+    const x = k * 10.36
+    rig.box(x, 6.51, 0, 1.52, 4.48, 1.88, '#10112b', 0.32)
+    for (let i = 0; i < 3; i++) {
+      const y = 7.8 - i * 1.29
+      rig.cylinder(x, y, 0.96, 0.58, 0.35, '#535794', 0.58, 16).rotation.x = Math.PI / 2
+      const lens = new T.Mesh(lamp, new T.MeshBasicMaterial())
+      lens.position.set(x, y, 1.15)
+      lens.scale.z = 0.5
+      root.add(lens)
+      bulbs.push({ lens, i })
+    }
+  }
+  rig.finish(root, true)
+  return (time: number) => {
+    for (const { lens, i } of bulbs) {
+      lens.material.color.set(
+        time >= 0 ? '#54ffb4' : time >= (i === 0 ? -3.2 : i - 3) ? '#ff334e' : '#3e2852',
+      )
+    }
+  }
 }
 
 function fixtures(scene: T.Scene) {
@@ -190,8 +251,9 @@ function fixtures(scene: T.Scene) {
   scene.add(posts)
   const sections = [
     ...Array.from({ length: 10 }, (_, i) => 145 + i * 9),
-    ...Array.from({ length: 26 }, (_, i) => 563 + i * 8),
-    ...Array.from({ length: 16 }, (_, i) => 1950 + i * 10),
+    ...fluxZones.flatMap(([start, end]) =>
+      Array.from({ length: 1 + (end - start) / 10 }, (_, i) => start + i * 10),
+    ),
   ]
   for (const tube of [true, false]) {
     const rings = new T.InstancedMesh(
@@ -216,6 +278,32 @@ function fixtures(scene: T.Scene) {
     for (const k of [-1, 1]) {
       locate(temp, d, k * 15, 1)
       place('#5555ad', 0.8, 0.7, 10.3)
+    }
+  }
+  for (const { d, x } of grid) {
+    for (const k of [-1, 1]) {
+      locate(temp, d + 1.57, x + k * 2.13, 0.057)
+      place('#fff7d5', 0.15, 0.035, 1.9)
+      locate(temp, d - 1.91, x + k * 1.53, 0.057)
+      place('#fff7d5', 1.33, 0.035, 0.16)
+    }
+    locate(temp, d + 2.42, x, 0.057)
+    place('#fff7d5', 4.24, 0.035, 0.19)
+  }
+  // Wing-shaped beacons mark the one launch that deploys the sail.
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const d = skyRamp - i * 4
+      const height = 8.5 - i * 1.72
+      locate(temp, d, k * 14.15, 0.8)
+      temp.rotateZ(-k * 0.55)
+      temp.translateY(height * 0.5)
+      place('#263873', 1.58, height, 1.28)
+      temp.translateZ(0.68)
+      place(i % 2 ? '#fb75eb' : '#54fffc', 1.14, height - 0.64, 0.18)
+      temp.translateY(height * 0.41)
+      temp.translateZ(0.12)
+      place('#ffffff', 1.42, 0.28, 0.14)
     }
   }
   posts.count = n
@@ -257,8 +345,12 @@ export function buildRoad(scene: T.Scene) {
     scene.add(new T.Mesh(ribbon(x - 3.1, x + 3.1, 0.065, 0, d - 5, d + 4, 10), turbo))
   for (const d of ramps) scene.add(new T.Mesh(ribbon(-11.8, 11.8, 0.08, 0, d - 11, d, 12), jump))
   fixtures(scene)
-  finishGate(scene)
-  return (t: number) => {
+  crystals(scene)
+  const signals = finishGate(scene)
+  const cheer = festival(scene)
+  return (t: number, clock: number, garage: boolean) => {
+    signals(clock)
+    cheer(t, garage)
     mat.uniforms['time'].value = t
   }
 }

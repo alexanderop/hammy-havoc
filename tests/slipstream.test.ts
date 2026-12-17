@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { bendAt, coins, gap, length, pose, ramps } from '../src/race/course'
+import { bendAt, coins, fluxZones, gap, length, pose, ramps, skyRamp } from '../src/race/course'
+import { inputDevice } from '../src/race/input'
+import { raceMotion } from '../src/race/motion'
 import { drawPower, powers } from '../src/race/powerDeck'
-import { incomingCrown } from '../src/race/racePowers'
+import { incomingCrown, incomingPower } from '../src/race/racePowers'
 import { parseFrame, parseAction, parseJoin, raceProtocol } from '../src/race/protocol'
 import {
   chassis,
@@ -9,6 +11,7 @@ import {
   coinRespawnTicks,
   controls,
   driver,
+  hopHeight,
   lap,
   laps,
   race,
@@ -58,6 +61,16 @@ describe('Aurora Run', () => {
     advance(0.6)
     expect(p.speed).toBe(0)
   })
+  it('gives the player a launch advantage on Easy and a contested start on higher levels', () => {
+    const launches = [0, 1, 2].map((level) => {
+      const state = race(level)
+      while (state.time < 0) step(state, [])
+      return state.drivers.filter((q) => q.boost).length
+    })
+    expect(launches[0]).toBe(0)
+    expect(launches[1]).toBeGreaterThan(0)
+    expect(launches[2]).toBeGreaterThan(launches[1])
+  })
   it('turns a charged slide into a speed boost only on release', () => {
     const { p, input, advance } = practice()
     p.d = 156
@@ -74,7 +87,7 @@ describe('Aurora Run', () => {
     expect(p.boost).toBeGreaterThan(0.6)
     expect(tier(p)).toBe(0)
   })
-  it('opens the line with countersteer and cancels charged drifts under braking', () => {
+  it('opens the line with countersteer and preserves charge only while feathering the brake', () => {
     const { p, input, advance } = practice()
     p.d = 180
     p.speed = 48
@@ -87,10 +100,174 @@ describe('Aurora Run', () => {
     expect(p.drift).toBe(1)
     expect(p.side).toBeLessThan(inward)
     p.charge = 1.8
+    const speed = p.speed
     input.brake = true
+    advance(0.23)
+    expect(p.speed).toBeLessThan(speed)
+    expect(tier(p)).toBe(2)
+    input.gas = false
     advance(tick)
     expect(p.boost).toBe(0)
     expect(p.charge).toBe(0)
+  })
+  it('turns the nose before the tyres bite and straightens after a tap', () => {
+    const { p, input, advance } = practice()
+    p.speed = 48
+    input.steer = 1
+    advance(0.12)
+    expect(p.heading).toBeGreaterThan(0.06)
+    expect(p.side).toBeLessThan(p.speed * Math.sin(p.heading))
+    input.steer = 0
+    const x = p.x
+    advance(0.85)
+    expect(p.x).toBeGreaterThan(x + 1)
+    expect(Math.abs(p.heading)).toBeLessThan(0.02)
+  })
+  it('holds the long left sweeper to release an Aurora boost', () => {
+    const { p, input, advance } = practice()
+    p.d = 1370
+    p.x = 6
+    p.speed = 50
+    input.steer = -1
+    input.drift = true
+    advance(0.2)
+    input.steer = 0
+    advance(2.2)
+    expect(tier(p)).toBe(3)
+    input.drift = false
+    advance(tick)
+    expect(p.boost).toBeGreaterThan(2)
+    expect(p.notice).toBe('Aurora drift')
+  })
+  it('a short straight hop clears a peel without starting a drift or repeating', () => {
+    const { state, p, input, advance } = practice()
+    p.speed = 48
+    state.peels.push({ owner: 1, x: p.x, d: p.d + 5.5, life: 3 })
+    input.drift = true
+    advance(0.12)
+    expect(hopHeight(p)).toBeGreaterThan(0.4)
+    advance(0.21)
+    expect(p.hop).toBe(0)
+    expect(p.drift).toBe(0)
+    expect(p.stun).toBe(0)
+    expect(state.peels).toHaveLength(1)
+  })
+  it('buffers a directional trick just before the ramp, but not a held drift', () => {
+    for (const early of [false, true]) {
+      const { p, input, advance } = practice()
+      p.speed = 50
+      p.d = ramps[0] - (early ? 18 : 5)
+      input.drift = true
+      input.steer = -1
+      advance(0.05)
+      input.steer = 0
+      input.drift = early
+      advance(0.4)
+      expect(p.air).toBeGreaterThan(0)
+      expect(p.gliding).toBe(false)
+      expect(p.trick).toBe(!early)
+      if (!early) expect(p.trickSide).toBe(-1)
+    }
+  })
+  it('unfolds a steerable sail only on the high crossing and lets the driver dive', () => {
+    const glide = practice()
+    const dive = practice()
+    for (const { p, input, advance } of [glide, dive]) {
+      p.d = skyRamp - 1
+      p.speed = 50
+      p.x = 0
+      input.drift = true
+      advance(0.1)
+      input.drift = false
+      advance(0.72)
+      expect(p.gliding).toBe(true)
+      expect(p.air).toBeGreaterThan(4)
+      expect(p.trick).toBe(true)
+    }
+    dive.input.steer = 1
+    dive.input.brake = true
+    glide.advance(0.3)
+    dive.advance(0.3)
+    expect(dive.p.x).toBeGreaterThan(glide.p.x)
+    expect(dive.p.air).toBeLessThan(glide.p.air)
+    dive.advance(0.4)
+    glide.advance(0.4)
+    expect(dive.p.air).toBe(0)
+    expect(dive.p.gliding).toBe(false)
+    expect(dive.p.boost).toBeGreaterThan(1)
+    expect(glide.p.gliding).toBe(true)
+    glide.advance(0.9)
+    expect(glide.p.air).toBe(0)
+    expect(glide.p.gliding).toBe(false)
+    expect(glide.p.boost).toBeGreaterThan(1)
+  })
+  it('preserves one quick hop between input samples and clears it on pause', () => {
+    const device = inputDevice()
+    device.key('ShiftRight', true)
+    device.key('ShiftRight', false)
+    expect(device.read().input.drift).toBe(true)
+    expect(device.read().input.drift).toBe(false)
+    device.key('ShiftLeft', true)
+    device.reset()
+    expect(device.read().input.drift).toBe(false)
+  })
+  it('keeps rapid item taps distinct when the second arrives on the very next tick', () => {
+    const { state, p } = practice()
+    const device = inputDevice()
+    p.power = 'Banana'
+    p.reserve = 'Aegis'
+    const tap = () => {
+      device.key('KeyE', true)
+      device.key('KeyE', false)
+      step(state, [device.read().input])
+    }
+    tap()
+    expect(p.power).toBe('Aegis')
+    tap()
+    step(state, [device.read().input])
+    expect(p.power).toBe('')
+    expect(p.bubble).toBeGreaterThan(0)
+    expect(state.peels).toHaveLength(1)
+  })
+  it('limits render movement between snapshots and keeps the finish and rescue off the host state', () => {
+    const { state, p } = practice()
+    const project = raceMotion()
+    p.speed = 48
+    const start = p.d
+    const frame = (dt: number) => project(state, dt).drivers[0]
+    expect(frame(tick / 2).d).toBeGreaterThan(start)
+    const limit = frame(4 * tick).d
+    expect(frame(1).d).toBe(limit)
+    expect(p.d).toBe(start)
+    p.fall = 0.4
+    p.x = -14
+    expect(frame(tick).x).toBeGreaterThan(p.x)
+    expect(p.x).toBe(-14)
+    expect(p.air).toBe(0)
+    p.fall = 0
+    p.finish = state.time
+    const finished = frame(tick)
+    expect(finished.d).toBe(start)
+    finished.d += 10
+    expect(p.d).toBe(start)
+  })
+  it('gives both karts one boost for contact in a flux tunnel', () => {
+    const { state, p, advance } = practice()
+    const q = driver(1, undefined, false)
+    state.drivers.push(q)
+    p.d = q.d = fluxZones[0][0] + 30
+    p.x = 0
+    q.x = 2.8
+    p.speed = q.speed = 47
+    advance(tick)
+    for (const car of [p, q]) {
+      expect(car.boost).toBeGreaterThan(0)
+      expect(car.hit).toBe(0)
+    }
+    const before = p.boost
+    p.x = q.x
+    advance(tick)
+    expect(p.boost).toBeLessThan(before)
   })
   it('holds a banana until a pursuer enters the lane and spends it once', () => {
     const { state, p, advance } = practice()
@@ -506,6 +683,39 @@ describe('comeback items', () => {
       expect(!!leader.stun).toBe(!defense)
     },
   )
+  it('warns only the chased driver and lets a dropped peel catch the Tracker across the lap line', () => {
+    const { state, p, input, advance } = practice()
+    const chaser = driver(1, undefined, false)
+    state.drivers.push(chaser)
+    chaser.d = length - 40
+    p.d = length + 2
+    p.lapTimes = [42]
+    p.x = chaser.x = 0
+    p.speed = 47
+    p.power = 'Banana'
+    chaser.power = 'Tracker'
+    step(state, [input, { ...controls(), use: true }])
+    expect(incomingPower(state, p)).toBe('Tracker')
+    expect(incomingPower(state, chaser)).toBe('')
+    input.use = true
+    advance(0.5)
+    expect(p.notice).toBe('Tracker blocked')
+    expect(state.orbs).toHaveLength(0)
+    expect(state.peels).toHaveLength(0)
+    expect(p.stun).toBe(0)
+    expect(incomingPower(state, p)).toBe('')
+  })
+  it('keeps a peel outside the incoming lane and lets the Tracker arrive', () => {
+    const { state, p, advance } = practice()
+    state.drivers.push(driver(1, undefined, false))
+    p.d = 140
+    p.x = 3
+    state.peels.push({ owner: 0, d: 130, x: -3, life: 5 })
+    state.orbs.push({ owner: 1, target: 0, kind: 'Tracker', age: 0, d: 120, x: 3, side: 0 })
+    advance(0.3)
+    expect(p.stun).toBeGreaterThan(0)
+    expect(state.peels).toHaveLength(1)
+  })
   it('shields against a same-tick Storm and recovers after shrinking', () => {
     const { state, p, input, advance } = practice()
     const q = driver(1, undefined, false)
@@ -582,6 +792,9 @@ describe('race room messages', () => {
     state.peels.push({ owner: 1, x: -3, d: 452, life: 4 })
     const frame = { room: 'ABC23', id: 0, host: 0, started: true, state }
     expect(parseFrame(JSON.stringify(frame))).toEqual(frame)
+    state.drivers[0].heading = 12
+    expect(parseFrame(JSON.stringify(frame))).toBeUndefined()
+    state.drivers[0].heading = 0
     state.orbs.push({ owner: 0, target: -1, kind: 'Crown', age: 0.1, d: 40, x: 0, side: 0 })
     expect(parseFrame(JSON.stringify(frame))).toBeUndefined()
     state.orbs.pop()

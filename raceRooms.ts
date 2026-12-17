@@ -19,6 +19,7 @@ type Room = {
   state: Race
   botSkins: number[]
   inputs: Controls[]
+  driftPresses: Set<number>
   started: boolean
   closedAt: number
 }
@@ -59,6 +60,7 @@ export function raceRooms() {
             )
             if (!room.started) broadcast(room)
           } else if (room.started) {
+            if (action.drift && !room.inputs[id].drift) room.driftPresses.add(id)
             action.use ||= room.inputs[id].use
             room.inputs[id] = action
           }
@@ -85,6 +87,7 @@ export function raceRooms() {
             state,
             botSkins: state.drivers.map((p) => p.skin),
             inputs: [],
+            driftPresses: new Set(),
             started: false,
             closedAt: 0,
           })
@@ -140,7 +143,15 @@ export function raceRooms() {
   const timer = setInterval(() => {
     for (const room of rooms.values()) {
       if (!room.started) continue
-      step(room.state, room.inputs)
+      // Preserve a hop even if press and release arrive in the same server update.
+      const inputs =
+        room.driftPresses.size > 0
+          ? room.inputs.map((input, id) =>
+              room.driftPresses.has(id) ? { ...input, drift: true } : input,
+            )
+          : room.inputs
+      room.driftPresses.clear()
+      step(room.state, inputs)
       for (const input of room.inputs) if (input) input.use = false
       step(room.state, room.inputs)
       broadcast(room)

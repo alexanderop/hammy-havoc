@@ -169,6 +169,9 @@
     text-transform: uppercase;
     letter-spacing: 1.6rem;
   }
+  .race-stats i {
+    transition: width 0.19s ease-out;
+  }
   .race-stats > div {
     margin: 6rem 0;
   }
@@ -363,391 +366,6 @@
     padding-right: 6%;
     background: linear-gradient(90deg, transparent 40%, #070720aa);
   }
-  .race-hud {
-    pointer-events: none;
-    font: var(--race-font);
-    font-variant-numeric: tabular-nums;
-    text-shadow: 0 2rem 4rem #1010339e;
-  }
-  .race-hud > div,
-  .track-map,
-  .race-pause {
-    position: absolute;
-  }
-  .race-lap {
-    left: 3%;
-    top: 5%;
-  }
-  .race-lap div,
-  .race-lap span,
-  .race-shield,
-  .equipment > div,
-  .rival {
-    display: flex;
-    align-items: center;
-    background: var(--glass);
-    gap: 10rem;
-    padding: 8rem 18rem;
-    border-radius: 10rem;
-  }
-  .race-lap strong {
-    font-size: 43rem;
-    color: var(--gold);
-  }
-  .race-lap svg {
-    width: 0.9em;
-  }
-  .race-lap span {
-    font-size: 23rem;
-    margin-top: 5rem;
-    justify-content: center;
-  }
-  .race-lap .coin-count {
-    color: var(--gold);
-    gap: 5rem;
-    padding: 8rem 12rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .coin-count small {
-    color: #dddffc;
-    font-size: 0.73em;
-  }
-  .coin-count b {
-    color: var(--cyan);
-    margin-left: auto;
-    font-size: 0.8em;
-  }
-  .coin-count.collected svg {
-    animation: race-catch 0.3s ease-out;
-  }
-  .coin-count.full {
-    box-shadow:
-      inset 0 0 0 2rem var(--gold),
-      0 0 14rem #ffce3744;
-  }
-  .race-shield {
-    top: 5%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 314rem;
-    color: #91fff7;
-    font-size: 24rem;
-  }
-  .race-shield.auto-rush {
-    border: 2rem solid var(--cyan);
-    box-shadow: 0 0 28rem #22edff66;
-  }
-  .race-hud .incoming {
-    display: flex;
-    align-items: center;
-    gap: 10rem;
-    color: #fff;
-    background: #97284b;
-    border: 2rem solid #ffdfa3;
-  }
-  .ink-splash {
-    inset: 0;
-    background:
-      radial-gradient(ellipse 4% 5% at 17% 29%, #25134dda 90%, transparent),
-      radial-gradient(ellipse 12% 9% at 24% 43%, #221745eb 85%, transparent),
-      radial-gradient(ellipse 6% 6% at 33% 48%, #221745e6 85%, transparent),
-      radial-gradient(ellipse 3% 3% at 65% 32%, #221745da 85%, transparent),
-      radial-gradient(ellipse 10% 12% at 76% 45%, #221745ed 88%, transparent),
-      radial-gradient(ellipse 5% 8% at 69% 51%, #221745da 85%, transparent),
-      radial-gradient(ellipse 4% 5% at 87% 63%, #221745da 85%, transparent);
-    animation: race-ink 3.4s ease-out both;
-  }
-  .race-shield.invincible {
-    color: var(--gold);
-    white-space: nowrap;
-  }
-  .race-shield.danger {
-    color: #ff5e76;
-  }
-  .race-shield div {
-    flex: 1;
-  }
-  .race-shield i {
-    background: currentColor;
-    height: 12rem;
-  }
-  .race-pause {
-    right: 3%;
-    top: 5%;
-    padding: 12rem;
-    pointer-events: auto;
-  }
-  .track-map {
-    right: 3%;
-    top: 14%;
-    width: 228rem;
-    height: 205rem;
-    filter: drop-shadow(0 3rem 5rem #0008);
-  }
-  .track-map polygon {
-    stroke-width: 17;
-  }
-  .track-map polygon:first-child {
-    stroke-width: 41;
-  }
-  .rival {
-    font: 900 15rem/1 'Nunito Sans';
-    transform: translate(-50%, -100%);
-    background: #0d0e30cf;
-    padding: 7rem 10rem;
-    border-radius: 5rem;
-    gap: 5rem;
-    white-space: nowrap;
-  }
-  .rival i {
-    position: absolute;
-    bottom: -3rem;
-    left: 0;
-    height: 4rem;
-    background: #8efaff;
-  }
-  .rival.locked {
-    color: #ffe355;
-    outline: 2rem solid #ffe355;
-    z-index: 1;
-  }
-  .race-count,
-  .launch-tip,
-  .notice,
-  .equipment {
-    left: 50%;
-    transform: translateX(-50%);
-  }
-  .race-count,
-  .rank,
-  .velocity,
-  .notice {
-    paint-order: stroke fill;
-    -webkit-text-stroke: 9rem #10112e;
-    filter: drop-shadow(0 5rem #231350);
-  }
-  .race-count {
-    font-size: 152rem;
-    color: var(--gold);
-    top: 21%;
-    animation: rev 0.4s ease-out;
-  }
-
-  .notice,
-  .launch-tip {
-    top: 13%;
-    text-transform: uppercase;
-    font-size: 39rem;
-    color: var(--gold);
-    white-space: nowrap;
-  }
-  .launch-tip {
-    font-size: 24rem;
-    padding: 10rem 18rem;
-    background: #100e2ddb;
-    border-radius: 9rem;
-    color: white;
-  }
-  .rank,
-  .speedometer {
-    bottom: 6%;
-    font-size: 34rem;
-  }
-  .rank {
-    left: 4%;
-  }
-  .rank strong,
-  .velocity strong {
-    font-size: 96rem;
-    color: var(--gold);
-    letter-spacing: -3rem;
-  }
-  .rank sup {
-    font-size: 50rem;
-    letter-spacing: 0;
-  }
-  .speedometer {
-    right: 4%;
-    text-align: right;
-  }
-  .velocity strong {
-    font-size: 77rem;
-    color: white;
-  }
-  .velocity b {
-    font-size: 24rem;
-  }
-  .speed-bar {
-    display: flex;
-    gap: 3rem;
-    background: #0c1032;
-    padding: 5rem;
-    transform: skew(-17deg);
-  }
-  .speed-bar i {
-    width: 7rem;
-    height: 14rem;
-    background: #464568;
-  }
-  .speed-bar .on {
-    background: var(--cyan);
-  }
-  .speed-bar .on.turbo {
-    background: var(--gold);
-  }
-  .speedometer small {
-    position: absolute;
-    right: 0;
-    bottom: 100%;
-    font-size: 25rem;
-    padding: 5rem 13rem;
-    background: #161338cf;
-    border-radius: 7rem;
-  }
-  .speedometer .charged {
-    color: var(--gold);
-  }
-  .equipment {
-    display: flex;
-    gap: 9rem;
-    bottom: 6%;
-    text-transform: uppercase;
-    font-size: 22rem;
-  }
-  .equipment > div {
-    padding: 11rem 18rem;
-    border: 2rem solid #c1c2ff66;
-  }
-  .pulse-slot svg {
-    color: var(--cyan);
-  }
-  .heat {
-    width: 90rem;
-    margin-top: 5rem;
-  }
-  .heat i {
-    height: 5rem;
-    background: #ff7955;
-  }
-  .equipment .item-slot {
-    --item: #b3b8d5;
-    min-width: 230rem;
-    color: var(--item);
-    padding: 7rem 12rem;
-    gap: 13rem;
-    text-align: left;
-  }
-  .item-slot small {
-    display: block;
-    font:
-      800 max(11px, 15rem)/1.2 'Nunito Sans',
-      sans-serif;
-    text-transform: none;
-    color: white;
-    margin-top: 3rem;
-  }
-  .equipment .reserve {
-    align-self: center;
-    min-width: 144rem;
-    gap: 9rem;
-    font-size: 17rem;
-    padding: 5rem 10rem;
-  }
-  .reserve small {
-    margin: 0 0 3rem;
-    color: #d3d5ff;
-    text-transform: uppercase;
-    letter-spacing: 1rem;
-  }
-  .reserve .item-badge svg {
-    width: 27rem;
-    height: 27rem;
-  }
-  .item-badge {
-    border: 2rem solid currentColor;
-    border-radius: 12rem;
-    padding: 6rem;
-    transform: rotate(-7deg);
-    background: #22214b;
-  }
-  .item-badge svg {
-    display: block;
-    width: 38rem;
-    height: 38rem;
-    stroke-width: 2.5;
-  }
-  .item-slot.loaded,
-  .item-slot.rolling {
-    border-color: var(--item);
-    box-shadow: 0 0 16rem #0d0a4b99;
-  }
-  .loaded .item-badge,
-  .rolling .item-badge {
-    background: var(--item);
-    border-color: #fffd;
-    color: #141039;
-    box-shadow: 0 0 12rem color-mix(in srgb, var(--item) 45%, transparent);
-  }
-  .rolling .item-badge {
-    overflow: hidden;
-    transform: translateY(-6rem) rotate(-8deg) scale(1.22);
-  }
-  .rolling .item-badge svg {
-    animation: race-roll 0.09s ease-out;
-  }
-  .loaded .item-badge {
-    animation: race-catch 0.47s ease-out;
-  }
-  .item-slot.loaded {
-    animation: race-award 0.5s ease-out;
-  }
-  .item-slot kbd {
-    font-size: 19rem;
-    margin: 0 0 0 auto;
-    text-align: center;
-  }
-  .race-touch {
-    display: none;
-  }
-  @media (pointer: coarse) {
-    .race-touch {
-      display: flex;
-      position: absolute;
-      bottom: 3%;
-      width: 96%;
-      left: 2%;
-      gap: 8rem;
-    }
-    .race-touch button {
-      flex: none;
-      padding: 12rem 16rem;
-      min-width: 50px;
-      height: 53px;
-      background: #0a0b32bd;
-      font-size: max(22rem, 14px);
-    }
-    .race-touch button[aria-pressed='true'] {
-      background: #163859;
-      color: var(--cyan);
-      border-color: var(--cyan);
-    }
-    .item-slot kbd {
-      display: none;
-    }
-    .race-touch button.item-ready {
-      background: var(--gold);
-      color: #151238;
-      border-color: white;
-    }
-    .race-touch button:nth-child(4) {
-      margin-left: auto;
-    }
-    .rank,
-    .speedometer,
-    .equipment {
-      bottom: 19%;
-    }
-  }
   @media (max-aspect-ratio: 7/6) {
     .race-settings {
       padding: 21rem 28rem;
@@ -812,99 +430,88 @@
     .course-brand b {
       font-size: 23rem;
     }
-    .race-shield {
-      width: 205rem;
+  }
+}
+.slipstream {
+  .finish-flag {
+    position: absolute;
+    inset: 22% 0 auto;
+    font: italic 900 min(150rem, 18vw)/1 var(--bold);
+    color: var(--gold);
+    paint-order: stroke fill;
+    -webkit-text-stroke: 10rem #141234;
+    text-transform: uppercase;
+    text-align: center;
+    filter: drop-shadow(0 7rem #5527b5);
+    animation: finish-banner 1.35s both;
+    pointer-events: none;
+  }
+  .finish-flag::before,
+  .finish-flag::after {
+    content: '';
+    display: inline-block;
+    width: 1.04em;
+    height: 0.43em;
+    margin: 0 0.14em 0.12em;
+    background: repeating-conic-gradient(#fff 0 25%, #13112b 25% 50%) 0 0 / 0.29em 0.29em;
+    transform: skew(-12deg);
+  }
+  .results .race-panel {
+    animation: race-results 0.45s 1.04s both;
+  }
+  .lap-results {
+    margin-top: 17rem;
+    display: flex;
+    justify-content: space-around;
+    color: #cccfee;
+    font: var(--race-font);
+    font-size: 19rem;
+    text-transform: uppercase;
+  }
+  .lap-results b {
+    display: block;
+    font-size: 30rem;
+  }
+  .lap-results .fastest {
+    color: var(--gold);
+  }
+  @media (max-aspect-ratio: 7/6) {
+    .results {
+      align-items: end;
+      justify-items: center;
+      padding: 0 0 3dvh;
     }
-    .notice,
-    .launch-tip {
-      top: max(20%, calc(5% + 161rem));
+    .results .race-panel {
+      max-height: 68dvh;
     }
-    .notice {
-      font-size: 32rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .finish-flag {
+      display: none;
     }
-    .launch-tip {
-      font-size: min(4vw, 23rem);
-    }
-    .race-count {
-      top: 29%;
-    }
-    .race-lap {
-      font-size: 20rem;
-    }
-    .race-lap strong {
-      font-size: 30rem;
-    }
-    .track-map {
-      width: 151rem;
-      top: 10%;
-      height: 151rem;
-    }
-    .equipment .pulse-slot {
-      padding: 7rem 10rem;
-    }
-    .equipment .reserve {
-      min-width: 0;
-      padding: 5rem 7rem;
-    }
-    .equipment .item-slot:not(.reserve) {
-      min-width: 204rem;
-    }
-    .equipment {
-      bottom: 13%;
-    }
-    .rank,
-    .speedometer {
-      bottom: 21%;
-    }
-    .race-touch button {
-      min-width: 0;
-      flex: 1;
-      padding: 0 3px;
-      font-size: 13px;
-      height: 48px;
+    .results .race-panel {
+      animation: none;
     }
   }
 }
-
-@keyframes rev {
-  from {
-    transform: translateX(-50%) scale(1.38);
-    opacity: 0.2;
-  }
-}
-
-@keyframes race-roll {
-  from {
-    transform: translateY(-85%) scaleY(1.6);
-  }
-}
-@keyframes race-catch {
+@keyframes finish-banner {
   0% {
-    transform: translateY(-8rem) rotate(-12deg) scale(0.8);
+    transform: scale(1.7) rotate(-8deg);
+    opacity: 0;
   }
-  36% {
-    transform: translateY(-19rem) rotate(12deg) scale(1.54);
-  }
-  72% {
-    transform: translateY(3rem) rotate(-12deg) scale(0.92);
-  }
-}
-@keyframes race-award {
-  25% {
-    box-shadow:
-      inset 0 0 22rem var(--item),
-      0 0 34rem var(--item);
-  }
-}
-
-@keyframes race-ink {
-  0% {
-    transform: scale(0.5);
-  }
-  8% {
-    transform: scale(1);
+  18%,
+  75% {
+    transform: scale(1) rotate(-4deg);
+    opacity: 1;
   }
   100% {
-    transform: translateY(12%);
+    transform: translateY(-110%) rotate(-4deg);
+    opacity: 0;
+  }
+}
+@keyframes race-results {
+  from {
+    opacity: 0;
+    transform: translateY(45rem);
   }
 }

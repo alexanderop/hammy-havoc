@@ -14,10 +14,23 @@ import {
   type Orb,
 } from './racePowers.ts'
 import { botLooks } from '../botLooks.ts'
-import { bendAt, coins, exposed, gap, gates, length, pads, ramps, width } from './course.ts'
+import {
+  bendAt,
+  coins,
+  exposed,
+  gap,
+  gates,
+  grid,
+  inFlux,
+  length,
+  pads,
+  ramps,
+  skyRamp,
+  width,
+} from './course.ts'
 
 export const laps = 3
-export const gridSize = 8
+export const gridSize = grid.length
 export const chassis = ['buggy', 'skimmer', 'interceptor'] as const
 export const specs = {
   buggy: {
@@ -72,17 +85,21 @@ export function driver(id: number, entry: Entry = botEntry(id), bot = true) {
     ...entry,
     id,
     bot,
-    d: -5 - 7 * Math.floor(slot / 2) - (slot % 2) * 2,
-    x: slot % 2 ? 3.5 : -3.5,
+    ...grid[slot],
     speed: 0,
     side: 0,
     steer: 0,
+    heading: 0,
+    hop: 0,
+    flux: 0,
+    trickSide: 0,
     drift: 0,
     charge: 0,
     boost: 0,
     air: 0,
     vy: 0,
     trick: false,
+    gliding: false,
     driftHeld: false,
     stun: 0,
     fall: 0,
@@ -178,9 +195,44 @@ export function clock(t: number) {
 function clamp(x: number, limit: number) {
   return Math.max(-limit, Math.min(x, limit))
 }
+export const driftStages = [0.62, 1.55, 2.45] as const
+export const draftTime = 1.18
+export const recoveryTime = 1.24
+export const headingLimit = 0.49
+export const fluxTime = 1.2
+const trickBuffer = 0.16
+export const hopTime = 0.24
 export function tier(p: Driver) {
-  return p.charge >= 1.55 ? 2 : p.charge >= 0.62 ? 1 : 0
+  return p.charge >= driftStages[2]
+    ? 3
+    : p.charge >= driftStages[1]
+      ? 2
+      : p.charge >= driftStages[0]
+        ? 1
+        : 0
 }
+
+export function hopHeight(p: Driver) {
+  const phase = p.hop / hopTime
+  return 1.86 * phase * (1 - phase)
+}
+
+export function canTrick(p: Driver) {
+  return (
+    !p.trick &&
+    !p.comet &&
+    !p.fall &&
+    !p.stun &&
+    p.speed > 15 &&
+    (p.air > 0
+      ? p.vy > 5
+      : ramps.some((d) => {
+          const ahead = gap(p.d, d)
+          return ahead > 0 && ahead <= p.speed * trickBuffer
+        }))
+  )
+}
+
 // Compare crossing times within the tick so a lower seat number can't steal a coin.
 function collectCoins(state: Race, starts: number[]) {
   for (const [i, coin] of coins.entries()) {
@@ -217,6 +269,7 @@ function updatePeels(state: Race) {
           !q.finish &&
           !q.fall &&
           q.air < 1 &&
+          hopHeight(q) < 0.28 &&
           Math.abs(gap(peel.d, q.d)) < 2.2 &&
           Math.abs(peel.x - q.x) < 1.95,
       )
@@ -398,7 +451,17 @@ function botLine(p: Driver, state: Race) {
   return line
 }
 
+// Vary launch timing across the grid. Even the quickest rivals must earn
+// the boost through the same countdown window as a human.
+function botReaction(id: number, level: number) {
+  if (level === 2) return 0.32 + 0.094 * id
+  if (level === 1 && id === 6) return 0.8
+  if (level === 1 && id === 3) return 0.41
+  return 1.4
+}
+
 function botInput(p: Driver, state: Race) {
+  if (state.time < 0) return { ...controls(), gas: state.time >= -botReaction(p.id, state.level) }
   const bend = bendAt(p.d + (p.ink ? 3 : 13))
   let line = botLine(p, state)
   if (!p.star && !p.bubble && !p.safe && !p.air) {
@@ -416,12 +479,23 @@ function botInput(p: Driver, state: Race) {
       break
     }
   }
-  const drift = Math.abs(bend) > 0.006 && Math.sin(p.d / 24 + p.id) > -0.15
-  const steer = clamp((line - p.x) * 0.27 - p.side * 0.055 + bend * 24, 1)
+  const apex = bendAt(p.d + 27)
+  const hard = state.level === 2
+  const attempt = Math.sin(p.id * 3 + Math.floor(p.d / 150) * 7) < state.level * 0.46 - 0.18
+  const corner = Math.abs(bend) > 0.006 && bend * apex > 0
+  const stunt = p.air > 0 && canTrick(p) && (hard || attempt)
+  const drift =
+    p.air || p.vy
+      ? stunt && !p.driftHeld
+      : p.drift
+        ? p.drift * bend > 0.003 && p.drift * p.x < 8 && tier(p) < (hard ? 3 : 2)
+        : corner && attempt && Math.sign(bend) * (line - p.x) > -1
+  const demand = (line - p.x) * 0.115 - p.side * 0.031 + bend * p.speed * 0.55
+  const steer = clamp(p.drift && drift ? (demand - 0.37 * p.drift) / 0.75 : demand, 1)
   const fire =
     !p.ink &&
     state.time > 1.5 &&
-    Math.sin(state.time * 2.7 + p.id) > 0.8 - state.level * 0.24 &&
+    Math.sin(state.time * 2.7 + p.id) > 0.97 - state.level * 0.11 &&
     !!targetFor(p, state)
   return {
     gas: true,
@@ -433,6 +507,8 @@ function botInput(p: Driver, state: Race) {
   }
 }
 const timers = [
+  'hop',
+  'flux',
   'coinKick',
   'comet',
   'ghost',
@@ -450,6 +526,78 @@ const timers = [
   'wave',
 ] as const
 
+function updateDrift(
+  p: Driver,
+  input: Controls,
+  dt: number,
+  bend: number,
+  topSpeed: number,
+  feather: boolean,
+) {
+  const steer = p.stun || p.comet ? 0 : input.steer
+  const response = p.steer * steer < 0 ? 24 : steer ? 15 : 21
+  p.steer += (steer - p.steer) * (1 - Math.exp(-dt * response))
+  if (!p.comet && !p.air && input.drift && !p.stun && p.speed > 18 && (!input.brake || feather)) {
+    if (!p.drift && Math.abs(steer) > 0.2) p.drift = Math.sign(steer)
+    if (p.drift) {
+      const commitment = Math.max(0, p.steer * p.drift)
+      const corner = Math.max(0, Math.min(0.65, p.drift * bend * 65))
+      p.charge = Math.min(driftStages[2], p.charge + dt * (0.46 + commitment * 0.45 + corner))
+    }
+  } else if (p.drift) {
+    const level = tier(p)
+    if (level && !p.stun && !input.brake && !p.comet && !input.drift) {
+      boost(
+        p,
+        [0, 0.82, 1.48, 2.18][level],
+        ['', 'Drift boost', 'Hyper drift', 'Aurora drift'][level],
+      )
+      p.side *= 0.52
+      p.heading *= 0.48
+      p.speed = Math.min(topSpeed + 20, p.speed + [0, 8, 13, 19][level])
+    }
+    p.drift = 0
+    p.charge = 0
+  }
+}
+
+// Heading is relative to the moving road tangent. The chassis turns first,
+// then the tyres pull the velocity around. Opposite lock widens a slide.
+function cornering(p: Driver, bend: number, dt: number, feather: boolean) {
+  const grip = specs[p.car].grip
+  const speed = p.speed
+  const lock = p.drift ? p.steer * 0.75 + p.drift * 0.37 : p.steer
+  const turn = lock * (feather ? 2.16 : 1.84) * grip * Math.min(1, speed / 12)
+  const align = p.air ? 4.6 : p.drift ? 4.95 : 5.65
+  const rotation = turn - bend * speed * (p.air ? 0.54 : 0.92)
+  p.heading += (clamp(rotation / align, headingLimit) - p.heading) * (1 - Math.exp(-align * dt))
+  const traction = (p.gliding ? 6.4 : p.air ? 4.5 : p.drift ? 9 : 16) * grip
+  p.side += (Math.sin(p.heading) * speed - p.side) * (1 - Math.exp(-dt * traction))
+  p.x += p.side * dt
+}
+
+export function roadSpeed(p: Driver, bend = bendAt(p.d)) {
+  return p.speed * Math.cos(p.heading) * (1 + clamp(p.x * bend, 0.105))
+}
+
+function startTrick(p: Driver) {
+  p.trick = true
+  tell(p, p.trickSide ? 'Corkscrew' : 'Barrel roll')
+}
+
+// Four throttle profiles spread the field. A trailing bot can open the
+// throttle further, always within the same kart and coin limits as a human.
+function botPace(p: Driver, state: Race, leader: number) {
+  const profile = (p.id % 4) - 1.5
+  const cruise = 0.535 + state.level * 0.113 + profile * 0.073
+  const rhythm = 0.04 * Math.sin(p.id * 7 + state.time * 0.55)
+  const chase = Math.min(0.14 + 0.065 * state.level, (leader - p.d) / 410)
+  // Let both starting columns clear the first row of boxes before slower
+  // drivers ease off, so a clean launch preserves the player's chosen lane.
+  const gridPace = p.d < gates[0].d ? 0.77 : 0
+  return Math.min(1, Math.max(gridPace, cruise + rhythm + chase))
+}
+
 function drive(p: Driver, input: Controls, state: Race, dt: number, leader: number) {
   if (p.fall) {
     p.fall = Math.max(0, p.fall - dt)
@@ -457,7 +605,7 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
       p.x = 0
       p.safe = 2
       p.speed = 25
-      p.side = 0
+      p.heading = p.side = 0
       p.air = 0
       p.vy = 0
       p.trick = false
@@ -471,89 +619,69 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
   if (input.fire && !p.comet && !p.cool && !p.vent && !p.stun) fire(p, state)
 
   const bend = bendAt(p.d)
-  const steer = p.stun || p.comet ? 0 : input.steer
-  // Quick countersteering keeps a tap useful even at boost speed.
-  const response = p.steer * steer < 0 ? 20 : steer ? 14 : 18
-  p.steer += (steer - p.steer) * Math.min(1, dt * response)
-  const slide = !p.comet && !p.air && input.drift && !p.stun && p.speed > 18 && !input.brake
-  if (slide) {
-    if (!p.drift && (Math.abs(steer) > 0.25 || Math.abs(bend) > 0.004))
-      p.drift = Math.sign(steer || bend)
-    if (p.drift) {
-      const commitment = Math.max(0, p.steer * p.drift)
-      p.charge = Math.min(
-        2,
-        p.charge + dt * (0.56 + commitment * 0.28 + Math.min(0.65, Math.abs(bend) * 65)),
-      )
-    }
-  } else if (p.drift) {
-    if (tier(p) && !p.stun && !input.brake) {
-      const hyper = tier(p) === 2
-      boost(p, hyper ? 1.56 : 0.82, hyper ? 'Hyper drift' : 'Drift boost')
-      p.side *= 0.5
-      p.speed = Math.min(topSpeed + 20, p.speed + (hyper ? 13 : 8))
-    }
-    p.drift = 0
-    p.charge = 0
+  const tapped = input.drift && !p.driftHeld
+  p.driftHeld = input.drift
+  if (tapped && !p.air && !p.vy && !p.stun && !p.comet && p.speed > 12 && !p.hop) {
+    p.hop = hopTime
+    p.trickSide = Math.sign(input.steer)
   }
+  const feather = !!p.drift && input.drift && input.brake && input.gas && p.speed > 18
+  updateDrift(p, input, dt, bend, topSpeed, feather)
   const drafting = state.drivers.some((q) => {
     const distance = gap(p.d, q.d)
     return distance > 5 && distance < 21 && !q.finish && !q.fall && Math.abs(q.x - p.x) < 3
   })
   p.draft = Math.max(0, p.draft + dt * (drafting && p.speed > 24 ? 1 : -2))
-  if (p.draft > 1.18) {
+  if (p.draft >= draftTime) {
     p.draft = 0
     boost(p, 0.95, 'Slipstream')
   }
-  const pace = p.bot
-    ? 0.739 +
-      state.level * 0.087 +
-      0.026 * Math.sin(p.id * 7 + state.time * 0.55) +
-      Math.min(0.078, (leader - p.d) / 980)
-    : 1
+  const pace = p.bot ? botPace(p, state, leader) : 1
   const max = topSpeed * pace * (p.shock ? 0.68 : 1) + (p.boost ? 20 : 0) + (p.coinKick ? 3 : 0)
   const gas = input.gas && !p.stun && !input.brake
   const acceleration = (p.boost ? 48 : car.acceleration) + (p.coinKick ? 8 : 0)
-  const accel = gas ? acceleration : input.brake ? 56 : 15
+  const accel = gas ? acceleration : feather ? 22 : input.brake ? 56 : 15
   if (p.comet) {
     p.speed += clamp(98 - p.speed, 140 * dt)
     p.air = Math.max(0, p.air - 15 * dt)
-    p.side = 0
+    p.heading = p.side = 0
     p.x *= Math.exp(-5 * dt)
     if (p.d >= leader) p.comet = Math.min(p.comet, 0.65)
   } else p.speed += clamp((gas ? max : 0) - p.speed, (p.speed > max ? 23 : accel) * dt)
-  // Lateral inertia, tyre grip and outward force in the local road frame.
   const speed = p.speed
-  // In a slide, countersteer opens the line while the rear continues to swing out.
-  const turn = p.drift ? p.steer * 0.22 + p.drift * 0.133 : p.steer * 0.32
-  const lateral = turn * speed * car.grip - bend * speed * speed * (p.drift ? 0.125 : 0.155)
-  if (!p.comet)
-    p.side += (lateral - p.side) * Math.min(1, dt * (p.air ? 2.4 : p.drift ? 5.3 : 9.4) * car.grip)
-  p.x += p.side * dt
-  const travel = speed * dt * (1 + clamp(p.x * bend, 0.105))
+  if (!p.comet) cornering(p, bend, dt, feather)
+  const travel = roadSpeed(p, bend) * dt
   const before = p.d
   p.d += travel
   const crossed = (d: number) => {
     const delta = gap(before, d)
     return delta > 0 && delta <= travel
   }
-  if (p.air > 0 && p.vy > 5 && !p.driftHeld && input.drift && !p.stun) {
-    p.trick = true
-    tell(p, 'Barrel roll')
+  if (p.air && tapped && canTrick(p)) {
+    p.trickSide = Math.sign(input.steer)
+    startTrick(p)
   }
-  p.driftHeld = input.drift
   if (!p.comet && (p.air || p.vy)) {
-    p.vy -= 26 * dt
+    if (p.gliding && p.vy <= 0 && !input.brake && !p.stun) {
+      // The sail carries speed over the high crossing. Braking trades height
+      // for an earlier landing, without locking the steering.
+      p.vy += clamp(-4.3 - p.vy, 8 * dt)
+    } else p.vy -= 26 * dt
     p.air += p.vy * dt
     if (p.air <= 0) {
       p.air = p.vy = 0
+      p.gliding = false
       boost(p, p.trick ? 1.95 : 0.75, p.trick ? 'Stunt boost' : 'Touchdown')
       p.trick = false
+      p.trickSide = 0
     }
   }
   if (!p.comet && ramps.some((d) => crossed(d)) && speed > 15) {
+    p.gliding = crossed(skyRamp)
     p.vy = 13 + speed * 0.065
     boost(p, 1.05, 'Liftoff')
+    if (p.hop >= hopTime - trickBuffer && !p.stun) startTrick(p)
+    p.hop = 0
   }
   for (const pad of pads)
     if (crossed(pad.d) && Math.abs(p.x - pad.x) < 3.6 && p.air < 1) boost(p, 1.18, 'Boost pad')
@@ -573,12 +701,15 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
     p.lastLap = time
     if (p.lapTimes.length === laps) {
       p.finish = time
+      p.air = p.vy = p.trickSide = 0
+      p.gliding = p.trick = false
       p.d = length * laps
       p.power = p.reserve = ''
       p.doubleRoll = false
       for (const key of timers) p[key] = 0
       p.trio = p.orbit = p.fever = p.chomp = p.roll = 0
       p.speed =
+        p.heading =
         p.steer =
         p.side =
         p.boost =
@@ -599,16 +730,19 @@ function boundaries(p: Driver) {
   if (exposed(p.d)) {
     if (Math.abs(p.x) > width + 0.6) {
       loseCoins(p)
-      p.fall = 1.24
+      p.fall = recoveryTime
+      p.gliding = p.trick = false
+      p.trickSide = p.hop = p.flux = p.draft = 0
       p.star = p.trio = p.fever = p.orbit = p.chomp = 0
       p.boost = p.charge = p.drift = 0
       p.speed = 0
-      tell(p, 'Recovering', 1.22)
+      tell(p, 'Recovering', recoveryTime)
     }
   } else if (Math.abs(p.x) > width - 1.35) {
     p.x = Math.sign(p.x) * (width - 1.35)
-    if (Math.abs(p.side) > 2) {
-      p.speed *= 0.79
+    if (Math.sign(p.x) * p.side > 2) {
+      p.heading = -Math.sign(p.x) * 0.12
+      p.speed *= 0.84
       if (!p.star) p.boost = p.charge = 0
       p.side = -Math.sign(p.x) * 6
       tell(p, 'Rail hit', 0.45)
@@ -648,6 +782,14 @@ function bump(a: Driver, b: Driver) {
   const kick = Math.min(7, Math.max(0, (a.side - b.side) * sign) * 0.62 + overlap)
   a.side -= sign * kick
   b.side += sign * kick
+  if (inFlux(a.d) && inFlux(b.d) && !a.stun && !b.stun) {
+    for (const p of [a, b]) {
+      if (p.flux || p.speed < 18) continue
+      p.flux = fluxTime
+      boost(p, 0.86, 'Flux bump')
+    }
+    return
+  }
   if (a.boost && !b.boost && !b.hit) impact(b, a, 45)
   if (b.boost && !a.boost && !a.hit) impact(a, b, 45)
 }
@@ -664,10 +806,13 @@ export function step(state: Race, inputs: Controls[], random = Math.random) {
     if (p.finish) continue
     const input = commands[p.id]
     if (state.time < 0) {
-      p.launch = input.gas ? p.launch + tick : 0
+      p.launch = input.gas && !input.brake ? p.launch + tick : 0
       continue
     }
-    if (state.time < tick && p.launch > 0.15 && p.launch < 1.04) boost(p, 1.45, 'Perfect start')
+    if (state.time < tick && input.gas && !input.brake && p.launch > 0.15 && p.launch < 1.04) {
+      const perfect = p.launch >= 0.56
+      boost(p, perfect ? 1.45 : 0.92, perfect ? 'Perfect start' : 'Quick start')
+    }
     const automatic = p.comet
     for (const key of timers) p[key] = Math.max(0, p[key] - tick)
     if (automatic && !p.comet) {

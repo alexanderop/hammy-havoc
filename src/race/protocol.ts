@@ -8,7 +8,10 @@ import {
   coinKickTime,
   coinLimit,
   coinRespawnTicks,
+  fluxTime,
   gridSize,
+  headingLimit,
+  hopTime,
   maxPeels,
   peelLife,
   rollTime,
@@ -16,7 +19,7 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 4
+export const raceProtocol = 5
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
 const car = v.picklist(chassis),
@@ -49,6 +52,11 @@ const participant = v.object({
   used: v.boolean(),
   driftHeld: v.boolean(),
   trick: v.boolean(),
+  gliding: v.boolean(),
+  trickSide: integer(-1, 1),
+  flux: v.pipe(number, v.minValue(0), v.maxValue(fluxTime)),
+  hop: v.pipe(number, v.minValue(0), v.maxValue(hopTime)),
+  heading: v.pipe(number, v.minValue(-headingLimit), v.maxValue(headingLimit)),
   coins: integer(0, coinLimit),
   coinKick: v.pipe(number, v.minValue(0), v.maxValue(coinKickTime)),
   power: item,
