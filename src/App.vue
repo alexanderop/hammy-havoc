@@ -76,6 +76,7 @@ import RangerBadge from './RangerBadge.vue'
 import LobbyMusic from './LobbyMusic.vue'
 import { arenaDefinition, arenaSlot, arenas } from './maps/registry'
 import { teamRosterSize } from './flags'
+import GraphicsSettings from './GraphicsSettings.vue'
 import { saved } from './savedSettings'
 import { minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
 import { tone, announce, calls, stopAnnouncer } from './audio'
@@ -768,6 +769,7 @@ async function fullscreen() {
               max="180"
               v-model.number="sensitivity"
           /></label>
+          <GraphicsSettings />
           <button class="join" @click="sound">
             <VolumeX v-if="muted" /><Volume2 v-else />Sound {{ muted ? 'off' : 'on' }}
           </button>

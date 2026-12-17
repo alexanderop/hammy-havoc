@@ -70,7 +70,38 @@ function standard(scene: T.Scene, team: number, home: Point) {
   paw(c, '#fffce7')
   const cloth = new T.PlaneGeometry(2.42, 1.46, 18, 4)
   cloth.translate(1.21, 3.18, 0)
-  const flag = new T.Mesh(cloth, new T.MeshBasicMaterial({ map: texture(c), side: T.DoubleSide }))
+  const flag = new T.Mesh(
+    cloth,
+    new T.MeshBasicMaterial({
+      map: texture(c),
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      forceSinglePass: true,
+    }),
+  )
+  // A nearby flag can fill the reticle in chase view. Keep the outside
+  // edge readable and let the sightline through the cloth clear first.
+  flag.material.onBeforeCompile = (shader) => {
+    const varying = 'varying vec3 flagView;\n'
+    shader.vertexShader =
+      varying +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\n flagView=mvPosition.xyz;',
+      )
+    shader.fragmentShader =
+      varying +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+      #include <map_fragment>
+      float nearFlag=1.-smoothstep(6.,12.,length(flagView));
+      float sight=1.-smoothstep(.035,.22,length(flagView.xy)/max(.01,-flagView.z));
+      diffuseColor.a*=1.-nearFlag*(.45+.49*sight);
+    `,
+      )
+  }
   post.add(flag)
   return (s: State, id: number, time: number) => {
     const f = s.ctf!.flags[team]

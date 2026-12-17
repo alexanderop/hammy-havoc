@@ -369,5 +369,15 @@ export function buildings(scene: T.Scene, s: Shapes, map: number, blocks: Block[
       }
     }
   }
-  neon.lights(scene)
+  const strips = neon.lights(scene)
+  if (night)
+    strips.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+      outgoingLight*=mix(1.38,.66,smoothstep(8.,39.,gl_FragCoord.w>.0?1./gl_FragCoord.w:39.));
+      #include <opaque_fragment>
+    `,
+      )
+    }
 }

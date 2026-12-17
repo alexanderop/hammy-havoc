@@ -92,12 +92,23 @@ function beach(scene: T.Scene, blocks: Block[], radius: number) {
       shininess: 18,
     }),
   )
+  // Derive relief from the same sand sample used for colour. Re-reading
+  // the anisotropic map at three offsets is especially costly at grazing angles.
+  sandBank.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `
+      float relief=sampledDiffuseColor.r*bumpScale;
+      normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(relief),dFdy(relief)),faceDirection);
+    `,
+    )
+  }
   sandBank.renderOrder = 10
   sandBank.receiveShadow = true
   scene.add(sandBank)
 }
 
-// Irregular rock strata share a material and are baked into two batches, so the
+// Irregular rock strata share a material and are baked into batches, so the
 // offshore stacks never enter the shadow pass for the playable beach.
 export function cove(scene: T.Scene, blocks: Block[], radius: number) {
   const scale = radius / coreRadius
@@ -165,6 +176,20 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
     side: T.DoubleSide,
     vertexColors: true,
   })
+  const wind = { value: 0 }
+  foliage.onBeforeCompile = (shader) => {
+    shader.uniforms['wind'] = wind
+    shader.vertexShader =
+      'uniform float wind;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      float tip=step(.24,fract(uv.y*2.)*.5);
+      transformed.xz+=tip*vec2(.082,.036)*sin(wind*1.6+position.z*.6+position.x*.4);
+    `,
+      )
+  }
   function plant(x: number, y: number, z: number, w: number, h: number, tile: number) {
     const angle = rand() * PI
     const light = (0.7 + rand() * 0.38) * (tile === 1 ? 0.7 : 1)
@@ -231,16 +256,18 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
     g.translate(x, y, z)
     rocks.push(g)
   }
-  function batch(cast: boolean) {
+  function batch(cast: boolean, shingle = false) {
     for (const [list, material] of [
       [rocks, rockMaterial],
       [leaves, foliage],
     ] as const) {
       const m = new T.Mesh(mergeGeometries(list), material)
       if (!cast) m.scale.setScalar(scale)
-      m.castShadow = cast
+      // Tiny beach stones receive shade but need neither silhouettes in the
+      // reflection nor individual shadow casters below the water line.
+      m.castShadow = cast && (!shingle || material === foliage)
       m.receiveShadow = cast
-      m.layers.enable(1)
+      if (!shingle || material === foliage) m.layers.enable(1)
       scene.add(m)
       list.length = 0
     }
@@ -272,10 +299,14 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
   stack(1, -38, 7.6, 8.6)
   stack(26, -47, 6.6, 10.5)
   stack(-62, -31, 5, 8)
+  // Cull the back and side headlands independently in both cameras.
+  batch(false)
   for (const side of [-1, 1]) {
     for (let j = 0; j < 3; j++)
       stack(side * (39 + rand() * 5), j * 11 + 6, 7.5 + rand() * 3, 9 + rand() * 16)
+    batch(false)
     for (let j = 0; j < 3; j++) stack(side * (4 + j * 13), 41, 8.5, 9 + rand() * 15)
+    batch(false)
   }
   for (let i = 0; i < 61; i++) {
     const r = rand() ** 3 * 3 + 0.4
@@ -312,6 +343,7 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
       for (let j = 0; j < 5; j++)
         plant(x + sin(j * 2.4) * w * 0.38, h - 0.22, z + cos(j * 2.4) * d * 0.4, 1.8, 1.4, 1)
   }
+  batch(true)
   for (let i = 0; i < 710 * scale; i++) {
     const x = (rand() * 2 - 1) * (radius + 1),
       z = (rand() * 2 - 1) * (radius + 1)
@@ -343,14 +375,16 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
       z = radius - 7 + rand() * 2.9
     plant(x, 0, z, 2.1, 1.34 + rand() * 0.69, 0)
   }
-  batch(true)
+  batch(true, true)
   return {
     sky: { dome: sky, texture: sky.material.map!, ground: '#817859' },
     update(time: number, camera: T.PerspectiveCamera, renderer: T.WebGLRenderer, reflect: boolean) {
+      wind.value = time
       rotateRelay(time)
       sky.position.copy(camera.position)
       tide.update(time, camera, renderer, reflect)
     },
+    reflectionSize: (width: number) => tide.resize(width),
     dispose: tide.dispose,
   }
 }

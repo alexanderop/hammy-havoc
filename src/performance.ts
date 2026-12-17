@@ -1,3 +1,5 @@
+import { graphics } from './graphics'
+
 export const targetFps = 120
 export const minimumFps = 60
 export const simulationHz = 60
@@ -43,20 +45,23 @@ export class RenderScale {
   private healthy = 0
   private fast = 0
   private capped = 0
+  private late = 0
 
   get highRefresh() {
     return this.target > minimumFps
   }
 
   get pixelBudget() {
-    return this.highRefresh ? 1_280_000 : 2_350_000
+    return graphics('Balanced', this.highRefresh, false, false).pixels
   }
 
-  advance(seconds: number) {
+  advance(seconds: number, preferQuality = false) {
     if (seconds <= 0) return false
     this.frames++
     this.elapsed += Math.min(seconds, 0.05)
     if (seconds < 1 / 108) this.fast++
+    // Allow normal timestamp jitter on a 120 Hz display.
+    if (seconds * 1000 > frameBudget + 0.4) this.late++
     if (seconds >= 0.0162 && seconds <= 0.0172) this.capped++
     if (this.elapsed < 0.5) return false
     const fps = this.frames / this.elapsed
@@ -68,15 +73,21 @@ export class RenderScale {
       this.healthy = 0
       if (!this.highRefresh) this.value = 1
     }
-    this.healthy = fps >= this.target - 0.5 ? this.healthy + this.elapsed : 0
-    if (fps < this.target - 2) {
-      this.value = Math.max(0.6, this.value - (fps < this.target * 0.75 ? 0.2 : 0.1))
+    const goal = preferQuality ? minimumFps : this.target
+    // A high average can hide bursts of missed refreshes. Reserve one
+    // resolution step for them, leaving deeper cuts to sustained overload.
+    const uneven = goal === targetFps && this.late >= 3
+    this.healthy = fps >= goal - 0.5 && !uneven ? this.healthy + this.elapsed : 0
+    if (fps < goal - 2) {
+      this.value = Math.max(0.6, this.value - (fps < goal * 0.75 ? 0.2 : 0.1))
+    } else if (uneven) {
+      this.value = Math.min(this.value, 0.9)
     } else if (this.healthy >= 5 && this.value < 1) {
       this.value = Math.min(1, this.value + 0.1)
       this.healthy = 0
     }
     this.value = Math.round(this.value * 10) / 10
-    this.elapsed = this.frames = this.fast = this.capped = 0
+    this.elapsed = this.frames = this.fast = this.capped = this.late = 0
     return this.value !== before || oldTarget !== this.target
   }
 }

@@ -14,7 +14,7 @@ import { isMesh } from '../src/mesh'
 import { raceCar } from '../src/race/garage'
 import { driver } from '../src/race/simulation'
 import { rangerFit } from '../src/rangerFit'
-import { distantPilot, hamster } from '../src/hamster'
+import { distantPilot, hamster, showDistantPilot } from '../src/hamster'
 import { animate, Motion } from '../src/motion'
 import { dispose } from '../src/sculpt'
 
@@ -126,6 +126,34 @@ describe('Reef Ranger', () => {
     expect(car.root.getObjectByName('Tracker mask')?.visible).toBe(true)
     expect(car.root.getObjectByName('Tracker cape')?.visible).toBe(false)
     dispose(car.root)
+  })
+
+  it('keeps a shield break visible across detail changes, but never through an obscured body', () => {
+    const rig = hamster(0, 0.39),
+      far = distantPilot(0, 1)
+    const p = pilot(1, 0, 'Scout', true)
+    p.immune = 0
+    p.shield = 0
+    p.broken = 0.5
+    animate(rig, new Motion(), p, 1 / 60, 1)
+    for (const [distant, visible] of [
+      [false, true],
+      [true, true],
+      [true, false],
+      [false, true],
+    ] as const) {
+      rig.group.visible = visible
+      showDistantPilot(rig, far, distant, 'pulse')
+      let shields = 0
+      for (const root of [far, rig.group])
+        root.traverseVisible((node) => {
+          if (node === rig.bubble) shields++
+        })
+      expect(shields).toBe(visible ? 1 : 0)
+      expect(rig.bubbleUniforms.fracture.value).toBeGreaterThan(0)
+    }
+    dispose(rig.group)
+    dispose(far)
   })
 
   it('keeps the same standing height when the distant model takes over', () => {

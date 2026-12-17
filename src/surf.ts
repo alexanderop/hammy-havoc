@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { randomSequence } from './surface'
 
 // A mirrored view of just the headlands, vegetation and sky. Ripples refract its
 // projected coordinates and the wet edge follows the same contour as the sand.
@@ -6,6 +7,16 @@ export function surf(scene: T.Scene, radius: number) {
   const mirror = new T.PerspectiveCamera()
   mirror.layers.set(1)
   const target = new T.WebGLRenderTarget(640, 360)
+  // Filter short ripples in the distance to keep sun glints from flickering.
+  // One repeating channel replaces sixteen hash evaluations per water pixel.
+  const rand = randomSequence(3901)
+  const values = Uint8Array.from({ length: 256 * 256 }, () => rand() * 256)
+  const waves = new T.DataTexture(values, 256, 256, T.RedFormat)
+  waves.wrapS = waves.wrapT = T.RepeatWrapping
+  waves.magFilter = T.LinearFilter
+  waves.minFilter = T.LinearMipmapLinearFilter
+  waves.generateMipmaps = true
+  waves.needsUpdate = true
   const transform = new T.Matrix4()
   const clock = { value: 0 }
   let cached = false
@@ -15,6 +26,7 @@ export function surf(scene: T.Scene, radius: number) {
     uniforms: {
       radius: { value: radius },
       reflection: { value: target.texture },
+      waves: { value: waves },
       mirrorVP: { value: transform },
       clock,
     },
@@ -33,15 +45,10 @@ export function surf(scene: T.Scene, radius: number) {
     uniform float radius;
     varying vec4 projected;
     varying vec3 pos;
-    float hash(vec2 p){
-      vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
-      q+=dot(q,q.yzx+33.33);
-      return fract((q.x+q.y)*q.z);
-    }
+    uniform sampler2D waves;
     float noise(vec2 p){
-      vec2 i=floor(p),u=fract(p);
-      u=u*u*(3.-2.*u);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
+      vec2 uv=(floor(p)+smoothstep(vec2(0.),vec2(1.),fract(p))+.5)/256.;
+      return textureGrad(waves,uv,dFdx(p)/256.,dFdy(p)/256.).r;
     }
     void main(){
       vec2 p=pos.xz;
@@ -131,7 +138,15 @@ export function surf(scene: T.Scene, radius: number) {
   }
   return {
     update,
-    dispose: () => target.dispose(),
+    resize(width: number) {
+      if (target.width === width) return
+      target.setSize(width, Math.round((width * 9) / 16))
+      cached = false
+    },
+    dispose: () => {
+      waves.dispose()
+      target.dispose()
+    },
     invalidate: () => {
       cached = false
     },

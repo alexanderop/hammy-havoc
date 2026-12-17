@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import GraphicsSettings from './GraphicsSettings.vue'
+import { saved } from './savedSettings'
+import type { Profile } from './graphics'
+import { EliminationReplay } from './eliminationReplay'
 import PlayerName from './PlayerName.vue'
 import { reactive, ref, shallowRef, onMounted, onUnmounted, computed } from 'vue'
 import {
@@ -114,6 +118,20 @@ const canvas = ref<HTMLCanvasElement>(),
 const state = shallowRef<State>(),
   labels = shallowRef<ReturnType<View['draw']>>([])
 const { enabled: showFps, reading, reset, toggle, record } = useFrameMeter()
+const preparing = ref(true)
+const replayScreen = ref<HTMLCanvasElement>()
+const replaying = ref(false)
+const replay = new EliminationReplay()
+let replayEnabled = saved('arenaReplay') === 'on'
+function skipReplay() {
+  replay.clear()
+  replaying.value = false
+}
+function changeGraphics(profile: Profile, enabled: boolean) {
+  view?.setProfile(profile)
+  replayEnabled = enabled
+  skipReplay()
+}
 const paused = ref(false),
   showScores = ref(false),
   hit = ref(false),
@@ -383,7 +401,7 @@ const zoneText = computed(() => {
         : s.players[s.owner].name + ' holds zone'
 })
 const room = computed(() => options.value.room)
-const live = () => !paused.value && !done.value && !!view
+const live = () => !preparing.value && !paused.value && !done.value && !!view
 function mouseAim(x: number, y: number) {
   const sensitivity = props.sensitivity / (view?.zoom.power ?? 1)
   control.yaw += x * 0.000029 * sensitivity
@@ -406,7 +424,8 @@ function silenceBeat() {
   stopBeat = undefined
 }
 function pause() {
-  if (!done.value) {
+  if (!done.value && !preparing.value) {
+    skipReplay()
     stopEngine()
     silenceBeat()
     suit.reset()
@@ -448,6 +467,11 @@ function keydown(e: KeyboardEvent) {
   if (e.code === 'F3') {
     e.preventDefault()
     if (!e.repeat) toggle()
+    return
+  }
+  if (replaying.value && e.code === 'Space') {
+    e.preventDefault()
+    skipReplay()
     return
   }
   if (e.code === 'Escape') {
@@ -540,6 +564,15 @@ function up(e: PointerEvent) {
     keys.delete('Aim')
     keys.delete('AltMouse')
   }
+}
+// Render the selected camera immediately, including the first frame before
+// the next simulation tick or room echo. Never change the shared pilot.
+function cameraPose(current: State) {
+  const pilot = current.players[id.value]
+  if (pilot.ride >= 0 || pilot.dead || pilot.first === first.value) return current
+  const players = current.players.slice()
+  players[id.value] = { ...pilot, first: first.value }
+  return { ...current, players }
 }
 function update(now: number) {
   if (!view || !snapshot || disposed) return
@@ -755,7 +788,14 @@ function update(now: number) {
       ? snapshot
       : renderMotion.sampleRoom(snapshot, now)
   if (!game) prediction.apply(scene, snapshot, id.value, control, view.blocks, now)
-  labels.value = view.draw(scene, control, dt, now / 1000, damage.impact)
+  labels.value = view.draw(cameraPose(scene), control, dt, now / 1000, damage.impact)
+  if (replayEnabled && !course && replayScreen.value && !connectionStatus.value) {
+    if (snapshot.winner !== -1 || (me.value?.dead && !player.dead)) skipReplay()
+    else if (player.dead) {
+      if (me.value && !me.value.dead) replay.capture(view.canvas, now, true)
+      replaying.value = replay.play(replayScreen.value, now)
+    } else replay.capture(view.canvas, now)
+  }
   if (player.team >= 0) projectPing(now, view, snapshot, player)
   if (course && beacon) mark.value = beacon(course, player, now)
   record(now)
@@ -849,6 +889,9 @@ function update(now: number) {
   frame = requestAnimationFrame(update)
 }
 function begin(data: State, layout: Layout) {
+  preparing.value = true
+  skipReplay()
+  reset()
   snapshot = data
   lastAwards = data.players[id.value].report.awards.slice()
   ribbon.value = ''
@@ -880,8 +923,26 @@ function begin(data: State, layout: Layout) {
   environment = ambience(coastal.value)
   preparePilot()
   prepareAnnouncer()
-  last = started = performance.now()
-  update(last)
+  // Build rigs while the panorama and GLBs load. Warm the actual render targets
+  // before the local clock starts. Online snapshots keep arriving during setup.
+  const loading = view
+  loading.draw(cameraPose(data), control, 0, performance.now() / 1000, 0, true)
+  const deadline = performance.now() + (game ? 260 : 100)
+  function warm(now: number) {
+    if (disposed || loading !== view) return
+    if (!loading.arena.skyReady() && now < deadline) {
+      frame = requestAnimationFrame(warm)
+      return
+    }
+    loading.draw(cameraPose(snapshot ?? data), control, 0, now / 1000, 0)
+    frame = requestAnimationFrame((time) => {
+      if (disposed || loading !== view) return
+      preparing.value = false
+      last = started = time
+      update(time)
+    })
+  }
+  frame = requestAnimationFrame(warm)
 }
 async function copyInvite() {
   const url = new URL(location.pathname, location.origin)
@@ -961,6 +1022,7 @@ onMounted(() => {
       lobby.value = { seat, party }
     },
     status(message) {
+      skipReplay()
       connectionStatus.value = message
       if (message) {
         prediction.reset()
@@ -975,6 +1037,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   disposed = true
+  skipReplay()
   clearTimeout(timeout)
   cancelAnimationFrame(frame)
   unlock()
@@ -1010,10 +1073,20 @@ onUnmounted(() => {
   <main
     :inert="!!lobby && (!state || rematch)"
     class="arena visor"
-    :class="{ 'guide-pickup': guided('KeyE') }"
+    :class="{ 'guide-pickup': guided('KeyE'), preparing, replaying: replaying && !showScores }"
     :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
     <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
+    <section
+      v-show="replaying && !showScores"
+      class="elimination"
+      aria-label="Elimination replay"
+      :class="{ inset: state?.escort }"
+    >
+      <canvas ref="replayScreen" aria-hidden="true"></canvas>
+      <strong>Elimination replay</strong>
+      <button type="button" @click="skipReplay">Skip replay{{ touch ? '' : ' · Space' }}</button>
+    </section>
     <div v-if="showFps && !paused" class="frame-meter">{{ reading }}</div>
     <template v-if="state && me && active && !rematch">
       <div
@@ -1821,7 +1894,10 @@ onUnmounted(() => {
         <PlayerName :name="me.name" @rename="rename" />
       </AcademyHud>
       <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
-        <section class="panel extra modal" :class="{ results: done, operation: state.escort }">
+        <section
+          class="panel extra modal"
+          :class="{ results: done, operation: state.escort, 'pause-menu': paused && !done }"
+        >
           <h2>
             {{
               done
@@ -1935,6 +2011,7 @@ onUnmounted(() => {
             </div>
           </div>
           <template v-if="paused">
+            <GraphicsSettings @change="changeGraphics" />
             <label v-if="state.valley" class="waypoint-picker"
               >Waypoint
               <select v-model="destination">
@@ -1969,7 +2046,6 @@ onUnmounted(() => {
                   .join(' • ')
               }}
             </p>
-            <button class="cta" @click="resume">Resume</button>
           </template>
           <footer v-if="done" class="report-actions">
             <button v-if="lobby" class="cta" @click="rematch = true">Play again</button>
@@ -1977,9 +2053,12 @@ onUnmounted(() => {
               {{ draft ? 'Back to workshop' : 'Back to lobby' }}
             </button>
           </footer>
-          <button v-else-if="paused" class="join" @click="emit('exit')">
-            {{ draft ? 'Back to workshop' : 'Leave match' }}
-          </button>
+          <footer v-else-if="paused" class="report-actions">
+            <button class="cta" @click="resume">Resume</button>
+            <button class="join" @click="emit('exit')">
+              {{ draft ? 'Back to workshop' : 'Leave match' }}
+            </button>
+          </footer>
         </section>
       </div>
     </template>

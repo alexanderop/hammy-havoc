@@ -72,6 +72,7 @@ export function deck(scene: T.Scene, blocks: Block[], r: number, d: number) {
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
+  return floor.material
 }
 
 // Project ceramic grout in world space so the seams line up on adjoining walls.

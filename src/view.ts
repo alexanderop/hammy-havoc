@@ -13,6 +13,8 @@ import { parade } from './parade'
 import { chompView } from './chompView'
 import { objectives, type Marker } from './objectiveView'
 import { syncWalls } from './basinSystems'
+import { saved } from './savedSettings'
+import { graphics, distant as useProxy, type Profile } from './graphics'
 import { RenderScale } from './performance'
 import { Zoom, sights } from './zoom'
 import { optics } from './optics'
@@ -30,7 +32,7 @@ import { prepareRanger } from './rangerAssets'
 import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
-import { hamster, distantPilot } from './hamster'
+import { hamster, distantPilot, showDistantPilot } from './hamster'
 import { padModel, orbModel } from './models'
 import { FirstPersonRig } from './firstPerson'
 import { pairedFlight } from './energyField'
@@ -82,6 +84,8 @@ export class View {
   private chomp?: ReturnType<typeof chompView>
   private markers?: ReturnType<typeof objectives>
   objectives: Marker[] = []
+  private profile = saved('arenaGraphics')
+  private quality = graphics(this.profile, false, false, false)
   private scale = new RenderScale()
   private lastShadow = -Infinity
   private lastReflection = -Infinity
@@ -110,6 +114,7 @@ export class View {
   private crystals = new CrystalField()
   orbs = new Map<number, ReturnType<typeof orbModel>>()
   padLabels: { name: string; x: number; y: number; color: string }[] = []
+  private lastWake: number[] = []
   private previousMelee = 0
   private lastNovaAge = Infinity
   private lastGear?: Weapon
@@ -121,8 +126,9 @@ export class View {
   ) {
     const { definition, radius, depth, blocks, gates, pads } = layout
     this.coastal = definition.theme === 'cove'
-    this.inWater = (x, z) => (definition.water?.(x, z, radius) ?? 0) > 0
-    this.effects = new Effects(this.scene, id, this.inWater)
+    const waterMargin = (x: number, z: number) => definition.water?.(x, z, radius) ?? 0
+    this.inWater = (x, z) => waterMargin(x, z) > 0
+    this.effects = new Effects(this.scene, id, waterMargin, blocks, definition.theme)
     this.expansive = Math.max(radius, depth) > 80
     this.crowded = this.expansive && config.players >= 6
     this.renderer = new T.WebGLRenderer({
@@ -130,7 +136,6 @@ export class View {
       antialias: false,
       powerPreference: 'high-performance',
     })
-    this.optics = optics(this.renderer)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.lens.far = Math.max(
@@ -145,6 +150,7 @@ export class View {
     this.blocks = blocks
     this.syncDoors = garageDoors(blocks)
     this.arena = world(this.scene, layout)
+    this.optics = optics(this.renderer, this.arena.grade)
     this.sceneryCount = this.scene.children.length
     this.pads = pads.map((pad) => padModel(pad))
     for (const pad of this.pads) this.scene.add(pad.base)
@@ -161,17 +167,26 @@ export class View {
     this.resize()
     window.addEventListener('resize', this.resize)
   }
+  setProfile(profile: Profile) {
+    if (this.profile === profile) return
+    this.profile = profile
+    this.scale.value = 1
+    this.resize()
+  }
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
-    // Reserve headroom for the additional water pass or large terrain on fast displays.
-    const pixels =
-      (this.expansive || this.coastal) && this.highRefresh
-        ? this.crowded
-          ? 820_000
-          : 1_080_000
-        : this.scale.pixelBudget
+    if (!w || !h) return
+    this.quality = graphics(
+      this.profile,
+      this.highRefresh,
+      this.expansive || this.coastal,
+      this.crowded,
+    )
+    const { pixels, ratio } = this.quality
+    this.arena.setQuality(this.quality)
+    this.effects.decorated = this.quality.decoration
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, 1.5, Math.sqrt(pixels / (w * h))) * this.scale.value,
+      Math.min(window.devicePixelRatio, ratio, Math.sqrt(pixels / (w * h))) * this.scale.value,
     )
     this.renderer.setSize(w, h, false)
     this.lens.aspect = w / h
@@ -179,14 +194,30 @@ export class View {
   }
   shot(shot: Shot) {
     this.effects.push(shot)
+    const target = this.pilots.get(shot.hit)
+    if (target && !shot.mend) {
+      const { contact, pulse } = target.bubbleUniforms
+      contact.value.copy(shot.end).sub(target.group.position)
+      contact.value.y -= rangerFit.height / 2
+      if (contact.value.lengthSq() < 0.04) contact.value.copy(shot.start).sub(shot.end)
+      contact.value.normalize()
+      pulse.value = 1
+    }
     if (shot.id !== this.id) return
     if (shot.offhand) this.left.shot(shot)
     else this.right.shot(shot)
   }
-  draw(state: State, view: Input, dt: number, time: number, shieldImpact: number) {
+  draw(
+    state: State,
+    view: Input,
+    dt: number,
+    time: number,
+    shieldImpact: number,
+    preparing = false,
+  ) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
     if (state.systems) syncWalls(this.blocks, state.systems)
-    if (this.scale.advance(dt)) this.resize()
+    if (this.scale.advance(dt, this.profile === 'Ultra')) this.resize()
     const me = state.players[this.id]
     const ride = state.vehicles[me.ride]
     const active = me.slots[me.slot].kind
@@ -408,7 +439,9 @@ export class View {
       (900 * Math.tan((this.lens.fov * Math.PI) / 360))
     const detailScale =
       this.zoom.power *
-      (this.expansive && this.highRefresh ? T.MathUtils.clamp(relativeSize, 0.7, 1) : 1)
+      (this.expansive && this.quality.reduced
+        ? T.MathUtils.clamp(relativeSize, 0.7, 1)
+        : this.quality.detail)
     state.vehicles.forEach((v, index) => {
       let model = this.fleet[index]
       if (!model) {
@@ -429,13 +462,28 @@ export class View {
       }
       // Parked planes have no active flight effects or moving surfaces.
       const detailRange =
-        v.airframe && !v.airframe.clearance && !v.boost ? 52 : this.highRefresh ? 62 : 86
+        v.airframe && !v.airframe.clearance && !v.boost ? 52 : this.quality.reduced ? 62 : 86
       const far =
         this.expansive &&
         (!v.mech || (!v.mech.clearance && !crew(state, index, 'driver'))) &&
-        this.lens.position.distanceToSquared(v.p) >
-          Math.max(v.mech ? 112 : v.airframe ? 52 : 0, detailRange * detailScale) ** 2
+        useProxy(
+          this.lens.position.distanceToSquared(v.p),
+          Math.max(v.mech ? 112 : v.airframe ? 52 : 0, detailRange * detailScale),
+          !!this.distant[index]?.visible,
+        )
       const hidden = sandBlocks(state, me.p, v.p)
+      if (
+        this.coastal &&
+        v.kind === 'skimmer' &&
+        !hidden &&
+        !v.wait &&
+        v.p.y < 0.35 &&
+        time - (this.lastWake[index] ?? -Infinity) > 0.125 &&
+        this.inWater(v.p.x, v.p.z)
+      ) {
+        this.effects.wake(v.p, v.v, this.lens)
+        this.lastWake[index] = time
+      }
       if (far && !this.distant[index]) {
         this.distant[index] = distantVehicle(v.kind)
         this.distant[index].traverse((o) => (o.castShadow = false))
@@ -492,8 +540,7 @@ export class View {
       const { base, model, halo } = this.pads[i]
       base.visible =
         !this.expansive ||
-        !this.highRefresh ||
-        this.lens.position.distanceToSquared(pad.p) < (65 * detailScale) ** 2
+        this.lens.position.distanceToSquared(pad.p) < (100 * this.zoom.power) ** 2
       if (!base.visible) return
       model.visible = halo.visible = !pad.wait
       if (pad.wait) return
@@ -585,7 +632,7 @@ export class View {
           skin: p.skin,
           motion: new Motion(),
           contact: footfall(),
-          distant: !local && this.expansive ? distantPilot(p.skin, armorTeam) : undefined,
+          distant: local ? undefined : distantPilot(p.skin, armorTeam),
         }
         dressClass(model, p.kit?.role)
         for (const slot of p.slots) model.held.prepare(slot.kind)
@@ -599,6 +646,7 @@ export class View {
       model.group.position.copy(pos)
       const mount = state.vehicles[p.ride]
       const yaw = mount && p.seat !== 'gunner' ? mount.yaw : local ? view.yaw : p.yaw
+      const previousPhase = model.motion.phase
       animate(
         model,
         model.motion,
@@ -611,8 +659,6 @@ export class View {
       )
       if (p.kit?.role === 'Tank') model.group.scale.x *= 1.23
       const distanceSquared = pos.distanceToSquared(this.lens.position)
-      // Individual gear is a few pixels wide at the far end of the valley.
-      model.equipment.visible = local || distanceSquared < (46 * detailScale) ** 2
       if (mount) {
         model.group.rotation.y = -yaw
         model.group.scale.setScalar(
@@ -629,16 +675,24 @@ export class View {
         mount?.kind !== 'plane' &&
         (!p.dead || p.dead > (p.kit?.wave || state.rules?.respawn || 2.7) - 0.42) &&
         (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
+      if (
+        !local &&
+        !mount &&
+        !p.dead &&
+        model.group.visible &&
+        p.p.y < 0.15 &&
+        p.v.y === 0 &&
+        Math.sin(previousPhase) * Math.sin(model.motion.phase) < 0 &&
+        this.inWater(p.p.x, p.p.z)
+      )
+        this.effects.ripple(p.p)
       if (model.distant) {
-        const useDistant = distanceSquared > ((this.highRefresh ? 46 : 62) * detailScale) ** 2
-        model.distant.visible = useDistant && model.group.visible
-        if (model.distant.visible) {
-          model.group.visible = false
-          model.distant.position.copy(model.group.position)
-          model.distant.quaternion.copy(model.group.quaternion)
-          model.distant.pose(model)
-          model.distant.scale.copy(model.group.scale)
-        }
+        const useDistant = useProxy(
+          distanceSquared,
+          (this.quality.reduced ? 46 : 62) * detailScale,
+          model.distant.visible,
+        )
+        showDistantPilot(model, model.distant, useDistant, p.slots[p.slot].kind)
       }
       if (local || p.dead || (ride && me.ride === p.ride)) continue
       const line = vec(add(model.group.position, pt(0, 1.3))).sub(this.lens.position)
@@ -666,6 +720,18 @@ export class View {
     this.padLabels = this.padLabels.filter(
       (pad) => !labels.some((l) => Math.abs(pad.x - l.x) < 8 && Math.abs(pad.y - l.y) < 5),
     )
+    for (const mark of this.objectives) {
+      if (mark.edge) continue
+      while (
+        mark.y > 15 &&
+        (labels.some((l) => Math.abs(mark.x - l.x) < 10 && Math.abs(mark.y - l.y) < 6) ||
+          this.objectives.some(
+            (other) =>
+              other !== mark && Math.abs(mark.x - other.x) < 11 && Math.abs(mark.y - other.y) < 5,
+          ))
+      )
+        mark.y -= 6
+    }
     if (this.arena.field.visible) {
       this.arena.boundary.material.color.set(
         state.owner === me.id ? '#24f9ff' : state.owner === -1 ? '#ffe91c' : '#ff5166',
@@ -673,9 +739,10 @@ export class View {
       this.arena.field.material.color.copy(this.arena.boundary.material.color)
       this.arena.field.material.opacity = 0.16 + Math.sin(time * 4) * 0.06
     }
+    if (preparing) return labels
     // Stagger the two secondary scene passes on high-refresh displays.
     // The camera, water ripples and animated geometry still run every frame.
-    const interval = 1 / 60 - 0.0002
+    const interval = 1 / this.quality.shadowHz - 0.0002
     // The Basin sun and terrain never move. Bake the large static pass once
     // for big matches. Pilots and vehicles keep their animated contact shadows.
     const bake = this.crowded && this.lastShadow === -Infinity
@@ -684,16 +751,16 @@ export class View {
         actor.traverse((o) => {
           o.castShadow = false
         })
-    const shadows = this.crowded ? bake : !this.highRefresh || time - this.lastShadow >= interval
+    const shadows = this.crowded ? bake : time - this.lastShadow >= interval
     const reflect =
-      !this.highRefresh ||
+      (!this.highRefresh && !this.quality.reduced) ||
       (!shadows && time - this.lastReflection >= interval) ||
       time - this.lastReflection >= 2 * interval
     if (shadows) this.lastShadow = time
     if (reflect) this.lastReflection = time
     this.renderer.shadowMap.autoUpdate = shadows
     this.arena.update(time, this.lens, this.renderer, reflect, state)
-    this.optics.render(this.scene, this.lens, this.scale.value, this.scale.highRefresh)
+    this.optics.render(this.scene, this.lens, this.scale.value, this.quality.reduced)
     return labels
   }
   destroy() {

@@ -1,3 +1,4 @@
+import { profiles } from './graphics'
 import * as v from 'valibot'
 import { defaultPlayers } from './roster'
 import { integer, playerName, rosterSize, skinIndex } from './validation'
@@ -8,6 +9,8 @@ const decimal = v.pipe(v.string(), v.regex(/^\d+$/), v.toNumber())
 const count = (max: number) => v.fallback(v.pipe(decimal, integer(0, max)), 0)
 
 const settings = {
+  arenaGraphics: v.fallback(v.picklist(profiles), 'Balanced'),
+  arenaReplay: v.fallback(v.picklist(['on', 'off']), 'off'),
   nickname: playerName,
   teams: count(1e7),
   fiestas: count(1e7),

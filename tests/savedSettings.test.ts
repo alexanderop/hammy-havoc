@@ -9,6 +9,13 @@ function storage(values: Record<string, string>) {
 }
 
 describe('saved settings', () => {
+  it('defaults old or corrupt graphics preferences independently', () => {
+    expect(saved('arenaGraphics', storage({}))).toBe('Balanced')
+    expect(saved('arenaReplay', storage({}))).toBe('off')
+    expect(saved('arenaGraphics', storage({ arenaGraphics: 'High' }))).toBe('Balanced')
+    expect(saved('arenaReplay', storage({ arenaReplay: 'yes' }))).toBe('off')
+    expect(saved('arenaGraphics', storage({ arenaGraphics: 'Ultra' }))).toBe('Ultra')
+  })
   it('resets invalid fields independently', () => {
     const data = storage({
       nickname: '    ',

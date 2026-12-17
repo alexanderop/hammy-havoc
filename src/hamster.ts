@@ -1,3 +1,4 @@
+import { gear, type Weapon } from './equipment'
 import { footsteps } from './trails'
 import { outfit, lenses } from './wardrobe'
 import { capeColor } from './duskTracker'
@@ -62,6 +63,12 @@ export function distantPilot(skin: number, team: number) {
     plate(foot, 0, 0.104 - ankle, -0.05, 0.271, 0.208, 0.43, navy)
     return { upper, lower, thigh, shin, foot }
   })
+  const grip = new T.Matrix4().makeTranslation(0.46, shoulders - 0.3, -0.65)
+  const barrel = parts.length
+  plate(grip, 0, 0, -0.17, 0.23, 0.26, 0.88, navy)
+  plate(grip, 0, 0.065, -0.44, 0.24, 0.085, 0.42, gear.pulse.color)
+  plate(chest, 0, collar - 0.18, -0.226, 0.46, 0.085, 0.054, '#b9dcdf')
+  for (const k of [-1, 1]) plate(chest, k * 0.25, collar - 0.17, 0.27, 0.12, 0.43, 0.19, paint)
   // Keep the cape last so seated pilots can omit it from the draw call.
   const bodyCount = parts.length
   if (kit.cape >= 2 || (!kit.cape && isTracker(skin)))
@@ -94,12 +101,21 @@ export function distantPilot(skin: number, team: number) {
   parts.forEach(({ color }, i) => mesh.setColorAt(i, color))
   update()
   const torso = new T.Matrix4()
-  function pose(rig: ReturnType<typeof hamster>) {
+  let lastWeapon: Weapon | undefined
+  function pose(rig: ReturnType<typeof hamster>, weapon: Weapon = 'pulse') {
+    if (lastWeapon !== weapon) {
+      mesh.setColorAt(barrel + 1, parts[barrel + 1].color.set(gear[weapon].color))
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      lastWeapon = weapon
+    }
     mesh.count = rig.cape?.mesh.visible ? parts.length : bodyCount
     rig.body.updateMatrix()
     chest.copy(rig.body.matrix)
     rig.torso.updateMatrix()
     torso.multiplyMatrices(chest, rig.torso.matrix)
+    rig.held.group.updateMatrix()
+    grip.multiplyMatrices(torso, rig.held.group.matrix)
+    if (!rig.held.group.visible) grip.makeScale(0, 0, 0)
     head
       .makeRotationFromQuaternion(rig.head.quaternion)
       .setPosition(rig.head.position)
@@ -121,6 +137,25 @@ export function distantPilot(skin: number, team: number) {
     update()
   }
   return Object.assign(mesh, { pose })
+}
+
+// Keep a single shield and its hit animation when the visible body changes.
+export function showDistantPilot(
+  rig: ReturnType<typeof hamster>,
+  proxy: ReturnType<typeof distantPilot>,
+  far: boolean,
+  weapon: Weapon,
+) {
+  proxy.visible = far && rig.group.visible
+  if (proxy.visible) {
+    rig.group.visible = false
+    proxy.position.copy(rig.group.position)
+    proxy.quaternion.copy(rig.group.quaternion)
+    proxy.pose(rig, weapon)
+    proxy.scale.copy(rig.group.scale)
+  }
+  const body = proxy.visible ? proxy : rig.group
+  if (rig.bubble.parent !== body) body.add(rig.bubble)
 }
 
 export function hamster(skin: number, detail = 1, team = -1) {
@@ -145,6 +180,8 @@ export function hamster(skin: number, detail = 1, team = -1) {
     strength: { value: 0 },
     fracture: { value: 0 },
     sweep: { value: -1 },
+    contact: { value: new T.Vector3() },
+    pulse: { value: 0 },
   }
   const bubble = new T.Mesh(
     new T.SphereGeometry(1.34, 32, 20),
@@ -153,15 +190,17 @@ export function hamster(skin: number, detail = 1, team = -1) {
       depthWrite: false,
       uniforms: bubbleUniforms,
       vertexShader: `
-        varying vec3 n,v,local;
+        varying vec3 n,v,local,outward;
         void main(){
           vec4 p=modelViewMatrix*vec4(position,1.);
           v=-p.xyz;n=normalMatrix*normal;local=normalize(position);
+          outward=normalize(mat3(modelMatrix)*position);
           gl_Position=projectionMatrix*p;
         }`,
       fragmentShader: `
-        varying vec3 n,v,local;
-        uniform vec3 tint;
+        varying vec3 n,v,local,outward;
+        uniform vec3 tint,contact;
+        uniform float pulse;
         uniform float strength,fracture,sweep;
         void main(){
           float edge=pow(1.-clamp(dot(normalize(v),normalize(n)),0.,1.),2.4);
@@ -172,7 +211,10 @@ export function hamster(skin: number, detail = 1, team = -1) {
             float line=abs(sin((local.y+wave)*7.+fracture*4.));
             fissure=1.-smoothstep(.02,.18,line);
           }
-          gl_FragColor=vec4(tint+vec3(.27)*fissure,strength*(.052+edge+.65*scan+.84*fissure));
+          float d=distance(normalize(outward),contact);
+          float wave=(1.-smoothstep(.0,.11,abs(d-(1.-pulse)*1.6)))*pulse;
+          float hit=(wave+1.4*exp(-d*d*14.)*pulse);
+          gl_FragColor=vec4(tint*(1.+hit)+vec3(.27*fissure+.55*hit),strength*(.052+edge+.65*scan+.84*fissure+hit));
           #include <colorspace_fragment>
         }`,
     }),

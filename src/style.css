@@ -726,6 +726,9 @@ h2 {
   place-items: center;
   z-index: 6;
 }
+.modal[aria-label='Settings'] {
+  width: min(94vw, max(460rem, 395px));
+}
 .modal {
   width: min(460rem, 94vw);
   max-height: 93dvh;

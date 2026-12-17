@@ -843,3 +843,81 @@ test('shield warnings, recharge and local pilot speech follow damage in a room',
   await expect(speech).toHaveAttribute('data-speech', 'pilot-breach.mp3pilot-safe.mp3')
   expect(errors).toEqual([])
 })
+
+test('arena graphics survive reload and can change mid-match', async ({ page }) => {
+  const errors = renderingErrors(page)
+  await page.goto('/')
+  await button(page, 'Settings').click()
+  await expect(button(page, 'Balanced')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, 'Ultra').click()
+  await page.reload()
+  await button(page, 'Bots').click()
+  await button(page, 'Start Match').click()
+  await button(page, 'Pause').click()
+  await expect(button(page, 'Ultra')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, 'Competitive').click()
+  await expect(button(page, 'Resume')).toBeInViewport({ ratio: 1 })
+  await expect(button(page, 'Leave match')).toBeInViewport({ ratio: 1 })
+  await button(page, 'Resume').click()
+  await expect(button(page, 'Resume')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await button(page, 'Leave match').click()
+  await button(page, 'Settings').click()
+  await expect(button(page, 'Competitive')).toHaveAttribute('aria-pressed', 'true')
+  expect(errors).toEqual([])
+})
+
+test('personal replay follows room elimination and yields immediately on respawn', async ({
+  page,
+}) => {
+  const errors = renderingErrors(page)
+  const match = new Game({
+    map: 0,
+    players: 2,
+    mode: 0,
+    level: 1,
+    skin: 0,
+    name: 'Pip',
+    online: true,
+    room: 'FRAME',
+  })
+  let send!: () => void
+  await page.routeWebSocket('**/arena', (ws) => {
+    let joined = false
+    send = () => ws.send(updateFrame(match.state, []))
+    ws.onMessage(() => {
+      if (joined) return
+      joined = true
+      ws.send(welcomeFrame(match, 0))
+    })
+  })
+  await page.goto('/?fps')
+  await button(page, 'Settings').click()
+  const replay = page.getByRole('checkbox', { name: 'Replay my elimination' })
+  await expect(replay).not.toBeChecked()
+  await replay.check()
+  await button(page, 'Done').click()
+  await button(page, 'Online').click()
+  await button(page, 'Instant room').click()
+  await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15_000 })
+  const p = match.state.players[0]
+  p.dead = 2.7
+  p.life = 0
+  p.immune = p.shield = 0
+  send()
+  const clip = page.getByRole('region', { name: 'Elimination replay' })
+  await expect(clip).toBeVisible()
+  await expect(clip.getByRole('button', { name: /Skip replay/ })).toBeVisible()
+  const canvas = page.locator('.elimination canvas')
+  const width = await canvas.evaluate((el) => el instanceof HTMLCanvasElement && el.width)
+  expect(width).toBeGreaterThan(0)
+  expect(width).toBeLessThanOrEqual(768)
+  p.dead = 0
+  p.life = 60
+  p.shield = 90
+  send()
+  await expect(clip).toBeHidden({ timeout: 1500 })
+  await expect(canvas).toHaveJSProperty('width', 0)
+  await expect(page.getByRole('meter', { name: 'Shield' })).toHaveAttribute('aria-valuenow', '90')
+  expect(errors).toEqual([])
+})

@@ -307,11 +307,17 @@ The server advances each arena at 60 Hz. Protocol v5 uses JSON joins and control
 - `pnpm exec tsx tools/roomSmoke.ts http://localhost:3000` joins a private game with two clients, forces a disconnect and verifies recovery. Supply the Railway origin to check production.
 - `pnpm exec playwright test tests/multiplayer.pw.ts` exercises invitation links, voting, countdown cancellation and matchmaking. Set `MULTIPLAYER_ORIGIN` to an already-running server to test that origin.
 
+## Arena graphics
+
+Open **Settings → Arena graphics** in the lobby or pause during a match. **Balanced** adapts to your display. **Competitive** trims decorative effects, shadow updates and reflection cost. **Ultra** increases the resolution budget, smooths edges and keeps detailed pilots and vehicles visible farther away. It prioritizes image quality down to a 60 FPS target. All profiles keep shield effects, objectives and pickup visibility consistent.
+
+Enable **Replay my elimination** to watch the last moments from your own camera during respawn. **Space** or **Skip replay** returns to the live view. Frames stay in memory on this device. Replay is off by default.
+
 ## Checking frame rate
 
 Press **F3** during a match to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
 
-When the browser delivers high-refresh frames, the game automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
+When the browser delivers high-refresh frames, Balanced and Competitive automatically target **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
 
 Online rooms broadcast 30 updates per second. The renderer buffers about 50 ms of movement for other pilots on foot to smooth out uneven delivery. Your own look input stays live. If updates stop, remote pilots hold their last known position. Teleports, respawns and seat changes appear immediately.
 
@@ -319,7 +325,7 @@ Online rooms broadcast 30 updates per second. The renderer buffers about 50 ms o
 
 [Compare Ranger footwork](Ranger-Footwork.mp4) in a 60 FPS replay of the same walk, jog, run, lateral cuts and squad stop. The close and distant models share the same poses. Each pilot has a consistent stride timing and lead foot.
 
-At high refresh, matches cap the internal image at 1.28 megapixels (1.08 in Tidebreak and Sunspire, or 0.82 in Sunspire with six or more players), stagger shadows and reflections, and reduce contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
+At high refresh, Balanced caps the internal image at 1.28 megapixels (1.08 in Tidebreak and Sunspire, or 0.82 in Sunspire with six or more players), staggers shadows and reflections, and reduces contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
 
 ### Running the 120 FPS regression test
 

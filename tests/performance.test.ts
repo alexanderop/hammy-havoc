@@ -1,11 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { FrameMeter, RenderScale, frameBudget, simulationHz, targetFps } from '../src/performance'
+import { graphics, distant } from '../src/graphics'
 import { basin } from '../src/catalog'
 import { RenderMotion } from '../src/renderMotion'
 import { Game } from '../src/game'
 import { frameReport } from './frameReport'
 
 describe('frame timing', () => {
+  it('keeps Ultra above the fast display cap while still backing off under real load', () => {
+    const scale = new RenderScale()
+    for (let i = 0; i < 120; i++) scale.advance(1 / 120, true)
+    for (let i = 0; i < 90; i++) scale.advance(1 / 90, true)
+    expect(scale.value).toBe(1)
+    expect(scale.highRefresh).toBe(true)
+    const pixels = (name: Parameters<typeof graphics>[0]) => graphics(name, true, true, true).pixels
+    expect(pixels('Ultra')).toBeGreaterThan(pixels('Balanced'))
+    for (let i = 0; i < 60; i++) scale.advance(1 / 40, true)
+    expect(scale.value).toBeLessThan(1)
+  })
+  it('avoids switching the distant body repeatedly while strafing at the boundary', () => {
+    expect(distant(47 ** 2, 46, false)).toBe(true)
+    expect(distant(44 ** 2, 46, true)).toBe(true)
+    expect(distant(44 ** 2, 46, false)).toBe(false)
+    expect(distant(40 ** 2, 46, true)).toBe(false)
+  })
   it('counts completed frames and reports a hitch without smoothing it away', () => {
     const meter = new FrameMeter()
     for (let t = 0; t <= 900; t += 10) meter.sample(t)
@@ -47,6 +65,14 @@ describe('frame timing', () => {
     for (let i = 0; i < 600; i++) scale.advance(1 / 60)
     expect(scale.target).toBe(60)
     expect(scale.pixelBudget).toBe(quality)
+    expect(scale.value).toBe(1)
+  })
+
+  it('leaves headroom for recurring late frames even at a high average FPS', () => {
+    const scale = new RenderScale()
+    for (let i = 0; i < 450; i++) scale.advance(i % 15 ? 0.006 : 0.011)
+    expect(scale.value).toBe(0.9)
+    for (let i = 0; i < 900; i++) scale.advance(0.007)
     expect(scale.value).toBe(1)
   })
 

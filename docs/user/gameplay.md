@@ -4,6 +4,10 @@
 
 **Play with friends** · In the online game choose **Create room** and share the invite. Friends can open the link, choose a name and join. Ready up together. To change the group before a match, cancel ready and wait for everyone to join.
 
+**Arena graphics** · Open **Settings** in the lobby or pause an arena match. Start with **Balanced**. Choose **Competitive** for lighter effects or **Ultra** for sharper edges, longer detail range and higher resolution. The choice stays on this device. Press **F3** in a match to see frame timing.
+
+**Elimination replay** · Turn on **Replay my elimination** in the same menu to see a silent slow-motion replay from your own camera during respawn. Skip with **Space** or **Skip replay**. The room keeps playing and your live view returns on respawn. The game keeps only a short buffer in memory and clears it on pause or disconnect. Training skips replays.
+
 **Race** · Choose **Slipstream**. Pick a driver portrait and a car for a solo run or choose **Host → Create room**. Select **Copy invite link** to open the garage for friends with the code filled in. They can also choose **Join** and enter the code. The host can lock the room to stop new arrivals.
 
 Use **Room chat** while you wait and vote for a circuit or the Golden Paw Cup. Ties go to the earliest connected driver among the tied choices. Choose **Ready up** together to start a three-second countdown. Changing your vote or choosing **Cancel ready** takes you out of ready status. Bots fill open seats. Chat clears at the start. If your connection drops, keep the tab open. Your seat is held for 30 seconds while you reconnect, even in a locked room. After a single race or the final podium, choose **Play again** to chat and vote with the same group.

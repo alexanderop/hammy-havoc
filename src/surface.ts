@@ -172,8 +172,14 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
     }
   }
   for (const { x, z, w, d, kind } of blocks) {
-    if (kind === 'step') continue
-    if (night) wash(x, z, Math.max(w, d) + 2, x * z > 0 ? '#eb2fbfb5' : '#1ec9ffaf')
+    const spill = x * z > 0 ? '#1ec9ffaf' : '#eb2fbfb5'
+    if (kind === 'step') {
+      if (night)
+        for (const side of [-1, 1])
+          wash(x + side * (w / 2 - 0.23), z + Math.sign(z) * d * 0.55, 1.48, spill)
+      continue
+    }
+    if (night) wash(x, z, Math.max(w, d) + 2, spill)
     for (let i = 1; i <= 16; i++) {
       const b = i * i * 0.004
       c.fillStyle = night ? '#07062214' : '#1e163510'

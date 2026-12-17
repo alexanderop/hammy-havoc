@@ -329,7 +329,22 @@ export function canopyScenery(scene: T.Scene, blocks: Block[], r: number, d: num
   }
   const mesh = s.finish(scene)
   mesh.material.side = T.DoubleSide
+  const breeze = { value: 0 }
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.uniforms['breeze'] = breeze
+    shader.vertexShader =
+      'uniform float breeze;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      float leaf=step(max(color.r,color.b)*1.3,color.g)*smoothstep(4.,12.,position.y);
+      transformed.xz+=leaf*vec2(.18,.09)*sin(breeze*1.4+dot(position.xz,vec2(.5,.32)));
+    `,
+      )
+  }
   return (time: number) => {
+    breeze.value = time
     for (const update of updates) update(time)
   }
 }

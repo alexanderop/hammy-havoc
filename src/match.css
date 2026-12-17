@@ -1307,7 +1307,25 @@
   gap: 12px;
   padding: 14px 0 6px;
 }
-.arena .results .report-actions button {
+.arena .modal.pause-menu {
+  width: min(94vw, max(460rem, 420px));
+  padding: clamp(12px, 2.4dvh, 24px);
+  padding-bottom: 6px;
+  touch-action: pan-y;
+  scroll-padding-bottom: 80px;
+}
+.pause-menu .report-actions {
+  position: sticky;
+  bottom: -6px;
+  background: #0c2640;
+  box-shadow: 0 -7px 10px #0c2640;
+  z-index: 1;
+  padding-bottom: 12px;
+}
+.pause-menu .report-actions button {
+  font-size: clamp(16px, 23rem, 23px);
+}
+.arena .modal .report-actions button {
   margin: 0;
   width: 100%;
   flex: 1;
@@ -1405,5 +1423,71 @@
   .visor .signal {
     font-size: 12px;
     padding: 4px;
+  }
+}
+
+.arena.preparing {
+  visibility: hidden;
+}
+.elimination {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+  background: #070e20;
+  border-block: 5vh solid #070e20;
+}
+.elimination.inset {
+  inset: 12% 2% auto auto;
+  width: min(38vw, 460px);
+  aspect-ratio: 16/10;
+  border: 2px solid #74edff;
+}
+.arena .elimination canvas {
+  pointer-events: none;
+  object-fit: cover;
+  filter: saturate(0.86) contrast(1.09);
+  animation: replay-push 2.3s ease-out both;
+}
+.elimination strong,
+.elimination button {
+  position: absolute;
+  padding: 8px 14px;
+  background: #061631df;
+  border-radius: 6px;
+  color: #fff;
+  font: 800 clamp(12px, 18rem, 19px) var(--round);
+}
+.elimination strong {
+  left: 3%;
+  top: 4%;
+  color: var(--ice);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.elimination button {
+  right: 3%;
+  bottom: 4%;
+}
+.visor.replaying .respawn {
+  z-index: 5;
+  top: auto;
+  bottom: 1%;
+}
+.visor .pause {
+  z-index: 5;
+}
+@keyframes replay-push {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.09);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena .elimination canvas {
+    animation: none;
   }
 }

@@ -31,7 +31,9 @@ const composite = `
   uniform sampler2D image, lights, depthMap;
   uniform vec2 texel, clip;
   uniform float focus, lowRes;
-  uniform bool highRefresh;
+  uniform vec3 grade;
+  uniform bool smoothEdges;
+  uniform bool reduced;
   float viewDepth(vec2 at) {
     return clip.x/(1.-textureLod(depthMap,at,0.).x*(1.-clip.x/clip.y));
   }
@@ -53,7 +55,7 @@ const composite = `
     float shade=0.;
     if(z<45.){
       shade=cavity(vec2(2.,0.),z)+cavity(vec2(0.,2.),z);
-      if(!highRefresh && lowRes<.3){
+      if(!reduced && lowRes<.3){
         shade+=cavity(vec2(.49,.49)*span,z)+cavity(vec2(.49,-.49)*span,z)
           +cavity(vec2(.38,1.08)*span,z)+cavity(vec2(1.08,-.38)*span,z);
       }
@@ -62,12 +64,19 @@ const composite = `
     vec3 glow=textureLod(lights,coord,.55).rgb*.42
       +textureLod(lights,coord,1.8).rgb*.36+textureLod(lights,coord,3.3).rgb*.32;
     vec3 c=base;
-    if(lowRes>.0){
-      vec2 d=texel*.85;
-      vec3 around=(texture2D(image,coord+d).rgb+texture2D(image,coord-d).rgb+
-        texture2D(image,coord+vec2(d.x,-d.y)).rgb+texture2D(image,coord+vec2(-d.x,d.y)).rgb)*.25;
-      c+=clamp((c-around)*lowRes,-.13*c,vec3(.065));
+    if(lowRes>.0 || smoothEdges){
+      vec2 d=texel*.75;
+      vec3 a=texture2D(image,coord+d).rgb,b=texture2D(image,coord-d).rgb;
+      vec3 e=texture2D(image,coord+vec2(d.x,-d.y)).rgb,f=texture2D(image,coord+vec2(-d.x,d.y)).rgb;
+      vec3 around=(a+b+e+f)*.25;
+      // Blend along diagonal edges, keeping thin highlights and flat areas intact.
+      vec3 luma=vec3(.25,.65,.1);
+      float slash=abs(dot(a-b,luma)),back=abs(dot(e-f,luma));
+      float edge=smoothEdges?smoothstep(.04,.32,abs(slash-back)):0.;
+      c=mix(c,(slash<back?a+b:e+f)*.5,edge*.44);
+      c+=clamp((c-around)*lowRes,-.13*c,vec3(.065))*(1.-edge);
     }
+    c*=grade;
     c*=1.-min(.6,shade*.145);
     c*=mix(vec3(.89,.94,1.02),vec3(1.06,1.02,.985),smoothstep(.0,.52,dot(c,vec3(.25,.65,.1))));
     c+=glow*.105*max(1.-c*.75,vec3(0.));
@@ -85,7 +94,7 @@ const composite = `
     #include <colorspace_fragment>
   }`
 
-export function optics(renderer: T.WebGLRenderer) {
+export function optics(renderer: T.WebGLRenderer, grade: T.Vector3) {
   const hdr = supportsHDR(renderer)
   const gl = renderer.getContext()
   // Some devices allow a floating-point scene buffer only without MSAA.
@@ -125,7 +134,9 @@ export function optics(renderer: T.WebGLRenderer) {
       clip: { value: clip },
       focus: { value: 1 },
       lowRes: { value: 0 },
-      highRefresh: { value: false },
+      grade: { value: grade },
+      smoothEdges: { value: false },
+      reduced: { value: false },
     },
     depthTest: false,
     depthWrite: false,
@@ -135,10 +146,10 @@ export function optics(renderer: T.WebGLRenderer) {
   const camera = new T.OrthographicCamera()
   let prepared: T.Texture | null | undefined
   return {
-    render(scene: T.Scene, lens: T.PerspectiveCamera, scale: number, highRefresh: boolean) {
+    render(scene: T.Scene, lens: T.PerspectiveCamera, scale: number, reduced: boolean) {
       const { width, height } = renderer.domElement
       // When dynamic resolution drops, reduce bandwidth on the scene pass too.
-      const samples = !multisample || highRefresh || scale < 0.9 ? 0 : 2
+      const samples = !multisample || reduced || scale < 0.9 ? 0 : 2
       if (full.samples !== samples) {
         full.dispose()
         full.samples = samples
@@ -148,7 +159,8 @@ export function optics(renderer: T.WebGLRenderer) {
       texel.set(1 / width, 1 / height)
       clip.set(lens.near, lens.far)
       finish.uniforms['focus'].value = 2 / (height * lens.projectionMatrix.elements[5])
-      finish.uniforms['highRefresh'].value = highRefresh
+      finish.uniforms['smoothEdges'].value = samples === 0
+      finish.uniforms['reduced'].value = reduced
       finish.uniforms['lowRes'].value = (1 - scale) * 1.12
       renderer.setRenderTarget(full)
       if (prepared !== scene.environment) {

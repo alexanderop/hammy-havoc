@@ -120,6 +120,34 @@ export function garden(scene: T.Scene, blocks: Block[], r: number, d: number) {
       c.fill()
     }
   }
+  // Bake broken leaf shadows into the paths, leaving a warm opening around each launch pad.
+  for (const b of blocks) {
+    if (b.kind === 'tower' || b.kind === 'bridge') {
+      for (let i = 0; i < 95; i++) {
+        const a = rand() * Math.PI * 2
+        const reach = rand() ** 0.5
+        c.fillStyle = i % 2 ? '#10395225' : '#122e3e1a'
+        c.beginPath()
+        c.ellipse(
+          b.x + 2 + Math.cos(a) * reach * (b.w * 0.5 + 4),
+          b.z - 1 + Math.sin(a) * reach * (b.d * 0.5 + 3),
+          0.4 + rand() * 1.45,
+          0.23 + rand() * 0.45,
+          a,
+          0,
+          Math.PI * 2,
+        )
+        c.fill()
+      }
+    }
+    if (b.kind === 'board') {
+      const sun = c.createRadialGradient(b.x, b.z, 0.2, b.x, b.z, 3.7)
+      sun.addColorStop(0, '#ffe97d9c')
+      sun.addColorStop(1, '#ffec8400')
+      c.fillStyle = sun
+      c.fillRect(b.x - 4, b.z - 4, 8, 8)
+    }
+  }
   const floor = new T.Mesh(
     new T.PlaneGeometry(2 * r, 2 * d),
     new T.MeshPhongMaterial({ map: texture(c), shininess: 3 }),

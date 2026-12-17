@@ -3,6 +3,7 @@ import { Shapes } from '../../shapes'
 import type { Block } from '../../arena'
 import { deck, both, ivory, gold, marine, team, tileMaterial } from './deck'
 import { holiday, clubSign, lifesaver, lounger } from './decor'
+import { pool } from './definition'
 import { swimmingPool } from './water'
 
 function locker(s: Shapes, tiles: Shapes, b: Block) {
@@ -120,7 +121,7 @@ function perimeter(s: Shapes, tiles: Shapes, b: Block) {
 export function splashClub(scene: T.Scene, blocks: Block[], r: number, d: number) {
   const s = new Shapes(),
     tiles = new Shapes()
-  deck(scene, blocks, r, d)
+  const floor = deck(scene, blocks, r, d)
   const update = swimmingPool(scene)
   for (const b of blocks) {
     if (b.kind === 'rim') perimeter(s, tiles, b)
@@ -137,7 +138,37 @@ export function splashClub(scene: T.Scene, blocks: Block[], r: number, d: number
     }
   }
   holiday(scene, s, r, d)
-  tileMaterial(tiles.finish(scene, true).material)
-  s.finish(scene, true)
-  return update
+  const walls = tiles.finish(scene, true).material
+  tileMaterial(walls)
+  const clock = { value: 0 }
+  for (const material of [floor, walls, s.finish(scene, true).material]) {
+    const original = material.onBeforeCompile.bind(material)
+    const key = material.customProgramCacheKey()
+    material.customProgramCacheKey = () => key + '-pool-light'
+    material.onBeforeCompile = (shader, renderer) => {
+      original(shader, renderer)
+      shader.uniforms['poolClock'] = clock
+      shader.fragmentShader =
+        'uniform float poolClock;\n' +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+          vec3 pos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+          vec2 offset=abs(pos.xz)-vec2(${pool.x.toFixed(1)},${pool.z.toFixed(1)});
+          float spill=1.-smoothstep(.0,3.8,max(offset.x,offset.y)+pos.y*1.35);
+          if(spill>0.){
+            vec2 uv=pos.xz*3.4+pos.y*2.7;
+            uv+=.52*sin(uv.yx*.88+poolClock*.81);
+            float light=sin(uv.x+poolClock*.57)+cos(uv.y-poolClock*.51)+.61*sin(uv.x+uv.y);
+            outgoingLight+=vec3(.035,.22,.25)*spill*(.24+.85*(1.-smoothstep(.0,.35,abs(light))));
+          }
+          #include <opaque_fragment>
+        `,
+        )
+    }
+  }
+  return (time: number) => {
+    clock.value = time
+    update(time)
+  }
 }

@@ -277,6 +277,7 @@ export function animate(
       : fracture
         ? 0.96 * fracture
         : 0.86 * flare
+  uniforms.pulse.value = Math.max(0, uniforms.pulse.value - dt * 3.25)
   uniforms.fracture.value = fracture
   uniforms.sweep.value = restoring ? shieldPercent(p) / 100 : -1
   bubble.scale.set(0.87, 1.115, 0.87).multiplyScalar(1 + fracture * (1 - fracture) * 0.74)

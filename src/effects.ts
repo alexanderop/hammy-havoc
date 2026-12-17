@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { impactSurface, ImpactMarks } from './impacts'
+import type { Theme } from './maps/definition'
+import type { Terrain } from './basinLayout'
 import { diveRadius, sweepRadius } from './crownwing'
 import { paint, texture } from './surface'
 import { bloom, gear, heatsUp, type Heated } from './equipment'
@@ -40,6 +43,7 @@ type Particle = {
   life: number
   size: number
   color: T.Color
+  fragment: boolean
 }
 const limit = 320
 export class Effects {
@@ -53,6 +57,13 @@ export class Effects {
   private sparks = new T.InstancedMesh(
     new T.OctahedronGeometry(),
     new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
+    limit,
+  )
+  decorated = true
+  private readonly marks: ImpactMarks
+  private readonly fragments = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshLambertMaterial(),
     limit,
   )
   private light = new T.PointLight(0x66efff, 0, 2.2)
@@ -76,8 +87,15 @@ export class Effects {
   constructor(
     private scene: T.Scene,
     private id: number,
-    private inWater: (x: number, z: number) => boolean,
+    private waterMargin: (x: number, z: number) => number,
+    private blocks: Terrain,
+    private theme: Theme,
   ) {
+    this.marks = new ImpactMarks(scene, blocks)
+    this.fragments.frustumCulled = false
+    this.fragments.count = 0
+    this.fragments.setColorAt(0, this.tmp)
+    scene.add(this.fragments)
     this.field = new EnergyField(scene)
     this.sparks.frustumCulled = false
     this.sparks.count = 0
@@ -140,6 +158,32 @@ export class Effects {
     ripple.position.y = 0.045
     ripple.rotation.x = -Math.PI / 2
     ripple.scale.z = 0.1
+  }
+  wake(p: Point, v: Point, camera: T.Camera) {
+    const speed = Math.hypot(v.x, v.z)
+    if (speed < 3) return
+    const pos = vec(p).project(camera)
+    if (Math.abs(pos.z) > 1) return
+    const visible =
+      1 - T.MathUtils.smoothstep(Math.max(Math.abs(pos.x), Math.abs(pos.y)), 0.94, 1.15)
+    if (!visible) return
+    const yaw = Math.atan2(v.x, v.z)
+    for (const side of [-1, 1]) {
+      const x = p.x + ((side * v.z - v.x) * 1.1) / speed,
+        z = p.z + ((-side * v.x - v.z) * 1.1) / speed
+      const depth = T.MathUtils.smoothstep(this.waterMargin(x, z), 0, 2)
+      if (!depth) continue
+      const foam = this.flash(
+        this.arc,
+        new T.Vector3(x, 0.054, z),
+        '#bcfbff',
+        0.52,
+        0.62 * depth,
+        0.56 * depth * visible,
+        2.4,
+      )
+      foam.rotation.set(-Math.PI / 2, yaw, side === 1 ? -0.82 : 2.08, 'YXZ')
+    }
   }
   push(s: Shot) {
     this.queue.push(s)
@@ -375,7 +419,8 @@ export class Effects {
           this.glow,
         )
         core.quaternion.copy(camera.quaternion)
-        if (fp) {
+        if (fp && this.light.intensity < 0.2) {
+          this.light.distance = 2.2
           this.light.position
             .copy(from)
             .addScaledVector(new T.Vector3(0, 0.16, 0.08).applyQuaternion(camera.quaternion), 1)
@@ -438,7 +483,41 @@ export class Effects {
               : s.hit >= 0
                 ? 1.1
                 : 0.65
-    const wet = to.y < 0.03 && this.inWater(to.x, to.z)
+    const wet = to.y < 0.03 && this.waterMargin(to.x, to.z) > 0
+    const explosion = (burst && !s.extra) || detonation || blossom
+    const surface =
+      this.decorated && !wet && s.hit < 0 && !s.chomp && !slash && (!s.extra || detonation)
+        ? impactSurface(this.blocks, this.theme, to)
+        : undefined
+    const plasma = s.extra && (s.kind === 'flux' || s.kind === 'aurora' || s.kind === 'dragon')
+    if (
+      this.decorated &&
+      (explosion || plasma) &&
+      to.distanceToSquared(camera.position) < 38 ** 2
+    ) {
+      const intensity = explosion ? 21 : s.charged ? 9 : 3.4
+      if (intensity > this.light.intensity) {
+        this.light.position.copy(to)
+        this.light.position.y += 0.46
+        this.light.distance = explosion ? 7 : 3.5
+        this.light.intensity = intensity
+        this.light.color.set(color)
+      }
+    }
+    if (this.decorated && explosion) {
+      const wave = this.flash(this.ring, to, wet ? '#ceffff' : color, 0.42, 0.53, 0.85, 7)
+      wave.rotation.x = -Math.PI / 2
+      wave.position.y += 0.13
+      this.field.puff(to, wet ? 0xb5eaff : 0x493642, 3.8, 1.08)
+      if (surface?.ground) this.marks.burn(to)
+    } else if (surface && surface.kind !== 'metal') {
+      this.field.puff(
+        to,
+        surface.kind === 'sand' ? 0xeeba76 : 0xa6a5ab,
+        surface.kind === 'sand' ? 1.25 : 0.72,
+        0.47,
+      )
+    }
     const tint =
       s.kind === 'bloom' || s.kind === 'flux'
         ? color
@@ -450,7 +529,13 @@ export class Effects {
               ? '#ffcf68'
               : s.hit >= 0
                 ? '#62f4ff'
-                : color
+                : surface?.kind === 'metal'
+                  ? '#ffbf57'
+                  : surface?.kind === 'sand'
+                    ? '#ffd18d'
+                    : surface
+                      ? '#d4d7e1'
+                      : color
     to.lerp(from, Math.min(0.25, 0.12 / Math.max(0.01, from.distanceTo(to))))
     if (detonation || blossom || !s.extra || s.crack || s.ko) {
       if (local && !burst && !slash && s.hit < 0)
@@ -473,18 +558,22 @@ export class Effects {
         v.z *= 0.46
         v.y += 1
       }
+      const fragment = !!surface && surface.kind !== 'metal' && i % 3 !== 0
+      if (fragment) v.multiplyScalar(0.63)
       this.particles.push({
         p: to.clone(),
         v,
         life: 0.13 + Math.random() * 0.16 + power * 0.036,
         age: 0,
-        size: 0.016 + Math.random() * 0.024,
+        fragment,
+        size: fragment ? 0.034 + Math.random() * 0.056 : 0.016 + Math.random() * 0.024,
         color: new T.Color(i % 3 ? tint : '#ffebbe'),
       })
     }
   }
   update(dt: number, camera: T.PerspectiveCamera, hand: T.Group, yaw: number, left: T.Group) {
-    this.light.intensity *= Math.exp(-dt * 38)
+    this.marks.advance(dt)
+    this.light.intensity *= Math.exp(-dt * (this.light.distance > 3 ? 15 : 38))
     for (const f of this.pool) {
       if (!f.mesh.visible) continue
       f.age += dt
@@ -502,24 +591,32 @@ export class Effects {
     this.particles = this.particles.filter((p) => p.age < p.life && p.p.y > -0.08)
     for (const s of this.queue) this.emit(s, camera, s.offhand ? left : hand, yaw)
     this.queue.length = 0
-    this.sparks.count = this.particles.length
-    this.particles.forEach((p, i) => {
+    this.sparks.count = this.fragments.count = 0
+    this.particles.forEach((p) => {
       const a = 1 - p.age / p.life,
         m = this.pivot
       m.position.copy(p.p)
       m.lookAt(p.p.x + p.v.x, p.p.y + p.v.y, p.p.z + p.v.z)
       m.scale.set(p.size * a, p.size * a, p.size * (2 + p.v.length() * 0.54) * a)
+      if (p.fragment) {
+        m.rotation.set(p.age * 13, p.age * 18, p.v.x)
+        m.scale.set(p.size, p.size * 0.63, p.size * 1.35).multiplyScalar(Math.sqrt(a))
+      }
       m.updateMatrix()
-      this.sparks.setMatrixAt(i, m.matrix)
-      this.sparks.setColorAt(i, this.tmp.copy(p.color).multiplyScalar(a))
+      const batch = p.fragment ? this.fragments : this.sparks
+      batch.setMatrixAt(batch.count, m.matrix)
+      batch.setColorAt(batch.count++, this.tmp.copy(p.color).multiplyScalar(p.fragment ? 0.62 : a))
     })
-    this.sparks.instanceMatrix.needsUpdate = true
-    if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true
+    for (const batch of [this.sparks, this.fragments])
+      if (batch.count) {
+        batch.instanceMatrix.needsUpdate = true
+        if (batch.instanceColor) batch.instanceColor.needsUpdate = true
+      }
   }
   dispose() {
     this.glow.dispose()
     this.star.dispose()
-    this.sparks.dispose()
+    this.marks.dispose()
     for (const g of [this.plane, this.line, this.ring, this.arc]) g.dispose()
     for (const f of this.pool) {
       this.scene.remove(f.mesh)

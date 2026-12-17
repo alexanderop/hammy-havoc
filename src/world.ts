@@ -1,3 +1,5 @@
+import { atmosphere } from './atmosphere'
+import type { graphics } from './graphics'
 import { bloomworksScenery } from './maps/bloomworks/scenery'
 import { heavenScenery } from './maps/heaven/scenery'
 import { canopyScenery } from './maps/canopy/scenery'
@@ -161,10 +163,21 @@ export function world(scene: T.Scene, layout: Layout) {
   if (mode > 1) boundary.visible = false
   scene.add(field)
   scene.environmentIntensity = theme === 2 || theme === 'overdrive' ? 1.1 : 0.8
+  const sun = scene.children.find((o) => o instanceof T.DirectionalLight)
+  const air = atmosphere(scene, definition, blocks)
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  let decorated = true
   let probe: T.WebGLCubeRenderTarget | undefined
   return {
     field,
     boundary,
+    grade: air.grade,
+    skyReady: () => !!environment.sky.texture.image,
+    setQuality(settings: ReturnType<typeof graphics>) {
+      decorated = settings.decoration
+      if (sun instanceof T.DirectionalLight) sun.shadow.mapSize.setScalar(settings.shadowSize)
+      if ('reflectionSize' in environment) environment.reflectionSize(settings.reflectionWidth)
+    },
     update(
       time: number,
       camera: T.PerspectiveCamera,
@@ -178,6 +191,7 @@ export function world(scene: T.Scene, layout: Layout) {
         if (!sky) probe = roomLight(renderer, scene, 0.28)
         else if (sky.texture.image) probe = skyLight(renderer, scene, sky.dome, sky.ground)
       }
+      air.update?.(time, decorated, motion)
       environment.update(time, camera, renderer, reflect, state)
       for (const rotor of rotors) rotor.rotation.y = time * 1.35
     },
