@@ -9,9 +9,9 @@ import { particles } from './particles'
 import { scenery } from './tracks/scenery'
 import { raceItems } from './itemView'
 import { buildRoad } from './road'
-import { recoveryTime, targetFor, type Race } from './simulation'
+import { recoveryTime, type Race } from './simulation'
 
-export type Marker = { id: number; x: number; y: number; lock: boolean }
+export type Marker = { id: number; x: number; y: number }
 const localUp = new T.Vector3(0, 1, 0)
 
 export function createView(
@@ -35,19 +35,6 @@ export function createView(
   const road = buildRoad(scene, track)
   const items = raceItems(scene, track)
   const fleet = new Array<ReturnType<typeof raceCar>>()
-  const bolts = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshBasicMaterial(), 128)
-  const glow = new T.InstancedMesh(
-    new T.SphereGeometry(1, 8, 6),
-    new T.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0.42,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-    }),
-    128,
-  )
-  bolts.frustumCulled = glow.frustumCulled = false
-  scene.add(bolts, glow)
   function resize() {
     camera.aspect = canvas.clientWidth / canvas.clientHeight
     camera.updateProjectionMatrix()
@@ -76,7 +63,6 @@ export function createView(
     coast = 0,
     lineSpeed = 0,
     pace = 0
-  const projectile = new T.Object3D()
   function draw(
     truth: Race,
     id: number,
@@ -161,32 +147,6 @@ export function createView(
         coast,
       })
       trails.mark(q, root, rig.group, time)
-    }
-    let count = 0
-    for (const b of state.bolts) {
-      if (p.finish) break
-      if (Math.abs(gap(p.d, b.d)) > 120 || count === bolts.instanceMatrix.count) continue
-      const frame = pose(b.d, b.x, b.h)
-      projectile.position.copy(frame.position)
-      projectile.quaternion.copy(frame.rotation)
-      projectile.rotateY(-b.vx / 145)
-      const own = b.owner === id
-      for (const mesh of [glow, bolts]) {
-        const r = mesh === glow ? 0.45 : 0.155
-        projectile.scale.set(r, r, mesh === glow ? 2.64 : 1.94)
-        projectile.updateMatrix()
-        mesh.setMatrixAt(count, projectile.matrix)
-        mesh.setColorAt(
-          count,
-          new T.Color(mesh === glow ? (own ? '#00fbff' : '#ff004c') : own ? '#deffff' : '#ff9137'),
-        )
-      }
-      count++
-    }
-    for (const mesh of [bolts, glow]) {
-      mesh.count = count
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
     const here = pose(p.d, p.x)
     const relative = (x: number, y: number, z: number) =>
@@ -285,7 +245,6 @@ export function createView(
     renderer.render(scene, camera)
     const labels: Marker[] = []
     if (state.time < 0.72) return labels
-    const target = targetFor(truth.drivers[id], truth)
     for (const q of state.drivers) {
       const ahead = gap(p.d, q.d) * (reverse ? -1 : 1)
       if (p === q || q.finish || q.fall || garage || ahead < 1 || ahead > 65) continue
@@ -296,10 +255,9 @@ export function createView(
         id: q.id,
         x: (point.x + 1) * 50,
         y: (1 - point.y) * 50,
-        lock: target?.id === q.id && !reverse,
       })
     }
-    labels.sort((a, b) => Number(b.lock) - Number(a.lock) || b.y - a.y)
+    labels.sort((a, b) => b.y - a.y)
     const visible: Marker[] = []
     for (const m of labels) {
       if (!visible.some((other) => Math.abs(other.x - m.x) < 8 && Math.abs(other.y - m.y) < 5))

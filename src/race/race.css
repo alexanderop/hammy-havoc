@@ -214,7 +214,6 @@
     margin: 6rem 0;
   }
   .race-stats > div > div,
-  .heat,
   .race-shield div {
     width: 75%;
     transform: skew(-14deg);
@@ -223,7 +222,6 @@
     border-radius: 2rem;
   }
   .race-stats i,
-  .heat i,
   .race-shield i {
     display: block;
     height: 10rem;

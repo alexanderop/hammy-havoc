@@ -38,12 +38,11 @@ Choose any circuit in the garage to race it on its own. Opening `/?mode=race` se
 
 Pick one of three open karts built for Slipstream. **Riptide** has wide fenders and the most armor, **Manta** has folding wheels and the quickest launch, and **Vortex** has a raised wing and the highest top speed. Choose Solo for seven bots, or **Host → Create room** for a private grid. Share the invite link or have friends choose **Join** and enter the five-character code. Chat, vote for an event and choose **Ready up** together. Choose **Play again** after a race or cup to vote again with the same group. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
 
-| Action | Keyboard or mouse | Standard gamepad |
+| Action | Keyboard | Standard gamepad |
 | --- | --- | --- |
 | Drive and brake | W / S or up / down | RT / LT |
 | Steer | A / D or left / right | Left stick |
 | Hop, drift or trick | Shift | RB |
-| Fire pulse bolts | Space or left click | X |
 | Use item | E | B |
 | Look back | C | LB |
 
@@ -52,8 +51,7 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 - Start accelerating as **1** appears for a perfect launch. Follow a rival closely to build a slipstream, or ride across the orange arrows for an immediate boost.
 - Hold **Drift** and steer into a bend. Ease off the steering as the kart turns in. Countersteer to go wider. To tighten your line, briefly press Brake while holding both gas and Drift. Braking without gas cancels the charge. Release Drift on blue, gold or pink sparks to boost. Pink lasts longest.
 - Tap Drift while going straight to hop a peel. Tap again at the lip of a blue ramp for a barrel roll or steer as you tap for a corkscrew. Both earn a boost on landing. The second ramp opens a glider automatically. Steer toward the floating boxes or hold Brake to dive.
-- In glowing blue **Flux** tunnels, the wheels fold out and bumping another moving kart boosts both racers. Outside the tunnels a boosted bump can damage a rival’s shield. See the [first-lap guide](docs/user/gameplay.md#your-first-lap-on-aurora-run) for a route through the course.
-- Pulse bolts aim at the marked rival. Give the heat bar time to cool between bursts. Breaking a shield spins the rival out and gives them a short recovery window.
+- In glowing blue **Flux** tunnels, the wheels fold out and bumping another moving kart boosts both racers. Outside the tunnels a boosted bump can damage a rival’s shield. Breaking a shield spins the rival out and gives them a short recovery window. See the [first-lap guide](docs/user/gameplay.md#your-first-lap-on-aurora-run) for a route through the course.
 - Drive through gold paw coins to collect them automatically. Each gives a brief kick and raises top speed by 1%, up to 10 coins. The first racer through collects the coin, and it reappears after 2.5 seconds. Spin out or fall off the track and you lose all your coins and their speed bonus.
 - Drive through a floating **?** box for a random item. Aim for the stacked pair in the middle of the first row to fill both slots. A single box can also fill **Next** while you hold an item. Each racer gets a separate draw. Rank and distance behind the leader both affect the odds. Browse all 23 items in the race menu.
 - Press **E**, gamepad **B** or tap **Item** to use the item in your driver’s hand. **Next** moves up automatically. Press again to use it. Watch rivals’ raised hands to see what they are carrying.

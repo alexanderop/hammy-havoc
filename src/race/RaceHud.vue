@@ -1,18 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { goldenPaw } from './grandPrix'
-import {
-  Trophy,
-  Box,
-  Coins,
-  Rocket,
-  Star,
-  Shield,
-  Pause,
-  Flag,
-  Crosshair,
-  Timer,
-} from '@lucide/vue'
+import { Trophy, Box, Coins, Rocket, Star, Shield, Pause, Flag, Timer } from '@lucide/vue'
 import { icons } from './powerIcons'
 import { cards, powers, type Power } from './powerDeck'
 import { incomingPower, cometTime } from './racePowers'
@@ -181,9 +170,8 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
       :key="m.id"
       :style="{ left: m.x + '%', top: m.y + '%' }"
       class="rival"
-      :class="{ locked: m.lock }"
     >
-      <Crosshair v-if="m.lock" />{{ state.drivers[m.id].name }}
+      {{ state.drivers[m.id].name }}
       <i
         :style="{
           width: (state.drivers[m.id].shield / specs[state.drivers[m.id].car].armor) * 100 + '%',
@@ -262,13 +250,6 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         <Shield />
         <div><i :style="{ width: (p.shield / specs[p.car].armor) * 100 + '%' }"></i></div>
         <b>{{ Math.ceil(p.shield) }}</b>
-      </div>
-      <div class="pulse-slot">
-        <Crosshair />
-        <div>
-          {{ p.vent ? 'Venting' : 'Pulse' }}
-          <div class="heat"><i :style="{ width: p.heat * 100 + '%' }"></i></div>
-        </div>
       </div>
       <div
         class="velocity"

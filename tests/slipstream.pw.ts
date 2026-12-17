@@ -59,7 +59,9 @@ test('choose a driver independently of the car and keep it across events and rel
   await button(page, 'Return to garage').click()
   await expect(button(page, 'Princess Hamcrab')).toHaveAttribute('aria-pressed', 'true')
 })
-test('launch from the lobby, switch cars, drive, fire and restart', async ({ page }) => {
+test('launch from the lobby, switch cars, drive and restart without a built-in weapon', async ({
+  page,
+}) => {
   const errors: Error[] = []
   page.on('pageerror', (error) => errors.push(error))
   await page.goto('/')
@@ -68,10 +70,14 @@ test('launch from the lobby, switch cars, drive, fire and restart', async ({ pag
   await expect(button(page, 'Vortex')).toHaveAttribute('aria-pressed', 'true')
   await button(page, 'Start race').click()
   await page.keyboard.down('w')
-  await page.keyboard.down('Space')
-  await expect(page.getByText('Venting')).toBeVisible({ timeout: 10_000 })
-  await page.keyboard.up('Space')
+  await expect(slot(page)).toContainText(readyItem, { timeout: 10_000 })
   await page.keyboard.up('w')
+  const item = await slot(page).textContent()
+  if (!item) throw new Error('Empty item slot')
+  await page.getByLabel('Aurora Run', { exact: true }).click()
+  await page.keyboard.press('Space')
+  await expect(slot(page)).toHaveText(item)
+  await expect(page.getByText(/^(Pulse|Venting)$/)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible()
   await page.getByText('Item guide', { exact: false }).click()
@@ -146,11 +152,9 @@ test('two people can share a grid, transfer hosting and race together', async ({
   await button(page, 'Ready up').click()
   for (const client of [friend, page]) {
     await expect(button(client, 'Race menu')).toBeVisible()
-    await client.keyboard.down('Space')
   }
   await friend.keyboard.down('w')
   await aimForCentre(page)
-  await expect(page.getByText('Venting')).toBeVisible({ timeout: 10_000 })
   // Keep the key down across the draw. Only the next press may spend the item.
   await page.keyboard.down('e')
   await expect(slot(page)).toContainText(readyItem, { timeout: 10_000 })
@@ -177,7 +181,7 @@ test.describe('phone controls', () => {
     const rear = button(page, 'Rear')
     await expect(rear).toBeVisible()
     await rear.tap()
-    await button(page, 'Fire').tap()
+    await expect(button(page, 'Fire')).toHaveCount(0)
     await expect(gas).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('meter', { name: 'Speed in km/h' })).toHaveAttribute(
       'aria-valuenow',

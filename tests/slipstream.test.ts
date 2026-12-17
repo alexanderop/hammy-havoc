@@ -22,7 +22,6 @@ import {
   specs,
   standings,
   step,
-  targetFor,
   tick,
   tier,
 } from '../src/race/simulation'
@@ -65,16 +64,15 @@ describe('hosted race controls', () => {
     expect(p.speed).toBeGreaterThan(moving)
   })
 
-  it('honors a short fire, drift and item tap without sticking or spending the reserve', () => {
+  it('honors short drift and item taps without sticking or spending the reserve', () => {
     const { state, p } = practice()
     const inputs = new RaceInputs()
     p.speed = 40
     p.power = 'Banana'
     p.reserve = 'Aegis'
-    inputs.receive(0, { ...controls(), fire: true, drift: true, use: true }, 1000)
+    inputs.receive(0, { ...controls(), drift: true, use: true }, 1000)
     inputs.receive(0, controls(), 1010)
     inputs.advance(state, 1033)
-    expect(p.heat).toBeGreaterThan(0)
     expect(p.hop).toBeGreaterThan(0)
     expect(p.driftHeld).toBe(false)
     expect(p.power).toBe('Aegis')
@@ -364,25 +362,38 @@ describe('Aurora Run', () => {
     expect(p.trick).toBe(false)
     expect(p.boost).toBeGreaterThan(1.5)
   })
-  it('handles a hit across the lap seam, overheating and shield recovery', () => {
+  it('ignores mouse and Space presses even with a rival directly ahead', () => {
+    const { p, state } = practice()
+    const q = driver(1, undefined, false)
+    q.d = p.d + 12
+    q.x = p.x
+    state.drivers.push(q)
+    p.power = 'Nova'
+    const device = inputDevice()
+    for (const key of ['Mouse', 'Space']) {
+      device.key(key, true)
+      for (let i = 0; i < 30; i++) step(state, [device.read().input])
+      device.key(key, false)
+      expect(q.shield).toBe(specs[q.car].armor)
+      expect(p.power).toBe('Nova')
+    }
+  })
+  it('handles a Nova hit across the lap seam and recovers the shield', () => {
     const { p, input, state, advance } = practice()
     const q = driver(1, undefined, false)
     p.d = length - 12
-    p.x = 0
-    input.gas = false
+    p.x = q.x = 0
     q.d = 6
-    q.x = 0
+    q.shield = 50
     state.drivers.push(q)
-    expect(targetFor(p, state)).toBe(q)
-    input.fire = true
-    advance(1.2)
+    p.power = 'Nova'
+    input.gas = false
+    input.use = true
+    advance(tick)
     expect(q.stun).toBeGreaterThan(0)
     expect(p.kos).toBe(1)
-    expect(p.vent).toBeGreaterThan(0)
-    input.fire = false
     advance(3)
     expect(q.shield).toBe(specs[q.car].armor)
-    expect(p.heat).toBe(0)
   })
   it('awards each road coin to the first crossing and makes it available again', () => {
     const { state, p, advance } = practice()
@@ -629,7 +640,7 @@ describe('Aurora Run', () => {
       for (let i = 0; i < 12_000; i++) {
         const bend = bendAt(p.d + 10)
         const steer = Math.min(1, Math.max(-1, bend * 28 - p.x * 0.12 - p.side * 0.04))
-        step(state, [{ ...controls(), gas: true, steer, fire: true, use: !!p.power }], random)
+        step(state, [{ ...controls(), gas: true, steer, use: !!p.power }], random)
       }
       const order = standings(state)
       expect(order).toHaveLength(8)
@@ -874,6 +885,7 @@ describe('race room messages', () => {
     state.drivers[1].star = starTime + 1
     expect(parseFrame(JSON.stringify(frame))).toBeUndefined()
     state.drivers[1].star = 0
+    expect(() => parseAction(JSON.stringify({ ...controls(), fire: true }))).toThrow()
     expect(() => parseAction(JSON.stringify({ ...controls(), power: 'Star' }))).toThrow()
     state.drivers.pop()
     expect(parseFrame(JSON.stringify(frame))).toBeUndefined()

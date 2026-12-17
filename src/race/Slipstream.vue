@@ -162,7 +162,6 @@ const touchButtons = [
   ['KeyA', '◀'],
   ['KeyD', '▶'],
   ['KeyS', 'Brake'],
-  ['Space', 'Fire'],
   ['KeyE', 'Item'],
   ['ShiftLeft', 'Drift'],
   ['KeyC', 'Rear'],
@@ -303,14 +302,11 @@ function onKey(e: KeyboardEvent) {
     return
   }
   if (phase.value !== 'racing' || paused.value) return
-  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+  if (e.code.startsWith('Arrow')) e.preventDefault()
   if (!e.repeat) device.key(e.code, true)
 }
 function up(e: KeyboardEvent) {
   device.key(e.code, false)
-}
-function mouseUp() {
-  device.key('Mouse', false)
 }
 function blur() {
   resetControls()
@@ -390,7 +386,6 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('keyup', up)
   window.addEventListener('blur', blur)
-  window.addEventListener('pointerup', mouseUp)
   await document.fonts.ready
   if (!canvas.value) return
   try {
@@ -406,7 +401,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('keyup', up)
   window.removeEventListener('blur', blur)
-  window.removeEventListener('pointerup', mouseUp)
   cancelAnimationFrame(frame)
   socket?.close()
   socket = undefined
@@ -433,15 +427,7 @@ onUnmounted(() => {
       damaged: phase === 'racing' && me.hit > 0.76,
     }"
   >
-    <canvas
-      ref="canvas"
-      :aria-label="track.name"
-      @pointerdown="
-        (e) => {
-          if (phase === 'racing' && !paused && e.button === 0) device.key('Mouse', true)
-        }
-      "
-    ></canvas>
+    <canvas ref="canvas" :aria-label="track.name"></canvas>
     <template v-if="isGarage">
       <div class="garage-bg"></div>
       <button class="race-back" @click="emit('exit')"><ArrowLeft /> Lobby</button>
@@ -549,7 +535,6 @@ onUnmounted(() => {
           v-for="[key, action] in [
             ['WASD', 'Drive'],
             ['Shift', 'Drift · release to boost'],
-            ['Space', 'Fire'],
             ['E', 'Use item'],
             ['C', 'Look back'],
             ['Esc', 'Menu'],
@@ -605,13 +590,13 @@ onUnmounted(() => {
             other racers in the blue tunnels for a shared boost.
           </p>
           <p>
-            Hold Space or click to fire. Stacked ? boxes fill both slots. Press E or tap Item to use
-            the first and move the next one up. Drive through coins for +1% top speed each, up to
-            10. A spinout or fall resets your coins to zero.
+            Stacked ? boxes fill both slots. Press E or tap Item to use the first and move the next
+            one up. Drive through coins for +1% top speed each, up to 10. A spinout or fall resets
+            your coins to zero.
           </p>
           <p>
-            Gamepad · Steer with the left stick, RT / LT for gas and brake, RB to drift, X to fire,
-            B for items and LB to look back. Hold C or Rear for the same view.
+            Gamepad · Steer with the left stick, RT / LT for gas and brake, RB to drift, B for items
+            and LB to look back. Hold C or Rear for the same view.
           </p>
           <details class="power-guide">
             <summary>Item guide · {{ powers.length }} items</summary>

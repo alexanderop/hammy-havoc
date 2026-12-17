@@ -34,7 +34,6 @@ export class RaceInputs {
     this.taps.set(id, {
       ...input,
       use: input.use || !!pending?.use,
-      fire: input.fire || !!pending?.fire,
       drift: input.drift || !!pending?.drift,
     })
     this.held[id] = input.use ? { ...input, use: false } : input

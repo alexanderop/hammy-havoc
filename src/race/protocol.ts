@@ -22,7 +22,7 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 8
+export const raceProtocol = 9
 export const catalogue = tracks.map((t) => t.id + '/' + t.fingerprint).join(',')
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
@@ -50,7 +50,7 @@ const join = v.pipe(
 )
 const buttons = v.strictObject({
   steer: v.pipe(number, v.minValue(-1), v.maxValue(1)),
-  ...v.entriesFromList(['gas', 'brake', 'fire', 'use', 'drift'], v.boolean()),
+  ...v.entriesFromList(['gas', 'brake', 'use', 'drift'], v.boolean()),
 })
 const action = v.pipe(
   json,
@@ -145,10 +145,6 @@ const participant = v.object({
       'safe',
       'bubble',
       'hit',
-      'heat',
-      'cool',
-      'vent',
-      'flash',
       'wave',
       'show',
       'kos',
@@ -160,10 +156,6 @@ const participant = v.object({
     ],
     number,
   ),
-})
-const bolt = v.object({
-  owner: slot,
-  ...v.entriesFromList(['d', 'x', 'h', 'vx', 'vy', 'life'], number),
 })
 const peel = v.strictObject({
   owner: slot,
@@ -216,7 +208,6 @@ const snapshot = v.pipe(
       level,
       time: number,
       drivers,
-      bolts: v.array(bolt),
       peels,
       orbs,
       coinTimers,

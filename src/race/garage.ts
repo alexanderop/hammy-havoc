@@ -70,16 +70,6 @@ export function raceCar(p: Driver, track = defaultCourse) {
     body.add(mesh)
     return mesh
   })
-  const flash = new T.Mesh(
-    new T.IcosahedronGeometry(0.54),
-    new T.MeshBasicMaterial({
-      color: '#b8ffff',
-      transparent: true,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-    }),
-  )
-  group.add(flash)
   const sparks = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), 40)
   sparks.frustumCulled = false
   group.add(sparks)
@@ -132,9 +122,6 @@ export function raceCar(p: Driver, track = defaultCourse) {
     previousHop = car.hop
     landing = Math.max(0, landing - dt * 3)
     wind.value = time * 7
-    flash.visible = car.cool > 0.062
-    flash.scale.setScalar(Math.max(0, car.cool - 0.06) * 14)
-    flash.position.set(car.flash * 0.72, 0.73, -1.96)
     const roll = car.stun ? (car.stun / 0.74) * Math.PI * 2 : 0
     const trick = trickPhase(car)
     if (car.gliding) sail ??= solarSail(group, car.car)

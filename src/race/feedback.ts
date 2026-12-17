@@ -23,8 +23,6 @@ export function raceFeedback(play: Play, beep: Beep) {
     }
     const last = previous
     if (last) {
-      if (p.flash !== last.flash)
-        play(p.car === 'buggy' ? 'buggy' : 'skimmer', 0.28, p.flash * 0.26, 1.08)
       if (p.hits > last.hits) play('hit', 0.29)
       if (p.kos > last.kos) play('pop', 0.45)
       if (p.hit > last.hit) play('shield', 0.23)
@@ -48,7 +46,6 @@ export function raceFeedback(play: Play, beep: Beep) {
       if (p.bubble > last.bubble) play('flux', 0.36)
       if (p.fall > last.fall) beep(360, 0.8, 53, 0.13)
       if (last.fall && !p.fall) play('flux', 0.27, 0, 1.37)
-      if (p.vent > last.vent) beep(400, 0.32, 115, 0.062)
       if (p.notice === 'Tracker blocked' && p.show > last.show) play('bloom', 0.37, 0, 1.7)
       if (p.notice === 'Rail hit' && p.show > last.show) play('impact', 0.26)
       if (p.coinKick > last.coinKick) {

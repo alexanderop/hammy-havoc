@@ -29,7 +29,6 @@
   .race-lap div,
   .coin-count,
   .race-shield,
-  .pulse-slot,
   .rival,
   .launch-tip {
     display: flex;
@@ -88,8 +87,7 @@
   }
   .race-clock svg,
   .race-lap svg,
-  .race-shield svg,
-  .pulse-slot svg {
+  .race-shield svg {
     width: 1em;
     height: 1em;
   }
@@ -120,16 +118,6 @@
     left: 0;
     height: 3rem;
     background: var(--cyan);
-  }
-  .rival.locked {
-    color: var(--gold);
-    outline: 2rem solid currentColor;
-    z-index: 1;
-  }
-  .rival svg {
-    flex: none;
-    width: 1.13em;
-    height: 1.13em;
   }
   .race-count,
   .launch-tip,
@@ -269,8 +257,7 @@
   .speed-bar .on.turbo {
     background: var(--gold);
   }
-  .race-shield,
-  .pulse-slot {
+  .race-shield {
     font-size: 21rem;
     background: var(--glass);
     padding: 6rem 14rem;
@@ -278,8 +265,7 @@
     border-radius: 16rem;
     gap: 8rem;
   }
-  .race-shield div,
-  .pulse-slot .heat {
+  .race-shield div {
     flex: 1;
   }
   .race-shield i {
@@ -290,17 +276,6 @@
   }
   .race-shield.danger {
     color: #ff879d;
-  }
-  .pulse-slot > div {
-    display: flex;
-    align-items: center;
-    gap: 8rem;
-    flex: 1;
-    flex-direction: row-reverse;
-    color: #fff;
-  }
-  .pulse-slot .heat i {
-    background: #ff7955;
   }
   .drive-cue {
     text-align: center;
@@ -466,7 +441,7 @@
       left: 2%;
       width: 96%;
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 3fr) repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 3fr) repeat(2, minmax(0, 1.5fr));
       gap: 6px;
       pointer-events: none;
     }
@@ -487,17 +462,17 @@
     .race-touch button:nth-child(4) {
       grid-column: 5;
     }
-    .race-touch button:nth-child(6) {
+    .race-touch button:nth-child(5) {
       background: #622f99eb;
       border-color: #ffc9ff;
     }
-    .race-touch button:nth-child(n + 7) {
+    .race-touch button:nth-child(n + 6) {
       position: absolute;
       bottom: calc(100% + 6px);
       width: 15%;
       height: 44px;
     }
-    .race-touch button:nth-child(8) {
+    .race-touch button:last-child {
       right: 0;
     }
     .race-touch button:is(:active, .held, [aria-pressed='true']) {
@@ -603,8 +578,7 @@
     .velocity b {
       font-size: 17rem;
     }
-    .race-shield,
-    .pulse-slot {
+    .race-shield {
       font-size: max(12px, 17rem);
       padding: 4rem 10rem;
     }
@@ -614,18 +588,18 @@
       min-width: 225rem;
     }
     .race-touch {
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 4px;
     }
     .race-touch button:nth-child(4) {
       grid-column: 4;
     }
-    .race-touch button:nth-child(n + 7) {
+    .race-touch button:nth-child(n + 6) {
       width: 17%;
     }
   }
   @media (pointer: coarse) and (min-aspect-ratio: 7/6) {
-    .race-touch button:nth-child(n + 7) {
+    .race-touch button:nth-child(n + 6) {
       position: static;
       width: auto;
       grid-area: 1/4;
@@ -634,7 +608,7 @@
       min-width: 44px;
       padding: 0 9px;
     }
-    .race-touch button:nth-child(8) {
+    .race-touch button:last-child {
       justify-self: end;
     }
     .rank,
@@ -644,8 +618,7 @@
     .speedometer {
       width: max(133px, 245rem);
     }
-    .race-shield,
-    .pulse-slot {
+    .race-shield {
       font-size: max(11px, 21rem);
     }
     .drive-cue {
@@ -659,7 +632,7 @@
   }
   @media (pointer: coarse) and (min-aspect-ratio: 7/6) and (max-width: 720px) {
     .race-touch {
-      grid-template-columns: repeat(3, 1fr) 3.65fr repeat(3, 1fr);
+      grid-template-columns: repeat(3, 1fr) 3.65fr repeat(2, 1.5fr);
       gap: 3px;
     }
     .drive-cue {

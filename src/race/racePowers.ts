@@ -218,7 +218,6 @@ export function resolvePowers(state: Race, casts: Cast[]) {
     if (move === 'Nova') {
       state.orbs = state.orbs.filter((o) => o.owner === p.id || Math.abs(gap(p.d, o.d)) > 28)
       state.peels = state.peels.filter((o) => Math.abs(gap(p.d, o.d)) > 28)
-      state.bolts = state.bolts.filter((o) => o.owner === p.id || Math.abs(gap(p.d, o.d)) > 28)
     }
     if (move === 'Ghost') {
       const victim = aheadOf(p, state).find((q) => q.power && !protectedDriver(q))

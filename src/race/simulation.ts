@@ -56,7 +56,7 @@ export { starTime, peelLife, maxPeels } from './racePowers.ts'
 export type { Power } from './powerDeck.ts'
 
 export function controls() {
-  return { gas: false, brake: false, steer: 0, drift: false, fire: false, use: false }
+  return { gas: false, brake: false, steer: 0, drift: false, use: false }
 }
 export type Controls = ReturnType<typeof controls>
 export type Entry = { name: string; skin: number; character: Character; car: Car }
@@ -97,10 +97,6 @@ export function driver(id: number, entry: Entry = botEntry(id), bot = true) {
     safe: 0,
     bubble: 0,
     hit: 0,
-    heat: 0,
-    cool: 0,
-    vent: 0,
-    flash: 0,
     coins: 0,
     coinKick: 0,
     power: emptyPower(),
@@ -133,15 +129,6 @@ function emptyPower(): Power | '' {
   return ''
 }
 export type Driver = ReturnType<typeof driver>
-export type Bolt = {
-  d: number
-  x: number
-  h: number
-  vx: number
-  vy: number
-  owner: number
-  life: number
-}
 type Peel = { owner: number; d: number; x: number; life: number }
 export type Race = {
   track: string
@@ -149,7 +136,6 @@ export type Race = {
   cup: { round: number; points: number[]; awarded: boolean } | null
   time: number
   drivers: Driver[]
-  bolts: Bolt[]
   peels: Peel[]
   orbs: Orb[]
   coinTimers: number[]
@@ -163,7 +149,6 @@ export function race(level = 1, hostSkin = 0, track = defaultCourse): Race {
     cup: null,
     time: -3.2,
     drivers: Array.from({ length: gridSize }, (_, i) => driver(i, botEntry(i, skins[i]))),
-    bolts: [],
     peels: [],
     orbs: [],
     coinTimers: track.coins.map(() => 0),
@@ -277,59 +262,6 @@ function updatePeels(state: Race) {
     }
     state.peels.splice(i, 1)
   }
-}
-
-export function targetFor(p: Driver, state: Race) {
-  const { gap } = course(state.track)
-  let best: Driver | undefined,
-    score = Infinity
-  for (const q of state.drivers) {
-    const distance = gap(p.d, q.d)
-    if (q.finish || q.fall || q.safe || distance < 2 || distance > 80) continue
-    const off = Math.abs(q.x - p.x)
-    if (off > 3.6 + distance * 0.14 || off * 4 + distance >= score) continue
-    best = q
-    score = off * 4 + distance
-  }
-  return best
-}
-function fire(p: Driver, state: Race) {
-  const { gap } = course(state.track)
-  const q = targetFor(p, state)
-  const t = q ? gap(p.d, q.d) / (145 - q.speed) : 0
-  const x = p.x + (p.flash > 0 ? 0.65 : -0.65)
-  const h = p.air + 1.25
-  const vx = q ? clamp((q.x - x) / Math.max(t, 0.06) + q.side, 42) : p.side * 0.52
-  const vy = q ? clamp((q.air + 1.25 - h) / Math.max(0.06, t), 25) : 0
-  state.bolts.push({ d: p.d + 1.4, x, h, vx, vy, owner: p.id, life: 0.85 })
-  p.flash = p.flash > 0 ? -1 : 1
-  p.cool = 0.135
-  p.heat += 0.148
-  if (p.heat >= 1) {
-    p.vent = 1.35
-    p.heat = 1
-    tell(p, 'Cooling down', 1.25)
-  }
-}
-
-function updateBolts(state: Race, dt: number) {
-  const { gap, widthAt } = course(state.track)
-  for (const b of state.bolts) {
-    b.life -= dt
-    b.d += 145 * dt
-    b.x += b.vx * dt
-    b.h += b.vy * dt
-    for (const q of state.drivers) {
-      if (q.id === b.owner || q.finish || q.fall || q.safe || Math.abs(gap(b.d, q.d)) > 2.25)
-        continue
-      if (Math.abs(b.x - q.x) > 1.75 || Math.abs(b.h - q.air - 1.25) > 1.55) continue
-      b.life = 0
-      const shooter = state.drivers[b.owner]
-      impact(q, shooter, shooter.bot ? 12 + state.level * 3 : 22)
-      break
-    }
-  }
-  state.bolts = state.bolts.filter((b) => b.life > 0 && Math.abs(b.x) < widthAt(b.d) + 1 && b.h > 0)
 }
 
 function botUse(p: Driver, state: Race, bend: number) {
@@ -502,17 +434,11 @@ function botInput(p: Driver, state: Race) {
         : corner && attempt && Math.sign(bend) * (line - p.x) > -1
   const demand = (line - p.x) * 0.115 - p.side * 0.031 + bend * p.speed * 0.55
   const steer = clamp(p.drift && drift ? (demand - 0.37 * p.drift) / 0.75 : demand, 1)
-  const fire =
-    !p.ink &&
-    state.time > 1.5 &&
-    Math.sin(state.time * 2.7 + p.id) > 0.97 - state.level * 0.11 &&
-    !!targetFor(p, state)
   return {
     gas: true,
     brake: false,
     drift,
     steer,
-    fire,
     use: botUse(p, state, bend),
   }
 }
@@ -530,8 +456,6 @@ const timers = [
   'safe',
   'bubble',
   'hit',
-  'cool',
-  'vent',
   'show',
   'wave',
 ] as const
@@ -632,8 +556,6 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
   const car = specs[p.car]
   const topSpeed = car.max * (1 + p.coins / 100)
   if (!p.hit && !p.stun) p.shield = Math.min(car.armor, p.shield + dt * (p.safe ? 80 : 32))
-  p.heat = Math.max(0, p.heat - dt * (p.vent ? 0.8 : p.cool ? 0.11 : 0.6))
-  if (input.fire && !p.comet && !p.cool && !p.vent && !p.stun) fire(p, state)
 
   const bend = bendAt(p.d)
   const tapped = input.drift && !p.driftHeld
@@ -754,7 +676,6 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
         p.hit =
         p.safe =
         p.bubble =
-        p.cool =
         p.wave =
           0
     } else tell(p, lap(p) === laps ? 'Final lap' : 'Lap ' + lap(p), 1.5)
@@ -897,5 +818,4 @@ export function step(state: Race, inputs: Controls[], random = Math.random) {
     for (let j = i + 1; j < state.drivers.length; j++) bump(p, state.drivers[j], track)
     boundaries(p, track)
   }
-  updateBolts(state, tick)
 }
