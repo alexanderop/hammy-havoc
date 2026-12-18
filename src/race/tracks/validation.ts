@@ -13,6 +13,8 @@ export function validateTrack(track: Course) {
     'Broken seam',
   )
   function station(d: number, x: number, what: string) {
+    const hole = track.dividerAt(d)
+    ensure(!hole || Math.abs(x) >= hole + 1.35, what + ' inside divider at ' + d)
     ensure(
       d >= 0 && d < length && Math.abs(x) <= widthAt(d) - 1.35,
       what + ' outside driving lane at ' + d,
@@ -30,15 +32,27 @@ export function validateTrack(track: Course) {
   for (const { d, x } of grid) station(track.wrap(d), x, 'Start')
   ensure(track.gates.length > 0 && track.gates[0].d > 0, 'Missing opening row')
   for (const g of track.gates) {
-    ensure(g.lanes.includes(g.double), 'Double box outside row')
+    ensure(g.double === undefined || g.lanes.includes(g.double), 'Double box outside row')
     for (const x of g.lanes) station(g.d, x, 'Box')
   }
   for (const c of track.coins) station(c.d, c.x, 'Coin')
   for (const pad of track.pads) station(pad.d, pad.x, 'Boost')
   for (const p of track.presses) station(p.d, p.x, 'Press')
+  for (const k of track.kickers) station(k.d, k.x, 'Kicker')
+  for (const ride of track.rides) {
+    station(ride.start, ride.x, 'Ride')
+    station(ride.end, ride.x, 'Ride')
+    ensure(ride.end - ride.start >= 46, 'Ride needs space to climb and descend')
+    for (let d = ride.start; d < ride.end; d++) {
+      station(d, ride.x, 'Ride')
+      ensure(!track.breakAt(d), 'Ride over missing deck at ' + d)
+    }
+  }
   for (const r of track.ramps) station(r, 0, 'Jump')
   for (const r of track.gliders) ensure(track.ramps.includes(r), 'Missing glider ramp')
   for (const [a, b] of [
+    ...(track.current ? [track.current] : []),
+    ...(track.split ? [track.split] : []),
     ...track.breaks,
     ...track.fluxZones,
     ...track.widths,

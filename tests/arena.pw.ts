@@ -191,6 +191,36 @@ test('phone players can cycle armor colors, tap to dash, fly and return to the l
   await page.close()
 })
 
+test('a phone guest can switch and throw beside the Riptide without boarding it', async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 375, height: 667 },
+  })
+  try {
+    await page.goto('/')
+    await button(page, 'Fewer players').click()
+    await button(page, 'Fewer players').click()
+    await button(page, 'Instant room').click()
+    await guest.goto('/?room=' + (await roomCode(page)))
+    await button(guest, 'Join match').tap()
+    const drive = guest.getByRole('button', { name: /Drive · Riptide/ })
+    await expect(drive).toBeVisible({ timeout: 15_000 })
+    await button(guest, 'Change grenade').tap()
+    await expect(guest.getByLabel('Equipment')).toContainText('Sticky ∞')
+    await button(guest, 'Throw grenade').tap()
+    await expect(guest.getByRole('progressbar', { name: 'Grenade cooldown' })).toBeVisible()
+    await expect(page.getByLabel('Equipment')).toContainText('Bounce ∞')
+    await drive.tap()
+    await expect(guest.getByLabel('Vehicle')).toContainText('Riptide · Driver')
+  } finally {
+    await guest.close()
+  }
+})
+
 test('equipment actions work through the online server', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Online').click()
@@ -201,9 +231,15 @@ test('equipment actions work through the online server', async ({ page }) => {
   await expect(gear).toContainText('Pip Pistol')
   await expect(gear).toContainText('Q · Pulse Carbine')
   await page.keyboard.press('h')
-  await expect(gear).toContainText('Sticky × 1')
+  await expect(gear).toContainText('Sticky ∞')
+  await expect(gear).toContainText('H · Bounce')
   await page.keyboard.press('g')
-  await expect(gear).toContainText('Bounce × 2')
+  const cooldown = gear.getByRole('progressbar', { name: 'Grenade cooldown' })
+  await expect(cooldown).toBeVisible()
+  await expect(gear).toContainText('Sticky ∞')
+  await page.keyboard.press('h')
+  await expect(gear).toContainText('Bounce ∞')
+  await expect(cooldown).toBeHidden()
   await page.keyboard.press('v')
   await page.keyboard.down('f')
   await expect(gear.getByRole('strong')).toContainText(/\b[1-9]\s*\/\s*50/)

@@ -1,27 +1,27 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { ArrowUpRight, Check, Copy, Gamepad2, PawPrint, Play, Share2 } from '@lucide/vue'
+import { ArrowUpRight, Check, Copy, Gamepad2, PawPrint, Play, RotateCcw, Share2 } from '@lucide/vue'
 
 const player = ref<HTMLVideoElement>()
-const started = ref(false)
+const phase = ref<'poster' | 'playing' | 'finished'>('poster')
 const failed = ref(false)
 const canShare = typeof navigator.share === 'function'
 const url = new URL('./', document.baseURI).href
-const movie = new URL('reveal.mp4', url).href
+const movie = new URL('reveal.mp4?v=3', url).href
 const poster = new URL('cover.jpg', url).href
 const copied = ref(false)
 const manual = ref(false)
 const link = ref<HTMLInputElement>()
 
 function reset() {
-  started.value = false
+  phase.value = 'finished'
   player.value?.load()
 }
 
 async function play() {
   const video = player.value
   if (!video) return
-  started.value = true
+  phase.value = 'playing'
   await nextTick()
   video.focus()
   try {
@@ -69,20 +69,26 @@ async function share() {
         :poster="poster"
         playsinline
         preload="none"
-        :controls="started"
+        :controls="phase === 'playing'"
         @error="failed = true"
         @ended="reset"
       >
-        <track kind="captions" src="./en.vtt" srclang="en" label="English" />
+        <track kind="captions" src="./en.vtt?v=3" srclang="en" label="English" />
       </video>
-      <button v-if="!started && !failed" class="watch" @click="play">
+      <a v-if="failed" class="fallback" :href="movie">Open trailer directly</a>
+      <button v-else-if="phase === 'poster'" class="watch" @click="play">
         <span><Play fill="currentColor" />Watch trailer</span>
       </button>
-      <a v-if="failed" class="fallback" :href="movie">Open trailer directly</a>
+      <div v-else-if="phase === 'finished'" class="watch">
+        <a href="../"
+          ><span><Gamepad2 />Play now</span></a
+        >
+        <button class="replay" @click="play"><RotateCcw />Replay</button>
+      </div>
     </div>
     <section>
       <div>
-        <div class="eyebrow">Official trailer <span>02:26</span></div>
+        <div class="eyebrow">Official trailer <span>01:42</span></div>
         <h1>Multiplayer Reveal</h1>
       </div>
       <div class="actions">
@@ -243,7 +249,26 @@ video,
 .watch svg {
   width: 0.88em;
 }
-.watch:hover span,
+.watch a {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.replay {
+  position: absolute;
+  bottom: 5%;
+  right: 3%;
+  background: #070e24e6;
+  border: 1px solid #ffffff73;
+  border-radius: 9px;
+  padding: 0.6em 0.9em;
+  font:
+    800 clamp(14px, 1.8cqw, 20px) 'Nunito Sans',
+    sans-serif;
+}
+button.watch:hover span,
+.watch a:hover span,
+.replay:hover,
 .game:hover {
   filter: brightness(1.13);
 }

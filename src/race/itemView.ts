@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { charges, guarded, spillLimit, spillTime } from './racePowers'
 import { powerModel, roadPowers } from './powerView'
 import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
@@ -95,12 +96,14 @@ function pawCoin() {
 export function raceItems(scene: T.Scene, track: Course) {
   const { coins, gap, gates, pose } = track
   const drawPowers = roadPowers(scene, track)
-  const boxes = gates.flatMap(({ d, lanes, double }) =>
-    lanes.map((x) => ({ d, x, stacked: x === double, frame: pose(d, x) })),
-  )
+  const boxes = track.boxes.map((box) => ({ ...box, frame: pose(box.d, box.x) }))
   const locations = coins.map(({ d, x }) => pose(d, x))
   const coin = pawCoin()
-  const tokens = new T.InstancedMesh(coin.geometry, coin.material, coins.length + gridSize)
+  const tokens = new T.InstancedMesh(
+    coin.geometry,
+    coin.material,
+    coins.length + gridSize + spillLimit,
+  )
   const crates = new T.InstancedMesh(
     new RoundedBoxGeometry(2.62, 2.62, 2.62, 2, 0.22),
     new T.MeshBasicMaterial({ map: mysteryFace() }),
@@ -112,7 +115,7 @@ export function raceItems(scene: T.Scene, track: Course) {
     boxes.length,
   )
   const model = banana()
-  const peels = new T.InstancedMesh(model.geometry, model.material, maxPeels)
+  const peels = new T.InstancedMesh(model.geometry, model.material, maxPeels + gridSize * 3)
   const meshes = [crates, rings, peels, tokens]
   scene.add(...meshes)
   for (const mesh of meshes) mesh.frustumCulled = false
@@ -145,8 +148,23 @@ export function raceItems(scene: T.Scene, track: Course) {
       temp.updateMatrix()
       tokens.setMatrixAt(tokens.count++, temp.matrix)
     }
+    for (const coin of state.loose) {
+      const age = spillTime - coin.life
+      const frame = pose(
+        coin.d,
+        coin.x,
+        1.25 + Math.max(0, 1 - age * 1.5) * Math.abs(Math.sin(age * 10)) * 3,
+      )
+      temp.position.copy(frame.position)
+      temp.quaternion.copy(frame.rotation)
+      temp.rotateY(age * 7)
+      temp.scale.setScalar(Math.min(1, coin.life * 3))
+      temp.updateMatrix()
+      tokens.setMatrixAt(tokens.count++, temp.matrix)
+    }
     rings.count = crates.count = 0
-    for (const { d, x, stacked, frame } of boxes) {
+    for (const [i, { d, x, stacked, aerial, frame }] of boxes.entries()) {
+      if (state.boxTimers[i]) continue
       const ahead = gap(p.d, d)
       if (Math.abs(ahead) > 240 || (ahead <= 0 && ahead > -12 && Math.abs(x - p.x) < 2.7)) continue
       temp.position.copy(frame.position)
@@ -158,10 +176,7 @@ export function raceItems(scene: T.Scene, track: Course) {
       temp.updateMatrix()
       rings.setMatrixAt(rings.count++, temp.matrix)
       temp.quaternion.copy(frame.rotation)
-      // The airborne row can also be taken from the road after a dive.
-      // Keep the ground ring as a target while the boxes float at wing height.
-      if (track.gliders.some((ramp) => gap(ramp, d) > 0 && gap(ramp, d) < 130))
-        temp.translateY(2.85)
+      if (aerial) temp.translateY(2.85)
       temp.translateY((stacked ? 1.6 : 1.95) + 0.23 * Math.sin(time * 3 + x))
       temp.rotateY(1.5 * time + x)
       if (stacked) temp.scale.multiplyScalar(0.85)
@@ -185,6 +200,22 @@ export function raceItems(scene: T.Scene, track: Course) {
       temp.scale.setScalar(Math.min(1, peel.life * 3))
       temp.updateMatrix()
       peels.setMatrixAt(peels.count++, temp.matrix)
+    }
+    for (const q of state.drivers) {
+      if (!guarded(q) || q.fall || q.finish || Math.abs(gap(p.d, q.d)) > 90) continue
+      const count = charges(q)
+      for (let i = 0; i < count; i++) {
+        const frame = pose(
+          q.d - 3.5,
+          q.x + (i - (count - 1) / 2) * 1.13,
+          q.air + 0.42 + 0.12 * Math.sin(time * 6 + i),
+        )
+        temp.position.copy(frame.position)
+        temp.quaternion.copy(frame.rotation)
+        temp.scale.setScalar(0.7)
+        temp.updateMatrix()
+        peels.setMatrixAt(peels.count++, temp.matrix)
+      }
     }
     for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true
   }

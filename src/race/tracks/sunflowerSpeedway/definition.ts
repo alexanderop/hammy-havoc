@@ -1,9 +1,9 @@
-import { clearLandings, plan, type Definition } from '../definition.ts'
+import { clearLandings, plan, row, type Definition } from '../definition.ts'
 export const sunflower: Definition = {
   id: 'sunflower-speedway',
   name: 'Sunflower Speedway',
   theme: 'meadow',
-  version: 1,
+  version: 2,
   difficulty: 1,
   tip: 'Hold a long drift around the fields. Trick off the jump by the wheel.',
   banking: 0.29,
@@ -30,6 +30,7 @@ export const sunflower: Definition = {
       length,
       { Grid: 0, Sunflowers: field, Hill: tunnel, Wheel: wheel },
       [0.15, 0.28, 0.415, 0.57, 0.7, 0.81, 0.92],
+      [row(0.31 * length), row(0.7 * length, 8)],
     )
     route.widths.push([field * length - 110, field * length + 115, 16])
     route.fluxZones.push([tunnel * length, tunnel * length + 110])

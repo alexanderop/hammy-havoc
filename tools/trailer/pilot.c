@@ -14,7 +14,7 @@ typedef struct {
 } Hit;
 typedef struct {
   Part model[256];
-  int count;
+  int count, width, height;
   V camera, right, up, forward;
   float lens, light, ignition;
   Hit *hits;
@@ -104,20 +104,20 @@ static void draw(Set *s, int id) {
     return;
   float cx = dot(rel, s->right) / depth, cy = dot(rel, s->up) / depth;
   float extent = size / (depth - size) * (1 + fmaxf(fabsf(cx), fabsf(cy)));
-  int left = fmaxf(0, W * .5f + s->lens * (cx - extent)),
-      right = fminf(W, W * .5f + s->lens * (cx + extent) + 1);
-  int top = fmaxf(0, H * .5f - s->lens * (cy + extent)),
-      bottom = fminf(H, H * .5f - s->lens * (cy - extent) + 1);
+  int left = fmaxf(0, s->width * .5f + s->lens * (cx - extent)),
+      right = fminf(s->width, s->width * .5f + s->lens * (cx + extent) + 1);
+  int top = fmaxf(0, s->height * .5f - s->lens * (cy + extent)),
+      bottom = fminf(s->height, s->height * .5f - s->lens * (cy - extent) + 1);
   float cs = cosf(p.angle), sn = sinf(p.angle);
   V inv = v(1 / p.radius.x, 1 / p.radius.y, 1 / p.radius.z);
   V o = product(rotate(rel, cs, -sn), inv), dx = product(rotate(s->right, cs, -sn), inv);
   V dy = product(rotate(s->up, cs, -sn), inv), z = product(rotate(s->forward, cs, -sn), inv);
   float c = dot(o, o) - 1;
   for (int y = top; y < bottom; y++) {
-    V row = add(z, mul(dy, (H * .5f - y - .5f) / s->lens));
+    V row = add(z, mul(dy, (s->height * .5f - y - .5f) / s->lens));
     for (int x = left; x < right; x++) {
-      Hit *hit = s->hits + y * W + x;
-      V ray = add(row, mul(dx, (x + .5f - W * .5f) / s->lens));
+      Hit *hit = s->hits + y * s->width + x;
+      V ray = add(row, mul(dx, (x + .5f - s->width * .5f) / s->lens));
       float a = dot(ray, ray), b = dot(ray, o), d = b * b - a * c;
       if (d <= 0)
         continue;
@@ -178,9 +178,9 @@ static V shade(Set *s, Hit hit, V view, int x, int y) {
   float step = fmaxf(1, .012f * s->lens / hit.depth);
   for (size_t i = 0; i < COUNT(taps); i++) {
     int a = x + taps[i][0] * step, b = y + taps[i][1] * step;
-    if (a < 0 || b < 0 || a >= W || b >= H)
+    if (a < 0 || b < 0 || a >= s->width || b >= s->height)
       continue;
-    float d = hit.depth - s->hits[b * W + a].depth;
+    float d = hit.depth - s->hits[b * s->width + a].depth;
     ao -= .085f * smooth(.018, .087, d) * smooth(.46, .13, d);
   }
   if (p.finish == FUR || p.finish == FACE)
@@ -212,32 +212,32 @@ static V platform(V c, V pos, float ignition) {
   return mix(steel, c, .4f * smooth(3, 6.2, r));
 }
 
-static void particles(Pixel *frame, float t, float power, float speed) {
+static void particles(Pixel *frame, float t, float power, float speed, int width, int height) {
   for (int i = 1; i <= 490; i++) {
     float z = .23f + random01(i * 5) * 1.8f;
     float x = random01(i * 5 + 1) + (.013f * t + .025f * sinf(i + t * .45f)) / z;
     float y = random01(i * 5 + 2) - .018f * t / z + speed / z;
-    x = (x - floorf(x)) * W;
-    y = (y - floorf(y)) * H;
-    float r = (.55f + random01(i * 5 + 3) * 1.26f) / z * W / 1920;
+    x = (x - floorf(x)) * width;
+    y = (y - floorf(y)) * height;
+    float r = (.55f + random01(i * 5 + 3) * 1.26f) / z * width / 1920;
     float a = power * (.35f + .34f * sinf(2 * t + i)) * (.2f + random01(i * 5 + 4));
     V col = i % 3 == 0 ? v(.44, .8, 1) : v(1, .54, .24);
     float len = 1 + fminf(speed * 19, 28);
-    for (int j = fmaxf(0, y - r * len * 2); j < fminf(H, y + r * len * 2); j++) {
-      for (int k = fmaxf(0, x - r * 2); k < fminf(W, x + r * 2); k++) {
+    for (int j = fmaxf(0, y - r * len * 2); j < fminf(height, y + r * len * 2); j++) {
+      for (int k = fmaxf(0, x - r * 2); k < fminf(width, x + r * 2); k++) {
         float d = (sq(x - k) + sq((y - j) / len)) / sq(r);
-        Pixel *p = frame + W * j + k;
+        Pixel *p = frame + width * j + k;
         *p = rgb(add(color(*p), mul(col, a / sq(1 + d))));
       }
     }
   }
 }
 
-void cinematic(Pixel *output, float t) {
-  Pixel *frame = malloc(W * H * sizeof(Pixel));
+static void filmPilot(Pixel *output, float t, int width, int height, float outro) {
+  Pixel *frame = malloc(width * height * sizeof(Pixel));
   if (!frame)
     fail("Supersampling buffer");
-  Set s = {0};
+  Set s = {.width = width, .height = height};
   const bool cover = t < 0;
   if (cover)
     t = 13.67f;
@@ -338,24 +338,40 @@ void cinematic(Pixel *output, float t) {
     sx = .041f;
     sy = -.059f;
     deck = false;
+    if (outro >= 0) {
+      // The final camera pose matches the landing page poster. Keep
+      // the title fixed while the pilot and the rings move in depth.
+      float travel = 1 - sat(outro / 6.43f);
+      float drift = travel * travel;
+      yaw -= .54f * drift;
+      tilt -= .08f * drift;
+      dist -= .92f * drift;
+      aimX += .27f * drift;
+      px -= .12f * drift;
+      sy += .048f * drift;
+      sx += .087f * drift;
+      flash = .75f * fourth(1 - sat(outro / .38f));
+      t -= 6.43f * travel;
+      blink = 1 - smooth(2.46, 2.54, outro) + smooth(2.58, 2.69, outro);
+    }
   }
   s.right = v(cosf(yaw), 0, -sinf(yaw));
   s.forward = v(-sinf(yaw) * cosf(tilt), -sinf(tilt), -cosf(yaw) * cosf(tilt));
   s.up = v(-sinf(tilt) * sinf(yaw), cosf(tilt), -sinf(tilt) * cosf(yaw));
   s.camera = sub(add(v(0, aim, 0), mul(s.right, aimX)), mul(s.forward, dist));
-  s.lens = W * lens;
+  s.lens = width * lens;
   if (hero) {
-    s.hits = calloc(W * H, sizeof(Hit));
+    s.hits = calloc(width * height, sizeof(Hit));
     if (!s.hits)
       fail("Depth buffer");
     pilot(&s, t, blink, crouch);
     for (int i = 0; i < s.count; i++)
       draw(&s, i);
   }
-  for (int y = 0; y < H; y++)
-    for (int x = 0; x < W; x++) {
-      int i = y * W + x;
-      float u = (x + .5f - W * .5f) / W, w = (y + .5f - H * .5f) / W;
+  for (int y = 0; y < height; y++)
+    for (int x = 0; x < width; x++) {
+      int i = y * width + x;
+      float u = (x + .5f - width * .5f) / width, w = (y + .5f - height * .5f) / width;
       V ray = add(s.forward, add(mul(s.right, u / lens), mul(s.up, -w / lens)));
       V c;
       if (hero && s.hits[i].depth) {
@@ -374,7 +390,7 @@ void cinematic(Pixel *output, float t) {
       }
       if (cover)
         c = title(mul(c, .66f + .34f * smooth(-.04, .094, u)), (u + .227f) * 1.25f,
-                  w * 1.25f - .022f, -1);
+                  w * 1.25f + (outro >= 0 ? .038f : -.022f), -1);
       if (end)
         c = title(mul(c, .52f), u, w, t - 61.44f);
       float vignette = 1 - .5f * sat(2.1f * sq(u) + 5 * sq(w));
@@ -383,13 +399,20 @@ void cinematic(Pixel *output, float t) {
       frame[i] = rgb(mul(c, fade));
     }
   free(s.hits);
-  particles(frame, t, fade * power, fly);
-  for (int y = 0; y < H; y += 2)
-    for (int x = 0; x < W; x += 2) {
-      Pixel *p = frame + y * W + x;
-      *output++ = (Pixel){(p[0].r + p[1].r + p[W].r + p[W + 1].r + 2) / 4,
-                          (p[0].g + p[1].g + p[W].g + p[W + 1].g + 2) / 4,
-                          (p[0].b + p[1].b + p[W].b + p[W + 1].b + 2) / 4};
+  particles(frame, t, fade * power, fly, width, height);
+  for (int y = 0; y < height; y += 2)
+    for (int x = 0; x < width; x += 2) {
+      Pixel *p = frame + y * width + x;
+      *output++ = (Pixel){(p[0].r + p[1].r + p[width].r + p[width + 1].r + 2) / 4,
+                          (p[0].g + p[1].g + p[width].g + p[width + 1].g + 2) / 4,
+                          (p[0].b + p[1].b + p[width].b + p[width + 1].b + 2) / 4};
     }
   free(frame);
+}
+
+void cinematic(Pixel *output, float t) { filmPilot(output, t, W, H, -1); }
+
+void endCard(Pixel *output, float age) {
+  filmPilot(output, -1, 2 * REVEAL_W, 2 * REVEAL_H, age);
+  invitation(output, age);
 }

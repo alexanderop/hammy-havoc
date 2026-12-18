@@ -1,3 +1,4 @@
+import type { Destruction } from './sim/destruction.ts'
 import { absorb, capsuleHit, regroup, earn } from './escort.ts'
 import { sandBlocks } from './valley.ts'
 import { CombatLog } from './report.ts'
@@ -22,10 +23,12 @@ import {
   dualDelay,
   flux,
   gear,
+  grenade,
   equip,
   heated,
   heatsUp,
   meteor,
+  otherBomb,
 } from './equipment.ts'
 import { blastPadding, coolCells, heatCell, skipMeteor } from './thermal.ts'
 import {
@@ -37,6 +40,7 @@ import {
   stowOffhand,
   pt,
   trace,
+  traceImpact,
   camera,
   len,
   sub,
@@ -66,6 +70,39 @@ function shieldedDamage(target: Pilot, shield: number, health: number) {
   return target.shield > 0 ? Math.min(target.shield, shield) : health
 }
 
+// The source determines falloff and which targets can be damaged. All sources
+// share occlusion, team checks and the same knockout attribution.
+const blastProfiles = {
+  reactor: { radius: 6, pilotRange: 6, pilotMax: 90, peak: 90, falloff: 15, cover: 210, hull: 148 },
+  rocket: {
+    radius: 6,
+    pilotRange: 6.6,
+    pilotMax: 190,
+    peak: 235,
+    falloff: 35,
+    cover: 270,
+    hull: 315,
+  },
+  meteor: {
+    radius: meteor.radius,
+    pilotRange: meteor.radius,
+    pilotMax: 112,
+    peak: 144,
+    falloff: 30,
+    cover: 170,
+    hull: 175,
+  },
+  grenade: {
+    radius: 6,
+    pilotRange: 5.6,
+    pilotMax: 160,
+    peak: 209,
+    falloff: 37,
+    cover: 190,
+    hull: 148,
+  },
+}
+
 function clear(from: Point, to: Point, blocks: Block[]) {
   const delta = sub(to, from)
   return trace(from, unit(delta), blocks, len(delta)) >= len(delta) - 0.03
@@ -91,7 +128,8 @@ function cast(
     else if (heatsUp(kind))
       range = heated[kind].speed * heated[kind].flight + len(sub(source, focus))
   }
-  let distance = trace(source, v, blocks, range)
+  const wall = traceImpact(source, v, blocks, range)
+  let distance = wall.distance
   let hit: Pilot | undefined,
     critical = false
   for (const q of players) {
@@ -125,9 +163,9 @@ function cast(
   if (chomp && !chomp.wait) {
     const near = chompRay(chomp, source, v, distance)
     if (near < distance && clear(focus, add(source, v, near), blocks))
-      return { distance: near, hit: undefined, critical: false, dinosaur: true }
+      return { distance: near, hit: undefined, critical: false, dinosaur: true, block: undefined }
   }
-  return { hit, distance, critical, dinosaur: false }
+  return { hit, distance, critical, dinosaur: false, block: wall.block }
 }
 function originFor(p: Pilot, eye: Point, focus: Point, dir: Point) {
   if (p.ride >= 0) return eye
@@ -211,9 +249,7 @@ export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: 
 export function nearestPad(p: Pilot, pads: Pad[]) {
   return pads.find((pad) => !pad.wait && len(sub(p.p, pad.p)) < 2.1)
 }
-const throwDuration = 1.05
-const throwRecovery = 0.4
-const recoveringThrow = (p: Pilot) => p.throwTime > throwDuration - throwRecovery
+const recoveringThrow = (p: Pilot) => p.throwTime > grenade.duration - grenade.recovery
 
 export function pairPad(p: Pilot, pads: Pad[]) {
   if (
@@ -288,6 +324,8 @@ export class Combat {
     public state: State,
     public shots: Shot[],
     public objectiveMode: boolean,
+    private destruction: Destruction,
+    private readonly unlimitedGrenades: boolean,
   ) {}
   damage(p: Pilot | undefined, q: Pilot, damage: number, shot: Shot) {
     if (q.dead || (p && p !== q && allied(p, q))) return
@@ -298,17 +336,8 @@ export class Combat {
     this.log.damage(q, p, before - q.life - q.shield)
     if (p && p !== q && p.kit) earn(p, (before - q.life - q.shield) * 0.115)
     if (q.life > 0) return
-    stowOffhand(q)
-    q.offhand.triggerDown = false
-    q.flux.charge = 0
-    q.nova = undefined
-    q.dead = this.state.escort ? regroup(this.state, q) : (this.state.rules?.respawn ?? 2.7)
-    q.ride = -1
-    q.cockpit = false
-    q.seat = 'driver'
-    q.jet = false
+    this.knockout(q)
     shot.ko = true
-    this.chains.delete(q)
     if (!p) {
       this.log.knockout(this.state, q, p, shot)
       this.state.feed = 'Major Chomp scrambled ' + q.name + '!'
@@ -329,6 +358,25 @@ export class Combat {
     this.state.feed = p === q ? q.name + ' popped!' : p.name + '  KO  ' + q.name
     this.state.feedTime = 2.6
   }
+  fall(q: Pilot) {
+    this.knockout(q)
+    q.shield = q.life = 0
+    this.log.knockout(this.state, q, undefined)
+    this.state.feed = q.name + ' fell into the clouds'
+    this.state.feedTime = 2.6
+  }
+  private knockout(q: Pilot) {
+    stowOffhand(q)
+    q.offhand.triggerDown = false
+    q.flux.charge = 0
+    q.nova = undefined
+    q.dead = this.state.escort ? regroup(this.state, q) : (this.state.rules?.respawn ?? 2.7)
+    q.ride = -1
+    q.cockpit = false
+    q.seat = 'driver'
+    q.jet = false
+    this.chains.delete(q)
+  }
 
   private take(p: Pilot) {
     const pad = nearestPad(p, this.state.pads)
@@ -348,7 +396,7 @@ export class Combat {
     if (p.dual && !canPair(p.slots[0].kind, p.slots[1].kind)) stowOffhand(p)
     if (interrupted || (!p.dual && p.slots[p.slot].kind !== 'flux')) p.flux.charge = 0
     if (interrupted && p.slots[1 - p.slot].kind === 'flux') handCell(p, 'flux', true).charge = 0
-    for (const key of ['swapTime', 'meleeTime', 'throwTime'] as const) {
+    for (const key of ['swapTime', 'meleeTime'] as const) {
       if (p[key]) p[key] = Math.max(0, p[key] - dt)
     }
     const tapped = advanceHand(p, i, dt, interrupted, false)
@@ -371,7 +419,7 @@ export class Combat {
       p.zoom = false
       return
     }
-    if (i.changeBomb) p.bomb = p.bomb === 'pop' ? 'jelly' : 'pop'
+    if (i.changeBomb) p.bomb = otherBomb(p.bomb)
     if (!p.swapTime) {
       if (i.take) this.take(p)
       else if (i.swap) {
@@ -390,7 +438,7 @@ export class Combat {
       p.zoom = false
       p.meleeTime = bash.duration
       p.cool = Math.max(bash.recover, p.cool)
-    } else if (i.grenade && !p.throwTime && p.bombs[p.bomb]) {
+    } else if (i.grenade && !p.throwTime && (this.unlimitedGrenades || p.bombs[p.bomb])) {
       stowOffhand(p)
       this.toss(p)
     } else if (!p.swapTime) {
@@ -440,6 +488,12 @@ export class Combat {
       this.fire(p, blocks, false, left)
     }
   }
+  private strikeCover(shot: Shot, dir: Point, blocks: Block[], range: number) {
+    const { distance, block } = traceImpact(shot.start, dir, blocks, range)
+    if (distance >= range) return
+    shot.end = add(shot.start, dir, distance)
+    this.destruction.hit(block, shot.kind === 'sword' ? 90 : 48, shot.id)
+  }
   private slash(p: Pilot, kind: 'sword' | 'melee', blocks: Block[]) {
     const from = center(p),
       dir = aim(p.yaw, p.pitch),
@@ -462,8 +516,11 @@ export class Combat {
         this.shots.push(hit)
         this.damage(p, q, 64, hit)
       }
-      if (!contacts)
-        this.shots.push({ kind, id: p.id, start: from, end: add(from, dir, 3), hit: -1, ko: false })
+      if (!contacts) {
+        const swing = { kind, id: p.id, start: from, end: add(from, dir, 3), hit: -1, ko: false }
+        this.strikeCover(swing, dir, blocks, 3)
+        this.shots.push(swing)
+      }
       return
     }
     const range = 2.55
@@ -478,7 +535,10 @@ export class Combat {
       ko: false,
     }
     this.shots.push(shot)
-    if (!contact) return
+    if (!contact) {
+      this.strikeCover(shot, dir, blocks, range)
+      return
+    }
     // Clashing Novas rebound once, regardless of which pilot ticks first.
     if (
       sword &&
@@ -551,6 +611,8 @@ export class Combat {
       ko: false,
     }
     this.shots.push(event)
+    if (radial) this.destruction.blast(from, reach, m.impact ? 260 : 155, p.id)
+    else this.strikeCover(event, dir, blocks, reach)
     const strength = (to: Point) => {
       const delta = sub(to, from)
       const gap = Math.hypot(delta.x, delta.z)
@@ -615,7 +677,8 @@ export class Combat {
       : add(add(add(focus, pt(0, 0.04)), dir, 1.95), side, ride.port * 0.61)
     const path = sub(goal, start),
       length = len(path)
-    const reach = trace(start, unit(path), blocks, length)
+    const wall = traceImpact(start, unit(path), blocks, length)
+    const reach = wall.distance
     const shot: Shot = {
       kind: 'pulse',
       mount: ride.kind,
@@ -635,8 +698,8 @@ export class Combat {
         p.report.hits++
         const shieldDamage = hover ? 15 : 9
         this.damage(p, result.hit, shieldedDamage(result.hit, shieldDamage, amount), shot)
-      }
-    }
+      } else this.destruction.hit(wall.block ?? result.block, amount, p.id)
+    } else this.destruction.hit(wall.block, hover ? 22 : 17, p.id)
     p.cool = hover ? 0.17 : 0.095
     ride.heat = Math.min(1, ride.heat + (hover ? 0.11 : 0.066))
     if (ride.heat >= 1) ride.locked = true
@@ -750,7 +813,7 @@ export class Combat {
       const angle = n * 2.4,
         r = Math.sqrt(n / 8) * 0.178
       const v = unit(add(add(dir, side, r * Math.sin(angle)), up, r * Math.cos(angle)))
-      const { distance, hit, critical, dinosaur } = cast(
+      const { distance, hit, critical, dinosaur, block } = cast(
         p,
         this.state.players,
         blocks,
@@ -791,7 +854,10 @@ export class Combat {
         hurtVehicle(this.state, blocks, hull.target, profile.hull)
         continue
       }
-      if (!hit && !dinosaur) continue
+      if (!hit && !dinosaur) {
+        this.destruction.hit(block, profile.hull, p.id)
+        continue
+      }
       if (hit && allied(p, hit)) {
         const gain = Math.min(7, maxHealth + shieldLimit(hit) - hit.life - hit.shield)
         const health = Math.min(gain, maxHealth - hit.life)
@@ -812,10 +878,12 @@ export class Combat {
   }
   private toss(p: Pilot) {
     const kind = p.bomb
-    p.bombs[kind]--
-    if (!p.bombs[kind]) p.bomb = kind === 'pop' ? 'jelly' : 'pop'
-    p.throwTime = throwDuration
-    p.cool = Math.max(throwRecovery, p.cool)
+    if (!this.unlimitedGrenades) {
+      p.bombs[kind]--
+      if (!p.bombs[kind]) p.bomb = otherBomb(kind)
+    }
+    p.throwTime = grenade.duration
+    p.cool = Math.max(grenade.recovery, p.cool)
     p.immune = 0
     const v = add(pt(0, 5), aim(p.yaw, p.pitch), 16)
     this.state.orbs.push({
@@ -823,7 +891,7 @@ export class Combat {
       owner: p.id,
       p: center(p),
       v,
-      time: 1.55,
+      time: grenade.fuse,
       attached: -1,
       kind,
     })
@@ -943,7 +1011,7 @@ export class Combat {
       } else delete o.seek
     }
     const distance = dt * speed
-    const wall = trace(o.p, dir, blocks, distance, 0.035)
+    const { distance: wall, block } = traceImpact(o.p, dir, blocks, distance, 0.035)
     const reach = chomp && !chomp.wait ? chompRay(chomp, o.p, dir, wall) : wall
     o.p = add(o.p, dir, reach)
     // The dinosaur has no roster slot. -1 stays reserved for free flight.
@@ -982,6 +1050,7 @@ export class Combat {
     }
     this.shots.push(shot)
     if (target === -1) {
+      this.destruction.hit(block, impact, o.owner)
       o.time = 0
       return
     }
@@ -1084,15 +1153,22 @@ export class Combat {
     )
       o.time = 0
   }
-  private burst(o: Orb, blocks: Block[]) {
+  ignite(at: Point, id: number, blocks: Block[]) {
+    this.burst({ p: at, owner: id, kind: 'reactor' }, blocks)
+  }
+  private burst(o: { p: Point; owner: number; kind: Orb['kind'] | 'reactor' }, blocks: Block[]) {
     const owner = this.state.players[o.owner]
     const rocket = o.kind === 'rocket'
     const lob = o.kind === 'meteor'
-    const radius = lob ? meteor.radius : 6
+    const profile =
+      blastProfiles[
+        o.kind === 'reactor' || o.kind === 'rocket' || o.kind === 'meteor' ? o.kind : 'grenade'
+      ]
+    const { radius, pilotMax: maximum } = profile
     let counted = false
-    const maximum = lob ? 112 : rocket ? 190 : 160
+    this.destruction.blast(o.p, radius, profile.cover, o.owner)
     const event: Shot = {
-      kind: o.kind === 'rocket' ? 'pop' : o.kind,
+      kind: o.kind === 'reactor' || o.kind === 'rocket' ? 'pop' : o.kind,
       ...(lob && { extra: true }),
       start: o.p,
       end: o.p,
@@ -1117,13 +1193,13 @@ export class Combat {
       )
         continue
       const d = len(sub(center(q), o.p))
-      if (d > (lob ? radius : rocket ? 6.6 : 5.6) || !clear(o.p, center(q), blocks)) continue
+      if (d > profile.pilotRange || !clear(o.p, center(q), blocks)) continue
       const shot = { ...event, extra: true, end: center(q) }
       if (!counted && q !== owner && (lob || rocket)) {
         owner.report.hits++
         counted = true
       }
-      const falloff = lob ? 144 - d * 30 : rocket ? 235 - d * 35 : 209 - d * 37
+      const falloff = profile.peak - d * profile.falloff
       this.damage(owner, q, Math.round(clamp(falloff, 1, maximum)), shot)
       this.shots.push(shot)
     }
@@ -1132,12 +1208,7 @@ export class Combat {
       const body = hullPoint(v, o.p),
         d = len(sub(body, o.p))
       if (d < radius && clear(o.p, body, blocks))
-        hurtVehicle(
-          this.state,
-          blocks,
-          v,
-          Math.round((lob ? 175 : rocket ? 315 : 148) * (1 - d / radius)),
-        )
+        hurtVehicle(this.state, blocks, v, Math.round(profile.hull * (1 - d / radius)))
     }
   }
   tick(dt: number, blocks: Block[]) {

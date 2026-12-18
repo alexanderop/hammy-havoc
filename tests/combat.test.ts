@@ -402,8 +402,8 @@ describe('60 Hz duels from full health and shields', () => {
       game.options.level = level
       a.bot = true
       for (let f = 0; f < 60; f++) {
-        if (game.bot(a, 1 / 60).fire) return f
-        game.state.time -= 1 / 60
+        game.step(1 / 60)
+        if (game.inputs[a.id].fire) return f
       }
       return 60
     })

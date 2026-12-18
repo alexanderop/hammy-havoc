@@ -9,6 +9,7 @@ export function inlet(x: number, z: number, radius: number) {
 
 export const tidebreak: ArenaDefinition = {
   ...square,
+  version: 3,
   id: 'tidebreak-cove',
   name: 'Tidebreak Cove',
   theme: 'cove',
@@ -23,10 +24,10 @@ export const tidebreak: ArenaDefinition = {
     // The inlet is ankle deep. Keep clear lines across the central tidal pool.
     pair(-13.8, 13.2, 4.7, 4.3, 4.8, 'rock')
     pair(-10.2, 9.3, 4.2, 3.8, 1.24, 'rock')
-    pair(6.5, 12.7, 3.6, 3.3, 1.1, 'rock')
+    pair(6.5, 12.7, 3.6, 3.3, 1.1, 'rock', 'wood')
     // Screen the offset duel spawns from each other at standing height.
     pair(9.7, 14, 3.5, 3.5, radius === squareRadius(2) ? 2.8 : 1.74, 'rock')
-    pair(17, 7.3, 3.3, 4.6, 2.25, 'rock')
+    pair(17, 7.3, 3.3, 4.6, 2.25, 'rock', 'masonry')
     pair(15, -0.7, 4.6, 4.3, 1.18, 'rock')
     pair(-6, 4.8, 3.2, 3.5, 0.84, 'rock')
     pair(-5.3, 16.75, 4.1, 4.35, 5.6, 'rock')

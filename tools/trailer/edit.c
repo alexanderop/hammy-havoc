@@ -94,7 +94,7 @@ void playShot(const Shot *shot, int n, bool wideScreen) {
     float u = f / (float)n;
     float zoom = shot->zoom + (shot->endZoom - shot->zoom) * smooth(0, 1, u);
     float light = shot == edit ? .83f * (1 - smooth(0, .39, time)) : 0;
-    float fade = shot->beat == 60 ? 1 - smooth(.805, 1, u) : 1;
+    float fade = wideScreen && shot->beat == 60 ? 1 - smooth(.805, 1, u) : 1;
     float scale = w / (width * zoom);
     for (int j = 0; j < height; j++) {
       float b = (j + .5f - height * .5f) * scale + shot->centerY * h;
@@ -112,6 +112,8 @@ void playShot(const Shot *shot, int n, bool wideScreen) {
         out[j * width + i] = rgb(mul(c, fade));
       }
     }
+    if (!wideScreen)
+      stampFrame(out, (cut(shot) + f) / (float)FPS);
     if (fwrite(out, sizeof(Pixel), width * height, stdout) != (size_t)(width * height))
       fail("Cannot write shot");
   }
@@ -124,18 +126,24 @@ void playShot(const Shot *shot, int n, bool wideScreen) {
 typedef struct {
   int frame;
   Pixel *pixels;
+  bool outro;
 } Job;
 static void *render(void *job) {
   Job *j = job;
-  cinematic(j->pixels, j->frame / (float)FPS);
+  if (j->outro)
+    endCard(j->pixels, j->frame / (float)FPS);
+  else
+    cinematic(j->pixels, j->frame / (float)FPS);
   return NULL;
 }
-static void sequence(int start, int end) {
+void sequence(int start, int end, bool outro) {
+  size_t count = outro ? REVEAL_W * REVEAL_H : W * H;
   enum { BATCH = 6 };
   Job jobs[BATCH];
   pthread_t threads[BATCH];
   for (int i = 0; i < BATCH; i++) {
-    jobs[i].pixels = malloc(W * H * sizeof(Pixel));
+    jobs[i].outro = outro;
+    jobs[i].pixels = malloc(count * sizeof(Pixel));
     if (!jobs[i].pixels)
       fail("Cannot allocate frame");
   }
@@ -149,7 +157,8 @@ static void sequence(int start, int end) {
     for (int i = 0; i < n; i++) {
       if (pthread_join(threads[i], NULL))
         fail("Cannot join render");
-      writeFrame(jobs[i].pixels);
+      if (fwrite(jobs[i].pixels, sizeof(Pixel), count, stdout) != count)
+        fail("Cannot write sequence");
     }
   }
   for (int i = 0; i < BATCH; i++)
@@ -187,7 +196,7 @@ int main(int argc, char **argv) {
   }
   if (!strcmp(argv[1], "intro")) {
     prepare();
-    sequence(0, cut(edit));
+    sequence(0, cut(edit), false);
     return 0;
   }
   bool full = !strcmp(argv[1], "picture");
@@ -197,7 +206,7 @@ int main(int argc, char **argv) {
     prepare();
     lettering();
     fprintf(stderr, "Rendering prologue\n");
-    sequence(0, cut(edit));
+    sequence(0, cut(edit), false);
   }
   const Shot *s = edit;
   for (; s->reel; s++) {
@@ -206,7 +215,7 @@ int main(int argc, char **argv) {
   }
   if (full) {
     fprintf(stderr, "Rendering finale\n");
-    sequence(cut(s), FRAMES);
+    sequence(cut(s), FRAMES, false);
   }
   return 0;
 }

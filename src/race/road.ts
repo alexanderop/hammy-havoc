@@ -4,7 +4,7 @@ import { Shapes } from '../shapes'
 import { paint, paw, texture } from '../surface'
 import { festival } from './festival'
 import type { Course } from './tracks/compiler'
-import { grid } from './tracks/definition'
+import { currentLane, grid, rideHeight } from './tracks/definition'
 import { pavement } from './trackKit/pavement'
 
 function ribbon(
@@ -18,6 +18,8 @@ function ribbon(
   seg = 1600,
   rail = false,
   scale = true,
+  shape?: (d: number) => [number, number, number, number],
+  half = 0,
 ) {
   const vertices: number[] = [],
     uv: number[] = [],
@@ -25,10 +27,11 @@ function ribbon(
   for (let i = 0; i <= seg; i++) {
     const d = start + ((end - start) * i) / seg
     const factor = scale ? track.widthAt(d) / 13 : 1
-    const a = track.pose(d, left * factor, y),
-      b = track.pose(d, right * factor, y + dy)
+    const [x0, h0, x1, h1] = shape?.(d) ?? [left * factor, y, right * factor, y + dy]
+    const a = track.pose(d, x0, h0),
+      b = track.pose(d, x1, h1)
     vertices.push(...a.position.toArray(), ...b.position.toArray())
-    uv.push(0, i / seg, 1, i / seg)
+    uv.push(half > 0 ? 0.5 : 0, i / seg, half < 0 ? 0.5 : 1, i / seg)
     const n = i * 2
     if (
       i > 0 &&
@@ -43,11 +46,13 @@ function ribbon(
   geo.setIndex(indices)
   return geo
 }
-function spectrum({ length, fluxZones }: Course) {
+function spectrum({ length, fluxZones, current }: Course) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
       time: { value: 0 },
+      tide: { value: new T.Vector2(...(current ?? [0, 0])) },
+      flowLane: { value: 0 },
       circuit: { value: length },
       tunnels: { value: new T.Vector4(...fluxZones[0], ...fluxZones[1]) },
     },
@@ -57,6 +62,8 @@ function spectrum({ length, fluxZones }: Course) {
     varying vec2 coord; varying float depth;uniform float time;
     uniform float circuit;
     uniform vec4 tunnels;
+    uniform vec2 tide;
+    uniform float flowLane;
     float zone(float s, float a, float b){
       return smoothstep(a-6.,a,s)*(1.-smoothstep(b,b+6.,s));
     }
@@ -90,6 +97,28 @@ function spectrum({ length, fluxZones }: Course) {
       col=mix(col,vec3(.065,.063,.20)+.22*rainbow,(.12+.48*lane)+flux*.21);
       float strips=line(q.x,.016)*(.54+.46*sin(v*553.+time*3.));
       col+=flux*strips*vec3(.12,.87,.91);
+      float lagoon=zone(distanceOnTrack,tide.x,tide.y);
+      float wall=zone(distanceOnTrack,1170.,1380.);
+      float fork=zone(distanceOnTrack,1640.,1920.);
+      float core=zone(distanceOnTrack,1940.,2110.);
+      float home=zone(distanceOnTrack,2130.,2340.);
+      vec3 rose=mix(vec3(.33,.045,.36),vec3(.95,.31,.39),.5+.5*sin(u*6.+v*100.));
+      col=mix(col,rose*(.88+.12*lens),.55*home);
+      col=mix(col,mix(vec3(.37,.13,.06),vec3(.14,.11,.24),lane),core*.82);
+      col=mix(col,(u<.5?vec3(.78,.28,.05):vec3(.33,.11,.61))*(.6+.4*lens),fork*.63);
+      col=mix(col,vec3(.12,.25,.53)+vec3(.22,.38,.35)*lens,wall*.45);
+      if(lagoon>0.){
+        float x=u*26.-13.;
+        float flow=distanceOnTrack*.38-time*3.;
+        float wave=sin(flow+2.*sin(x*.6+time))+cos(x*.9+flow*.71);
+        float crest=pow(.5+.5*cos(wave*3.+x*.42+flow*.4),7.);
+        float current=1.-smoothstep(2.6,3.35,abs(x-flowLane));
+        vec3 water=vec3(.025,.19,.49)+vec3(.04,.21,.23)*(.5+.25*wave);
+        water+=vec3(.18,.63,.66)*crest*.42;
+        water+=vec3(.06,.49,.33)*current;
+        water+=vec3(.56,1.,.86)*current*line(distanceOnTrack*.115+abs(x-flowLane)*.067-time*.8,.065);
+        col=mix(col,water,lagoon*.89);
+      }
       float dash=line(v*119.-abs(u-.5)*.8,.028);
       col+=flux*dash*vec3(.31,.82,1.)*(1.-smoothstep(.06,.33,edge));
       col+=.28*exp(-abs(edge-.049)*76.);
@@ -118,6 +147,32 @@ function locate({ pose }: Course, node: T.Object3D, d: number, x = 0, h = 0) {
   node.position.copy(frame.position)
   node.quaternion.copy(frame.rotation)
 }
+function wallPanels() {
+  const panel = paint(256, 2048)
+  const base = panel.createLinearGradient(0, 0, 256, 0)
+  base.addColorStop(0, '#241c56')
+  base.addColorStop(0.5, '#713a9a')
+  base.addColorStop(1, '#181546')
+  panel.fillStyle = base
+  panel.fillRect(0, 0, 256, 2048)
+  for (let y = 0; y < 2048; y += 128) {
+    panel.fillStyle = '#211648'
+    panel.fillRect(0, y, 256, 4)
+    panel.fillStyle = '#bb79df'
+    panel.fillRect(0, y + 4, 256, 2)
+    for (const x of [36, 220]) {
+      panel.strokeStyle = '#f399fc'
+      panel.lineWidth = 7
+      panel.beginPath()
+      panel.moveTo(x - 18, y + 84)
+      panel.lineTo(x, y + 63)
+      panel.lineTo(x + 18, y + 84)
+      panel.stroke()
+    }
+  }
+  return texture(panel)
+}
+
 function chevrons(air: boolean) {
   const c = paint(512, 768)
   const base = c.createLinearGradient(0, 0, 512, 0)
@@ -320,9 +375,102 @@ export function buildRoad(scene: T.Scene, track: Course) {
   const width = 13
   const mat = theme === 'orbit' ? spectrum(track) : undefined
   const surface = mat ?? pavement(track, 'road')
-  scene.add(new T.Mesh(ribbon(track, -width, width, 0), surface))
+
   const slab = new T.MeshBasicMaterial({ color: '#242351', side: T.DoubleSide })
-  scene.add(new T.Mesh(ribbon(track, -width, width, -1.34), slab))
+  function deck(y: number, material: T.Material) {
+    if (!track.split) {
+      scene.add(new T.Mesh(ribbon(track, -width, width, y), material))
+      return
+    }
+    for (const side of [-1, 1]) {
+      scene.add(
+        new T.Mesh(
+          ribbon(
+            track,
+            0,
+            0,
+            y,
+            0,
+            0,
+            length,
+            1600,
+            false,
+            false,
+            (d) => {
+              const gap = track.dividerAt(d)
+              const outside = track.widthAt(d)
+              return side < 0 ? [-outside, y, -gap, y] : [gap, y, outside, y]
+            },
+            side,
+          ),
+          material,
+        ),
+      )
+    }
+  }
+  deck(0, surface)
+  deck(-1.34, slab)
+  if (track.split) {
+    const [a, b] = track.split
+    for (const side of [-1, 1]) {
+      const wall = new T.MeshBasicMaterial({
+        side: T.DoubleSide,
+        color: side < 0 ? '#ffae22' : '#f395ff',
+      })
+      scene.add(
+        new T.Mesh(
+          ribbon(track, 0, 0, 0, 0, a, b, 160, false, false, (d) => {
+            const x = track.dividerAt(d) * side
+            return [x, -1.34, x, 0.32]
+          }),
+          wall,
+        ),
+        new T.Mesh(
+          ribbon(track, 0, 0, 0, 0, a, b, 160, false, false, (d) => {
+            const x = track.dividerAt(d) * side
+            return [x, 0.32, x + 0.44 * side, 0.32]
+          }),
+          wall,
+        ),
+      )
+    }
+  }
+  for (const ride of track.rides) {
+    const { start, end, x, kind } = ride
+    const rail = kind === 'rail'
+    const metal = new T.MeshBasicMaterial({
+      color: rail ? '#164884' : '#ffffff',
+      map: rail ? null : wallPanels(),
+      side: T.DoubleSide,
+    })
+    const strip = new T.MeshBasicMaterial({
+      color: rail ? '#66fff0' : '#ffb2fc',
+      side: T.DoubleSide,
+    })
+    const beam = (a: number, b: number, h0: number, h1: number, material: T.Material) => {
+      scene.add(
+        new T.Mesh(
+          ribbon(track, 0, 0, 0, 0, start, end, 96, false, false, (d) => {
+            const height = rideHeight(ride, d)
+            return [x + a, height * h0 + 0.11, x + b, height * h1 + 0.11]
+          }),
+          material,
+        ),
+      )
+    }
+    if (rail) {
+      beam(-0.82, 0.82, 1, 1, metal)
+      for (const side of [-1, 1]) {
+        beam(side * 0.82, side * 0.82, 0, 1, metal)
+        beam(side * 0.82, side * 1.1, 1, 1, strip)
+      }
+    } else {
+      beam(-2.2, 2.2, 0, 2, metal)
+      beam(-2.2, -2.05, 0, 0.07, strip)
+      beam(2.05, 2.2, 1.93, 2, strip)
+      beam(-0.12, 0.12, 0.955, 1.065, strip)
+    }
+  }
   const neon = new T.MeshBasicMaterial({ color: '#76faff', side: T.DoubleSide })
   for (const k of [-1, 1]) {
     const x = width * k
@@ -363,6 +511,18 @@ export function buildRoad(scene: T.Scene, track: Course) {
     scene.add(
       new T.Mesh(ribbon(track, x - 3.1, x + 3.1, 0.065, 0, d - 5, d + 4, 10, false, false), turbo),
     )
+  const lastLap: T.Mesh[] = []
+  for (const { d, x, final } of track.kickers) {
+    const ramp = new T.Mesh(
+      ribbon(track, x - 3.5, x + 3.5, 0, 0, d - 8, d, 10, false, false, (s) => {
+        const y = 0.08 + (s - d + 8) * 0.075
+        return [x - 3.5, y, x + 3.5, y]
+      }),
+      jump,
+    )
+    scene.add(ramp)
+    if (final) lastLap.push(ramp)
+  }
   for (const d of ramps) {
     const lane = track.strips.find((s) => s.kind === 'shortcut' && d >= s.start && d <= s.end)
     const right = lane ? ((lane.x - lane.radius) * 13) / track.widthAt(d) : 11.8
@@ -394,7 +554,9 @@ export function buildRoad(scene: T.Scene, track: Course) {
   fixtures(scene, track)
   const signals = finishGate(scene, track)
   const cheer = festival(scene, track)
-  return (t: number, clock: number, garage: boolean) => {
+  return (t: number, clock: number, garage: boolean, final: boolean) => {
+    for (const ramp of lastLap) ramp.visible = final
+    if (mat) mat.uniforms['flowLane'].value = currentLane(clock)
     signals(clock)
     presses(clock)
     cheer(t, garage)

@@ -3,7 +3,7 @@ import { Shapes } from '../shapes'
 import { plume } from '../aircraft'
 import type { Course } from './tracks/compiler'
 import { cards, type Power } from './powerDeck'
-import { maxOrbs, orbKinds } from './racePowers'
+import { charges, maxOrbs, orbKinds } from './racePowers'
 import type { Driver, Race } from './simulation'
 
 // A miniature of the same pickup travels down the road when released.
@@ -159,17 +159,19 @@ export function kartPowers(root: T.Group, group: T.Group, track: Course) {
       flower.rotation.z = time * 3
       flower.scale.setScalar(2.4 + bite)
     }
-    if (p.orbit && !gems) {
+    const remaining = p.power === 'Trio' ? charges(p) : 0
+    if ((p.orbit || remaining) && !gems) {
       gems = new T.InstancedMesh(new T.OctahedronGeometry(0.32), new T.MeshBasicMaterial(), 8)
       for (let i = 0; i < 8; i++) gems.setColorAt(i, new T.Color().setHSL(i / 8, 1, 0.7))
       gems.frustumCulled = false
       group.add(gems)
     }
     if (gems) {
-      gems.count = Math.ceil(p.orbit / 0.7)
+      gems.count = p.orbit ? Math.ceil(p.orbit / 0.7) : remaining
       for (let i = 0; i < gems.count; i++) {
         const a = i * Math.PI * 0.25 + time * 3
         temp.position.set(Math.sin(a) * 2.65, 1.35 + 0.6 * Math.sin(a * 2), Math.cos(a) * 2.65)
+        if (!p.orbit) temp.position.set((i - (remaining - 1) / 2) * 0.73, 1.38, 2.1)
         temp.rotation.set(a, a, time * 5)
         temp.updateMatrix()
         gems.setMatrixAt(i, temp.matrix)

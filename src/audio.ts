@@ -1,3 +1,5 @@
+import type { ArenaDefinition } from './maps/definition'
+import { frostlineAudio } from './maps/frostline/audio'
 import { heartbeatTrack, phrase } from './heartbeat'
 import { cues, renderCue, type Cue } from './soundscape'
 
@@ -70,11 +72,13 @@ export function tone(
 
 // A rolling stereo bed under the transient sounds. Route it through the same
 // compressor so a burst in the foreground naturally pushes the surf back.
-export function ambience(coastal: boolean) {
+export function ambience(theme: ArenaDefinition['theme']) {
   const ctx = context()
   if (!ctx) return
   // Synthesize the short effects once before the match clock starts.
   for (const cue of cues) sample(ctx, cue)
+  if (theme === 'frostline') return frostlineAudio(ctx, output)
+  const coastal = theme === 'cove'
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 8, ctx.sampleRate)
   for (let ear = 0; ear < 2; ear++) {
     const data = buffer.getChannelData(ear)
@@ -101,6 +105,8 @@ export function ambience(coastal: boolean) {
   listen(true)
   return {
     listen,
+    update: undefined,
+    report: undefined,
     stop: () => {
       waves.stop()
       waves.disconnect()

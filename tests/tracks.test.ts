@@ -8,6 +8,9 @@ import { eventRace, goldenPaw, nextRound, settleCup, cupOrder } from '../src/rac
 describe.each(tracks)('$name', (track) => {
   it('keeps the circuit continuous and placements on the road', () => {
     validateTrack(track)
+    expect(track.gates.length).toBeGreaterThanOrEqual(3)
+    expect(track.gates.length).toBeLessThanOrEqual(4)
+    expect(track.boxes.filter((box) => box.stacked)).toHaveLength(2)
     expect(() => validateTrack({ ...track, coins: [{ d: track.length + 1, x: 0 }] })).toThrow(
       'Coin',
     )
@@ -70,6 +73,10 @@ it('shares a four-race grid, freezes points once and resets transient controls a
     expect(state.track).toBe(id)
     expect(state.drivers.map((p) => [p.name, p.character])).toEqual(roster)
     expect(state.coinTimers).toEqual(course(id).coins.map(() => 0))
+    expect(state.boxTimers).toEqual(course(id).boxes.map(() => 0))
+    expect(state.readyAt.Crown).toBe(30)
+    state.boxTimers[0] = 12
+    state.readyAt.Crown = 90
     expect(state.drivers[0].power).toBe('')
     expect(nextRound(state)).toBeUndefined()
     state.drivers[0].power = 'Star'

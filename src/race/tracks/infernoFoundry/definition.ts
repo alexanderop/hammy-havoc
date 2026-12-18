@@ -1,10 +1,10 @@
-import { clearLandings, plan, type Definition } from '../definition.ts'
+import { clearLandings, plan, row, type Definition } from '../definition.ts'
 export const inferno: Definition = {
   id: 'inferno-foundry',
   name: 'Inferno Foundry',
   theme: 'forge',
   difficulty: 3,
-  version: 1,
+  version: 2,
   tip: 'Dodge the striped presses and ride the orange conveyors into the furnace.',
   banking: 0.68,
   points: [
@@ -37,6 +37,7 @@ export const inferno: Definition = {
       length,
       { Grid: 0, Presses: pistons, Furnace: furnace, Smelter: forge, Crater: crater },
       [0.11, 0.18, 0.28, 0.36, 0.45, 0.54, 0.6, 0.72, 0.79, 0.87, 0.94],
+      [row(0.18 * length), row(0.45 * length, -8), row(0.79 * length)],
     )
     for (const t of [pistons, forge]) {
       const d = t * length

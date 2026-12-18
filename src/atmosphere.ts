@@ -1,3 +1,4 @@
+import { skyRays } from './maps/frostline/rays'
 import * as T from 'three'
 import type { Block } from './arena'
 import type { ArenaDefinition } from './maps/definition'
@@ -12,6 +13,7 @@ const looks = {
   basin: [0xffe3b6, 0xc7e9ff, 0xf3b682, 1.06, 1.02, 0.98],
   pool: [0xfff3d9, 0xe6faff, 0x94d8ed, 1.01, 1.04, 1.06],
   heaven: [0xffe4bd, 0xf4deff, 0xd7b7ef, 1.07, 1, 1.04],
+  frostline: [0xffcfab, 0xb6d5ff, 0x7f7cb8, 1.02, 1, 1.04],
   canopy: [0xffdf98, 0xcbf7ff, 0x8cbe9b, 1.08, 1.06, 0.96],
   overdrive: [0xf3d7ff, 0xdee7ff, 0xbf7eef, 1.06, 0.99, 1.08],
   bloomworks: [0xffe2ab, 0xfff9ec, 0xe6b4a1, 1.07, 1.04, 0.97],
@@ -72,7 +74,9 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
   const beams = theme === 'canopy' ? sunbeams(scene, blocks) : undefined
   const dry = theme === 1 || theme === 'basin'
   const garden = theme === 'canopy' || theme === 'bloomworks'
-  if (!dry && !garden && theme !== 'cove') return { grade }
+  const frost = theme === 'frostline'
+  const pod = frost ? skyRays(scene) : undefined
+  if (!frost && !dry && !garden && theme !== 'cove') return { grade }
   // Wrap a single batch in world space so turning or strafing doesn't drag particles.
   const rand = randomSequence(571)
   const geometry = new T.PlaneGeometry(1, 1)
@@ -95,6 +99,7 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
         vec3 p=instanceMatrix[3].xyz;
         float phase=p.z+clock*.82;
         p+=vec3(wind*clock,sin(phase+p.x)*.46,cos(phase)*.7);
+        ${frost ? `p.y=mod(p.y-clock*1.52,25.)-9.;` : ''}
         p.xz=mod(p.xz-cameraPosition.xz+20.,40.)-20.+cameraPosition.xz;
         vec4 v=viewMatrix*vec4(p,1.);
         float d=length(v.xyz);
@@ -112,13 +117,17 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
         #include <colorspace_fragment>
       }`,
     }),
-    garden ? 260 : 180,
+    frost ? 1700 : garden ? 260 : 180,
   )
   const matrix = new T.Matrix4()
   for (let i = 0; i < dust.count; i++)
     dust.setMatrixAt(
       i,
-      matrix.makeTranslation(rand() * 40, 0.5 + rand() * (garden ? 12 : 6), rand() * 40),
+      matrix.makeTranslation(
+        rand() * 40,
+        0.5 + rand() * (frost ? 25 : garden ? 12 : 6),
+        rand() * 40,
+      ),
     )
   dust.frustumCulled = false
   scene.add(dust)
@@ -128,6 +137,7 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
       if (beams) beams.visible = enabled
       dust.visible = enabled && motion
       clock.value = time
+      return pod?.(time, enabled, motion)
     },
   }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { GrenadeBlast } from './grenadeBlast'
 import { impactSurface, ImpactMarks } from './impacts'
 import type { Theme } from './maps/definition'
 import type { Terrain } from './basinLayout'
@@ -44,6 +45,7 @@ type Particle = {
   size: number
   color: T.Color
   fragment: boolean
+  drag?: boolean
 }
 const limit = 320
 export class Effects {
@@ -60,6 +62,9 @@ export class Effects {
     limit,
   )
   decorated = true
+  dust(position: T.Vector3, color: number, size: number) {
+    this.field.puff(position, color, size, 0.68)
+  }
   private readonly marks: ImpactMarks
   private readonly fragments = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
@@ -77,6 +82,7 @@ export class Effects {
     expand: number
   }[] = []
   private queue: Shot[] = []
+  private readonly blasts: GrenadeBlast
   private field: EnergyField
   private venting: (Heated | undefined)[] = []
   private spool = [0, 0]
@@ -91,6 +97,7 @@ export class Effects {
     private blocks: Terrain,
     private theme: Theme,
   ) {
+    this.blasts = new GrenadeBlast(scene)
     this.marks = new ImpactMarks(scene, blocks)
     this.fragments.frustumCulled = false
     this.fragments.count = 0
@@ -474,20 +481,19 @@ export class Effects {
       ? 4.1
       : blossom
         ? 3.8
-        : burst && !s.extra
-          ? 5
-          : s.ko
-            ? 2.15
-            : s.crack
-              ? 1.8
-              : s.hit >= 0
-                ? 1.1
-                : 0.65
+        : s.ko
+          ? 2.15
+          : s.crack
+            ? 1.8
+            : s.hit >= 0
+              ? 1.1
+              : 0.65
     const wet = to.y < 0.03 && this.waterMargin(to.x, to.z) > 0
-    const explosion = (burst && !s.extra) || detonation || blossom
+    const blast = burst && !s.extra
+    const explosion = blast || detonation || blossom
     const surface =
       this.decorated && !wet && s.hit < 0 && !s.chomp && !slash && (!s.extra || detonation)
-        ? impactSurface(this.blocks, this.theme, to)
+        ? impactSurface(this.blocks, this.theme, to, explosion ? undefined : this.marks)
         : undefined
     const plasma = s.extra && (s.kind === 'flux' || s.kind === 'aurora' || s.kind === 'dragon')
     if (
@@ -495,7 +501,7 @@ export class Effects {
       (explosion || plasma) &&
       to.distanceToSquared(camera.position) < 38 ** 2
     ) {
-      const intensity = explosion ? 21 : s.charged ? 9 : 3.4
+      const intensity = blast && this.blasts.motion ? 44 : explosion ? 21 : s.charged ? 9 : 3.4
       if (intensity > this.light.intensity) {
         this.light.position.copy(to)
         this.light.position.y += 0.46
@@ -503,6 +509,17 @@ export class Effects {
         this.light.intensity = intensity
         this.light.color.set(color)
       }
+    }
+    if (blast) {
+      const violet = s.kind === 'jelly'
+      const detailed = this.decorated && this.blasts.motion
+      this.blasts.emit(to, violet, detailed)
+      if (surface?.ground) this.marks.burn(to)
+      if (wet) this.ripple(to)
+      const glow = this.flash(this.plane, to, color, 0.19, 8, detailed ? 1 : 0.46, 1.3, this.glow)
+      glow.quaternion.copy(camera.quaternion)
+      this.shrapnel(to, violet, wet, !!surface?.ground, detailed)
+      return
     }
     if (this.decorated && explosion) {
       const wave = this.flash(this.ring, to, wet ? '#ceffff' : color, 0.42, 0.53, 0.85, 7)
@@ -513,7 +530,13 @@ export class Effects {
     } else if (surface && surface.kind !== 'metal') {
       this.field.puff(
         to,
-        surface.kind === 'sand' ? 0xeeba76 : 0xa6a5ab,
+        surface.kind === 'wood'
+          ? 0xc07639
+          : surface.kind === 'glass'
+            ? 0x9eefff
+            : surface.kind === 'sand'
+              ? 0xeeba76
+              : 0xa6a5ab,
         surface.kind === 'sand' ? 1.25 : 0.72,
         0.47,
       )
@@ -529,13 +552,17 @@ export class Effects {
               ? '#ffcf68'
               : s.hit >= 0
                 ? '#62f4ff'
-                : surface?.kind === 'metal'
-                  ? '#ffbf57'
-                  : surface?.kind === 'sand'
-                    ? '#ffd18d'
-                    : surface
-                      ? '#d4d7e1'
-                      : color
+                : surface?.kind === 'wood'
+                  ? '#ffcd79'
+                  : surface?.kind === 'glass'
+                    ? '#aafaff'
+                    : surface?.kind === 'metal'
+                      ? '#ffbf57'
+                      : surface?.kind === 'sand'
+                        ? '#ffd18d'
+                        : surface
+                          ? '#d4d7e1'
+                          : color
     to.lerp(from, Math.min(0.25, 0.12 / Math.max(0.01, from.distanceTo(to))))
     if (detonation || blossom || !s.extra || s.crack || s.ko) {
       if (local && !burst && !slash && s.hit < 0)
@@ -571,6 +598,41 @@ export class Effects {
       })
     }
   }
+  private shrapnel(
+    at: T.Vector3,
+    violet: boolean,
+    wet: boolean,
+    ground: boolean,
+    detailed: boolean,
+  ) {
+    const count = detailed ? 76 : 24
+    const hot = violet ? 0xcfffff : 0xffe994
+    const cool = violet ? 0xaa5aff : 0xff7127
+    for (let i = 0; i < count && this.particles.length < limit; i++) {
+      const fragment = !wet && i % 7 === 0
+      const v = new T.Vector3().randomDirection().multiplyScalar(9 + Math.random() * 14)
+      if (at.y < 0.3 || ground || wet) v.y = Math.abs(v.y)
+      v.y += i % 4 === 1 ? 10 : 3
+      if (wet) {
+        v.x *= 0.4
+        v.z *= 0.4
+      }
+      if (fragment) v.multiplyScalar(0.48)
+      const color = new T.Color(wet ? 0xc1faff : i % 3 ? cool : hot)
+      if (fragment) color.setHex(0x604c4a)
+      else color.multiplyScalar(5.2)
+      this.particles.push({
+        p: at.clone(),
+        v,
+        age: 0,
+        life: 0.33 + Math.random() * 0.37,
+        size: fragment ? 0.05 + Math.random() * 0.07 : 0.028 + Math.random() * 0.026,
+        color,
+        fragment,
+        drag: !fragment,
+      })
+    }
+  }
   update(dt: number, camera: T.PerspectiveCamera, hand: T.Group, yaw: number, left: T.Group) {
     this.marks.advance(dt)
     this.light.intensity *= Math.exp(-dt * (this.light.distance > 3 ? 15 : 38))
@@ -583,7 +645,9 @@ export class Effects {
       f.mesh.scale.x = f.mesh.scale.y = f.size * (1 + age * f.expand)
       if (f.mesh.geometry === this.plane) f.mesh.lookAt(camera.position)
     }
+    const drag = Math.exp(-dt * 4.5)
     for (const p of this.particles) {
+      if (p.drag) p.v.multiplyScalar(drag)
       p.age += dt
       p.v.y -= dt * 16
       p.p.addScaledVector(p.v, dt)
@@ -591,6 +655,7 @@ export class Effects {
     this.particles = this.particles.filter((p) => p.age < p.life && p.p.y > -0.08)
     for (const s of this.queue) this.emit(s, camera, s.offhand ? left : hand, yaw)
     this.queue.length = 0
+    this.blasts.update(dt)
     this.sparks.count = this.fragments.count = 0
     this.particles.forEach((p) => {
       const a = 1 - p.age / p.life,
@@ -617,6 +682,7 @@ export class Effects {
     this.glow.dispose()
     this.star.dispose()
     this.marks.dispose()
+    this.blasts.dispose()
     for (const g of [this.plane, this.line, this.ring, this.arc]) g.dispose()
     for (const f of this.pool) {
       this.scene.remove(f.mesh)

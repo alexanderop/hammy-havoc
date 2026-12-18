@@ -1,5 +1,7 @@
 import { dressClass } from './maps/bloomworks/fields'
 import type { Role } from './escort'
+import { destructionView } from './destructionView'
+import { coverSync } from './sim/destruction'
 import { garageDoors } from './maps/overdrive/shutters'
 import { fluxBolt } from './fluxPistol'
 import { CrystalField } from './starbloom'
@@ -33,10 +35,12 @@ import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
 import { hamster, distantPilot, showDistantPilot } from './hamster'
-import { padModel, orbModel } from './models'
+import { padModel } from './models'
+import { grenadeView } from './grenadeView'
+import { throwingGlove } from './throwingGlove'
 import { FirstPersonRig } from './firstPerson'
 import { pairedFlight } from './energyField'
-import { gear, type Weapon } from './equipment'
+import { gear, grenade, type Weapon } from './equipment'
 import { world } from './world'
 import {
   camera,
@@ -50,7 +54,7 @@ import {
   type Input,
 } from './game'
 import { isTeamMode, armorColor, type Options } from './catalog'
-import { sound, tone } from './audio'
+import { ambience, sound, tone } from './audio'
 import { Effects } from './effects'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
@@ -72,7 +76,14 @@ export class View {
   >()
   gates: RidgeGate[] = []
   arena: ReturnType<typeof world>
+  readonly environment: ReturnType<typeof ambience>
   blocks
+  private readonly syncTerrain: ReturnType<typeof coverSync>
+  private readonly structures: ReturnType<typeof destructionView>
+  syncCover(hp: readonly number[], yaw?: number) {
+    this.syncTerrain(hp)
+    this.structures.sync(hp, yaw === undefined ? undefined : this.lens, yaw)
+  }
   readonly syncDoors: ReturnType<typeof garageDoors>
   private readonly optics: ReturnType<typeof optics>
   private effects: Effects
@@ -112,7 +123,9 @@ export class View {
   private distant: T.Group[] = []
   pads: ReturnType<typeof padModel>[] = []
   private crystals = new CrystalField()
-  orbs = new Map<number, ReturnType<typeof orbModel>>()
+  private orbs = new Map<number, ReturnType<typeof fluxBolt | typeof cometTrail>>()
+  private grenades = new Map<number, ReturnType<typeof grenadeView>>()
+  private glove: ReturnType<typeof throwingGlove>
   padLabels: { name: string; x: number; y: number; color: string }[] = []
   private lastWake: number[] = []
   private previousMelee = 0
@@ -148,23 +161,27 @@ export class View {
     )
     this.gates = gates
     this.blocks = blocks
+    this.syncTerrain = coverSync(blocks, layout.cover)
     this.syncDoors = garageDoors(blocks)
     this.arena = world(this.scene, layout)
     this.optics = optics(this.renderer, this.arena.grade)
     this.sceneryCount = this.scene.children.length
+    this.structures = destructionView(this.scene, layout, this.effects)
     this.pads = pads.map((pad) => padModel(pad))
     for (const pad of this.pads) this.scene.add(pad.base)
     this.scene.add(this.lens, this.crystals.mesh)
     const paint = armorColor(config.skin, isTeamMode(config.mode) ? id % 2 : -1)
     this.right = new FirstPersonRig(paint, false)
     this.left = new FirstPersonRig(paint, true)
-    this.lens.add(this.right.group, this.left.group)
+    this.glove = throwingGlove(paint)
+    this.lens.add(this.right.group, this.left.group, this.glove.group)
     prepareRanger(() => {
       if (this.destroyed) return
       this.right.refresh()
       this.left.refresh()
     })
     this.resize()
+    this.environment = ambience(definition.theme)
     window.addEventListener('resize', this.resize)
   }
   setProfile(profile: Profile) {
@@ -204,6 +221,7 @@ export class View {
       pulse.value = 1
     }
     if (shot.id !== this.id) return
+    this.environment?.report?.(shot, -this.lens.rotation.y)
     if (shot.offhand) this.left.shot(shot)
     else this.right.shot(shot)
   }
@@ -228,7 +246,8 @@ export class View {
         ? danceCamera(me, view.yaw, this.blocks, this.lens.aspect)
         : undefined
     const disabled = !!(dance || ride || me.dead || me.dual || state.winner >= 0)
-    this.zoom.advance(active, me.zoom, dt, disabled)
+    const throwing = me.throwTime > grenade.duration - grenade.recovery
+    this.zoom.advance(active, me.zoom && !throwing, dt, disabled)
     const zoom = this.zoom.amount
     if (this.zoom.aiming !== wasAiming && !disabled && sight.pitch) {
       if (this.zoom.aiming) tone(sight.pitch * 0.48, sight.enter, sight.pitch, 0.033, 'triangle')
@@ -387,6 +406,7 @@ export class View {
     }
     this.right.draw(frame)
     this.left.draw(frame)
+    this.glove.draw(me.throwTime, frame.aspect, frame.visible)
     const fp = this.right.group
     const left = this.left.group
     this.lens.updateMatrixWorld()
@@ -417,6 +437,7 @@ export class View {
         ? state.orbs.map((o) => pairedFlight(o, me, fp, left))
         : state.orbs
     this.effects.projectiles(orbs, state.players, this.lens, fp, view.yaw, dt, left)
+    this.structures.advance(dt)
     this.effects.update(dt, this.lens, fp, view.yaw, left)
     this.padLabels = []
     if (!ride && !me.dead && !me.zoom)
@@ -564,29 +585,16 @@ export class View {
     })
     this.crystals.update(orbs, me.first ? me.id : undefined)
     for (const orb of orbs) {
-      if (
-        orb.kind === 'bloom' ||
-        orb.kind === 'aurora' ||
-        orb.kind === 'meteor' ||
-        orb.kind === 'dragon'
-      )
-        continue
+      if (orb.kind !== 'flux' && orb.kind !== 'rocket') continue
       let mesh = this.orbs.get(orb.id)
       if (!mesh) {
-        mesh =
-          orb.kind === 'flux'
-            ? fluxBolt(!!orb.charged)
-            : orb.kind === 'rocket'
-              ? cometTrail(orb.v)
-              : orbModel(orb.kind === 'jelly')
+        mesh = orb.kind === 'flux' ? fluxBolt(!!orb.charged) : cometTrail(orb.v)
         this.scene.add(mesh.group)
         this.orbs.set(orb.id, mesh)
-        if (orb.owner === this.id && (orb.kind === 'pop' || orb.kind === 'jelly'))
-          tone(250, 0.19, 620)
       }
       if (orb.kind === 'flux') mesh.group.visible = this.lens.position.distanceTo(vec(orb.p)) > 0.85
       mesh.group.position.copy(vec(orb.p))
-      mesh.update(orb.time, orb.attached !== -1)
+      mesh.update(orb.time)
       if (orb.kind === 'flux' && orb.owner === me.id) {
         mesh.group.scale.setScalar(
           me.dual && fp.visible
@@ -717,6 +725,25 @@ export class View {
         immune: p.immune > 0,
       })
     }
+    for (const orb of orbs) {
+      if (orb.kind !== 'pop' && orb.kind !== 'jelly') continue
+      let model = this.grenades.get(orb.id)
+      if (!model) {
+        model = grenadeView(orb.kind)
+        this.scene.add(model.group)
+        this.grenades.set(orb.id, model)
+      }
+      const local = orb.owner === this.id
+      const first = local && frame.visible
+      const socket = first ? this.glove.socket : this.pilots.get(orb.owner)?.sleeves[0].hand
+      model.draw(orb, state.players, this.lens, view.yaw, local, socket, first)
+    }
+    for (const [id, model] of this.grenades)
+      if (!orbs.some((o) => o.id === id)) {
+        dispose(model.group)
+        this.scene.remove(model.group)
+        this.grenades.delete(id)
+      }
     this.padLabels = this.padLabels.filter(
       (pad) => !labels.some((l) => Math.abs(pad.x - l.x) < 8 && Math.abs(pad.y - l.y) < 5),
     )
@@ -759,13 +786,15 @@ export class View {
     if (shadows) this.lastShadow = time
     if (reflect) this.lastReflection = time
     this.renderer.shadowMap.autoUpdate = shadows
-    this.arena.update(time, this.lens, this.renderer, reflect, state)
+    const rays = this.arena.update(time, this.lens, this.renderer, reflect, state)
+    if (dt > 0) this.environment?.update?.(me, view, this.deck, state.pads, rays)
     this.optics.render(this.scene, this.lens, this.scale.value, this.quality.reduced)
     return labels
   }
   destroy() {
     this.destroyed = true
     window.removeEventListener('resize', this.resize)
+    this.environment?.stop()
     this.arena.dispose?.()
     this.optics.dispose()
     this.effects.dispose()

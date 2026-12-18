@@ -1,3 +1,4 @@
+import type { throwMotion } from './grenadeMotion'
 import * as T from 'three'
 import { bendLimb } from './limb'
 import { danceBody, danceFoot, dancePose } from './dance'
@@ -18,7 +19,7 @@ const pole = new T.Vector3()
 const hipPoint = new T.Vector3()
 const grip = new T.Vector3()
 const freeHand = new T.Vector3()
-const throwTarget = new T.Vector3(-0.571, 1.66, -0.43)
+const throwTarget = new T.Vector3()
 
 export function animateRanger(
   r: Rig,
@@ -29,7 +30,7 @@ export function animateRanger(
   actions: {
     punch: ReturnType<typeof bashMotion>
     nova: ReturnType<typeof novaMotion> | undefined
-    toss: number
+    toss: ReturnType<typeof throwMotion> | undefined
     reload: number
     recoil: number
   },
@@ -160,6 +161,10 @@ export function animateRanger(
         0.09 * reload,
       (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut - 0.079 * swingArm,
     )
+    if (toss) {
+      held.group.position.y -= 0.24 * toss.lower
+      held.group.rotation.x -= 0.42 * toss.lower
+    }
     if (hot) {
       held.group.rotation.z -= 0.32 * vent
       held.group.rotation.x += 0.21 * vent
@@ -265,7 +270,15 @@ export function animateRanger(
           freeHand.set(-0.395, 0.74, -0.23 + 0.285 * step * stride),
           (1 - m.twoHanded) * (1 - (pip?.reach ?? 0)),
         )
-        grip.lerp(throwTarget, toss)
+        if (toss) {
+          const { lift, drive, reach, follow } = toss
+          throwTarget.set(
+            -0.66 + 0.32 * drive,
+            1.18 + 0.93 * lift - 0.44 * drive - 0.65 * follow + 0.37 * p.pitch * drive,
+            0.34 * lift - 1.23 * drive + 0.51 * follow,
+          )
+          grip.lerp(throwTarget, reach)
+        }
       }
     }
     if (dance) {

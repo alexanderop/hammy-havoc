@@ -13,6 +13,18 @@ test('edit mirrored cover, validate, save, export and play a private layout', as
   await expect(status).toContainText('Layout checks passed')
   await button(page, 'Check all layouts').click()
   await expect(status).toContainText('Passed all 27 layouts')
+  const pair = page.getByLabel('Selected pair')
+  const cover = page.getByLabel('Cover material')
+  await expect(cover).toBeDisabled()
+  await pair.selectOption('7')
+  await expect(cover).toHaveValue('wood')
+  await cover.selectOption('glass')
+  await expect(button(page, 'Add stairs')).toBeDisabled()
+  await button(page, 'Undo').click()
+  await pair.selectOption('7')
+  await expect(cover).toHaveValue('wood')
+  await cover.selectOption('glass')
+  await pair.selectOption('0')
   const x = page.getByLabel('X', { exact: true })
   const picker = page.getByLabel('Import yard file')
   await picker.setInputFiles({
@@ -54,6 +66,10 @@ test('edit mirrored cover, validate, save, export and play a private layout', as
   await expect(page.getByLabel('Height', { exact: true })).toHaveValue('2.3')
   await page.goto('/?editor')
   await expect(page.getByLabel('Height', { exact: true })).toHaveValue('2.3')
+  await pair.selectOption('7')
+  await expect(cover).toHaveValue('glass')
+  await page.getByLabel('Ground routes').selectOption({ label: 'After destruction' })
+  await expect(status).toContainText('Layout checks passed')
   await page
     .getByRole('combobox', { name: 'Mode', exact: true })
     .selectOption({ label: 'Capture the Flag' })
@@ -61,6 +77,8 @@ test('edit mirrored cover, validate, save, export and play a private layout', as
   await expect(page.getByLabel('Capture the Flag')).toBeVisible({ timeout: 15_000 })
   await button(page, 'Pause').click()
   await button(page, 'Back to workshop').click()
+  await expect(cover).toHaveValue('glass')
+  await pair.selectOption('0')
   await expect(page.getByLabel('Height', { exact: true })).toHaveValue('2.3')
   await button(page, 'Back to lobby').click()
   await expect(button(page, 'Tidebreak Cove')).toBeVisible()
@@ -69,6 +87,7 @@ test('edit mirrored cover, validate, save, export and play a private layout', as
 
 for (const [name, query, size] of [
   ['Hamster Heaven', 'hamster-heaven&mode=ctf', '48 × 64'],
+  ['Frostline', 'frostline', '48 × 56'],
   ['Canopy', 'canopy', '52 × 62'],
   ['Overdrive', 'overdrive&mode=ctf', '116 × 132'],
   ['Switchyard', 'switchyard', '84 × 84'],

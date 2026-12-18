@@ -6,7 +6,7 @@ export const sunspire: ArenaDefinition = {
   name: 'Sunspire Basin',
   theme: 'basin',
   accent: '#ffdb77',
-  version: 4,
+  version: 5,
   preview: 'map4.webp',
   backdrop: 'map4.webp',
   modes: [0, 1, 5, 4, 2, 3],

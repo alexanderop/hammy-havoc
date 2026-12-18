@@ -1,3 +1,4 @@
+import { maxCover } from './maps/cover.ts'
 import { roles } from './escort.ts'
 import { leg } from './maps/bloomworks/definition.ts'
 import * as v from 'valibot'
@@ -277,6 +278,7 @@ const valley = v.object({
   sky: v.strictTuple([number, number]),
 })
 
+const integrity = v.pipe(v.array(integer(0, 100)), v.maxLength(maxCover))
 export const snapshot = v.pipe(
   v.strictObject({
     radius: number,
@@ -285,6 +287,7 @@ export const snapshot = v.pipe(
     players: v.pipe(v.array(player), v.minLength(minPlayers), v.maxLength(maxPlayers)),
     vehicles: v.array(vehicle),
     pads: v.array(number),
+    integrity,
     orbs: v.array(orb),
     winner: integer(-2, maxPlayers - 1),
     owner: integer(-2, maxPlayers - 1),

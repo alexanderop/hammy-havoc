@@ -61,6 +61,13 @@ export function compile(def: Definition) {
   }
 
   const layout = def.layout(length)
+  function dividerAt(d: number) {
+    if (!layout.split) return 0
+    const [a, b] = layout.split
+    const s = wrap(d)
+    if (s <= a || s >= b) return 0
+    return 7 * Math.sin((Math.PI * (s - a)) / (b - a)) ** 2
+  }
   function breakAt(d: number) {
     const s = wrap(d)
     return layout.breaks.find(([a, b]) => s >= a && s < b)
@@ -85,7 +92,7 @@ export function compile(def: Definition) {
     const s = wrap(d)
     for (const [a, b, w] of layout.widths)
       if (s >= a && s <= b) return 13 + (w - 13) * Math.min(1, (s - a) / 24, (b - s) / 24)
-    return 13
+    return 13 + dividerAt(s)
   }
   const xs = points.map((p) => p.x),
     zs = points.map((p) => p.z)
@@ -100,6 +107,12 @@ export function compile(def: Definition) {
   return {
     ...def,
     ...layout,
+    dividerAt,
+    rides: layout.rides ?? [],
+    kickers: layout.kickers ?? [],
+    boxes: layout.gates.flatMap(({ d, lanes, double, aerial }) =>
+      lanes.map((x) => ({ d, x, stacked: x === double, aerial: !!aerial && x === double })),
+    ),
     bounds,
     length,
     fingerprint,

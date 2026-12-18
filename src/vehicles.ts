@@ -1,3 +1,4 @@
+import type { Destruction } from './sim/destruction.ts'
 import { rail } from './maps/bloomworks/definition.ts'
 import { flightState, flyKestrel, flightCeiling } from './kestrel.ts'
 import { crownHeight, crownState, driveCrown } from './crownwing.ts'
@@ -204,6 +205,7 @@ function clearSpot(
   except: number,
   flying = false,
   height = 2.35,
+  impact?: (block: Block) => void,
 ) {
   return (
     Math.abs(pos.x) + radius <= state.radius &&
@@ -220,11 +222,12 @@ function clearSpot(
         const half = rotorHalfHeight(b, pos, radius)
         if (half && pos.y < b.h + half && pos.y + height > b.h - half) return true
       }
-      return (
+      const blocked =
         (flying ? b.h > pos.y && (!b.bottom || b.bottom < pos.y + height) : !b.bottom) &&
         Math.abs(pos.x - b.x) < b.w / 2 + radius &&
         Math.abs(pos.z - b.z) < b.d / 2 + radius
-      )
+      if (blocked && b.breakable) impact?.(b)
+      return blocked
     }) &&
     !state.vehicles.some(
       (other, i) =>
@@ -447,7 +450,13 @@ function driveRiptide(v: Vehicle, input: Input | undefined, dt: number) {
   v.v.z = -forward * cos + sideways * sin
 }
 
-export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: number) {
+export function moveFleet(
+  state: State,
+  inputs: Input[],
+  blocks: Block[],
+  dt: number,
+  destruction?: Destruction,
+) {
   for (const p of state.players) {
     if (
       (p.bot && p.ride >= 0 && !state.ctf && state.vehicles[p.ride]?.kind !== 'skimmer') ||
@@ -521,6 +530,9 @@ export function moveFleet(state: State, inputs: Input[], blocks: Block[], dt: nu
             index,
             flying,
             v.mech ? crownHeight : 2.35,
+            driver && !flying && Math.abs(v.v[axis]) >= 12
+              ? (block) => destruction?.hit(block, Math.abs(v.v[axis]) * 9, driver.id)
+              : undefined,
           )
         )
           v.p = candidate

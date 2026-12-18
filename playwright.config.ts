@@ -8,6 +8,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   use: {
+    ...(process.env['PLAYWRIGHT_CHANNEL'] === 'chrome' && { channel: 'chrome' }),
     baseURL: multiplayerOrigin ?? 'http://127.0.0.1:3912',
     viewport: { width: 960, height: 620 },
     launchOptions: {

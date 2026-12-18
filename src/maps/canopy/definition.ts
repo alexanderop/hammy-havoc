@@ -7,7 +7,7 @@ const depth = (radius: number) => radius + 5
 export const canopy: ArenaDefinition = {
   id: 'canopy',
   name: 'Canopy',
-  version: 1,
+  version: 2,
   theme: 'canopy',
   preview: 'canopy.webp',
   backdrop: 'canopy.webp',
@@ -40,7 +40,17 @@ export const canopy: ArenaDefinition = {
         h: number,
         bottom?: number,
       ) {
-        blocks.push({ kind, x: sign * x, z: sign * z, w, d: length, h, ...(bottom && { bottom }) })
+        const part: Block = {
+          kind,
+          x: sign * x,
+          z: sign * z,
+          w,
+          d: length,
+          h,
+          ...(bottom && { bottom }),
+        }
+        blocks.push(part)
+        return part
       }
       // The ground route passes beneath both galleries. Two flights of
       // 24 cm steps reach the bridge without spending any jetpack fuel.
@@ -69,7 +79,8 @@ export const canopy: ArenaDefinition = {
       place('arch', -13, 11, 10.2, 5.6, 6.6, 5.7)
       place('rock', -2.4, 16, 6, 3.5, 2.85)
       place('rock', 1.65, 5.9, 1.7, 1.7, 2.45)
-      place('rock', 6.9, -4, 2.5, 3.2, 2.45)
+      place('cargo', -18.5, 5, 3.2, 3.2, 2.45).breakable = 'wood'
+      place('rock', 6.9, -4, 2.5, 3.2, 2.45).breakable = 'wood'
       for (const side of [-1, 1]) {
         place('rock', side * 10, d - 3.5, 2.9, 7, 3.8)
         place('rock', side * (r - 3.1), 16, 6.2, 3.5, 3.8)

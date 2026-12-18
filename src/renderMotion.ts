@@ -5,6 +5,10 @@ import type { Vehicle } from './vehicles'
 // The simulation mutates coordinates in place. Save the last tick's poses,
 // keeping object identity so newly spawned actors never inherit an old pose.
 type Moving = {
+  throwTime?: number
+  time?: number
+  kind?: string
+  attached?: number
   dance?: number
   nova?: Pilot['nova']
   mech?: Vehicle['mech']
@@ -16,6 +20,8 @@ type Moving = {
   wait?: number
 }
 type Pose = Point & {
+  countdown: number
+  attached: number | undefined
   dance: number
   swingAge: number | undefined
   mech?: Vehicle['mech']
@@ -33,6 +39,8 @@ export class RenderMotion {
     let pose = this.previous.get(key)
     if (!pose) {
       pose = {
+        countdown: 0,
+        attached: undefined,
         dance: 0,
         x: 0,
         y: 0,
@@ -44,6 +52,8 @@ export class RenderMotion {
       }
       this.previous.set(key, pose)
     }
+    pose.countdown = item.throwTime ?? item.time ?? 0
+    pose.attached = item.attached
     pose.dance = item.dance ?? 0
     if (item.mech) pose.mech = { ...item.mech }
     if (item.airframe) pose.airframe = { ...item.airframe }
@@ -63,6 +73,13 @@ export class RenderMotion {
       const old = before.vehicles[index]
       if (old) this.remember(old, v)
     })
+    for (const orb of after.orbs) {
+      if (orb.kind !== 'pop' && orb.kind !== 'jelly') continue
+      const old = before.orbs.find(
+        (o) => o.id === orb.id && o.owner === orb.owner && o.kind === orb.kind,
+      )
+      if (old && old.time >= orb.time) this.remember(old, orb)
+    }
     for (const pilot of after.players) {
       const old = before.players[pilot.id]
       if (
@@ -90,6 +107,8 @@ export class RenderMotion {
   private blend<T extends Moving>(item: T, alpha: number): T {
     const from = this.previous.get(item)
     if (!from || from.inactive || item.dead || item.wait || item.ride !== from.ride) return item
+    const grenade = item.kind === 'pop' || item.kind === 'jelly'
+    if (grenade && item.attached !== from.attached) return item
     const dx = item.p.x - from.x,
       dy = item.p.y - from.y,
       dz = item.p.z - from.z
@@ -101,14 +120,23 @@ export class RenderMotion {
         !item.airframe &&
         !item.nova &&
         !item.dance &&
+        !item.throwTime &&
         !distance &&
         (item.yaw ?? 0) === from.yaw)
     )
       return item
     const p = { x: from.x + dx * alpha, y: from.y + dy * alpha, z: from.z + dz * alpha }
-    if (item.yaw === undefined) return { ...item, p }
+    if (item.yaw === undefined) {
+      if (grenade && item.time !== undefined)
+        return { ...item, p, time: from.countdown + (item.time - from.countdown) * alpha }
+      return { ...item, p }
+    }
     const turn = item.yaw - from.yaw
     const yaw = from.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
+    if (item.throwTime && item.throwTime <= from.countdown && !item.nova) {
+      const throwTime = from.countdown + (item.throwTime - from.countdown) * alpha
+      return { ...item, p, yaw, throwTime }
+    }
     if (item.dance && from.dance && from.dance <= item.dance)
       return { ...item, p, yaw, dance: from.dance + (item.dance - from.dance) * alpha }
     if (item.nova && from.swingAge !== undefined && from.swingAge <= item.nova.age) {

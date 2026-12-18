@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GrenadeIcon from './GrenadeIcon.vue'
 import GraphicsSettings from './GraphicsSettings.vue'
 import { saved } from './savedSettings'
 import type { Profile } from './graphics'
@@ -12,7 +13,6 @@ import {
   MapPin,
   TriangleAlert,
   Pause,
-  Bomb,
   Swords,
   RefreshCw,
   Repeat2,
@@ -63,7 +63,7 @@ import { type Options, modes, maps, tutorial } from './catalog'
 import { handCell, type Pilot } from './arena'
 import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
-import { bloom, canPair, gear, flux, heatsUp } from './equipment'
+import { bloom, bombNames, canPair, gear, flux, grenade, heatsUp, otherBomb } from './equipment'
 import { nearestPad, pairPad, sightTarget, underSight } from './combat'
 import { View } from './view'
 import {
@@ -81,7 +81,6 @@ import {
   motor,
   tone,
   sound,
-  ambience,
   calls,
   announce,
   prepareAnnouncer,
@@ -153,7 +152,6 @@ function stopEngine() {
   engine?.stop()
   engine = undefined
 }
-let environment: ReturnType<typeof ambience>
 let game: Game | undefined,
   view: View | undefined,
   socket: ArenaConnection | undefined,
@@ -435,7 +433,7 @@ function pause() {
     stopEngine()
     silenceBeat()
     suit.reset()
-    environment?.listen(false)
+    view?.environment?.listen(false)
     stopAnnouncer()
     paused.value = true
     release()
@@ -455,7 +453,7 @@ function lock() {
 }
 function resume() {
   if (course?.complete) return
-  environment?.listen(true)
+  view?.environment?.listen(true)
   paused.value = false
   last = performance.now()
   reset()
@@ -589,6 +587,7 @@ function update(now: number) {
     // drawing a full arena behind the menu or replaying old effects on resume.
     if (!game) {
       state.value = snapshot
+      view.syncCover(snapshot.integrity)
       shots.length = 0
     }
     frame = requestAnimationFrame(update)
@@ -648,6 +647,7 @@ function update(now: number) {
     lastSend = now
     pending.clear()
   }
+  view.syncCover(snapshot.integrity, control.yaw)
   view.syncDoors?.(snapshot)
   let best: Shot | undefined
   for (const shot of shots) {
@@ -887,7 +887,7 @@ function update(now: number) {
     paused.value = false
     stopEngine()
     suit.reset()
-    environment?.listen(false)
+    view?.environment?.listen(false)
     if (!course) emit('record', player, won(snapshot, id.value), options.value.mode)
     tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
     return
@@ -926,12 +926,12 @@ function begin(data: State, layout: Layout) {
     first.value = true
     control.pitch = data.players[0].pitch
   }
-  environment = ambience(coastal.value)
   preparePilot()
   prepareAnnouncer()
   // Build rigs while the panorama and GLBs load. Warm the actual render targets
   // before the local clock starts. Online snapshots keep arriving during setup.
   const loading = view
+  loading.syncCover(data.integrity)
   loading.draw(cameraPose(data), control, 0, performance.now() / 1000, 0, true)
   const deadline = performance.now() + (game ? 260 : 100)
   function warm(now: number) {
@@ -940,6 +940,7 @@ function begin(data: State, layout: Layout) {
       frame = requestAnimationFrame(warm)
       return
     }
+    loading.syncCover((snapshot ?? data).integrity)
     loading.draw(cameraPose(snapshot ?? data), control, 0, now / 1000, 0)
     frame = requestAnimationFrame((time) => {
       if (disposed || loading !== view) return
@@ -984,7 +985,7 @@ onMounted(() => {
   window.addEventListener('mousemove', mouse)
   window.addEventListener('pointerup', up)
   if (!props.config.online) {
-    game = new Game(options.value, props.draft)
+    game = Game.start(options.value, props.draft)
     game.onPing = receivePing
     if (props.mission) course = new Course(props.mission, game.state)
     begin(game.state, compileArena(game.options, props.draft))
@@ -1003,6 +1004,7 @@ onMounted(() => {
         id.value = session.id
         shots.length = 0
         if (resuming && view) {
+          view.syncCover(data.integrity)
           snapshot = data
           return
         }
@@ -1011,7 +1013,6 @@ onMounted(() => {
         if (view) {
           cancelAnimationFrame(frame)
           view.destroy()
-          environment?.stop()
           release()
           paused.value = false
           state.value = undefined
@@ -1059,7 +1060,6 @@ onUnmounted(() => {
   stopEngine()
   suit.reset()
   silenceBeat()
-  environment?.stop()
   stopAnnouncer()
   view?.destroy()
   window.removeEventListener('mousedown', buttons)
@@ -1623,8 +1623,20 @@ onUnmounted(() => {
           </div>
         </template>
         <div v-if="!state.escort" class="bomb">
-          <Bomb />{{ touch ? '' : 'G · ' }}{{ me.bomb === 'pop' ? 'Bounce' : 'Sticky' }} ×
-          {{ me.bombs[me.bomb] }}<small v-if="!touch">H · Switch</small>
+          <GrenadeIcon :kind="me.bomb" />
+          <span>
+            {{ touch ? '' : 'G · ' }}{{ bombNames[me.bomb] }}
+            {{ options.online ? '∞' : '× ' + me.bombs[me.bomb] }}
+          </span>
+          <small v-if="!touch" :class="{ 'next-bomb': options.online }">
+            H · {{ options.online ? bombNames[otherBomb(me.bomb)] : 'Switch' }}
+          </small>
+          <progress
+            v-if="me.throwTime"
+            aria-label="Grenade cooldown"
+            :value="grenade.duration - me.throwTime"
+            :max="grenade.duration"
+          />
         </div>
       </section>
       <div
@@ -1702,6 +1714,9 @@ onUnmounted(() => {
         <span v-else-if="theme === 'heaven'"
           >Take the stairs to the express tube or cut underneath</span
         >
+        <span v-else-if="theme === 'frostline'"
+          >Blue lifts reach the upper bridges · Amber tunnels lead to the sword</span
+        >
         <span v-else-if="theme === 'canopy'">Bounce on a mushroom to reach the high bridge</span>
         <span v-else-if="theme === 'overdrive'"
           >Drive the figure eight · Hit the striped ramps to jump</span
@@ -1773,9 +1788,11 @@ onUnmounted(() => {
             :class="{ guided: guided('KeyH') }"
             v-if="!state.escort"
             aria-label="Change grenade"
+            :title="'Switch to ' + bombNames[otherBomb(me.bomb)]"
             @click="tap('KeyH')"
           >
-            {{ me.bomb === 'pop' ? 'B' : 'S' }}
+            <GrenadeIcon v-if="options.online" :kind="otherBomb(me.bomb)" />
+            <template v-else>{{ me.bomb === 'pop' ? 'B' : 'S' }}</template>
           </button>
         </div>
         <button
@@ -1785,7 +1802,7 @@ onUnmounted(() => {
           aria-label="Throw grenade"
           @click="tap('KeyG')"
         >
-          <Bomb />
+          <GrenadeIcon :kind="me.bomb" />
         </button>
         <button
           :class="{ guided: guided('KeyC') }"

@@ -1,3 +1,5 @@
+import { polarSky } from './maps/frostline/sky'
+import { frostlineScenery } from './maps/frostline/scenery'
 import { atmosphere } from './atmosphere'
 import type { graphics } from './graphics'
 import { bloomworksScenery } from './maps/bloomworks/scenery'
@@ -18,23 +20,28 @@ import { cove } from './cove'
 import type { ArenaDefinition } from './maps/definition'
 import { landscape } from './landscape'
 
-function sky(scene: T.Scene, map: number, scale: number) {
+function sky(scene: T.Scene, map: number, scale: number, frost = false) {
   const night = map === 2,
     desert = map === 1
-  const horizon = ['#c2e9ff', '#ffc091', '#817ae4'][map]
-  const zenith = ['#0557c6', '#7b5991', '#061344'][map]
+  const horizon = frost ? '#a59cc3' : ['#c2e9ff', '#ffc091', '#817ae4'][map]
+  const zenith = frost ? '#111541' : ['#0557c6', '#7b5991', '#061344'][map]
   scene.background = new T.Color(horizon)
-  scene.fog = new T.Fog(horizon, (night ? 32 : 34) * scale, (night ? 109 : 118) * scale)
+  scene.fog = new T.Fog(
+    horizon,
+    frost ? 23 : (night ? 32 : 34) * scale,
+    frost ? 99 : (night ? 109 : 118) * scale,
+  )
   const ambient = new T.HemisphereLight(
     night ? 0xcbdfff : 0xfffaff,
     night ? 0x9588e5 : 0xbeb9f2,
-    night ? 1.86 : 1.12,
+    frost ? 1.48 : night ? 1.86 : 1.12,
   )
   const sun = new T.DirectionalLight(
     night ? 0xc1faff : desert ? 0xffdda2 : 0xfff5dc,
     night ? 1.64 : 2.26,
   )
   sun.position.set(desert ? 22 : -29, desert ? 25 : 38, 19).multiplyScalar(scale)
+  if (frost) sun.position.set(-23, 26, -32).multiplyScalar(scale)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, {
     left: -36 * scale,
@@ -61,15 +68,20 @@ function sky(scene: T.Scene, map: number, scale: number) {
     )
   }
   dome.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
-  sky.add(
-    new T.Mesh(dome, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false })),
+  const ceiling = new T.Mesh(
+    dome,
+    new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide, fog: false }),
   )
-  const texture = new T.TextureLoader().load('art/sky' + map + '.webp')
+  if (frost) ceiling.renderOrder = 2
+  sky.add(ceiling)
+  const texture = new T.TextureLoader().load(
+    frost ? 'art/frostline-aurora.webp' : 'art/sky' + map + '.webp',
+  )
   texture.colorSpace = T.SRGBColorSpace
   texture.wrapS = T.MirroredRepeatWrapping
-  texture.repeat.x = 2
-  texture.offset.x = 0.27
-  const panorama = new T.CylinderGeometry(106, 106, 144, 128, 40, true)
+  texture.repeat.x = frost ? 1 : 2
+  texture.offset.x = frost ? 0 : 0.27
+  const panorama = new T.CylinderGeometry(106, 106, frost ? 166 : 144, 128, frost ? 12 : 40, true)
   const shades = []
   for (let i = 0; i < panorama.attributes['position'].count; i++) {
     const v = panorama.attributes['uv'].getY(i)
@@ -87,7 +99,8 @@ function sky(scene: T.Scene, map: number, scale: number) {
       fog: false,
     }),
   )
-  backdrop.position.y = map ? 22 : 12
+  if (frost) polarSky(backdrop)
+  backdrop.position.y = frost ? 1 : map ? 22 : 12
   backdrop.renderOrder = -5
   sky.add(backdrop)
   if (map) {
@@ -125,25 +138,27 @@ function sky(scene: T.Scene, map: number, scale: number) {
     halo.renderOrder = -3
     sky.add(halo)
   }
-  return { dome: sky, texture, ground: ['#648354', '#955437', '#373061'][map] }
+  return { dome: sky, texture, ground: frost ? '#8885ab' : ['#648354', '#955437', '#373061'][map] }
 }
 
 export function world(scene: T.Scene, layout: Layout) {
   const {
     definition,
-    blocks,
+    blocks: terrain,
     radius,
     depth,
     identity: { mode },
   } = layout
   const { theme } = definition
+  // Keep the live terrain array for animated shutters. All other scenery is baked once.
+  const blocks = theme === 'overdrive' ? terrain : terrain.filter((b) => !b.breakable)
   const environment =
     theme === 'cove'
       ? cove(scene, blocks, radius)
       : theme === 'basin'
         ? sunspire(scene, blocks, radius, depth)
         : typeof theme === 'number'
-          ? classic(scene, theme, blocks, radius, definition.architecture)
+          ? classic(scene, theme, blocks, radius, definition.architecture, layout.cover)
           : court(scene, theme, blocks, radius, depth)
   if (layout.features.aircraft) landingPads(scene, depth)
   const rotors = gateScenery(scene, layout.gates)
@@ -191,9 +206,10 @@ export function world(scene: T.Scene, layout: Layout) {
         if (!sky) probe = roomLight(renderer, scene, 0.28)
         else if (sky.texture.image) probe = skyLight(renderer, scene, sky.dome, sky.ground)
       }
-      air.update?.(time, decorated, motion)
+      const rays = air.update?.(time, decorated, motion)
       environment.update(time, camera, renderer, reflect, state)
       for (const rotor of rotors) rotor.rotation.y = time * 1.35
+      return rays
     },
     dispose() {
       if ('dispose' in environment) environment.dispose()
@@ -208,15 +224,24 @@ function classic(
   blocks: Block[],
   radius: number,
   architecture: ArenaDefinition['architecture'],
+  cover: Layout['cover'],
 ) {
   const backdrop = sky(scene, map, radius / coreRadius)
   const s = new Shapes()
   surface(scene, map, blocks, radius)
-  if (architecture === 'freight') switchyardScenery(scene, s, blocks, radius)
-  else buildings(scene, s, map, blocks)
+  const cranes =
+    architecture === 'freight' ? switchyardScenery(scene, s, blocks, radius, cover) : undefined
+  if (!cranes) buildings(scene, s, map, blocks)
   const updateScenery = landscape(scene, s, map, blocks, radius)
   s.finish(scene)
-  function update(time: number, camera: T.Camera) {
+  function update(
+    time: number,
+    camera: T.Camera,
+    _renderer: T.WebGLRenderer,
+    _reflect: boolean,
+    state: State,
+  ) {
+    cranes?.(time, state.integrity)
     backdrop.dome.position.copy(camera.position)
     updateScenery(time)
   }
@@ -224,6 +249,7 @@ function classic(
 }
 
 const courts = {
+  frostline: frostlineScenery,
   bloomworks: bloomworksScenery,
   pool: splashClub,
   heaven: heavenScenery,
@@ -238,7 +264,12 @@ function court(
   radius: number,
   depth: number,
 ) {
-  const backdrop = sky(scene, theme === 'overdrive' ? 2 : 0, depth / coreRadius)
+  const backdrop = sky(
+    scene,
+    theme === 'overdrive' ? 2 : 0,
+    depth / coreRadius,
+    theme === 'frostline',
+  )
   // The stadium stands extend beyond the default 106 m panorama at the far turn.
   if (theme === 'overdrive' || theme === 'bloomworks') backdrop.dome.scale.setScalar(2)
   const animate: (time: number, state?: State) => void = courts[theme](scene, blocks, radius, depth)

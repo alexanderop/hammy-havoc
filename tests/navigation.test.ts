@@ -26,7 +26,9 @@ function assertRoute(nav: GroundNavigation, blocks: Block[], start: Point, goal:
   const waypoints = nav.route(start, goal)
   expect(waypoints?.at(-1)).toMatchObject({ x: goal.x, z: goal.z })
   let last: Pick<Point, 'x' | 'z'> = start
-  const solids = [...blocks]
+  // Suspended floors touch the swept feet. Check support separately from walls.
+  const solids = blocks.filter((b) => b.h > 0)
+  const decks = blocks.filter((b) => b.h === 0)
   for (const next of waypoints!) {
     const dx = next.x - last.x,
       dz = next.z - last.z
@@ -35,6 +37,15 @@ function assertRoute(nav: GroundNavigation, blocks: Block[], start: Point, goal:
     const origin = pt(last.x, 0.1, last.z)
     const direction = pt(dx / length, 0, dz / length)
     expect(trace(origin, direction, solids, length, 0.52)).toBeCloseTo(length)
+    if (decks.length > 0) {
+      for (let i = 0; i <= Math.ceil(length * 3); i++) {
+        const t = i / Math.ceil(length * 3)
+        const x = last.x + dx * t,
+          z = last.z + dz * t
+        if (!decks.some((b) => Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2))
+          throw new Error('Unsupported bot route at ' + x + ', ' + z)
+      }
+    }
     last = next
   }
 }

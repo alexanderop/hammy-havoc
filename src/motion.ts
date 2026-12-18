@@ -1,3 +1,4 @@
+import { throwMotion } from './grenadeMotion'
 import { breakDuration, charging, flashDuration, shieldPercent } from './vitals'
 import { Footwork } from './footwork'
 import { animateRanger } from './rangerMotion'
@@ -230,7 +231,7 @@ export function animate(
   const punch = bashMotion(active, p.meleeTime)
   const nova = sword ? novaMotion(p.nova) : undefined
   const melee = punch.swing + (nova ? nova.cut - 0.45 * nova.coil : 0)
-  const toss = sin(PI * unit((p.throwTime - 0.58) / 0.47))
+  const toss = p.throwTime && !p.dead && p.ride < 0 ? throwMotion(p.throwTime) : undefined
   // Paired equipment follows separate wrist paths. A kick or reload on one
   // side should leave the opposite shoulder steady.
   const reload = !p.dual && p.reload ? sin((p.reload * PI) / gear[active].reload) : 0
@@ -261,7 +262,11 @@ export function animate(
       0.116 * hit +
       0.055 * recoil -
       0.081 * impact,
-    -0.67 * twist - 0.048 * shift - 0.8 * m.lead - 0.54 * melee + 0.29 * toss,
+    -0.67 * twist -
+      0.048 * shift -
+      0.8 * m.lead -
+      0.54 * melee +
+      (toss ? toss.lower * (0.77 - 1.06 * toss.drive) : 0),
     tilt - 0.121 * right - 0.232 * m.bank - 0.182 * turn + sway - 0.08 * hit,
   )
   const restoring = charging(p)

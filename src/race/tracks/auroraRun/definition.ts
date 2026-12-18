@@ -1,4 +1,4 @@
-import type { Definition, Point, Span } from '../definition.ts'
+import { row, type Definition, type Point, type Span } from '../definition.ts'
 // A low pass under the return straight, an uphill slalom, a high crossing
 // and a diving left loop. All gameplay distances follow the ribbon, in metres.
 const points: Point[] = [
@@ -26,42 +26,31 @@ const points: Point[] = [
   [12, 8, 309],
   [0, 0, 211],
 ]
+export const finalJump = 2304
 const skyRamp = 1002
 const skyGate = skyRamp + 78
 const pads = [
   [83, 0],
   [234, 7],
-  [385, -7],
+  [458, -7],
   [568, 5],
   [754, -6],
   [975, 0],
-  [1150, 7],
+  [1106, 6],
   [1356, -6],
   [1540, 4],
-  [1780, -5],
+  [1744, -12],
+  [1820, -13],
   [1965, 7],
   [2140, -7],
   [2285, 0],
 ].map(([d, x]) => ({ d, x }))
-// Each row has one stacked pair. The opening row also covers both grid columns.
 const gates = [
-  [52, 0],
-  [315, 8],
-  [495, -8],
-  [697, 0],
-  [910, 8],
-  [skyGate, -8],
-  [1290, 0],
-  [1490, -8],
-  [1680, 8],
-  [1900, -8],
-  [2090, 0],
-  [2220, 8],
-].map(([d, double], i) => ({
-  d,
-  double,
-  lanes: i === 0 ? [-9, -4.5, 0, 4.5, 9] : [-8, 0, 8],
-}))
+  row(52, 0, true),
+  row(565),
+  { ...row(skyGate, -8), lanes: [-8, 0], aerial: true },
+  { ...row(1810), lanes: [11, 15] },
+]
 
 // Follow short racing lines, with a choice of routes on the wider straights.
 // The order is also the index of the respawn timer in room snapshots.
@@ -75,20 +64,20 @@ const coins = [
   [260, -5, -1],
   [461, 6, 3],
   [527, -6, -8],
-  [610, 3, 0],
-  [720, -8, -6],
+  [610, 4, 6],
+  [720, 5, 1],
   [810, 6, 8],
   [852, -5, -2],
   [939, 6, 4],
-  [1130, -5, -7],
+  [1130, 6, 7],
   [1210, 2, 0],
   [1320, -3, -6],
   [1400, 8, 5],
   [1451, -6, -8],
   [1510, 7, 4],
-  [1715, -2, -5],
-  [1810, 4, 7],
-  [1860, -6, -3],
+  [1715, -9, -12],
+  [1780, 11, 15],
+  [1860, -10, -7],
   [1990, 0, 3],
   [2045, -7, -5],
   [2170, 3, 6],
@@ -114,8 +103,8 @@ export const aurora: Definition = {
   name: 'Aurora Run',
   theme: 'orbit',
   difficulty: 4,
-  version: 1,
-  tip: 'Glide over the crossing and steer left for the floating double box.',
+  version: 3,
+  tip: 'Glide left for two items or dive right for speed. At the fork take left for boosts, right for boxes.',
   points,
   banking: 0.82,
   layout: () => ({
@@ -127,13 +116,32 @@ export const aurora: Definition = {
     openEdges,
     fluxZones,
     breaks: [],
-    widths: [],
+    widths: [[880, 1160, 16]],
+    split: [1660, 1910],
+    current: [434, 805],
+    rides: [
+      { start: 608, end: 740, x: -7, kind: 'rail' },
+      { start: 1204, end: 1342, x: 10, kind: 'wall' },
+    ],
+    kickers: [
+      { d: 488, x: 5 },
+      { d: 592, x: -7 },
+      { d: 790, x: 5 },
+      { d: 1180, x: 9 },
+      { d: finalJump, x: 0, final: true },
+    ],
     strips: [],
-    presses: [],
+    presses: [
+      { d: 1986, x: -6, phase: 0 },
+      { d: 2076, x: 6, phase: 2.2 },
+    ],
     sections: [
       { name: 'Launch', d: 0 },
+      { name: 'Tidal rush', d: 420 },
       { name: 'High crossing', d: skyRamp },
       { name: 'Crystal bend', d: 1430 },
+      { name: 'Twin tails', d: 1660 },
+      { name: 'Reactor', d: 1930 },
       { name: 'Home stretch', d: 2100 },
     ],
   }),

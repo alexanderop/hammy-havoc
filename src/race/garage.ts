@@ -10,6 +10,7 @@ import { driverView, type Reaction } from './driverView'
 import { kart } from './kart'
 import { pickupBurst, starOrbit } from './itemView'
 import { kartPowers } from './powerView'
+import { springTime } from './lines'
 import { fluxTime, hopHeight, tier, type Driver } from './simulation'
 
 export function raceCar(p: Driver, track = defaultCourse) {
@@ -134,7 +135,9 @@ export function raceCar(p: Driver, track = defaultCourse) {
     group.rotation.set(
       0.37 * Math.abs(twist),
       yaw - twist * 1.24 + spin * Math.PI * 2 * (car.id % 2 ? 1 : -1),
-      -(car.trickSide || 1) * flip - (car.gliding ? lean * 0.36 : 0),
+      -(car.trickSide || 1) * flip -
+        (car.gliding ? lean * 0.36 : 0) +
+        (track.rides[car.ride - 1]?.kind === 'wall' ? car.air * 0.245 : 0),
       'YXZ',
     )
     shadow.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ')
@@ -185,13 +188,21 @@ export function raceCar(p: Driver, track = defaultCourse) {
         (1 + 0.15 * Math.sin(time * 38))
     }
     exhaust(car, time, rev, punch, acceleration < -18 && !car.stun && !car.fall && !car.finish)
-    const stage = tier(car)
-    sparks.visible = !!(car.drift || car.boost || car.hit > 0.8 || rev || car.draft > 0.23)
+    const stage = car.spring >= springTime ? 2 : tier(car)
+    sparks.visible = !!(
+      car.spring ||
+      car.ride ||
+      car.drift ||
+      car.boost ||
+      car.hit > 0.8 ||
+      rev ||
+      car.draft > 0.23
+    )
     if (sparks.visible) {
       const turbo = !car.drift && !!car.boost
       const wake = !turbo && !car.drift && car.draft > 0.23
       sparks.material.color.set(
-        car.drift
+        car.drift || car.spring
           ? ['#fff8df', '#23e6ff', '#ff9c22', '#ff46f6'][stage]
           : car.hit > 0.8
             ? '#ff8138'
@@ -199,7 +210,7 @@ export function raceCar(p: Driver, track = defaultCourse) {
               ? '#ffc259'
               : '#caffff',
       )
-      sparks.count = car.drift ? 16 + stage * 8 : turbo ? 28 : 12
+      sparks.count = car.drift || car.spring ? 16 + stage * 8 : turbo ? 28 : 12
       for (let i = 0; i < sparks.count; i++) {
         const a = (time * (wake ? 1.6 : 3.7) + i * 0.379) % 1
         const k = i % 2 ? 1 : -1

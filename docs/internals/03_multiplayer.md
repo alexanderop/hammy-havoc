@@ -26,6 +26,6 @@ Arena lobbies hold the next setup separately from the finished simulation. Only 
 
 ### Slipstream championships
 
-The [join schema](../../src/race/protocol.ts) checks the catalogue of circuit IDs and versioned layout fingerprints. The event chosen in the garage supplies the default vote. The server starts the winning event when all human drivers are ready. Each frame identifies the course and includes one timer per coin in layout order. Only the [room host process](../../raceRooms.ts) awards points online.
+The [join schema](../../src/race/protocol.ts) checks the catalogue of circuit IDs and versioned layout fingerprints. The event chosen in the garage supplies the default vote. The server starts the winning event when all human drivers are ready. Each frame identifies the course and includes one timer per coin and one per item box in layout order. A stacked pair shares a timer. Frames also carry the position and gap recorded for each pending roll and the next eligible race time for each limited item. Only the [room host process](../../raceRooms.ts) awards points online.
 
 [Grand Prix](../../src/race/grandPrix.ts) stores points by seat. Between rounds the room freezes the results and keeps the socket open. The host can advance once scores are final. A completed cup or single race opens a fresh lobby for the same group. Each player can leave results independently. Each round creates fresh drivers, item timers and inputs. Replacement bots retain their seat. Local play uses the same scoring functions.

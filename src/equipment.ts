@@ -226,3 +226,6 @@ export const bloom = {
   bonus: 110,
 } as const
 export type Bomb = 'pop' | 'jelly'
+export const bombNames = { pop: 'Bounce', jelly: 'Sticky' } as const
+export const otherBomb = (kind: Bomb): Bomb => (kind === 'pop' ? 'jelly' : 'pop')
+export const grenade = { duration: 1.05, recovery: 0.4, fuse: 1.55 } as const

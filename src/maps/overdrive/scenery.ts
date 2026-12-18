@@ -255,7 +255,7 @@ export function overdriveScenery(scene: T.Scene, blocks: Block[], radius: number
   const doors: ((time: number) => void)[] = []
   for (const b of blocks) {
     if (b.kind === 'shutter') doors.push(shutter(scene, blocks, b))
-    else if (b.kind !== 'track') building(s, lit, b)
+    else if (!b.breakable && b.kind !== 'track') building(s, lit, b)
   }
   s.finish(scene, true)
   lit.lights(scene)

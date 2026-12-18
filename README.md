@@ -50,12 +50,13 @@ Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down
 
 - Start accelerating as **1** appears for a perfect launch. Follow a rival closely to build a slipstream, or ride across the orange arrows for an immediate boost.
 - Hold **Drift** and steer into a bend. Ease off the steering as the kart turns in. Countersteer to go wider. To tighten your line, briefly press Brake while holding both gas and Drift. Braking without gas cancels the charge. Release Drift on blue, gold or pink sparks to boost. Pink lasts longest.
-- Tap Drift while going straight to hop a peel. Tap again at the lip of a blue ramp for a barrel roll or steer as you tap for a corkscrew. Both earn a boost on landing. The second ramp opens a glider automatically. Steer toward the floating boxes or hold Brake to dive.
+- Tap Drift while going straight to hop a peel. Tap again at the lip of a blue ramp for a barrel roll or steer as you tap for a corkscrew. Both earn a boost on landing. Hold Drift on a straight until the sparks turn gold, then release to jump.
+- On **Aurora Run**, follow the teal current and use the small ramps to grind the rail or ride the wall. Tap Drift to leap off. Glide left for the floating double box or dive right onto a boost. At the fork take the amber bridge for speed or the purple bridge for items. The centre jump opens on the last lap. Select **Watch finish** to replay the final seconds.
 - In glowing blue **Flux** tunnels, the wheels fold out and bumping another moving kart boosts both racers. Outside the tunnels a boosted bump can damage a rival’s shield. Breaking a shield spins the rival out and gives them a short recovery window. See the [first-lap guide](docs/user/gameplay.md#your-first-lap-on-aurora-run) for a route through the course.
-- Drive through gold paw coins to collect them automatically. Each gives a brief kick and raises top speed by 1%, up to 10 coins. The first racer through collects the coin, and it reappears after 2.5 seconds. Spin out or fall off the track and you lose all your coins and their speed bonus.
-- Drive through a floating **?** box for a random item. Aim for the stacked pair in the middle of the first row to fill both slots. A single box can also fill **Next** while you hold an item. Each racer gets a separate draw. Rank and distance behind the leader both affect the odds. Browse all 23 items in the race menu.
-- Press **E**, gamepad **B** or tap **Item** to use the item in your driver’s hand. **Next** moves up automatically. Press again to use it. Watch rivals’ raised hands to see what they are carrying.
-- **Star** gives you four seconds of speed and immunity to hits. Touch a rival to spin them out. You can still fall off the track. **Banana** leaves a peel behind you for up to nine seconds. Drop it when the Tracker warning appears to intercept a seeker in your lane. Steer around peels, jump over them or use a shield.
+- Drive through gold paw coins to collect them automatically. Each gives a brief kick and raises top speed by 1%, up to 10 coins. The first racer through collects the coin, and it reappears after 2.5 seconds. At the cap, extra coins repair your shield. A spinout or fall resets your coins and spills up to three for anyone to recover.
+- Be first through a floating **?** box to claim it. If a rival takes yours, steer for another lane. The stacked pair in the middle of the first row fills both slots. A single box can fill **Next** while you hold an item. Your rank and gap to the leader when you collect the box affect the odds. Browse all 23 items in the race menu.
+- Press **E**, gamepad **B** or tap **Item** to use the item in your driver’s hand. **Trio** and **Bunch** spend one charge per press. **Next** moves up when the last charge is gone. Watch rivals’ raised hands to see what they are carrying.
+- **Star** gives you four seconds of speed and immunity to hits. Touch a rival to spin them out. You can still fall off the track. **Banana** leaves a peel behind you for up to nine seconds. A held Banana or Bunch automatically spends one peel to block an incoming Tracker. Steer around peels, jump over them or use a shield.
 - **Surge** adds speed, **Aegis** refills your shield and blocks hits, and **Nova** hits nearby racers and clears hazards. Save a defense for the **Crown** warning if you’re leading.
 - Racers in sixth through eighth can draw **Comet**, **Storm** or **Orbit**. Comet steers and accelerates automatically, protects you and spins out rivals you touch. It releases control back to you shortly after taking the lead. Storm shrinks and slows rivals. Orbit fires eight effects from one press. See the [item guide](docs/user/gameplay.md#slipstream-items) for the full set.
 
@@ -178,6 +179,8 @@ The **bottom-left motion tracker** points the way you face. The white rim tick m
 
 **Hamster Heaven** · `/?map=hamster-heaven` · 48 × 64 with four players. Follow the paw prints to the stairs on your right. The transparent tube carries you across midfield without burning fuel. Rivals can see you coming and cut underneath to meet you at the other end. Try the curved floor inside the spinning wheel or head for the food bowl to score in Zone Control.
 
+**Frostline** · `/?map=frostline` · 48 × 56 for two to eight pilots. Take the blue lift to the exposed bridge or follow the amber tunnel past the shotgun. Drop through the slot beside the central screen to reach the sword and capture zone. The outside stairs lead to a sniper perch. Save some jet fuel for a missed crossing. A fall returns a carried flag home.
+
 **Canopy** · `/?map=canopy` · 52 × 62 with four players. The red mushrooms launch you onto the suspended bridge. Release forward as you bounce to land near the edge. Stairs through the treehouses offer another way up. The capture zone is on the ground below the bridge. Slip behind a waterfall to approach from the side.
 
 **Overdrive** · `/?map=overdrive&mode=ctf` · 116 × 132 with four players. Drive a Riptide or Manta under the bridge, follow the colored curbs around the bend and cross back over the top. The yellow ramps send you flying across the track. Striped pit gates retract for approaching vehicles or pilots, and stay down over dropped flags. Look up to see the current leader or team scores on the stadium screens.
@@ -249,7 +252,9 @@ The visor edges glow briefly after a hit and stay steady during rapid hits. Watc
 
 Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit ten and knocks them out on hit fifteen. The Pip Pistol breaks it on hit six. A precision hit can finish the duel on hit seven, or nine body hits will do it. For both starting weapons and mounted primary fire, the shield absorbs the entire hit that breaks it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
 
-You spawn with the Pulse Carbine, Pip Pistol, two bouncing grenades and one sticky grenade. You can carry two weapons. On desktop, small colored diamonds on the radar mark nearby equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The blue-violet Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill reserves and grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
+In online arenas outside Escort, **Bounce** and **Sticky** grenades are unlimited (∞). Press **H** to choose a type and **G** to throw. Your choice stays selected through throws and respawns. Both types share the cooldown shown under the grenade icon. In offline bot matches you start with two Bounce grenades and one Sticky.
+
+You normally spawn with the Pulse Carbine and Pip Pistol. You can carry two weapons. On desktop, small colored diamonds on the radar mark nearby equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. The blue-violet Nova Sword appears in the center. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill weapon reserves and restock offline grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
 
 | Key | Action |
 | --- | --- |
@@ -353,6 +358,6 @@ Valibot checks multiplayer messages and saved settings at runtime. The server bo
 - `pnpm test` exercises the shared simulation, room lifecycle and wire contracts in Node.
 - `pnpm test:browser` runs Vue component tests in headless Chromium. Install the browser once with `pnpm exec playwright install chromium`.
 - `pnpm build` checks TypeScript and creates the production site.
-- After building, `pnpm e2e` starts a test server on port 3912 and runs Playwright in Chromium. If needed, install Chromium with `pnpm exec playwright install chromium`.
+- After building, `pnpm e2e:functional` starts a test server on port 3912 and runs the functional Playwright suite used in CI. `pnpm e2e` also includes the GPU benchmarks.
 
 The art directory contains the WebP lobby assets and match skies. ART.md records the built-in generation prompts and which assets came from each sheet. The in-match models, terrain and particle systems are rendered in Three.js.

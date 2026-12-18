@@ -15,7 +15,7 @@ export const circuit = (r: number) => ({ x: r - 10, z: depth(r) - 17 })
 
 export const overdrive: ArenaDefinition = {
   id: 'overdrive',
-  version: 1,
+  version: 2,
   name: 'Overdrive',
   theme: 'overdrive',
   preview: 'overdrive.webp',
@@ -82,11 +82,11 @@ export const overdrive: ArenaDefinition = {
       add(15, 20, 6, 14, 5.5, 'station')
       add(19.5, 22, 3, 4, 3.2)
       add(25.25, 22, 8.5, 0.6, 3.2, 'shutter')
-      add(32, 22, 5, 4, 3.2)
+      add(32, 22, 5, 4, 3.2).breakable = 'alloy'
       add(31, 32, 6, 12, 5.5, 'station')
       add(17, 35, 8, 3, 3.2)
       // Open stunt park inside the opposite corner.
-      add(-13, 15, 4, 10, 3.8)
+      add(-13, 15, 4, 10, 3.8).breakable = 'reactor'
       add(-15, d - 22, 9, 6, 4.2, 'station')
       add(-34, 29, 5, 14, 4.2)
       add(-r + 10, 11, 14, 5, 5.5, 'station')

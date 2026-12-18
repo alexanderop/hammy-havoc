@@ -29,18 +29,53 @@ export function boost(p: Driver, duration: number, label: string) {
   p.boost = Math.max(p.boost, duration)
   tell(p, label)
 }
-export function loseCoins(p: Driver) {
+export const spillLimit = 24
+export const spillTime = 5
+export function charges(p: Driver) {
+  return (p.power === 'Trio' || p.power === 'Bunch' ? 3 : 1) - p.spent
+}
+export function spend(p: Driver) {
+  if (charges(p) > 1) {
+    p.spent++
+    return
+  }
+  p.power = p.reserve
+  p.reserve = ''
+  p.spent = 0
+}
+export function guarded(p: Driver) {
+  return p.power === 'Banana' || p.power === 'Bunch'
+}
+export function loseCoins(state: Race, p: Driver) {
+  const track = course(state.track)
+  for (let i = 0; i < Math.min(p.coins, 3); i++) {
+    if (state.loose.length >= spillLimit) state.loose.shift()
+    const d = p.d + 22 + i * 5
+    const width = track.widthAt(d) - 2
+    const x = Math.min(width, Math.max(-width, p.x + (i - 1) * 3))
+    state.loose.push({
+      d,
+      x: (Math.sign(x) || 1) * Math.max(Math.abs(x), track.dividerAt(d) + 1.4),
+      life: spillTime,
+    })
+  }
   p.coins = 0
   p.coinKick = 0
 }
 
-export function impact(p: Driver, attacker: Driver, damage: number, notice = 'Shield down') {
+export function impact(
+  state: Race,
+  p: Driver,
+  attacker: Driver,
+  damage: number,
+  notice = 'Shield down',
+) {
   if (protectedDriver(p)) return
   p.shield = Math.max(0, p.shield - damage)
   p.hit = 1
   attacker.hits++
   if (p.shield > 0) return
-  loseCoins(p)
+  loseCoins(state, p)
   p.stun = 0.74
   p.speed *= 0.47
   p.safe = 3.25
@@ -56,12 +91,16 @@ function launch(p: Driver, state: Race, kind: Orb['kind'], side = 0, target = -1
   if (state.orbs.length >= maxOrbs) state.orbs.shift()
   state.orbs.push({ kind, owner: p.id, d: p.d + 2, x: p.x, side, target, age: 0 })
 }
-function peel(p: Driver, state: Race, offset: number) {
+function peel(p: Driver, state: Race) {
+  const track = course(state.track)
+  const d = p.d - 4
+  const gap = track.dividerAt(d)
+  const offset = Math.max(gap ? gap + 1.35 : 0, Math.min(track.widthAt(d) - 1.35, Math.abs(p.x)))
   if (state.peels.length >= maxPeels) state.peels.shift()
   state.peels.push({
     owner: p.id,
-    d: p.d - 4,
-    x: Math.max(-11, Math.min(11, p.x + offset)),
+    d,
+    x: (Math.sign(p.x) || 1) * offset,
     life: peelLife,
   })
 }
@@ -90,6 +129,7 @@ export function activate(p: Driver, move: Power, state: Race, armor: number, cas
       const lead = Math.max(...state.drivers.map((q) => q.d))
       p.comet = Math.min(cometTime, 2.8 + (lead - p.d) / 110)
       p.shock = p.ink = p.drift = p.charge = p.vy = 0
+      p.ride = 0
       p.gliding = p.trick = false
       p.trickSide = p.hop = 0
       break
@@ -118,7 +158,8 @@ export function activate(p: Driver, move: Power, state: Race, armor: number, cas
       break
     }
     case 'Trio': {
-      p.trio = 3.6
+      p.speed = Math.max(p.speed, Math.min(74, p.speed + 13))
+      boost(p, 1.05, 'Turbo burst')
       break
     }
     case 'Orbit': {
@@ -126,17 +167,14 @@ export function activate(p: Driver, move: Power, state: Race, armor: number, cas
       break
     }
     case 'Vault': {
+      p.ride = 0
       p.vy = 12
       boost(p, 1.15, 'Vault')
       break
     }
     case 'Banana':
     case 'Bunch': {
-      peel(p, state, 0)
-      if (move === 'Bunch') {
-        peel(p, state, -3.6)
-        peel(p, state, 3.6)
-      }
+      peel(p, state)
       break
     }
     case 'Skipper':
@@ -188,9 +226,9 @@ const sequence: Power[] = [
 export function advancePowers(p: Driver, state: Race, armor: number, dt: number, casts: Cast[]) {
   if (p.stun || p.fall) return
   // Count down in fixed steps, including the first beat immediately on activation.
-  for (const key of ['trio', 'fever', 'chomp', 'orbit'] as const) {
+  for (const key of ['fever', 'chomp', 'orbit'] as const) {
     if (!p[key]) continue
-    const interval = key === 'trio' ? 1.2 : key === 'orbit' ? 0.7 : key === 'chomp' ? 0.8 : 0.5
+    const interval = key === 'orbit' ? 0.7 : key === 'chomp' ? 0.8 : 0.5
     const before = Math.round(p[key] / dt)
     p[key] = Math.max(0, (before - 1) * dt)
     if (!before || before % Math.round(interval / dt)) continue
@@ -206,8 +244,8 @@ export function advancePowers(p: Driver, state: Race, armor: number, dt: number,
       casts.push({ p, move: 'Chomp' })
       p.boost = Math.max(p.boost, 0.42)
     } else {
-      p.boost = Math.max(p.boost, key === 'trio' ? 0.94 : 0.54)
-      p.speed = Math.max(p.speed, Math.min(72, p.speed + (key === 'trio' ? 13 : 5)))
+      p.boost = Math.max(p.boost, 0.54)
+      p.speed = Math.max(p.speed, Math.min(72, p.speed + 5))
     }
   }
 }
@@ -220,7 +258,9 @@ export function resolvePowers(state: Race, casts: Cast[]) {
       state.peels = state.peels.filter((o) => Math.abs(gap(p.d, o.d)) > 28)
     }
     if (move === 'Ghost') {
-      const victim = aheadOf(p, state).find((q) => q.power && !protectedDriver(q))
+      const victim = aheadOf(p, state).find(
+        (q) => q.power && (!q.spent || q.reserve) && !protectedDriver(q),
+      )
       // Don't overwrite an item already rolling into the second slot.
       if (victim && !p.reserve && !p.doubleRoll && !(p.power && p.roll)) {
         const stolen = victim.reserve || victim.power
@@ -236,8 +276,9 @@ export function resolvePowers(state: Race, casts: Cast[]) {
     for (const q of state.drivers) {
       if (q === p || protectedDriver(q)) continue
       const d = gap(p.d, q.d)
-      if (move === 'Nova' && Math.hypot(d, p.x - q.x) < 28) impact(q, p, 68)
-      if (move === 'Chomp' && d > 0 && d < 12 && Math.abs(p.x - q.x) < 4) impact(q, p, 70, 'Chomp')
+      if (move === 'Nova' && Math.hypot(d, p.x - q.x) < 28) impact(state, q, p, 68)
+      if (move === 'Chomp' && d > 0 && d < 12 && Math.abs(p.x - q.x) < 4)
+        impact(state, q, p, 70, 'Chomp')
       if (move === 'Ink' && q.d > p.d) {
         q.ink = 3.4
         tell(q, 'Ink splash')
@@ -282,7 +323,10 @@ function interceptTracker(o: Orb, state: Race) {
   if (index === -1) return false
   const [peel] = state.peels.splice(index, 1)
   const defender = state.drivers[peel.owner]
-  if (!defender.finish && !defender.fall) tell(defender, 'Tracker blocked')
+  if (!defender.finish && !defender.fall) {
+    defender.blocks++
+    tell(defender, 'Tracker blocked')
+  }
   return true
 }
 
@@ -301,8 +345,14 @@ function moveOrb(o: Orb, state: Race, dt: number) {
     if (o.d >= target.d && Math.abs(target.x - o.x) < 2) {
       // The crown circles overhead before diving. Even a close launch is counterable.
       if (crown && o.age < 1.35) return true
+      if (!crown && target.air < 2 && guarded(target) && !protectedDriver(target)) {
+        spend(target)
+        target.blocks++
+        tell(target, 'Tracker blocked')
+        return false
+      }
       if (crown || target.air < 2)
-        impact(target, owner, target.shield, crown ? 'Crown strike' : 'Tracked')
+        impact(state, target, owner, target.shield, crown ? 'Crown strike' : 'Tracked')
       return false
     }
     return o.age < (crown ? 12 : trackerLife)
@@ -319,7 +369,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
     if (o.age - dt < 1.32) {
       for (const q of state.drivers) {
         if (q !== owner && Math.hypot(gap(o.d, q.d), o.x - q.x) < 14)
-          impact(q, owner, q.shield, 'Mine blast')
+          impact(state, q, owner, q.shield, 'Mine blast')
       }
       o.age = 1.34
     }
@@ -347,7 +397,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
       continue
     const flame = o.kind === 'Bloom'
     if (flame && !protectedDriver(q)) q.speed *= 0.77
-    impact(q, owner, flame ? 34 : q.shield, o.kind + ' hit')
+    impact(state, q, owner, flame ? 34 : q.shield, o.kind + ' hit')
     if (o.kind !== 'Echo') return false
   }
   return o.age < (o.kind === 'Bloom' ? 1.1 : 2.6)

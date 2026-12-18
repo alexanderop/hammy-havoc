@@ -36,8 +36,10 @@ export function basinHeight(x: number, z: number, radius: number) {
   )
 }
 
-export type Terrain = Block[] & { basinRadius?: number }
+export type Terrain = Block[] & { basinRadius?: number; suspended?: boolean }
 export function floorHeight(blocks: Terrain, x: number, z: number) {
+  // Suspended maps supply their own solid deck blocks at y = 0.
+  if (blocks.suspended) return -30
   return blocks.basinRadius ? basinHeight(x, z, blocks.basinRadius) : 0
 }
 
@@ -52,8 +54,9 @@ export function basinLayout(r: number): Terrain {
       d: number,
       h: number,
       kind: Block['kind'] = 'rock',
+      breakable?: Block['breakable'],
     ) => {
-      blocks.push({ x: x * sign, z: z * sign, w, d, h, kind })
+      blocks.push({ x: x * sign, z: z * sign, w, d, h, kind, ...(breakable && { breakable }) })
     }
     const d = basinDepth(r)
     const home = d - 18
@@ -62,8 +65,8 @@ export function basinLayout(r: number): Terrain {
       for (let i = 1; i <= 20; i++) add(x, home + 14 - (i - 0.5) * 0.4, 4, 0.4, 0.24 * i, 'step')
     }
     // Two staggered islands split the low road from the longer banked turns.
-    add(9, 10, 8, 8, 3.8)
-    add(11.9, 14.4, 6, 3.4, 1.58)
+    add(9, 10, 8, 8, 3.8, 'rock', 'masonry')
+    add(11.9, 14.4, 6, 3.4, 1.58, 'rock', 'alloy')
     add(-0.37 * r, 0.33 * d, 8.5, 9, 7.3)
     add(-0.41 * r, 0.26 * d, 6, 7, 4.2)
     // Elevated cross-valley destination. A lower shelf leads off the point.

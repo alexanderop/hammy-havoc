@@ -125,6 +125,7 @@ export class FootPrediction {
     this.offset = add(pt(), this.offset, Math.exp(-elapsed / 45))
     scene.players[id] = {
       ...base,
+      throwTime: scene.players[id].throwTime,
       p: add(pos, this.offset),
       v: { ...p.v },
       sprint: p.sprint,

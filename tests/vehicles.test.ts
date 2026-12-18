@@ -28,6 +28,20 @@ function arena(players = 4, map = 3) {
   return { g, s, a, b, c, driver, gunner, buggy, manta, step }
 }
 describe('vehicle seats', () => {
+  it('finishes the grenade cooldown while driving and keeps the selected type on exit', () => {
+    const { a, buggy, driver, step } = arena()
+    a.p = add(buggy.p, pt(-2))
+    driver.changeBomb = driver.grenade = true
+    step()
+    expect(a.throwTime).toBeGreaterThan(0)
+    driver.take = true
+    step(70)
+    expect(a.ride).toBe(0)
+    driver.take = true
+    step()
+    expect(a).toMatchObject({ ride: -1, bomb: 'jelly', throwTime: 0 })
+  })
+
   it('respects foot-only maps and parks both vehicle types near spawn on driving maps', () => {
     for (let map = 0; map < maps.length; map++)
       for (const count of rostersFor(arenaDefinition(map).modes[0])) {

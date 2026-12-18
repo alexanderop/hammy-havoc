@@ -1,4 +1,5 @@
 import type * as T from 'three'
+import type { Cover } from '../cover'
 import type { Block } from '../../arena'
 import { Shapes } from '../../shapes'
 
@@ -88,18 +89,29 @@ function gantry(s: Shapes, lights: Shapes, x: number, z: number) {
     s.box(post - sign * 2.45, 10.6, z, 0.5, 7.3, 0.72, '#c96a21').rotation.z = (sign * Math.PI) / 4
     lights.box(post, 16.3, z, 0.45, 0.55, 0.45, '#ff5441')
     s.box(x, 14.6 + sign, z, 32, 0.54, 1.8, brass)
-    s.box(x + sign * 2.3, 11.6, z, 0.085, 4, 0.085, navy)
   }
   for (let j = 0; j < 20; j++) {
     s.box(x - 15.2 + j * 1.6, 14.6, z, 0.26, 2.4, 0.67, steel).rotation.z = (j % 2 ? 1 : -1) * 0.675
   }
   s.box(x, 13.4, z, 6, 0.54, 2.1, navy)
   lights.box(x, 13.1, z, 4.4, 0.15, 2, mint)
-  s.box(x, 8.35, z, 6, 2.65, 2.4, paint[1].wall)
-  for (let j = -5; j <= 5; j++) s.box(x + j * 0.52, 8.35, z, 0.18, 2.35, 2.55, paint[1].rib)
+  const load = new Shapes()
+  load.box(0, 0, 0, 6, 2.65, 2.4, paint[1].wall)
+  for (let j = -5; j <= 5; j++) load.box(j * 0.52, 0, 0, 0.18, 2.35, 2.55, paint[1].rib)
+  const cables = new Shapes()
+  for (const sign of [-1, 1]) cables.box(sign * 2.3, -0.5, 0, 0.085, 1, 0.085, navy)
+  return { load, cables, x, z }
 }
 
-export function switchyardScenery(scene: T.Scene, s: Shapes, blocks: Block[], radius: number) {
+export function switchyardScenery(
+  scene: T.Scene,
+  s: Shapes,
+  blocks: Block[],
+  radius: number,
+  cover: Cover[],
+) {
+  const cranes: ((time: number, hp: number[]) => void)[] = []
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
   const lights = new Shapes()
   for (const block of blocks) {
     if (block.kind === 'step') {
@@ -111,7 +123,25 @@ export function switchyardScenery(scene: T.Scene, s: Shapes, blocks: Block[], ra
   }
   // Inlaid tracks stop at the edge of the central capture markings.
   for (const end of [-1, 1]) {
-    gantry(s, lights, -end * radius * 0.28, end * (radius + 4.5))
+    const rig = gantry(s, lights, -end * radius * 0.28, end * (radius + 4.5))
+    const cargo = rig.load.finish(scene),
+      ropes = rig.cables.finish(scene)
+    ropes.position.set(rig.x, 13.4, rig.z)
+    const power = cover.findIndex(
+      ({ block, material }) => material === 'reactor' && Math.sign(block.z) === end,
+    )
+    let down: boolean | undefined,
+      released = -Infinity
+    cranes.push((time, hp) => {
+      const failed = hp[power] === 0
+      if (failed && down === false && motion) released = time
+      down = failed
+      const t = failed ? Math.min(1, time - released) : 0
+      const drop = 6.98 * Math.min(1, t * t * 1.6)
+      const bounce = t > 0.8 ? Math.sin((t - 0.8) * Math.PI * 5) * 0.24 : 0
+      cargo.position.set(rig.x, 8.35 - drop + bounce, rig.z)
+      ropes.scale.y = 13.4 - cargo.position.y - 1.3
+    })
     const length = radius - 7
     const center = end * (radius - length / 2)
     s.box(0, 0.002, center, 2.45, 0.004, length, navy)
@@ -124,4 +154,7 @@ export function switchyardScenery(scene: T.Scene, s: Shapes, blocks: Block[], ra
     }
   }
   lights.lights(scene)
+  return (time: number, hp: number[]) => {
+    for (const update of cranes) update(time, hp)
+  }
 }

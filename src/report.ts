@@ -83,14 +83,14 @@ export class CombatLog {
     helpers.set(attacker, this.elapsed)
     this.contributors.set(victim, helpers)
   }
-  knockout(s: State, victim: Pilot, attacker: Pilot | undefined, shot: Shot) {
+  knockout(s: State, victim: Pilot, attacker: Pilot | undefined, shot?: Shot) {
     const streak = victim.report.streak
     victim.report.streak = 0
     victim.report.deaths++
     const helpers = this.contributors.get(victim)
     this.contributors.delete(victim)
     this.previous.delete(victim)
-    if (!attacker || attacker === victim) return
+    if (!attacker || attacker === victim || !shot) return
     const p = attacker
     this.previous.set(victim, p)
     if (s.teamScores) s.teamScores[p.team]++

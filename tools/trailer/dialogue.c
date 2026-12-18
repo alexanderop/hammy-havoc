@@ -1,10 +1,12 @@
 #define _POSIX_C_SOURCE 200809L
 #include "film.h"
 
-enum Voice { COMMANDER, COPILOT, UNSTOPPABLE, HAVOC, PICKUP };
+enum Voice { COMMANDER, COPILOT, UNSTOPPABLE, HAVOC, PICKUP, WHISKER, SMALL };
 static const char *files[] = {
     "tools/trailer/reveal/commander.flac", "tools/trailer/reveal/copilot.flac",
-    "public/announcer/unstoppable.mp3", "public/announcer/total-havoc.mp3","tools/trailer/reveal/pickup.flac"};
+    "public/announcer/unstoppable.mp3",    "public/announcer/total-havoc.mp3",
+    "tools/trailer/reveal/pickup.flac",    "tools/trailer/reveal/whisker.flac",
+    "tools/trailer/reveal/small.flac"};
 typedef struct {
   double start;
   enum Voice voice;
@@ -31,13 +33,15 @@ static const Cue lines[]={
  {43.67,PICKUP,0,1.53,"Twenty-three power-ups."},
  {45.48,PICKUP,1.59,3.04,"And you picked… a banana?"},
  {52.82,COPILOT,18.48,20.36,"That was the last guardrail."},
+ {57.04,WHISKER,0,.88,"By a whisker!"},
  {59.27,COMMANDER,17.74,18.80,"Take their flag."},
  {60.81,COMMANDER,18.81,19.77,"Bring it home."},
  {63.82,COPILOT,23.34,25.30,"Relax. I have a plan."},
  {66.47,COPILOT,20.38,21.32,"Incoming!"},
  {70.65,COPILOT,25.34,28.10,"Okay, new plan. Drive!"},
- {76.43,COPILOT,28.15,29.52,"Flag captured."},
- {79.01,COPILOT,31.65,32.70,"Rematch?"},
+ {76.18,COPILOT,28.15,29.52,"Flag captured."},
+ {77.73,SMALL,0,1.19,"Still too small?"},
+ {79.13,COPILOT,31.65,32.70,"Rematch?"},
  {80.26,COMMANDER,23.03,24.79,"You can train against bots."},
  {82.14,COMMANDER,24.92,26.80,"You can build your own arenas."},
  {84.56,COMMANDER,26.88,28.68,"But when your friends come online…"},
@@ -92,7 +96,8 @@ void dialogue(Stereo *bed) {
       double sum = 0;
       for (int j = 0; j < n; j++) {
         float x = src[first + j];
-        bass += ((channel == COPILOT || channel == PICKUP) ? .021f : .009f) * (x - bass);
+        bass += ((channel == COPILOT || channel == PICKUP || channel == WHISKER) ? .021f : .009f) *
+                (x - bass);
         air += .39f * (x - air);
         float v = x - bass + .32f * (x - air);
         v *= smooth(0, .009f * RATE, j) * smooth(0, .021f * RATE, n - j);

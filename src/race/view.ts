@@ -9,7 +9,7 @@ import { particles } from './particles'
 import { scenery } from './tracks/scenery'
 import { raceItems } from './itemView'
 import { buildRoad } from './road'
-import { recoveryTime, type Race } from './simulation'
+import { lap, laps, recoveryTime, type Race } from './simulation'
 
 export type Marker = { id: number; x: number; y: number }
 const localUp = new T.Vector3(0, 1, 0)
@@ -72,6 +72,7 @@ export function createView(
     elapsed: number,
     finishPlace: number,
     inspect?: () => void,
+    replay = false,
   ) {
     const garage = !!preview
     const state = motion(truth, elapsed)
@@ -93,10 +94,10 @@ export function createView(
     }
     lastRaceTime = state.time
     trails.now.value = time
-    road(time, state.time, garage)
+    road(time, state.time, garage, lap(p) === laps)
     items(time, state, p)
     flyBy?.(time, p, garage)
-    update?.(time, state.time)
+    update?.(time, state.time, lap(p) === laps)
     for (const q of state.drivers) {
       let rig = fleet[q.id]
       if (garage && q.id !== id) {
@@ -236,7 +237,17 @@ export function createView(
       aim.lerp(ahead.position, narrow ? 0.35 : 0.46)
       aim.lerp(relative(0, 1.26, 0), intro)
       camera.lookAt(aim)
-      camera.rotateZ(-0.02 * p.steer - 0.047 * swing)
+      camera.rotateZ(
+        -0.02 * p.steer -
+          0.047 * swing +
+          (track.rides[p.ride - 1]?.kind === 'wall' ? p.air * 0.085 : 0),
+      )
+    }
+    if (replay) {
+      const offset = 5.1 * Math.sin(p.d * 0.016)
+      camera.position.copy(relative(offset, p.air + 5.1, 11))
+      camera.lookAt(relative(0, p.air + 1.5, -4))
+      camera.fov = camera.aspect < 1 ? 68 : 48
     }
     inspect?.()
     camera.updateProjectionMatrix()

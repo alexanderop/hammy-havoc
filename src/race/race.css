@@ -95,6 +95,20 @@
     font-size: 19rem;
   }
   .race-settings,
+  .replay-back {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 7%;
+    padding: 13rem 25rem;
+    color: var(--gold);
+    background: #101338ee;
+    border-radius: 30rem;
+    white-space: nowrap;
+    font: var(--race-font);
+    font-size: max(15px, 22rem);
+    min-height: 44px;
+  }
   .race-panel {
     width: 485rem;
     background: var(--glass);

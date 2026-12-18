@@ -1,3 +1,4 @@
+import { springTime } from './lines.ts'
 import { coinLimit, rollTime, tier, type Driver } from './simulation.ts'
 import type { Cue } from '../soundscape.ts'
 
@@ -23,6 +24,8 @@ export function raceFeedback(play: Play, beep: Beep) {
     }
     const last = previous
     if (last) {
+      if (p.spring === springTime && last.spring < springTime) beep(540, 0.14, 1350, 0.048)
+      if (p.ride && !last.ride) play('flux', 0.29, Math.sign(p.x) * 0.5, 1.35)
       if (p.hits > last.hits) play('hit', 0.29)
       if (p.kos > last.kos) play('pop', 0.45)
       if (p.hit > last.hit) play('shield', 0.23)

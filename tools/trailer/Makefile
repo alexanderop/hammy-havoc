@@ -32,6 +32,23 @@ reveal:
 	  $(VIDEO) -maxrate 5000k -bufsize 7500k -c:a aac -b:a 256k -c:s mov_text \
 	  -metadata:s:s:0 language=eng -metadata:s:a:0 language=eng -disposition:s:0 0 \
 	  -movflags +faststart -metadata title="Hammy Havoc | Multiplayer Reveal" "$$work/reveal.mp4"; \
-	test "$$(ffprobe -v error -select_streams v -show_entries stream=nb_frames -of csv=p=0 "$$work/reveal.mp4")" = 4380; \
-	mv "$$work/English.srt" Hammy-Havoc-Multiplayer-Reveal.srt; \
-	mv "$$work/reveal.mp4" Hammy-Havoc-Multiplayer-Reveal.mp4
+	test "$$(ffprobe -v error -select_streams v -show_entries stream=nb_frames -of csv=p=0 "$$work/reveal.mp4")" = 3060; \
+	mv "$$work/English.srt" Hammy-Havoc-Official-Trailer.srt; \
+	mv "$$work/reveal.mp4" Hammy-Havoc-Official-Trailer.mp4
+
+# Keep one selectable browser caption track. Preserve the compressed video and sound.
+.PHONY: web
+web: reveal
+	@set -eo pipefail; \
+	work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	ffmpeg -v error -i Hammy-Havoc-Official-Trailer.mp4 -map 0:v -map 0:a -c copy -movflags +faststart "$$work/reveal.mp4"; \
+	ffmpeg -v error -i Hammy-Havoc-Official-Trailer.srt "$$work/en.vtt"; \
+	mv "$$work/reveal.mp4" "$$work/en.vtt" public/trailer/
+
+.PHONY: titles
+titles:
+	@set -eo pipefail; \
+	work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	$(CC) $(CFLAGS) tools/trailer/lettering/stamps.c $$(pkg-config --cflags --libs freetype2) -o "$$work/stamps"; \
+	"$$work/stamps" | ffmpeg -v error -f rawvideo -pix_fmt gray -s 1280x1152 -i - -frames:v 1 "$$work/titles.png"; \
+	mv "$$work/titles.png" tools/trailer/reveal/

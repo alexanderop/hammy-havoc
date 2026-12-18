@@ -15,6 +15,7 @@ const pairs = new Map<string, Heated[]>([
   ['splash-club', ['dragon']],
   ['hamster-heaven', ['meteor']],
   ['canopy', ['aurora']],
+  ['frostline', ['aurora']],
   ['bloomworks', []],
   ['overdrive', ['meteor']],
   ['tidebreak-cove', ['meteor']],

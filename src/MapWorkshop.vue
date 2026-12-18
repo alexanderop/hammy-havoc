@@ -6,6 +6,7 @@ import { arenaSlot, layouts } from './maps/registry'
 import { compileArena } from './maps/compiler'
 import { inspectLayout } from './maps/inspect'
 import { canPlaceStairs, freightYard, readYard, type YardPlan } from './maps/freight'
+import { materials } from './maps/cover'
 import original from './maps/switchyard/yard.json'
 import { rostersFor } from './matchRules'
 import { teamRosterSize } from './flags'
@@ -31,7 +32,7 @@ const map = arenaSlot('switchyard')!
 const players = ref(props.config.players),
   mode = ref(0)
 const playing = ref(false),
-  showRoutes = ref(true)
+  routePreview = ref('intact')
 const board = ref<SVGSVGElement>(),
   picker = ref<HTMLInputElement>()
 const history = ref<YardPlan[]>([])
@@ -46,6 +47,12 @@ const config = computed(() => ({
 const draft = computed(() => freightYard('workshop', 'Workshop', 1, plan.value))
 const layout = computed(() => compileArena(config.value, draft.value))
 const inspection = computed(() => inspectLayout(layout.value))
+const breached = computed(() => routePreview.value === 'breached')
+const preview = computed(() =>
+  breached.value
+    ? inspection.value.breached
+    : { blocks: layout.value.blocks, routes: inspection.value.routes },
+)
 const side = computed(() => layout.value.radius)
 const roster = computed(() => rostersFor(mode.value))
 const fields = [
@@ -131,6 +138,14 @@ function fixStairs() {
   if (!p?.stairs) return
   p.stairs = Math.min(p.w, p.stairs)
   if (!canPlaceStairs(p)) delete p.stairs
+}
+function changeMaterial(event: Event) {
+  const select = event.target
+  if (!(select instanceof HTMLSelectElement) || !item.value || item.value.stairs) return
+  const material = materials.find((m) => m === select.value)
+  remember()
+  if (material) item.value.breakable = material
+  else delete item.value.breakable
 }
 function stairs() {
   if (!item.value) return
@@ -232,8 +247,12 @@ function exit(error = '') {
     <div class="workspace">
       <section>
         <div class="caption">
-          <b>Switchyard · {{ side * 2 }} × {{ side * 2 }} m</b
-          ><label><input v-model="showRoutes" type="checkbox" />Ground routes</label>
+          <b>Switchyard · {{ side * 2 }} × {{ side * 2 }} m</b>
+          <select v-model="routePreview" aria-label="Ground routes">
+            <option value="intact">Ground routes</option>
+            <option value="breached">After destruction</option>
+            <option value="off">Hide routes</option>
+          </select>
         </div>
         <svg
           ref="board"
@@ -250,7 +269,7 @@ function exit(error = '') {
           <rect :x="-side" :y="-side" :width="2 * side" :height="2 * side" fill="url(#grid)" />
           <circle r="5.5" stroke="#62f4ff" fill="#18475e" stroke-width=".25" />
           <rect
-            v-for="(b, i) in layout.blocks"
+            v-for="(b, i) in preview.blocks"
             :key="i"
             :x="b.x - b.w / 2"
             :y="b.z - b.d / 2"
@@ -268,17 +287,18 @@ function exit(error = '') {
               :y="p.z * sign - p.d / 2"
               :width="p.w"
               :height="p.d"
-              :fill="i === index ? '#ffbf43' : '#c36835'"
+              :fill="breached && p.breakable ? 'transparent' : i === index ? '#ffbf43' : '#c36835'"
               :stroke="i === index ? '#fff9bc' : '#ffb96a'"
+              :stroke-dasharray="p.breakable ? '.65 .32' : undefined"
               stroke-width=".25"
               style="cursor: grab"
               @pointerdown="startDrag($event, i, sign)"
             />
           </g>
           <g pointer-events="none">
-            <template v-if="showRoutes">
+            <template v-if="routePreview !== 'off'">
               <polyline
-                v-for="(path, i) in inspection.routes"
+                v-for="(path, i) in preview.routes"
                 :key="i"
                 :points="path.map((p) => p.x + ',' + p.z).join(' ')"
                 stroke="#57ede0"
@@ -361,7 +381,24 @@ function exit(error = '') {
                 @change="change(field, $event)"
             /></label>
           </div>
-          <button :disabled="!canPlaceStairs(item)" :aria-pressed="!!item.stairs" @click="stairs">
+          <label
+            >Cover material
+            <select
+              :value="item.breakable ?? ''"
+              :disabled="!!item.stairs"
+              @change="changeMaterial"
+            >
+              <option value="">Permanent</option>
+              <option v-for="material in materials" :key="material" :value="material">
+                {{ material[0].toUpperCase() + material.slice(1) }}
+              </option>
+            </select>
+          </label>
+          <button
+            :disabled="!!item.breakable || !canPlaceStairs(item)"
+            :aria-pressed="!!item.stairs"
+            @click="stairs"
+          >
             {{ item.stairs ? 'Remove stairs' : 'Add stairs' }}
           </button>
         </template>
@@ -486,15 +523,9 @@ label {
   display: grid;
   gap: 4px;
 }
-.caption label {
-  display: flex;
+.caption select {
   width: auto;
-  align-items: center;
-  gap: 8px;
-}
-input[type='checkbox'] {
-  width: 17px;
-  height: 17px;
+  max-width: 48%;
 }
 input,
 select {

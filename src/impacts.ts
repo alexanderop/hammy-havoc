@@ -1,20 +1,27 @@
 import * as T from 'three'
-import { around } from './spatial'
+import { around, terrainRevision } from './spatial'
 import { floorHeight, type Terrain } from './basinLayout'
-import type { Point } from './arena'
+import type { Block, Point } from './arena'
 import type { Theme } from './maps/definition'
 import { paint, randomSequence, texture } from './surface'
 
 // Classify only the delivered endpoint. Never cast another hit ray from a displayed pose.
-export function impactSurface(blocks: Terrain, theme: Theme, p: Point) {
+export function impactSurface(blocks: Terrain, theme: Theme, p: Point, marks?: ImpactMarks) {
   for (const b of around(blocks, p, 0.2)) {
     const x = Math.abs(p.x - b.x) - b.w / 2,
       z = Math.abs(p.z - b.z) - b.d / 2
     if (x > 0.2 || z > 0.2 || p.y > b.h + 0.2 || p.y < (b.bottom ?? 0) - 0.2) continue
+    marks?.strike(b, p)
     const kind =
-      b.kind === 'rock' || b.kind === 'arch' || theme === 'pool' || theme === 'canopy'
-        ? 'stone'
-        : 'metal'
+      b.breakable === 'wood' || b.breakable === 'glass'
+        ? b.breakable
+        : b.breakable
+          ? b.breakable === 'masonry'
+            ? 'stone'
+            : 'metal'
+          : b.kind === 'rock' || b.kind === 'arch' || theme === 'pool' || theme === 'canopy'
+            ? 'stone'
+            : 'metal'
     return { kind, ground: false }
   }
   if (Math.abs(p.y - floorHeight(blocks, p.x, p.z)) > 0.25) return
@@ -41,7 +48,73 @@ function soot() {
   return texture(c)
 }
 
+// One instanced draw for the most recent impacts. Slot ownership makes removing
+// scars on a demolished panel independent of shot order and frame rate.
+const scarLimit = 48
+function scarBatch(scene: T.Scene) {
+  const c = paint(64)
+  c.translate(32, 32)
+  for (const [radius, color] of [
+    [26, '#c79872'],
+    [20, '#503339'],
+    [13, '#180f1b'],
+  ] as const) {
+    c.fillStyle = color
+    c.beginPath()
+    for (let i = 0; i < 18; i++) {
+      const angle = (Math.PI * i) / 9,
+        size = radius * (i % 2 ? 0.71 : 1)
+      c.lineTo(Math.cos(angle) * size, Math.sin(angle) * size)
+    }
+    c.fill()
+  }
+  const mesh = new T.InstancedMesh(
+    new T.PlaneGeometry(0.17, 0.17),
+    new T.MeshBasicMaterial({ map: texture(c), alphaTest: 0.5 }),
+    scarLimit,
+  )
+  mesh.count = 0
+  mesh.frustumCulled = false
+  scene.add(mesh)
+  return mesh
+}
+
 export class ImpactMarks {
+  private scars?: ReturnType<typeof scarBatch>
+  private pose = new T.Object3D()
+  private owners: Block[] = []
+  private slot = 0
+  private revision = 0
+  strike(b: Block, p: Point) {
+    if (!b.breakable && (b.id !== undefined || (b.kind && b.kind !== 'cargo' && b.kind !== 'bulk')))
+      return
+    const dx = p.x - b.x,
+      dz = p.z - b.z
+    const side = Math.abs(Math.abs(dx) - b.w / 2) < 0.06 && Math.abs(dz) < b.d / 2 - 0.1
+    const end = Math.abs(Math.abs(dz) - b.d / 2) < 0.06 && Math.abs(dx) < b.w / 2 - 0.1
+    if ((!side && !end) || p.y < 0.1 || p.y > b.h - 0.1) return
+    const pose = this.pose,
+      offset = b.breakable === 'reactor' ? 0.053 : 0.024
+    pose.position.set(
+      side ? b.x + Math.sign(dx) * (b.w / 2 + offset) : p.x,
+      p.y,
+      end ? b.z + Math.sign(dz) * (b.d / 2 + offset) : p.z,
+    )
+    pose.rotation.set(
+      0,
+      side ? (Math.sign(dx) * Math.PI) / 2 : dz > 0 ? 0 : Math.PI,
+      this.slot * 2.7,
+      'YXZ',
+    )
+    pose.scale.setScalar(1)
+    pose.updateMatrix()
+    const batch = (this.scars ??= scarBatch(this.scene))
+    batch.setMatrixAt(this.slot, pose.matrix)
+    this.owners[this.slot] = b
+    this.slot = (this.slot + 1) % scarLimit
+    batch.count = this.owners.length
+    batch.instanceMatrix.needsUpdate = true
+  }
   private marks: { mesh: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; age: number }[] = []
   private next = 0
   private map = soot()
@@ -79,6 +152,16 @@ export class ImpactMarks {
     mark.age = 0
   }
   advance(dt: number) {
+    if (this.scars && this.revision !== terrainRevision(this.blocks)) {
+      this.revision = terrainRevision(this.blocks)
+      this.pose.scale.setScalar(0)
+      this.pose.updateMatrix()
+      for (const [i, block] of this.owners.entries()) {
+        if (this.blocks.includes(block)) continue
+        this.scars.setMatrixAt(i, this.pose.matrix)
+        this.scars.instanceMatrix.needsUpdate = true
+      }
+    }
     for (const m of this.marks)
       if (m.mesh.visible) {
         m.age += dt

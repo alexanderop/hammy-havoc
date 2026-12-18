@@ -101,6 +101,45 @@
     height: 216rem;
     filter: drop-shadow(0 3rem 5rem #0008);
   }
+  .closing {
+    top: 57%;
+    display: flex;
+    align-items: center;
+    padding: 6rem 12rem;
+    gap: 6rem;
+    background: #101338e0;
+    border-radius: 20rem;
+    color: var(--gold);
+    font: var(--race-font);
+    font-size: max(12px, 19rem);
+  }
+  .closing span {
+    color: white;
+    max-width: 12vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .closing.left {
+    left: var(--edge);
+  }
+  .closing.right {
+    right: var(--edge);
+    flex-direction: row-reverse;
+  }
+  .launch-tip.sector {
+    color: var(--cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  @media (pointer: coarse) {
+    .closing {
+      top: 48%;
+    }
+    .closing span {
+      display: none;
+    }
+  }
   .rival {
     font: 900 max(10px, 15rem)/1 'Nunito Sans';
     transform: translate(-50%, -100%);

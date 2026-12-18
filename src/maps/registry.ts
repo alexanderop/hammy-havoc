@@ -1,3 +1,4 @@
+import { frostline } from './frostline/definition.ts'
 import { bloomworks } from './bloomworks/definition.ts'
 import { modes as allModes, invasionMode, rostersFor } from '../matchRules.ts'
 import type { ArenaDefinition } from './definition.ts'
@@ -25,6 +26,7 @@ export const arenas: readonly ArenaDefinition[] = [
   canopy,
   overdrive,
   bloomworks,
+  frostline,
 ]
 const slots = new Map<string, number>()
 for (const [index, definition] of arenas.entries()) {

@@ -4,8 +4,25 @@ import { edgeStarts, squareRadius, type Placement, type ArenaDefinition } from '
 
 export function squareKit(radius: number) {
   const walls: Block[] = []
-  function pair(x: number, z: number, w: number, d: number, h: number, kind?: Block['kind']) {
-    for (const s of [-1, 1]) walls.push({ x: x * s, z: z * s, w, d, h, ...(kind && { kind }) })
+  function pair(
+    x: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    kind?: Block['kind'],
+    breakable?: Block['breakable'],
+  ) {
+    for (const s of [-1, 1])
+      walls.push({
+        x: x * s,
+        z: z * s,
+        w,
+        d,
+        h,
+        ...(kind && { kind }),
+        ...(breakable && { breakable }),
+      })
   }
   // Stair treads participate in exactly the same collision and sight tests as cover.
   function stairs(x: number, edge: number, height: number, width: number) {

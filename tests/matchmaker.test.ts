@@ -41,6 +41,36 @@ class Client {
   }
 }
 describe('arena room lifecycle', () => {
+  it('keeps grenade choices independent and shares the throw cooldown across types', () => {
+    const games = new Matchmaker()
+    const host = new Client()
+    const guest = new Client()
+    const room = games.join(host, joinRequest(config), 0)!
+    games.join(guest, joinRequest({ ...config, room: host.seat.room }), 1)
+    const state = room.game.state
+    let now = 1
+    function tick() {
+      now += 1000 / 30
+      room.tick(now)
+    }
+    for (let volley = 0; volley < 4; volley++) {
+      // Two seconds between throws lets the previous pair detonate.
+      if (volley) for (let step = 0; step < 60; step++) tick()
+      room.receive(host, JSON.stringify({ grenade: true, changeBomb: volley === 0 }), now)
+      room.receive(guest, JSON.stringify({ grenade: true }), now)
+      tick()
+      expect(state.orbs).toMatchObject([
+        { owner: 0, kind: 'jelly' },
+        { owner: 1, kind: 'pop' },
+      ])
+      expect(state.players.map((p) => p.bomb)).toEqual(['jelly', 'pop'])
+    }
+    room.receive(host, JSON.stringify({ grenade: true, changeBomb: true }), now)
+    tick()
+    expect(state.players[0].bomb).toBe('pop')
+    expect(state.orbs).toHaveLength(2)
+  })
+
   it('reserves an interrupted seat, rotates its token and expires abandoned games', () => {
     const games = new Matchmaker()
     const host = new Client()

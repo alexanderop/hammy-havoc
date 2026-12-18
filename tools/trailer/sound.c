@@ -1,6 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
 #include "film.h"
-#include <string.h>
 
 #define LENGTH (FRAMES * RATE / FPS)
 static Stereo mixdown[REVEAL_SECONDS * RATE];
@@ -167,9 +166,10 @@ static void pulseBed(void) {
                                40, 38, 45, 36, 43, 40, 36, 35, 43, 40, 36, 38, 43, 40, 45, 35,
                                40, 40, 36, 38, 40, 43, 36, 38, 40, 41, 40, 38, 45, 36, 35, 35,
                                40, 40, 36, 38, 40, 43, 36, 38, 43, 40, 36, 38, 36, 45, 35, 35};
-  for (int bar = 0; bar < 64; bar++) {
-    float t = 3.36f + 1.92f * bar;
-    if (t < 15.9f || bar == 26 || bar == 27 || bar == 54 || bar == 55 || bar == 63)
+  for (int measure = 0; measure < 48; measure++) {
+    int bar = measure < 24 ? measure : measure + 16;
+    float t = 3.36f + 1.92f * measure;
+    if (t < 15.9f || measure == 15 || bar == 55 || bar == 63)
       continue;
     float freq = 440 * exp2f((root[bar] - 69) / 12.f);
     float level = bar >= 56 ? .035f : .027f;
@@ -183,76 +183,117 @@ static void pulseBed(void) {
       sweep(t + 1.9f, .83, .17, -.55, 127);
   }
 }
+// Kart motor with three rising gears and a stereo tyre squeal on the spin.
+static void circuit(void) {
+  float phase = 0, slip = 0, prev = 0;
+  for (int k = 0; k < (PHOTO_TIME - 39.84) * RATE; k++) {
+    float t = k / (float)RATE;
+    float x = t < 1.6f ? t / 1.6f : .73f + .27f * sinf(t * 3);
+    float lift = smooth(13.71f, 14.4f, t) * smooth(16.22f, 15.92f, t);
+    float rev = 89 + 126 * x + 47 * fmodf(t, .89f) - lift * 54;
+    phase += 2 * PI * rev / RATE;
+    float noise = 2 * random01(k + 36897) - 1;
+    prev += .12f * (noise - prev);
+    float turn = smooth(7.14f, 7.36f, t) * smooth(8.44f, 7.55f, t);
+    slip += 2 * PI * (1280 - 485 * sat(t - 7.22f) + prev * 202) / RATE;
+    float engine =
+        .039f * sinf(phase) + .014f * sinf(phase * 2) + .009f * sinf(phase * 4) + .04f * prev;
+    float tire = .069f * turn * (sinf(slip) + .3f * sinf(slip * 2.7f) + 2 * prev);
+    float env = smooth(0, .14f, t) * smooth(PHOTO_TIME - 39.84, PHOTO_TIME - 39.92, t);
+    pan((int)(39.84 * RATE) + k, env * (engine * (1 - .86f * lift) + tire), .68f * sinf(t * 2.3f));
+  }
+  const float coins[] = {40.37, 40.59, 40.81, 41.60, 42.66, 42.82,
+                         44.56, 44.7,  51.25, 52.46, 55.73};
+  for (size_t j = 0; j < COUNT(coins); j++) {
+    chime(coins[j], j % 2 ? 1318.51 : 987.77, .057);
+    chime(coins[j] + .067, 1975.53, .031);
+  }
+  sweep(47.13, .53, .42, -.57, 175);
+  sweep(49.68, 1.35, .35, .77, 91);
+  sweep(54.84, 2.18, .34, -.88, 72);
+  sweep(56.24, .69, .36, .86, 139);
+  // Shutter leaves, then a short ratchet as the image locks.
+  for (int j = 0; j < 3; j++) {
+    float start = PHOTO_TIME + (j == 0 ? 0 : j == 1 ? .052f : .087f);
+    float prev = 0;
+    for (int k = 0; k < RATE / 12; k++) {
+      float t = k / (float)RATE;
+      float hiss = random01(k + 1937 * j) - .5f;
+      float tap = (hiss - prev) * .46f + .26f * sinf(t * 2 * PI * (1040 - 190 * j));
+      prev = hiss;
+      pan(lroundf(start * RATE) + k, tap * expf(-126 * t) / (1 + j * .35f), j ? .25f : -.25f);
+    }
+  }
+  chime(58.08, 659.26, .072);
+  chime(58.16, 830.61, .062);
+  chime(58.24, 987.77, .066);
+}
 void mixReveal(FILE *out) {
-  // The final chord lands on the title at 126.24. Substitute the fleet
-  // theme for the quiet piano section on the race track.
-  track("Bring-Them-Home.mp3", 3.36, .12, 61.44, .835, false);
-  track("Bring-Them-Home.mp3", 64.8, 92.28, 15.36, .842, false);
-  track("Bring-Them-Home.mp3", 80.16, 76.92, 55, .86, false);
-  track("Bring-Them-Home.mp3", 134.4, 123, 8.85, .54, false);
+  // Keep the 125 BPM downbeats intact. Skip the two middle eight-bar
+  // sections, so the final chord and reveal now coincide at 95.52 s.
+  track("Bring-Them-Home.mp3", 3.36, .12, 46.08, .86, false);
+  track("Bring-Them-Home.mp3", 49.44, 76.92, 52.56, .86, false);
+  pulseBed();
   for (int i = 0; i < REVEAL_SECONDS * RATE; i++) {
     float t = i / (float)RATE;
     float a = (1 - .92f * smooth(14.86, 15.37, t) * smooth(16.08, 15.86, t)) *
-              (1 - .81f * smooth(53.66, 54.24, t) * smooth(56.56, 55.77, t)) *
-              (1 - .96f * smooth(107.27, 107.86, t) * smooth(109.54, 109.11, t));
+              (1 - .76f * smooth(32.1, 32.4, t) * smooth(34.15, 33.52, t)) *
+              (1 - .69f * smooth(45.31, 45.68, t) * smooth(47.42, 46.94, t)) *
+              (1 - .98f * smooth(PHOTO_TIME - .10, PHOTO_TIME, t) * smooth(58.12, 57.94, t)) *
+              (1 - .98f * smooth(77.29, 77.72, t) * smooth(80.48, 80.14, t));
     mixdown[i].left *= a;
     mixdown[i].right *= a;
   }
-  pulseBed();
   for (const Shot *s = reveal; s->reel; s++) {
-    if (s->volume) {
-      char path[128];
-      snprintf(path, sizeof path, "%s.mp4", s->reel);
-      // The later Dual-Wield takes have announcer calls baked into them.
-      // Use the clean effects from the first pass under the briefing instead.
-      double audioIn = !strcmp(s->reel, "Dual-Wield") && s->in > 6 ? 1.76 : s->in;
-      track(path, s->beat * BEAT, audioIn, (s[1].beat - s->beat) * BEAT, s->volume, false);
-    }
+    if (!s->volume)
+      continue;
+    char path[128];
+    snprintf(path, sizeof path, "%s.mp4", s->reel);
+    track(path, s->beat * BEAT, s->in, (s[1].beat - s->beat) * BEAT, s->volume, false);
   }
-  const float hits[] = {.42,    2,      5.17,   7.85,  9.23,   11.67,  12.67,  15.99,
-                        18.72,  22.17,  25.64,  28.69, 32.63,  36.69,  39.16,  42.66,
-                        44.82,  46.73,  49.94,  51.57, 54.06,  56.48,  59.94,  62.67,
-                        66.22,  67.94,  71.69,  75.31, 77.4,   81.7,   84.85,  86.36,
-                        91.79,  95.16,  97.68,  99.48, 103.53, 107.74, 109.85, 111.01,
-                        114.02, 116.58, 120.26, 122.4, 124.29, 126.24, 134.37, 143.64};
+  const float hits[] = {.12,   1.09,  2.87,  5.04,  5.87,  6.54,  7.72,  9.26,  11.67, 12.67,
+                        15.99, 18.60, 20.64, 22.08, 23.68, 24.96, 27.03, 29.33, 30.24, 32.4,
+                        34.08, 36.85, 38.33, 39.84, 40.89, 42.48, 43.97, 47.23, 48.27, 50.63,
+                        52.16, 53.64, 55.54, 58.08, 59.04, 62.23, 63.38, 66.55, 69.23, 70.96,
+                        73.09, 74.04, 76.12, 77.29, 80.16, 81.89, 82.64, 83.37, 84.52, 86.36,
+                        87.02, 88.8,  89.86, 90.78, 91.92, 93.43, 94.19, 95.52, 98.11};
   for (size_t j = 0; j < COUNT(hits); j++) {
     float t = hits[j];
-    impact(t, j == COUNT(hits) - 3 ? .44f : .205f, 42 + 7 * (j % 3));
+    impact(t, j == COUNT(hits) - 2 ? .44f : .205f, 42 + 7 * (j % 3));
     sweep(t - .035f, j % 3 ? 1.12f : .65f, .28f, j % 2 ? .81f : -.83f, 94 + 31 * (j % 4));
   }
   sweep(2.15, 5.1, .24, .71, 53);
   sweep(15.26, 2.1, .23, -.76, 85);
-  for (int j = 0; j < 20; j++)
+  for (int j = 0; j < 14; j++)
     impact(16.01 + j * .234f, .124, 81);
-  engines(60.34, 65.99);
-  engines(66.71, 81.41);
-  engines(85.88, 98.71);
-  engines(100.65, 103.96);
-  // Briefs, shield breaks and the vehicle chase get their own sound cues.
-  const float signals[] = {.39,   7.99,  21.13, 30.28,  54.25,  56.57,  65.99,  71.88, 81.71,
-                           83.75, 93.63, 104,   108.18, 109.92, 126.33, 134.32, 143.42};
+  engines(4.99, 5.89);
+  engines(35.64, 39.83);
+  circuit();
+  engines(62.23, 71.88);
+  engines(74.04, 76.84);
+  engines(89.86, 90.78);
+  const float signals[] = {.25,   7.74,  22.08, 23.68, 26.85, 32.38, 34.16, 39.84, 43.89,
+                           47.29, 59.04, 66.47, 76.18, 79.13, 80.16, 82.1,  95.62, 98.41};
   for (size_t j = 0; j < COUNT(signals); j++) {
     chime(signals[j], 659.26, .072);
     chime(signals[j] + .105, 987.77, .044);
   }
-  const float bursts[] = {10.07, 21.88, 22.54, 29.42, 30.39, 35.18, 36.51, 37.64,
-                          42.46, 45.71, 46.82, 51.65, 52.46, 53.35, 117.53};
+  const float bursts[] = {5.87, 10.07, 19.92, 20.83, 25.72, 26.29, 28.49, 29.43, 31.61};
   for (size_t j = 0; j < COUNT(bursts); j++) {
     track("Dual-Wield.mp4", bursts[j], 2.08, .61, .55, false);
     impact(bursts[j], .13, 77);
   }
   track("Prism-Showcase.mp4", 11.92, 6.11, .72, .56, false);
-  track("Prism-Showcase.mp4", 29.86, 11.18, 1.63, .43, false);
-  track("Prism-Showcase.mp4", 52.07, 11.11, 1.71, .65, false);
-  track("Crownwing-Dawnstar.mp4", 122.72, 9.81, 1.42, .83, false);
-  sweep(123.92, .94, .52, -.93, 209);
-  sweep(125.51, 1.16, .63, .89, 82);
+  track("Prism-Showcase.mp4", 25.87, 11.18, 1.12, .47, false);
+  track("Crownwing-Dawnstar.mp4", 92.42, 9.81, 1.42, .83, false);
+  sweep(93.92, .94, .52, -.93, 209);
+  sweep(94.81, 1.16, .63, .89, 82);
   dialogue(mixdown);
   for (int i = 0; i < REVEAL_SECONDS * RATE; i++) {
     float a =
         smooth(0, .16f * RATE, i) * smooth(REVEAL_SECONDS * RATE, (REVEAL_SECONDS - .6f) * RATE, i);
-    mixdown[i].left = .883f * tanhf(1.29f * mixdown[i].left) * a;
-    mixdown[i].right = .883f * tanhf(1.29f * mixdown[i].right) * a;
+    mixdown[i].left = .735f * tanhf(1.29f * mixdown[i].left) * a;
+    mixdown[i].right = .735f * tanhf(1.29f * mixdown[i].right) * a;
   }
   if (fwrite(mixdown, sizeof(Stereo), COUNT(mixdown), out) != COUNT(mixdown))
     fail("Reveal mix");

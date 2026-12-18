@@ -48,9 +48,12 @@ function load() {
     const mesh = new T.InstancedMesh(dot, mat, Math.ceil(track.value.length / 5))
     for (let i = 0; i < mesh.count; i++) {
       const distance = i * 5
+      const gap = track.value.dividerAt(distance)
       const lateral = x
         ? x * track.value.widthAt(distance)
-        : Math.tanh(track.value.bendAt(distance + 15) * 65) * 5
+        : gap
+          ? -gap - 5.8
+          : Math.tanh(track.value.bendAt(distance + 15) * 65) * 5
       mesh.setMatrixAt(
         i,
         new T.Matrix4().setPosition(track.value.pose(distance, lateral, 0.45).position),
@@ -68,7 +71,8 @@ function seek(distance: number) {
   state.time = 2
   d.value = distance
   state.drivers[0].d = distance
-  state.drivers[0].x = 0
+  const gap = track.value.dividerAt(distance)
+  state.drivers[0].x = gap ? -gap - 5.8 : 0
   for (const p of state.drivers.slice(1)) p.finish = 1
 }
 function drive() {

@@ -1,7 +1,7 @@
 import type { Block, Point, State } from './arena.ts'
-import { floorHeight } from './basinLayout.ts'
+import { floorHeight, type Terrain } from './basinLayout.ts'
 import { rangerFit } from './rangerFit.ts'
-import { nearby, terrainRevision } from './spatial.ts'
+import { indexTerrain, nearby, terrainRevision } from './spatial.ts'
 
 type Position = Pick<Point, 'x' | 'z'>
 type Bounds = Pick<State, 'radius' | 'depth'>
@@ -118,14 +118,28 @@ function search(regions: Region[], start: Position, goal: Position) {
   return undefined
 }
 
+// Invert the deck footprints with the same sweep used for walls. Bots need
+// clearance from the edges of gaps, even where an upper bridge crosses one.
+function walkingObstacles(blocks: Terrain, bounds: Bounds) {
+  if (!blocks.suspended) return blocks
+  const decks = blocks.filter((b) => b.h === 0)
+  const walls = blocks.filter((b) => b.h > 0)
+  for (const { left, right, low, high } of buildRegions(decks, bounds, 0))
+    walls.push({ x: (left + right) / 2, z: (low + high) / 2, w: right - left, d: high - low, h: 1 })
+  return indexTerrain(walls)
+}
+
 export class GroundNavigation {
   private graphs = new Map<number, Region[]>()
   private revision = -1
+  private obstacles: Block[]
 
   constructor(
     private bounds: Bounds,
-    private blocks: Block[],
-  ) {}
+    private blocks: Terrain,
+  ) {
+    this.obstacles = blocks
+  }
 
   // Ground footprints only. Ridges are drivable, decks above head height
   // allow passage, and moving vehicles are handled by local steering.
@@ -136,13 +150,13 @@ export class GroundNavigation {
       zMax = Math.max(a.z, b.z) + radius
     const dx = b.x - a.x,
       dz = b.z - a.z
-    for (const wall of nearby(this.blocks, xMin, zMin, xMax, zMax)) {
+    for (const wall of nearby(this.obstacles, xMin, zMin, xMax, zMax)) {
       if (
         wall.x + wall.w / 2 <= xMin ||
         wall.x - wall.w / 2 >= xMax ||
         wall.z + wall.d / 2 <= zMin ||
         wall.z - wall.d / 2 >= zMax ||
-        overhead(wall, this.blocks)
+        overhead(wall, this.obstacles)
       )
         continue
       // Third separating axis is perpendicular to the travel segment.
@@ -164,15 +178,16 @@ export class GroundNavigation {
       !(Math.max(Math.abs(start.z), Math.abs(goal.z)) + radius <= this.bounds.depth)
     )
       return
-    if (this.clear(start, goal, radius)) return [goal]
     const revision = terrainRevision(this.blocks)
     if (this.revision !== revision) {
+      this.obstacles = walkingObstacles(this.blocks, this.bounds)
       this.graphs.clear()
       this.revision = revision
     }
+    if (this.clear(start, goal, radius)) return [goal]
     let regions = this.graphs.get(radius)
     if (!regions) {
-      regions = buildRegions(this.blocks, this.bounds, radius)
+      regions = buildRegions(this.obstacles, this.bounds, radius)
       this.graphs.set(radius, regions)
     }
     const steps = search(regions, start, goal)

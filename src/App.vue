@@ -802,6 +802,7 @@ async function fullscreen() {
               <span
                 v-else-if="
                   arena.theme === 'heaven' ||
+                  arena.theme === 'frostline' ||
                   arena.theme === 'canopy' ||
                   arena.theme === 'overdrive'
                 "

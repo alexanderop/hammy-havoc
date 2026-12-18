@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  arenas:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,9 +39,40 @@ jobs:
       - run: RUSTUP_TOOLCHAIN=1.95.0 rust/build.sh check
       - run: RUSTUP_TOOLCHAIN=1.95.0 rust/benchmark.sh
       - run: pnpm check
-      - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:browser
-      - run: pnpm exec playwright test tests/workshop.pw.ts tests/flags.pw.ts tests/multiplayer.pw.ts tests/slipstream.pw.ts
       - if: github.event_name != 'pull_request'
         run: pnpm maps:bench 1200
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vite build
+      # The trailer exercises H.264 and AAC playback on Linux.
+      - run: pnpm exec playwright install --with-deps chrome
+      - run: pnpm e2e:functional --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+
+  # Keep the existing check name tied to the entire suite.
+  arenas:
+    needs: [checks, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.checks.result }}" = success && test "${{ needs.e2e.result }}" = success

@@ -1,3 +1,4 @@
+import { coverPlan } from './cover.ts'
 import { rail, leg } from './bloomworks/definition.ts'
 import { escortMode } from '../matchRules.ts'
 import { type Pad, type Point, pt } from '../arena.ts'
@@ -121,8 +122,13 @@ export function compileArena(
   }
   const identity = {
     ...selection,
-    hash: fingerprint({ ...selection, ...content, basinRadius: blocks.basinRadius }),
+    hash: fingerprint({
+      ...selection,
+      ...content,
+      basinRadius: blocks.basinRadius,
+      suspended: blocks.suspended,
+    }),
   }
-  return { ...content, definition, identity }
+  return { ...content, definition, identity, cover: coverPlan(blocks) }
 }
 export type Layout = ReturnType<typeof compileArena>

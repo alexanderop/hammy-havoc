@@ -1,6 +1,14 @@
-import { cards, drawPower, type Power } from './powerDeck.ts'
+import {
+  cards,
+  drawPower,
+  sharedDelay,
+  sharedPower,
+  type sharedPowers,
+  type Power,
+} from './powerDeck.ts'
 import {
   activate,
+  spend,
   advancePowers,
   boost,
   impact,
@@ -15,7 +23,8 @@ import {
 } from './racePowers.ts'
 import { characters, type Character } from './characters.ts'
 import { botLooks } from '../botLooks.ts'
-import { grid, pressHeight, surfaceSpeed } from './tracks/definition.ts'
+import { chargeJump, keepOnDeck, racingLine, catchRide, riding, springTime } from './lines.ts'
+import { currentLane, grid, pressHeight, surfaceSpeed } from './tracks/definition.ts'
 import { course, defaultCourse } from './tracks/registry.ts'
 import type { Course } from './tracks/compiler.ts'
 export const laps = 3
@@ -51,7 +60,8 @@ export type Car = (typeof chassis)[number]
 export const coinLimit = 10
 export const coinKickTime = 0.32
 export const coinRespawnTicks = 150
-export const rollTime = 0.65
+export const boxRespawnTicks = 54
+export const rollTime = 1
 export { starTime, peelLife, maxPeels } from './racePowers.ts'
 export type { Power } from './powerDeck.ts'
 
@@ -102,6 +112,8 @@ export function driver(id: number, entry: Entry = botEntry(id), bot = true) {
     power: emptyPower(),
     reserve: emptyPower(),
     doubleRoll: false,
+    rollPlace: 1,
+    rollGap: 0,
     roll: 0,
     star: 0,
     comet: 0,
@@ -110,7 +122,13 @@ export function driver(id: number, entry: Entry = botEntry(id), bot = true) {
     ghost: 0,
     chomp: 0,
     fever: 0,
-    trio: 0,
+    spent: 0,
+    spring: 0,
+    ride: 0,
+    stunts: 0,
+    blocks: 0,
+    rides: 0,
+    splits: new Array<number>(),
     orbit: 0,
     used: false,
     wave: 0,
@@ -138,7 +156,10 @@ export type Race = {
   drivers: Driver[]
   peels: Peel[]
   orbs: Orb[]
+  loose: { d: number; x: number; life: number }[]
   coinTimers: number[]
+  boxTimers: number[]
+  readyAt: Record<(typeof sharedPowers)[number], number>
   level: number
 }
 export function race(level = 1, hostSkin = 0, track = defaultCourse): Race {
@@ -151,7 +172,10 @@ export function race(level = 1, hostSkin = 0, track = defaultCourse): Race {
     drivers: Array.from({ length: gridSize }, (_, i) => driver(i, botEntry(i, skins[i]))),
     peels: [],
     orbs: [],
+    loose: [],
     coinTimers: track.coins.map(() => 0),
+    boxTimers: track.boxes.map(() => 0),
+    readyAt: { Crown: sharedDelay, Ink: sharedDelay, Orbit: sharedDelay, Storm: sharedDelay },
     level,
   }
 }
@@ -198,9 +222,10 @@ export function hopHeight(p: Driver) {
   return 1.86 * phase * (1 - phase)
 }
 
-export function canTrick(p: Driver, { ramps, gap, stripAt }: Course) {
+export function canTrick(p: Driver, { ramps, kickers, gap, stripAt }: Course) {
   return (
     !p.trick &&
+    !p.ride &&
     !p.comet &&
     !p.fall &&
     !p.stun &&
@@ -208,36 +233,87 @@ export function canTrick(p: Driver, { ramps, gap, stripAt }: Course) {
     (p.air > 0
       ? p.vy > 5
       : stripAt(p.d, p.x)?.kind !== 'shortcut' &&
-        ramps.some((d) => {
-          const ahead = gap(p.d, d)
-          return ahead > 0 && ahead <= p.speed * trickBuffer
-        }))
+        (kickers.some(
+          (k) =>
+            (!k.final || lap(p) === laps) &&
+            Math.abs(p.x - k.x) < 3.6 &&
+            gap(p.d, k.d) > 0 &&
+            gap(p.d, k.d) <= p.speed * trickBuffer,
+        ) ||
+          ramps.some((d) => {
+            const ahead = gap(p.d, d)
+            return ahead > 0 && ahead <= p.speed * trickBuffer
+          })))
   )
 }
 
-// Compare crossing times within the tick so a lower seat number can't steal a coin.
-function collectCoins(state: Race, starts: number[]) {
-  const { coins, gap } = course(state.track)
+// Resolve pickups after movement so the earliest crossing wins, independent of seat order.
+function firstAcross(
+  state: Race,
+  starts: number[],
+  d: number,
+  x: number,
+  kind: 'coin' | 'box',
+  aerial = false,
+) {
+  const { gap } = course(state.track)
+  let winner: Driver | undefined
+  let first = Infinity
+  for (const p of state.drivers) {
+    if (p.stun || p.fall || p.finish) continue
+    if (
+      kind === 'coin'
+        ? p.air > 2 || Math.abs(p.x - x) > 2
+        : p.reserve || p.roll || Math.abs(p.x - x) > 2.25
+    )
+      continue
+    if (aerial && p.air < 2.1) continue
+    const travel = p.d - starts[p.id]
+    const distance = gap(starts[p.id], d)
+    if (distance <= 0 || distance > travel || distance / travel >= first) continue
+    first = distance / travel
+    winner = p
+  }
+  return winner
+}
+
+function collectCoin(winner: Driver) {
+  if (winner.coins === coinLimit)
+    winner.shield = Math.min(specs[winner.car].armor, winner.shield + 8)
+  winner.coins = Math.min(coinLimit, winner.coins + 1)
+  winner.coinKick = coinKickTime
+}
+function collectPickups(state: Race, starts: number[]) {
+  const { coins, boxes } = course(state.track)
+  for (const [i, { d, x, stacked, aerial }] of boxes.entries()) {
+    if (state.boxTimers[i] > 0) state.boxTimers[i]--
+    if (state.boxTimers[i] > 0) continue
+    const winner = firstAcross(state, starts, d, x, 'box', aerial)
+    if (!winner) continue
+    state.boxTimers[i] = boxRespawnTicks
+    const order = standings(state)
+    winner.rollPlace = order.indexOf(winner) + 1
+    winner.rollGap = order[0].d - winner.d
+    winner.roll = rollTime
+    winner.doubleRoll = !winner.power && stacked
+  }
   for (const [i, coin] of coins.entries()) {
     if (state.coinTimers[i] > 0) {
       state.coinTimers[i]--
       continue
     }
-    let winner: Driver | undefined
-    let first = Infinity
-    for (const p of state.drivers) {
-      if (p.stun || p.fall || p.finish || p.air > 2 || Math.abs(p.x - coin.x) > 2) continue
-      const travel = p.d - starts[p.id]
-      const distance = gap(starts[p.id], coin.d)
-      if (distance <= 0 || distance > travel || distance / travel >= first) continue
-      first = distance / travel
-      winner = p
-    }
+    const winner = firstAcross(state, starts, coin.d, coin.x, 'coin')
     if (winner) {
-      winner.coins = Math.min(coinLimit, winner.coins + 1)
-      winner.coinKick = coinKickTime
+      collectCoin(winner)
       state.coinTimers[i] = coinRespawnTicks
     }
+  }
+  for (let i = state.loose.length - 1; i >= 0; i--) {
+    const coin = state.loose[i]
+    coin.life -= tick
+    const winner = firstAcross(state, starts, coin.d, coin.x, 'coin')
+    if (winner) collectCoin(winner)
+    if (winner || coin.life <= 0) state.loose.splice(i, 1)
   }
 }
 
@@ -258,7 +334,7 @@ function updatePeels(state: Race) {
           Math.abs(peel.x - q.x) < 1.95,
       )
       if (!victim) continue
-      impact(victim, state.drivers[peel.owner], victim.shield, 'Banana slip')
+      impact(state, victim, state.drivers[peel.owner], victim.shield, 'Banana slip')
     }
     state.peels.splice(i, 1)
   }
@@ -269,13 +345,12 @@ function botUse(p: Driver, state: Race, bend: number) {
   if (!p.power || p.used || p.stun || p.fall || p.comet) return false
   if (incomingCrown(state, p) && (p.power === 'Star' || p.power === 'Aegis' || p.power === 'Ghost'))
     return true
-  if (p.reserve && (p.reserve === 'Comet' || p.reserve === 'Star')) return true
   if (length * laps - p.d < 75) return true
-  // Give the pack a chance to see the draw before the bot acts on it.
+  // Leave time after the spin to react, even when the opening pad boosts the entire pack.
   if (
     gates.some(({ d }) => {
       const since = gap(d, p.d)
-      return since > 0 && since < 68
+      return since > 0 && since < 105
     })
   )
     return false
@@ -283,17 +358,15 @@ function botUse(p: Driver, state: Race, bend: number) {
     case 'Bunch':
     case 'Banana': {
       return (
-        !!p.reserve ||
-        (!p.air &&
-          state.drivers.some((q) => {
-            const behind = gap(q.d, p.d)
-            return !q.finish && !q.fall && behind > 4 && behind < 42 && Math.abs(q.x - p.x) < 3.5
-          }))
+        !p.air &&
+        state.drivers.some((q) => {
+          const behind = gap(q.d, p.d)
+          return !q.finish && !q.fall && behind > 4 && behind < 42 && Math.abs(q.x - p.x) < 3.5
+        })
       )
     }
     case 'Nova': {
       return (
-        !!p.reserve ||
         state.orbs.some((o) => o.target === p.id && Math.abs(o.d - p.d) < 24) ||
         state.drivers.some(
           (q) =>
@@ -322,22 +395,21 @@ function botUse(p: Driver, state: Race, bend: number) {
     case 'Crown':
     case 'Tracker':
     case 'Swarm': {
-      return !!p.reserve || state.drivers.some((q) => !q.finish && q.d > p.d)
+      return state.drivers.some((q) => !q.finish && q.d > p.d)
     }
     case 'Chomp':
     case 'Skipper':
     case 'Echo':
     case 'Volley':
     case 'Bloom': {
-      return (
-        !!p.reserve ||
-        state.drivers.some((q) => !q.finish && gap(p.d, q.d) > 0 && gap(p.d, q.d) < 95)
-      )
+      return state.drivers.some((q) => !q.finish && gap(p.d, q.d) > 0 && gap(p.d, q.d) < 95)
     }
     case 'Orbit':
-    case 'Trio':
     case 'Fever': {
-      return !p.orbit && !p.trio && !p.fever && !p.star
+      return !p.orbit && !p.fever && !p.star
+    }
+    case 'Trio': {
+      return !p.boost && Math.abs(bend) < 0.012
     }
     case 'Ghost':
     case 'Ink':
@@ -349,18 +421,10 @@ function botUse(p: Driver, state: Race, bend: number) {
   }
 }
 
-function nearestLane(lanes: number[], target: number) {
-  let nearest = lanes[0]
-  for (const x of lanes) {
-    if (Math.abs(x - target) < Math.abs(nearest - target)) nearest = x
-  }
-  return nearest
-}
-
 function botLine(p: Driver, state: Race) {
-  const { gates, coins, gap, pads } = course(state.track)
+  const { gates, coins, gap, pads, boxes } = course(state.track)
   // Fan out from the grid instead of having the entire pack cut across to the double.
-  if (p.d < gates[0].d) return [-4.5, 9, -9, 4.5, -4.5, 9, 4.5, 0][p.id]
+  if (p.d < gates[0].d) return [-4.5, 4.5, -9, 9, -9, 4.5, 9, 0][p.id]
   let line = 5.8 * Math.sin(p.id * 4 + p.d / 83) + 1.4 * Math.cos(p.d / 26 + p.id)
   if (p.coins < coinLimit) {
     let closest = 34
@@ -377,12 +441,18 @@ function botLine(p: Driver, state: Race) {
     if (ahead > 0 && ahead < 56 && Math.abs(pad.x - line) < 8 + state.level * 2) line = pad.x
   }
   if (!p.reserve && !p.roll) {
-    for (const { d, lanes, double } of gates) {
+    let best = Infinity
+    let target = line
+    for (const [i, { d, x, stacked }] of boxes.entries()) {
       const ahead = gap(p.d, d)
-      if (ahead <= 0 || ahead > 45) continue
-      if (!p.power && Math.abs(line - double) < 4 + state.level) return double
-      return nearestLane(lanes, line)
+      if (ahead <= 0 || ahead > 45 || state.boxTimers[i]) continue
+      const cost = Math.abs(line - x) - (stacked && !p.power ? 2 + state.level : 0)
+      if (cost < best) {
+        best = cost
+        target = x
+      }
     }
+    return target
   }
   return line
 }
@@ -400,7 +470,20 @@ function botInput(p: Driver, state: Race) {
   const { bendAt, gap, presses, widthAt } = course(state.track)
   if (state.time < 0) return { ...controls(), gas: state.time >= -botReaction(p.id, state.level) }
   const bend = bendAt(p.d + (p.ink ? 3 : 13))
-  let line = botLine(p, state)
+  const track = course(state.track)
+  let line = racingLine(p, track, state.time, botLine(p, state))
+  if (p.id % 3 === 2 && !p.boost && !p.drift && !p.air && !track.dividerAt(p.d)) {
+    const tow = state.drivers.find(
+      (q) =>
+        q !== p &&
+        !q.finish &&
+        !q.fall &&
+        q.d - p.d > 6 &&
+        q.d - p.d < 24 &&
+        Math.abs(q.x - line) < 5,
+    )
+    if (tow) line = tow.x
+  }
   if (!p.star && !p.bubble && !p.safe && !p.air) {
     for (const peel of state.peels) {
       const ahead = gap(p.d, peel.d)
@@ -422,8 +505,10 @@ function botInput(p: Driver, state: Race) {
   }
   line = clamp(line, widthAt(p.d + 20) - 2)
   const apex = bendAt(p.d + 27)
-  const hard = state.level === 2
-  const attempt = Math.sin(p.id * 3 + Math.floor(p.d / 150) * 7) < state.level * 0.46 - 0.18
+  const challenger = contender(p, state)
+  const hard = state.level === 2 || challenger
+  const attempt =
+    challenger || Math.sin(p.id * 3 + Math.floor(p.d / 150) * 7) < state.level * 0.46 - 0.18
   const corner = Math.abs(bend) > 0.006 && bend * apex > 0
   const stunt = p.air > 0 && canTrick(p, course(state.track)) && (hard || attempt)
   const drift =
@@ -436,8 +521,8 @@ function botInput(p: Driver, state: Race) {
   const steer = clamp(p.drift && drift ? (demand - 0.37 * p.drift) / 0.75 : demand, 1)
   return {
     gas: true,
-    brake: false,
-    drift,
+    brake: p.gliding && p.vy < 0 && p.x > 2 && line > 0,
+    drift: p.ride ? false : drift,
     steer,
     use: botUse(p, state, bend),
   }
@@ -471,7 +556,17 @@ function updateDrift(
   const steer = p.stun || p.comet ? 0 : input.steer
   const response = p.steer * steer < 0 ? 24 : steer ? 15 : 21
   p.steer += (steer - p.steer) * (1 - Math.exp(-dt * response))
-  if (!p.comet && !p.air && input.drift && !p.stun && p.speed > 18 && (!input.brake || feather)) {
+  if (
+    !p.comet &&
+    !p.ride &&
+    p.spring < springTime &&
+    !p.air &&
+    !p.vy &&
+    input.drift &&
+    !p.stun &&
+    p.speed > 18 &&
+    (!input.brake || feather)
+  ) {
     if (!p.drift && Math.abs(steer) > 0.2) p.drift = Math.sign(steer)
     if (p.drift) {
       const commitment = Math.max(0, p.steer * p.drift)
@@ -521,22 +616,32 @@ function startTrick(p: Driver) {
 
 // Four throttle profiles spread the field. A trailing bot can open the
 // throttle further, always within the same kart and coin limits as a human.
+function contender(p: Driver, state: Race) {
+  if (!state.level || (p.id !== 3 && p.id !== 7)) return false
+  if (state.level === 2) return true
+  // Let two rivals answer a fast field without putting beginners on Hard.
+  return state.time > 8 && state.drivers.some((q) => !q.bot && !q.finish && q.d > state.time * 64)
+}
 function botPace(p: Driver, state: Race, leader: number) {
-  const { gates } = course(state.track)
+  const { gates, split } = course(state.track)
   const profile = (p.id % 4) - 1.5
-  const cruise = 0.535 + state.level * 0.113 + profile * 0.073
+  const cruise =
+    0.535 + state.level * 0.113 + profile * 0.073 - (state.level === 1 && split ? 0.037 : 0)
   const rhythm = 0.04 * Math.sin(p.id * 7 + state.time * 0.55)
   const chase = Math.min(0.14 + 0.065 * state.level, (leader - p.d) / 410)
   // Let both starting columns clear the first row of boxes before slower
   // drivers ease off, so a clean launch preserves the player's chosen lane.
+  if (p.d >= gates[0].d && contender(p, state)) {
+    const gap = Math.max(0, leader - p.d)
+    return Math.min(1, cruise + rhythm + gap / (state.level === 2 ? 80 : 105))
+  }
   const gridPace = p.d < gates[0].d ? 0.77 : 0
   return Math.min(1, Math.max(gridPace, cruise + rhythm + chase))
 }
 
 function drive(p: Driver, input: Controls, state: Race, dt: number, leader: number) {
-  const { bendAt, gap, ramps, gliders, pads, gates, length, stripAt, presses, breakAt } = course(
-    state.track,
-  )
+  const track = course(state.track)
+  const { bendAt, gap, ramps, gliders, pads, length, stripAt, presses, breakAt } = track
   if (p.fall) {
     p.fall = Math.max(0, p.fall - dt)
     if (!p.fall) {
@@ -564,6 +669,8 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
     p.hop = hopTime
     p.trickSide = Math.sign(input.steer)
   }
+  chargeJump(p, input, dt)
+  const onRide = riding(p, track, tapped, input.brake, dt)
   const feather = !!p.drift && input.drift && input.brake && input.gas && p.speed > 18
   updateDrift(p, input, dt, bend, topSpeed, feather)
   const drafting = state.drivers.some((q) => {
@@ -577,10 +684,17 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
   }
   const pace = p.bot ? botPace(p, state, leader) : 1
   const surface = p.air ? undefined : stripAt(p.d, p.x)
-  const factor = surfaceSpeed(surface?.kind, !!p.boost)
+  const local = track.wrap(p.d)
+  const surf =
+    track.current &&
+    local >= track.current[0] &&
+    local < track.current[1] &&
+    !p.air &&
+    Math.abs(p.x - currentLane(state.time)) < 3.1
+  const factor = onRide ? 1.24 : surf ? 1.19 : surfaceSpeed(surface?.kind, !!p.boost)
   const max =
     topSpeed * factor * pace * (p.shock ? 0.68 : 1) + (p.boost ? 20 : 0) + (p.coinKick ? 3 : 0)
-  const gas = input.gas && !p.stun && !input.brake
+  const gas = input.gas && !p.stun && (!input.brake || p.gliding)
   const acceleration = (p.boost ? 48 : car.acceleration) + (p.coinKick ? 8 : 0)
   const accel = gas ? acceleration : feather ? 22 : input.brake ? 56 : 15
   if (p.comet) {
@@ -591,7 +705,7 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
     if (p.d >= leader) p.comet = Math.min(p.comet, 0.65)
   } else p.speed += clamp((gas ? max : 0) - p.speed, (p.speed > max ? 23 : accel) * dt)
   const speed = p.speed
-  if (!p.comet) cornering(p, bend, dt, feather)
+  if (!p.comet && !onRide) cornering(p, bend, dt, feather)
   const travel = roadSpeed(p, bend) * dt
   const before = p.d
   p.d += travel
@@ -610,47 +724,61 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
       p.speed *= 0.34
       p.boost = p.charge = p.drift = 0
       p.hit = 1
-      loseCoins(p)
+      loseCoins(state, p)
       tell(p, 'Crushed!')
     }
   }
-  if (p.air && tapped && canTrick(p, course(state.track))) {
+  if (p.air && tapped && canTrick(p, track)) {
     p.trickSide = Math.sign(input.steer)
     startTrick(p)
   }
-  if (!p.comet && (p.air || p.vy)) {
+  if (!p.comet && !onRide && (p.air || p.vy)) {
     if (p.gliding && p.vy <= 0 && !input.brake && !p.stun) {
       // The sail carries speed over the high crossing. Braking trades height
       // for an earlier landing, without locking the steering.
       p.vy += clamp(-4.3 - p.vy, 8 * dt)
-    } else p.vy -= 26 * dt
+    } else p.vy -= (p.gliding && input.brake && p.vy <= 0 ? 42 : 26) * dt
     p.air += p.vy * dt
     if (p.air <= 0) {
       p.air = p.vy = 0
       p.gliding = false
+      if (p.trick) {
+        p.stunts++
+        p.speed = Math.max(p.speed, Math.min(topSpeed + 24, p.speed + 9))
+      }
       boost(p, p.trick ? 1.95 : 0.75, p.trick ? 'Stunt boost' : 'Touchdown')
       p.trick = false
       p.trickSide = 0
     }
   }
-  if (!p.comet && surface?.kind !== 'shortcut' && ramps.some((d) => crossed(d)) && speed > 15) {
+  const kicker = track.kickers.find(
+    (k) => (!k.final || lap(p) === laps) && crossed(k.d) && Math.abs(p.x - k.x) < 3.6,
+  )
+  if (
+    !p.comet &&
+    !p.ride &&
+    surface?.kind !== 'shortcut' &&
+    (ramps.some((d) => crossed(d)) || kicker) &&
+    speed > 15
+  ) {
     p.gliding = gliders.some((d) => crossed(d))
-    p.vy = 13 + speed * 0.065
+    p.vy = kicker ? (kicker.final ? 11 : 9.5) : 13 + speed * 0.065
     boost(p, 1.05, 'Liftoff')
     if (p.hop >= hopTime - trickBuffer && !p.stun) startTrick(p)
     p.hop = 0
   }
+  if (!p.ride) {
+    catchRide(p, track, before)
+    if (p.ride) p.rides++
+  }
   for (const pad of pads)
-    if (crossed(pad.d) && Math.abs(p.x - pad.x) < 3.6 && p.air < 1) boost(p, 1.18, 'Boost pad')
-  if (!p.reserve && !p.roll) {
-    for (const { d, lanes, double } of gates) {
-      if (!crossed(d)) continue
-      const nearest = nearestLane(lanes, p.x)
-      if (Math.abs(nearest - p.x) < 2.7) {
-        p.roll = rollTime
-        p.doubleRoll = !p.power && nearest === double
-      }
+    if (crossed(pad.d) && Math.abs(p.x - pad.x) < 3.6 && p.air < 1) {
+      p.speed = Math.max(p.speed, Math.min(topSpeed + 20, p.speed + 12))
+      boost(p, 1.18, 'Boost pad')
     }
+  for (const section of track.sections) {
+    if (section.d > 0 && crossed(section.d))
+      p.splits.push(state.time - ((p.d - before - gap(before, section.d)) * dt) / travel)
   }
   if (p.d >= (p.lapTimes.length + 1) * length) {
     const time = state.time - ((p.d - (p.lapTimes.length + 1) * length) * dt) / travel
@@ -664,7 +792,7 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
       p.power = p.reserve = ''
       p.doubleRoll = false
       for (const key of timers) p[key] = 0
-      p.trio = p.orbit = p.fever = p.chomp = p.roll = 0
+      p.ride = p.spring = p.spent = p.orbit = p.fever = p.chomp = p.roll = 0
       p.speed =
         p.heading =
         p.steer =
@@ -681,18 +809,19 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
     } else tell(p, lap(p) === laps ? 'Final lap' : 'Lap ' + lap(p), 1.5)
   }
 }
-function boundaries(p: Driver, track: Course) {
+function boundaries(state: Race, p: Driver, track: Course) {
   const width = track.widthAt(p.d)
   if (p.fall || p.finish) return
+  keepOnDeck(p, track)
   const missingDeck =
     !p.air && !p.comet && track.breakAt(p.d) && track.stripAt(p.d, p.x)?.kind !== 'shortcut'
   if (missingDeck || track.exposed(p.d, p.x)) {
     if (missingDeck || Math.abs(p.x) > width + 0.6) {
-      loseCoins(p)
+      loseCoins(state, p)
       p.fall = recoveryTime
       p.gliding = p.trick = false
       p.trickSide = p.hop = p.flux = p.draft = 0
-      p.star = p.trio = p.fever = p.orbit = p.chomp = 0
+      p.star = p.ride = p.spring = p.fever = p.orbit = p.chomp = 0
       p.boost = p.charge = p.drift = 0
       p.speed = 0
       tell(p, 'Recovering', recoveryTime)
@@ -708,7 +837,7 @@ function boundaries(p: Driver, track: Course) {
     }
   }
 }
-function bump(a: Driver, b: Driver, { gap, inFlux }: Course) {
+function bump(state: Race, a: Driver, b: Driver, { gap, inFlux }: Course) {
   const z = gap(a.d, b.d)
   if (
     a.ghost ||
@@ -725,13 +854,13 @@ function bump(a: Driver, b: Driver, { gap, inFlux }: Course) {
   const overlap = 2.95 - Math.abs(dx)
   if (overlap <= 0) return
   if (a.comet || b.comet) {
-    if (a.comet) impact(b, a, b.shield, 'Comet strike')
-    if (b.comet) impact(a, b, a.shield, 'Comet strike')
+    if (a.comet) impact(state, b, a, b.shield, 'Comet strike')
+    if (b.comet) impact(state, a, b, a.shield, 'Comet strike')
     return
   }
   if (a.star || b.star) {
-    if (a.star) impact(b, a, b.shield, 'Star strike')
-    if (b.star) impact(a, b, a.shield, 'Star strike')
+    if (a.star) impact(state, b, a, b.shield, 'Star strike')
+    if (b.star) impact(state, a, b, a.shield, 'Star strike')
     return
   }
   const sign = Math.sign(dx) || 1
@@ -749,8 +878,8 @@ function bump(a: Driver, b: Driver, { gap, inFlux }: Course) {
     }
     return
   }
-  if (a.boost && !b.boost && !b.hit) impact(b, a, 45)
-  if (b.boost && !a.boost && !a.hit) impact(a, b, 45)
+  if (a.boost && !b.boost && !b.hit) impact(state, b, a, 45)
+  if (b.boost && !a.boost && !a.hit) impact(state, a, b, 45)
 }
 
 export const tick = 1 / 60
@@ -783,22 +912,22 @@ export function step(state: Race, inputs: Controls[], random = Math.random) {
     if (p.roll) {
       p.roll = Math.max(0, p.roll - tick)
       if (!p.roll) {
-        const order = standings(state)
-        const place = order.indexOf(p) + 1
         const draw = (held: Driver['power']) =>
-          drawPower(place, order[0].d - p.d, random(), held, state.time < 8)
+          drawPower(p.rollPlace, p.rollGap, random(), held, state)
         const first = draw(p.power)
         if (p.power) p.reserve = first
         else p.power = first
         if (p.doubleRoll) p.reserve = draw(first)
         p.doubleRoll = false
+        p.rollPlace = 1
+        p.rollGap = 0
         tell(p, p.reserve ? p.power + ' + ' + p.reserve : cards[first][0])
       }
     }
     if (input.use && p.power && !p.used && !p.stun && !p.fall) {
       const move = p.power
-      p.power = p.reserve
-      p.reserve = ''
+      spend(p)
+      if (sharedPower(move)) state.readyAt[move] = state.time + sharedDelay
       activate(p, move, state, specs[p.car].armor, casts)
     }
     advancePowers(p, state, specs[p.car].armor, tick, casts)
@@ -811,11 +940,11 @@ export function step(state: Race, inputs: Controls[], random = Math.random) {
   for (const p of state.drivers) {
     if (!p.finish) drive(p, commands[p.id], state, tick, leader)
   }
-  collectCoins(state, starts)
+  collectPickups(state, starts)
   updatePeels(state)
   updateOrbs(state, tick)
   for (const [i, p] of state.drivers.entries()) {
-    for (let j = i + 1; j < state.drivers.length; j++) bump(p, state.drivers[j], track)
-    boundaries(p, track)
+    for (let j = i + 1; j < state.drivers.length; j++) bump(state, p, state.drivers[j], track)
+    boundaries(state, p, track)
   }
 }

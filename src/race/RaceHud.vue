@@ -4,7 +4,9 @@ import { goldenPaw } from './grandPrix'
 import { Trophy, Box, Coins, Rocket, Star, Shield, Pause, Flag, Timer } from '@lucide/vue'
 import { icons } from './powerIcons'
 import { cards, powers, type Power } from './powerDeck'
-import { incomingPower, cometTime } from './racePowers'
+import { springTime } from './lines'
+import { routeTip, sector, pursuer } from './callouts'
+import { charges, guarded, incomingPower, cometTime } from './racePowers'
 import { roulette } from './feedback'
 import { course } from './tracks/registry'
 import {
@@ -40,7 +42,20 @@ const path = Array.from({ length: 200 }, (_, i) => {
   const a = pose((length * i) / 200).position
   return a.x + ',' + a.z
 }).join(' ')
-const dots = computed(() => props.state.drivers.map((q) => pose(q.d).position))
+const fork = track.split
+const routes = fork
+  ? [-1, 1].map((side) =>
+      Array.from({ length: 32 }, (_, i) => {
+        const d = fork[0] + ((fork[1] - fork[0]) * i) / 31
+        const a = pose(d, side * track.dividerAt(d) * 3).position
+        return a.x + ',' + a.z
+      }).join(' '),
+    )
+  : []
+const finale = track.kickers.filter((k) => k.final).map((k) => pose(k.d, k.x).position)
+const dots = computed(() =>
+  props.state.drivers.map((q) => pose(q.d, Math.sign(q.x) * track.dividerAt(q.d) * 3).position),
+)
 const live = computed(() => props.state.time)
 const charge = computed(() => tier(p.value))
 const stageName = computed(
@@ -57,6 +72,9 @@ function badge(name: Power) {
 function rolling(roll: number, offset: number) {
   return badge(powers[(roulette(roll) * 5 + offset + props.id) % powers.length])
 }
+const cue = computed(() => routeTip(p.value, track, live.value))
+const timing = computed(() => sector(p.value, track, live.value))
+const chasing = computed(() => pursuer(p.value, props.state))
 const warning = computed(() => incomingPower(props.state, p.value))
 const item = computed(() => {
   const { power, roll } = p.value
@@ -76,15 +94,25 @@ const nextJump = computed(
     track.stripAt(p.value.d, p.value.x)?.kind !== 'shortcut' &&
     !p.value.air &&
     p.value.speed > 15 &&
-    ramps.some((d) => {
-      const ahead = gap(p.value.d, d)
-      return ahead > 0 && ahead < p.value.speed * 0.89
-    }),
+    (track.kickers.some(
+      (k) =>
+        (!k.final || lap(p.value) === laps) &&
+        Math.abs(p.value.x - k.x) < 4 &&
+        gap(p.value.d, k.d) > 0 &&
+        gap(p.value.d, k.d) < p.value.speed * 0.75,
+    ) ||
+      ramps.some((d) => {
+        const ahead = gap(p.value.d, d)
+        return ahead > 0 && ahead < p.value.speed * 0.89
+      })),
 )
 const split = computed(() => p.value.lastLap && live.value - p.value.lastLap < 2.25)
 const direction = computed(() => {
   const from = dots.value[props.id]
-  const to = pose(p.value.d + 12).position
+  const to = pose(
+    p.value.d + 12,
+    Math.sign(p.value.x) * track.dividerAt(p.value.d + 12) * 3,
+  ).position
   return (Math.atan2(to.x - from.x, from.z - to.z) * 180) / Math.PI
 })
 const gauge = Array.from({ length: 24 }, (_, i) => i)
@@ -137,6 +165,25 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         stroke-width="17"
         stroke-linejoin="round"
       />
+      <polyline
+        v-for="(line, i) in routes"
+        :key="line"
+        :points="line"
+        :stroke="i ? '#ff8ffb' : '#ffc445'"
+        fill="none"
+        stroke-width="16"
+      />
+      <g v-if="lap(p) === laps">
+        <path
+          v-for="point in finale"
+          :key="point.z"
+          :transform="`translate(${point.x} ${point.z})`"
+          d="M -22 11 L 0 -12 L 22 11"
+          fill="none"
+          stroke="#52fff5"
+          stroke-width="18"
+        />
+      </g>
       <path :d="`M ${start.x - 35} ${start.z} h 70`" stroke="#ff5c81" stroke-width="19" />
       <circle
         v-for="(q, i) in dots"
@@ -201,9 +248,7 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
     </div>
     <div v-else-if="warning" :key="warning" class="launch-tip incoming" role="alert">
       <component :is="icons[warning]" /> {{ warning }} incoming!
-      <template v-if="warning === 'Tracker' && (p.power === 'Banana' || p.power === 'Bunch')">
-        · Drop peel</template
-      >
+      <template v-if="warning === 'Tracker' && guarded(p)"> · Guard ready</template>
     </div>
     <div v-else-if="split" class="notice lap-split">
       <Flag />{{ lap(p) === laps ? 'Final lap' : 'Lap ' + lap(p) }}
@@ -225,10 +270,16 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
       >
       <template v-else>Trick on the blue arrows</template>
     </div>
+    <div v-else-if="cue && !reverse" :key="cue" class="launch-tip primed">{{ cue }}</div>
+    <div v-else-if="timing && !reverse" :key="timing" class="launch-tip sector">{{ timing }}</div>
     <div v-else-if="p.show > 0" class="notice" :key="p.notice">{{ p.notice }}</div>
     <div v-else-if="p.gliding" class="launch-tip primed">Gliding · Brake to dive</div>
     <div v-else-if="reverse" class="launch-tip">Rear view</div>
     <div v-else-if="inFlux(p.d)" class="launch-tip primed">Bump rivals to boost</div>
+    <div v-if="chasing && !reverse && !warning" class="closing" :class="chasing.side">
+      <b>{{ chasing.side === 'left' ? '◀' : '▶' }}</b><span>{{ chasing.name }}</span
+      >{{ chasing.metres }} m
+    </div>
     <div class="rank" :class="{ leader: rank === 1 }">
       <strong :key="rank"
         >{{ rank }}<sup>{{ ['', 'st', 'nd', 'rd'][rank] || 'th' }}</sup></strong
@@ -286,6 +337,12 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         </i>
       </div>
     </div>
+    <div v-else-if="p.spring > 0.18" class="drive-cue stage-2">
+      <strong>{{ p.spring >= springTime ? 'Release · Jump' : 'Charging jump' }}</strong>
+      <div class="drift-gauge">
+        <i><b :style="{ transform: 'scaleX(' + p.spring / springTime + ')' }"></b></i>
+      </div>
+    </div>
     <div v-else-if="p.draft > 0.15" class="drive-cue">
       <strong>Drafting</strong>
       <div class="drift-gauge">
@@ -315,7 +372,10 @@ const gauge = Array.from({ length: 24 }, (_, i) => i)
         </div>
         <span v-if="p.roll && !p.power">Rolling…</span>
         <span v-else-if="p.power"
-          >{{ p.power }}<small>{{ cards[p.power][0] }}</small></span
+          >{{ p.power }}{{ p.power === 'Trio' || p.power === 'Bunch' ? ' ×' + charges(p) : ''
+          }}<small>{{
+            guarded(p) ? 'Rear guard' : p.power === 'Trio' ? 'Tap to burst' : cards[p.power][0]
+          }}</small></span
         >
         <span v-else>Empty<small>Find a ? box</small></span>
         <kbd v-if="p.power">{{ gamepad ? 'B' : 'E' }}</kbd>

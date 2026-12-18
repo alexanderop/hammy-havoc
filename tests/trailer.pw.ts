@@ -6,7 +6,7 @@ test('the lobby opens a shareable trailer without preloading the movie', async (
 }) => {
   const movies: string[] = []
   page.on('request', (request) => {
-    if (request.url().endsWith('/reveal.mp4')) movies.push(request.url())
+    if (new URL(request.url()).pathname.endsWith('/reveal.mp4')) movies.push(request.url())
   })
   await page.goto('/')
   await page.getByRole('link', { name: 'Watch trailer' }).click()
@@ -21,18 +21,22 @@ test('the lobby opens a shareable trailer without preloading the movie', async (
   await page.getByRole('button', { name: 'Watch trailer' }).click()
   const video = page.locator('video')
   await expect(video).toHaveJSProperty('paused', false)
-  await expect(video).toHaveJSProperty('duration', 146)
+  await expect(video).toHaveJSProperty('duration', 102)
   await video.evaluate((v: HTMLVideoElement) => {
     v.textTracks[0].mode = 'showing'
-    v.currentTime = 83.65
+    v.currentTime = 45.7
   })
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0].cues?.length))
-    .toBe(36)
+    .toBe(35)
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(84)
-  await page.getByRole('link', { name: 'Play free' }).click()
+    .toBeGreaterThan(46)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration - 0.3
+  })
+  await expect(page.getByRole('button', { name: 'Replay' })).toBeVisible()
+  await page.getByRole('link', { name: 'Play now' }).click()
   await expect(page.getByRole('link', { name: 'Watch trailer' })).toBeVisible()
 })
 

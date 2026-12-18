@@ -8,3 +8,34 @@
 - Flight changes must agree across browser, host and prediction. Follow the [Rust verification procedure](../../rust/README.md) and keep the independent reference test useful.
 
 For an issue that appears only under jitter, first replay the input and acknowledgement sequence in [the prediction suite](../../tests/prediction.test.ts). Use a two-client journey if the defect needs a real socket or browser input.
+
+## Tuning arena bots
+
+[ArenaBots](../../src/arenaBots.ts) produces one input per active bot. Local matches and the room host both use `Game.start` to choose a fresh bot seed each round. For a repeatable scenario use `new Game(options, undefined, seed)`. The seed controls bot choices only. Cosmetics, Fiesta loadouts and human input are independent. Pilot memory stays in the simulation and resets on death, human takeover and side changes.
+
+| What to adjust                                             | Start here                                                                                                                                                                 |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Difficulty, attention span, strafe and burst intervals     | [Tuning](../../src/sim/bots/tuning.ts)                                                                                                                                     |
+| What a bot can see, remember or infer from the tracker     | [Perception](../../src/sim/bots/perception.ts)                                                                                                                             |
+| Opening routes, patrols, target tracking and attack timing | [On-foot decisions](../../src/sim/bots/foot.ts)                                                                                                                            |
+| Cover, shield recovery and engagement distance             | [Movement](../../src/sim/bots/movement.ts)                                                                                                                                 |
+| Range preferences, swaps, grenades and melee               | [Weapons](../../src/sim/bots/weapons.ts)                                                                                                                                   |
+| Objective priorities and steering                          | [Flags](../../src/sim/bots/flags.ts), [Escort](../../src/sim/bots/escort.ts), [vehicles](../../src/sim/bots/vehicles.ts) and [route caching](../../src/sim/bots/routes.ts) |
+
+Use `lead` to investigate a position, `visible` to respond immediately to danger, and `target` to attack after the reaction delay. Keep live enemy lookups in perception. Objectives, team pings and allied positions have their own rules. Sample tactical variation when a decision changes so increasing the render rate cannot change the odds.
+
+1. Reproduce the behavior in [the bot tests](../../tests/arenaBots.test.ts) or the relevant mode suite. Run `pnpm bots:bench 42` before editing to record five short all-bot matches.
+2. Change one decision or tuning value. Run `pnpm test tests/arenaBots.test.ts tests/combat.test.ts tests/navigation.test.ts` and the affected mode suite.
+3. Repeat the same seed, then try another. The [scrimmage](../../tools/botScrimmage.ts) reports the first player damage, longest gap between damage events (including the opening and end), KOs and objective progress. A quiet interval can indicate a stuck pilot. A contested flag can take longer than the sample. Play a solo rematch to judge how the change feels.
+
+## Slipstream racing lines
+
+The [simulation](../../src/race/simulation.ts) resolves charge jumps, ride entry, exits and divider contact through [lines.ts](../../src/race/lines.ts). Local and hosted races use the same positions and race clock. Keep airborne pickup checks on the host. The renderer samples the same [current and ride profiles](../../src/race/tracks/definition.ts). The [finish replay](../../src/race/replay.ts) keeps a short client-side history on the last lap. Playback never rewinds the room or writes results.
+
+On Normal, two bots respond to a fast human pace by attempting more drifts and tricks and opening the throttle earlier when behind. Hard enables this throughout. Both use the same vehicle speed limits and pickups as the player.
+
+## Slipstream item pacing
+
+[Track definitions](../../src/race/tracks/definition.ts) place item rows independently of boost pads. The [simulation](../../src/race/simulation.ts) compares crossing times within a tick and records the winner's position and gap. The [deck](../../src/race/powerDeck.ts) uses those values when the spin ends, checking current inventory and race-wide cooldowns before weighting the draw.
+
+[Nintendo's update history](https://en-americas-support.nintendo.com/app/answers/detail/a_id/26098/~/how-to-update-mario-kart-8-deluxe) describes box regeneration. [Prima's guide](https://primagames.com/eguides/mario-kart-8-deluxe-eguide/how-to-drive/items) explains position at pickup. The Mario Kart Blog documents [timing restrictions](https://japan-mk.blog.jp/mk8dx.info-7) and [estimated odds](https://japan-mk.blog.jp/mk8dx/note4/prob.html). Slipstream uses its own row spacing, respawn interval, item combinations and weights for its eight-kart grid.

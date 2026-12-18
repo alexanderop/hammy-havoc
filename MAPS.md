@@ -8,6 +8,12 @@ Choose a mode and player count to see the actual starts, pickups, vehicles and r
 
 The browser keeps one local draft. Export a copy before switching projects or clearing site data. Import accepts a format 1 JSON plan up to 32 KiB with at most 32 pairs. A valid file can still fail gameplay checks. The workshop edits the freight template. Sunspire's terrain, roads and scripted events are authored in TypeScript.
 
+## Place breakable cover
+
+Choose **Cover material** on a pair without stairs. A dashed outline marks the pair. Change **Ground routes** to **After destruction** to preview gaps, low rubble and the resulting walking paths. Playtests still start with intact cover. **Permanent** restores fixed cover. Existing plans without a material still load. The workshop checks routes, pickup support and spawn protection both before and after all breakable pieces fail.
+
+In an arena definition, set a ground block's optional `breakable` field to a [supported material](src/maps/cover.ts). A pair in a freight plan uses the same field. Protect stairs, spawn screens, vehicle bays and pickup supports. Put a fragile panel across an optional shortcut and keep a permanent route around it. Test the opening from both sides with bots. Bump the map version when changing a material or its placement.
+
 ## Add a freight arena
 
 1. Create a folder under [src/maps](src/maps) and put the exported `yard.json` there. Keep [Switchyard](src/maps/switchyard) as a working reference.
@@ -31,6 +37,8 @@ The [definition](src/maps/definition.ts) owns sizing, starts, mode availability,
 
 [Hamster Heaven](src/maps/heaven/definition.ts) uses enclosed, one-way launch lanes over a walkable underpass. [Canopy](src/maps/canopy/definition.ts) gives the same bridge both stair and mushroom approaches. Run the traversal tests after changing the movement constants. A valid ground route alone cannot prove a launch will reach its landing.
 
+[Frostline](src/maps/frostline/definition.ts) sets `blocks.suspended` to remove the implicit floor. Author every lower deck as a solid with `h: 0` and a negative `bottom`. Ground navigation treats the gaps as obstacles. Keep the [upper routes](src/maps/frostline/route.ts) and [traversal tests](tests/frostline.test.ts) in sync with bridge entrances and drops.
+
 [Overdrive](src/maps/overdrive/definition.ts) uses `track` blocks for vehicle ramps. Keep each elevation change within 0.245 m and ensure the leading edge of a vehicle touches only one new step per tick. The simulation tests drive the figure eight in several arena sizes. [Pit gates](src/maps/overdrive/shutters.ts) derive their positions from pilots, vehicles and dropped flags. Both the simulation and the client update the collision index when a gate changes.
 
 - X and Z are horizontal. Y is height. Radius and depth are half extents. A block's `h` is its top elevation, and `bottom` creates overhead clearance.
@@ -52,10 +60,12 @@ The [definition](src/maps/definition.ts) owns sizing, starts, mode availability,
 
 1. Start with [Sunflower Speedway](src/race/tracks/sunflowerSpeedway/definition.ts). Give your [definition](src/race/tracks/definition.ts) a unique permanent ID and version. Keep the grid on a straight with the first point at the line. Points are X, height and Z in metres. The spline closes automatically.
 2. Add the definition to the [registry](src/race/tracks/registry.ts). This enables solo and hosted single races, the garage preview and the minimap. Supply a loop in `public/score/<id>.mp3`. Cup order lives in [grandPrix.ts](src/race/grandPrix.ts).
-3. Use `plan` to place named sections and item rows by lap fraction. Start the sections at zero in increasing order. Place other features relative to those anchors in metres. Negative lateral offsets go left. Width intervals specify half-width with 24 m transitions. Mark an open edge with side −1 or 1, or omit the side to open both. Call `clearLandings` after adding ramps to clear generated ground pickups.
+3. Use `plan` to place named sections and boost pad anchors by lap fraction. It adds the opening item row. Pass the remaining rows separately with `row(distanceInMetres)` for singles or `row(distanceInMetres, doubleLane)` for a stacked pair in one lane. Start the sections at zero in increasing order. Place other features relative to those anchors in metres. Negative lateral offsets go left. Width intervals specify half-width with 24 m transitions. Mark an open edge with side −1 or 1, or omit the side to open both. Call `clearLandings` after adding ramps to clear generated ground pickups.
 4. Use [Willow Creek](src/race/tracks/willowCreek/definition.ts) for a broken deck with a right-hand bypass. Keep the strip wide enough for a kart and test both routes. [Inferno Foundry](src/race/tracks/infernoFoundry/definition.ts) shows how to place presses. The server and renderer sample their height from the same clock.
 5. For custom landmarks, register a scene builder in the [client scenery table](src/race/tracks/scenery.ts). Use [mount and scatter](src/race/trackKit/props.ts) to align geometry to the road. Put interactive geometry in the shared layout. The [compiler](src/race/tracks/compiler.ts) can run in Node without a renderer.
 6. Run `pnpm dev` and open `/?track-studio&track=willow-creek`. Scrub by distance or jump to a named section. Orbit, zoom and pan in **Free camera**. **Drive with bots** follows the first seat in driver view. The green dots suggest an apex line and the red dots mark road limits. Check sight lines from a low camera and review draw calls and triangles. Press **H** to hide or restore the panel. **Save PNG** exports just the canvas. Studio controls are temporary. Edit the TypeScript definition to save layout changes.
 7. Run `pnpm tracks:check` for seam and clearance samples, placement checks, timed jumps, bot races at all difficulties and room validation. The report shows a seeded Normal race with section speeds, falls and hits. Inspect landmarks and landing visibility in Studio as well. Run `pnpm build && pnpm exec playwright test tests/slipstream.pw.ts` for the garage, rooms and touch controls.
+
+[Aurora Run](src/race/tracks/auroraRun/definition.ts) shows a split deck, moving current, rides and small ramps. The compiler widens each side of the fork around a central gap. Keep pickups on the usable deck and test the approach and merge on both sides. Mark a gate with `aerial` to require height for its stacked pair. A `final` kicker opens only on the last lap. Test that a boosted kart has time to land before the line.
 
 Increase the circuit version when changing gameplay geometry or pickup order. Ship the client and host together. Older clients need a reload when the [race protocol](src/race/protocol.ts) or catalogue changes.

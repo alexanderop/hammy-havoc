@@ -44,6 +44,7 @@ function engine(ctx: AudioContext) {
     pan = ctx.createStereoPanner(),
     distance = ctx.createGain()
   const wind = roadNoise(ctx, false)
+  const rail = roadNoise(ctx, true)
   const tyres = roadNoise(ctx, true)
   level.gain.value = distance.gain.value = 0
   harmonics.gain.value = 0.25
@@ -59,6 +60,7 @@ function engine(ctx: AudioContext) {
     const now = ctx.currentTime
     const rev = state.time < 0 ? Math.min(1, p.launch * 3) : 0
     const speed = p.speed
+    rail(enabled && p.ride ? 0.07 : 0, 0.51 + 0.003 * speed)
     const base = p.car === 'buggy' ? 43 : p.car === 'interceptor' ? 56 : 68
     // Hysteresis keeps the transmission from hunting as a boost runs out.
     if (gear < 3 && speed > 20 + gear * 16) gear++
@@ -106,6 +108,50 @@ export function raceAudio(id: string) {
   const cues = raceFeedback(sound, tone)
   let playing = false
   let warned = ''
+  let beat = -1
+  const track = course(id)
+  // Aurora's loop is 32 bars at 146 bpm. Follow the audio playhead across
+  // pause, the loop point and the faster final lap.
+  function scoreSection(p: Driver) {
+    if (!ctx || !track.split || music.paused || p.finish) return
+    const pulse = Math.floor((music.currentTime * 146) / 30)
+    if (pulse === beat) return
+    beat = pulse
+    const d = track.wrap(p.d)
+    const water = track.current && d > track.current[0] && d < track.current[1]
+    const ascent = d >= 850 && d < 1180
+    const reactor = d > track.split[1] && d < 2120
+    const finale = lap(p) === laps && d >= 2120
+    if (!water && !ascent && !reactor && !finale) return
+    const now = ctx.currentTime
+    const voice = ctx.createOscillator(),
+      gain = ctx.createGain()
+    const accent = pulse % 4 === 0
+    voice.type = water ? 'sine' : reactor ? 'triangle' : 'sine'
+    const note = reactor
+      ? accent
+        ? 155
+        : 93
+      : water
+        ? pulse % 3
+          ? 740
+          : 988
+        : [494, 740, 988, 1175, 1480, 1175, 988, 740][pulse % 8]
+    voice.frequency.setValueAtTime(note, now)
+    voice.frequency.exponentialRampToValueAtTime(
+      reactor ? 45 : water ? note * 1.5 : note,
+      now + 0.11,
+    )
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(
+      (accent ? 1 : 0.53) * (reactor ? 0.065 : water ? 0.018 : 0.024),
+      now + 0.008,
+    )
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (ascent || finale ? 0.45 : 0.17))
+    voice.connect(gain).connect(ctx.destination)
+    voice.start()
+    voice.stop(now + 0.46)
+  }
   function update(
     p: Driver,
     state: Race,
@@ -120,6 +166,7 @@ export function raceAudio(id: string) {
       if (playing) void music.play().catch(() => {})
       else music.pause()
     }
+    if (listen) scoreSection(p)
     const tempo = lap(p) === laps && !p.finish ? 1.09 : 1
     if (music.playbackRate !== tempo) music.playbackRate = tempo
     drive?.(p, state, enabled && !p.finish && !p.fall)

@@ -1,3 +1,4 @@
+import { materials } from './cover.ts'
 import * as v from 'valibot'
 import type { ArenaDefinition } from './definition.ts'
 import { square, squareKit, supplies } from './square.ts'
@@ -14,9 +15,10 @@ const piece = v.pipe(
     w: range(2, 12),
     d: range(2, 12),
     h: range(0.6, 9),
+    breakable: v.exactOptional(v.picklist(materials)),
     stairs: v.exactOptional(range(2, 6)),
   }),
-  v.check((p) => !p.stairs || (p.stairs <= p.w && canPlaceStairs(p))),
+  v.check((p) => !p.stairs || (!p.breakable && p.stairs <= p.w && canPlaceStairs(p))),
 )
 const plan = v.strictObject({
   format: v.literal(1),
@@ -50,7 +52,7 @@ export function freightYard(
     terrain(radius) {
       const { pair, stairs, finish } = squareKit(radius)
       for (const p of data.pieces) {
-        pair(p.x, p.z, p.w, p.d, p.h)
+        pair(p.x, p.z, p.w, p.d, p.h, undefined, p.breakable)
         if (p.stairs) stairs(p.x, p.z + p.d / 2, p.h, p.stairs)
       }
       return finish(data.ridge)

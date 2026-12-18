@@ -7,7 +7,7 @@ const depth = (radius: number) => radius + 6
 // A compact, pedestrian-only court. Preserve the lane lengths and the
 // springboard approaches while growing the perimeter locker galleries.
 export const splash: ArenaDefinition = {
-  version: 2,
+  version: 3,
   modes: [0, 1, 5, 4, 2],
   id: 'splash-club',
   name: 'Splash Club',
@@ -46,7 +46,9 @@ export const splash: ArenaDefinition = {
         h: number,
         kind?: Block['kind'],
       ) {
-        blocks.push({ x: x * sign, z: z * sign, w, d: length, h, ...(kind && { kind }) })
+        const part: Block = { x: x * sign, z: z * sign, w, d: length, h, ...(kind && { kind }) }
+        blocks.push(part)
+        return part
       }
       place(0, d + 0.25, r * 2 + 1, 0.5, 7.5, 'rim')
       place(r + 0.25, 0, 0.5, d * 2, 7.5, 'rim')
@@ -78,8 +80,8 @@ export const splash: ArenaDefinition = {
         kind: 'board',
         launch: { x: -25 * sign, y: 15, z: 0 },
       })
-      place(10.5, -7.1, 2.4, 5.4, 1.15, 'bench')
-      if (r >= 22) place(15.8, 10.8, 3.2, 4, 2.95, 'locker')
+      place(10.5, -7.1, 2.4, 5.4, 1.15, 'bench').breakable = 'conduit'
+      if (r >= 22) place(15.8, 10.8, 3.2, 4, 2.95, 'locker').breakable = 'glass'
       if (r >= 24) place(16, -12.1, 3.5, 5.5, 1.15, 'bench')
     }
     return blocks

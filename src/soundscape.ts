@@ -79,6 +79,18 @@ export function renderCue(cue: Cue, rate: number) {
         cue === 'meteor' ? 0.4 * t + 0.87 * t * t : 0.48 * t + 0.02 * (1 - Math.exp(-74 * t))
       const cavity = Math.sin(rad * pitch * ring + 1.5 * body)
       value += 0.42 * cavity * Math.exp((-t * 1.8) / decay)
+    } else if (cue === 'pop' || cue === 'jelly') {
+      // The pressure wave follows the crack. A few chips ring through the falling rumble.
+      const thump = Math.max(0, t - 0.017)
+      const wave = Math.sin(rad * base * (0.84 * thump + 0.035 * (1 - Math.exp(-32 * thump))))
+      const rumble = (wave * 0.45 + low * 3.2) * Math.min(1, thump * 85) * Math.exp(-thump * 5.9)
+      const scatter = Math.max(0, Math.sin(123 * t) * Math.sin(181 * t) - 0.64)
+      const tail = (noise - mid) * scatter * Math.exp(-t * 3.7)
+      value += rumble + tail * 0.9
+      if (cue === 'jelly') {
+        const arc = Math.sin(rad * ring * (0.28 * t + 0.13 * (1 - Math.exp(-7 * t))) + 2 * whine)
+        value += arc * t * 2.8 * Math.exp(-t * 6.4)
+      }
     } else if (cue === 'meteorBurst') {
       value += (low * 2.8 + mid * 0.22) * Math.exp(-t * 4.7) + whine * Math.exp(-t * 15) * 0.16
     } else if (cue === 'dragon') {

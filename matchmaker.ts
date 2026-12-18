@@ -74,7 +74,7 @@ export class ArenaRoom {
     private readonly switchToRace?: (group: Group) => boolean,
   ) {
     this.rules = opts.rules ?? standardRules(opts.mode)
-    this.game = new Game(opts)
+    this.game = Game.start(opts)
     this.mode = opts.mode
     this.map = opts.map
     this.players = this.game.options.players
@@ -185,7 +185,7 @@ export class ArenaRoom {
     this.lobby.clear()
     const { rules: _previous, ...options } = this.game.options
     const custom = !sameRules(this.rules, standardRules(this.mode))
-    this.game = new Game({
+    this.game = Game.start({
       ...options,
       mode: this.mode,
       players: this.players,

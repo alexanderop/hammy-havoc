@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { finalJump } from '../src/race/tracks/auroraRun/definition'
+import { finishReplay } from '../src/race/replay'
 import { RaceInputs } from '../raceRooms'
 import { defaultCourse } from '../src/race/tracks/registry'
 import { inputDevice } from '../src/race/input'
 import { raceMotion } from '../src/race/motion'
-import { drawPower, powers } from '../src/race/powerDeck'
+import { drawPower, powers, sharedPowers } from '../src/race/powerDeck'
 import { incomingCrown, incomingPower } from '../src/race/racePowers'
 import { parseFrame, parseAction, parseJoin, raceProtocol } from '../src/race/protocol'
 import {
+  boxRespawnTicks,
   chassis,
   coinLimit,
   coinRespawnTicks,
@@ -82,6 +85,196 @@ describe('hosted race controls', () => {
 })
 
 describe('Aurora Run', () => {
+  function driveLine(start: number, x: number, speed = 55) {
+    const run = practice()
+    const { p, input, advance } = run
+    Object.assign(p, { d: start, x, speed, coins: 5 })
+    function until(end: number, dive = false) {
+      for (let i = 0; i < 600 && p.d < end; i++) {
+        const target = x + Math.sign(x) * defaultCourse.dividerAt(p.d + 17)
+        const demand = (target - p.x) * 0.115 - p.side * 0.031 + bendAt(p.d + 13) * p.speed * 0.55
+        input.steer = Math.max(-1, Math.min(1, demand))
+        input.brake = dive && p.gliding && p.vy <= 0
+        advance(tick)
+      }
+      expect(p.d).toBeGreaterThanOrEqual(end)
+      expect(p.fall).toBe(0)
+    }
+    return { ...run, until }
+  }
+
+  it.each([55, 75])('trades the airborne double for a faster diving exit at %i m/s', (speed) => {
+    const high = driveLine(skyRamp - 0.2, -8, speed)
+    const low = driveLine(skyRamp - 0.2, 6, speed)
+    high.until(1081)
+    expect(high.p.doubleRoll).toBe(true)
+    low.until(1107, true)
+    expect(low.p.air).toBe(0)
+    expect(low.p.notice).toBe('Boost pad')
+    high.until(1170)
+    low.until(1170)
+    expect(high.p.reserve).not.toBe('')
+    expect(low.p.power).toBe('')
+    expect(low.state.time).toBeLessThan(high.state.time)
+    const grounded = driveLine(1079.8, -8, speed)
+    grounded.until(1081)
+    expect(grounded.p.roll).toBe(0)
+  })
+  it('lets both fork routes rejoin with distinct rewards and guards the opening', () => {
+    const left = driveLine(1650, -6)
+    const right = driveLine(1650, 6)
+    left.until(1821)
+    right.until(1821)
+    expect(left.p.boost).toBeGreaterThan(1)
+    expect(right.p.roll).toBeGreaterThan(0)
+    left.until(1911)
+    right.until(1911)
+    expect(right.p.power).not.toBe('')
+    expect(left.state.time).toBeLessThan(right.state.time)
+    const centre = driveLine(1785, 0)
+    centre.advance(tick)
+    expect(Math.abs(centre.p.x)).toBeGreaterThan(defaultCourse.dividerAt(centre.p.d))
+  })
+  it.each(defaultCourse.rides)(
+    'mounts the $kind from its ramp and tricks off before the exit',
+    (lane) => {
+      const { p, input, until, advance } = driveLine(lane.start - 32, lane.x)
+      until(lane.start + 48)
+      expect(p.rides).toBe(1)
+      expect(p.speed).toBeGreaterThan(75)
+      expect(p.air).toBeGreaterThan(2)
+      input.drift = true
+      advance(tick)
+      expect(p.ride).toBe(0)
+      expect(p.trick).toBe(true)
+      input.drift = false
+      input.steer = 0
+      advance(1.3)
+      expect(p.stunts).toBe(1)
+      expect(p.fall).toBe(0)
+      const miss = driveLine(lane.start + 48, lane.x)
+      miss.advance(tick)
+      expect(miss.p.ride).toBe(0)
+      expect(Math.abs(miss.p.x - lane.x)).toBeGreaterThan(2)
+    },
+  )
+  it('charges on a straight, jumps on release and accepts a separate trick tap', () => {
+    const { p, input, advance } = practice()
+    p.speed = 48
+    input.drift = true
+    advance(0.65)
+    expect(p.drift).toBe(0)
+    input.steer = 1
+    input.drift = false
+    advance(tick)
+    expect(p.vy).toBeGreaterThan(0)
+    expect(p.side).toBeGreaterThan(0)
+    input.drift = true
+    advance(tick)
+    expect(p.trick).toBe(true)
+    input.drift = false
+    input.steer = 0
+    advance(0.8)
+    expect(p.stunts).toBe(1)
+    expect(p.boost).toBeGreaterThan(1)
+  })
+  it('opens the home jump only on the last lap and only in the centre', () => {
+    for (const n of [0, 1, 2])
+      for (const x of [0, 6]) {
+        const { p, advance } = driveLine(length * n + finalJump - 0.2, x)
+        p.lapTimes = Array.from({ length: n }, () => 40)
+        advance(tick)
+        expect(p.vy > 0).toBe(n === 2 && !x)
+      }
+  })
+  it('lands the last trick in time for a boosted run to the flag', () => {
+    const { p, input, advance, state } = driveLine(2 * length + finalJump - 0.2, 0, 79)
+    state.time = 108
+    p.lapTimes = [40, 40]
+    p.lastLap = 80
+    p.boost = 1.1
+    input.drift = true
+    advance(tick)
+    input.drift = false
+    advance(0.85)
+    expect(p.stunts).toBe(1)
+    expect(p.finish).toBe(0)
+    expect(p.boost).toBeGreaterThan(1)
+    advance(0.5)
+    expect(p.finish).toBeGreaterThan(108)
+  })
+  it('blocks one seeker per held peel and promotes the reserve after the third', () => {
+    const { p, state, advance } = practice()
+    state.drivers.push(driver(1, undefined, false))
+    p.power = 'Bunch'
+    p.reserve = 'Surge'
+    p.d = 126
+    for (let i = 1; i <= 3; i++) {
+      state.orbs.push({
+        owner: 1,
+        target: 0,
+        kind: 'Tracker',
+        age: 0,
+        d: p.d - 0.1,
+        x: p.x,
+        side: 0,
+      })
+      advance(tick)
+      expect(p.stun).toBe(0)
+      expect(p.blocks).toBe(i)
+      expect(p.power).toBe(i === 3 ? 'Surge' : 'Bunch')
+    }
+    expect(p.spent).toBe(0)
+    expect(p.reserve).toBe('')
+  })
+  it('scatters recoverable coins, repairs at the cap and expires leftovers', () => {
+    const { p, state, input, advance } = practice()
+    state.drivers.push(driver(1, undefined, false))
+    p.d = 126
+    p.coins = 10
+    state.peels.push({ owner: 1, d: p.d, x: p.x, life: 5 })
+    advance(tick)
+    expect(p.coins).toBe(0)
+    expect(state.loose).toHaveLength(3)
+    const q = state.drivers[1]
+    Object.assign(q, {
+      coins: 10,
+      d: state.loose[0].d - 0.1,
+      x: state.loose[0].x,
+      shield: 45,
+      hit: 1,
+      speed: 45,
+    })
+    advance(tick)
+    expect(q.shield).toBe(53)
+    expect(state.loose).toHaveLength(2)
+    input.gas = false
+    q.speed = 0
+    advance(5.1)
+    expect(state.loose).toHaveLength(0)
+  })
+  it('replays only the closing seconds without mutating race results or leaking across restarts', () => {
+    const { p, state } = practice()
+    const clip = finishReplay()
+    clip.capture(state, 0)
+    p.lapTimes = [40, 42]
+    for (let i = 0; i < 420; i++) {
+      state.time = 82 + i * tick
+      p.d = i
+      clip.capture(state, 0)
+    }
+    p.finish = 89
+    p.lapTimes.push(7)
+    expect(clip.begin()).toBe(true)
+    const first = clip.sample(0)?.frame
+    expect(first?.time).toBeCloseTo(84, 1)
+    expect(first?.drivers[0].lapTimes).toEqual([40, 42])
+    expect(clip.sample(3)?.frame.drivers[0].d).toBeGreaterThan(200)
+    expect(clip.sample(4)).toBeUndefined()
+    expect(p.finish).toBe(89)
+    clip.clear()
+    expect(clip.begin()).toBe(false)
+  })
   it('joins without a seam, and crossing the elevated bridge does not change progress', () => {
     expect(pose(-0.02).position.distanceTo(pose(0.02).position)).toBeCloseTo(0.04, 2)
     expect(pose(-0.02).rotation.angleTo(pose(0.02).rotation)).toBeLessThan(0.001)
@@ -322,12 +515,13 @@ describe('Aurora Run', () => {
     bot.x = 5
     p.x = -4
     bot.power = 'Banana'
+    bot.reserve = 'Star'
     state.drivers.push(bot)
     advance(tick)
     expect(bot.power).toBe('Banana')
     p.x = bot.x
     advance(tick)
-    expect(bot.power).toBe('')
+    expect(bot.power).toBe('Star')
     expect(state.peels).toHaveLength(1)
   })
   it('recovers off an open edge and cannot skip a lap', () => {
@@ -465,6 +659,63 @@ describe('Aurora Run', () => {
     expect(p.speed).toBeGreaterThan(55)
     expect(p.boost).toBe(0)
   })
+  it('gives a straight launch time to spend the first draw before the pack attacks', () => {
+    const state = race()
+    const pilot = driver(0, { name: 'Pip', car: 'buggy', skin: 0, character: 'ranger' }, false)
+    state.drivers[0] = pilot
+    const input = { ...controls(), gas: true }
+    // A high roll gives the trailing bot a Star at the first double.
+    const draw = () => 0.9
+    while (!pilot.power && state.time < 5) step(state, [input], draw)
+    expect(pilot.power).toBeTruthy()
+    expect(pilot.reserve).toBe('')
+    for (let i = 0; i < 0.5 / tick; i++) step(state, [input], draw)
+    step(state, [{ ...input, use: true }], draw)
+    expect(pilot.power).toBe('')
+    expect(pilot.stun).toBe(0)
+  })
+  it('awards each box to the first kart across, then restores it for a later racer', () => {
+    const { state, p, advance } = practice()
+    const rival = driver(1, undefined, false)
+    const neighbour = driver(2, undefined, false)
+    const pursuer = driver(3, undefined, false)
+    const late = driver(4, undefined, false)
+    state.drivers.push(rival, neighbour, pursuer, late)
+    p.x = rival.x = pursuer.x = late.x = 0
+    neighbour.x = 4.5
+    p.d = 51.5
+    rival.d = neighbour.d = 51.9
+    pursuer.d = 51
+    p.speed = rival.speed = neighbour.speed = pursuer.speed = 40
+    advance(tick)
+    expect(rival.doubleRoll).toBe(true)
+    expect(neighbour.roll).toBe(rollTime)
+    expect(neighbour.doubleRoll).toBe(false)
+    expect(p.roll).toBe(0)
+    advance(tick)
+    expect(pursuer.roll).toBe(0)
+    advance((boxRespawnTicks - 3) * tick)
+    expect(state.boxTimers.filter(Boolean)).toHaveLength(2)
+    advance(tick)
+    late.d = 51.9
+    late.speed = 40
+    advance(tick)
+    expect(late.doubleRoll).toBe(true)
+  })
+  it('leaves a box for the next kart when the first already has two items', () => {
+    const { state, p, advance } = practice()
+    const rival = driver(1, undefined, false)
+    state.drivers.push(rival)
+    p.power = 'Banana'
+    p.reserve = 'Star'
+    p.d = 51.9
+    rival.d = 51.5
+    rival.x = p.x
+    rival.speed = p.speed = 40
+    advance(tick)
+    expect(p.roll).toBe(0)
+    expect(rival.roll).toBe(rollTime)
+  })
   it('fills both slots at a stacked pair and promotes the second item on a fresh press', () => {
     const draws = [0.65, 0.35]
     const { p, input, advance } = practice(() => draws.shift() ?? 0)
@@ -500,12 +751,12 @@ describe('Aurora Run', () => {
     expect([p.power, p.reserve]).toEqual(['Surge', ''])
   })
   it('fills the reserve from a second single box and leaves a full pair alone', () => {
-    for (const [roll, item] of [
-      [0, 'Surge'],
-      [0.35, 'Aegis'],
-      [0.5, 'Nova'],
-      [0.65, 'Banana'],
-      [0.99, 'Vault'],
+    for (const [roll, item, reserve] of [
+      [0, 'Surge', 'Surge'],
+      [0.35, 'Aegis', 'Aegis'],
+      [0.5, 'Nova', 'Nova'],
+      [0.65, 'Banana', 'Aegis'],
+      [0.99, 'Vault', 'Vault'],
     ] as const) {
       const { p, advance } = practice(() => roll)
       p.d = 51.9
@@ -515,27 +766,36 @@ describe('Aurora Run', () => {
       expect(p.power).toBe('')
       advance(rollTime + tick)
       expect(p.power).toBe(item)
-      p.d = 314.9
+      p.d = defaultCourse.gates[1].d - 0.1
       p.x = 0
       advance(tick)
       expect(p.roll).toBe(rollTime)
       advance(rollTime + tick)
-      expect([p.power, p.reserve]).toEqual([item, item])
-      p.d = 494.9
+      expect([p.power, p.reserve]).toEqual([item, reserve])
+      p.d = defaultCourse.gates[2].d - 0.1
       p.x = -8
       advance(tick)
       expect(p.roll).toBe(0)
-      expect([p.power, p.reserve]).toEqual([item, item])
+      expect([p.power, p.reserve]).toEqual([item, reserve])
     }
   })
-  it('gives the back of the pack better odds of a Star on the same draw', () => {
+  it('uses the position at pickup even if the front and back swap during the spin', () => {
     const state = race()
     state.time = 1
-    for (const p of state.drivers) p.roll = tick
-    const order = standings(state)
-    step(state, [], () => 0.75)
-    expect(order[0].power).toBe('Banana')
-    expect(order[7].power).toBe('Star')
+    for (const p of state.drivers) {
+      p.bot = false
+      p.d = 51.5 + p.id * 0.05
+      p.x = p.id === 7 ? -9 : p.id === 0 ? 9 : 0
+      p.speed = 40
+    }
+    const last = state.drivers[0]
+    const first = state.drivers[7]
+    step(state, [])
+    last.d = 100
+    first.d = 45
+    for (let i = 0; i < rollTime / tick; i++) step(state, [], () => 0.75)
+    expect(first.power).toBe('Banana')
+    expect(last.power).toBe('Star')
   })
   it('spends once per press and protects against a same-tick Nova regardless of seat order', () => {
     const { state, p, input, advance } = practice()
@@ -655,8 +915,10 @@ describe('Aurora Run', () => {
 })
 describe('comeback items', () => {
   it('reserves the strongest draws for the back and increases recovery odds with the gap', () => {
+    const state = race()
+    state.time = 45
     const pool = (rank: number, gap: number) =>
-      Array.from({ length: 1000 }, (_, i) => drawPower(rank, gap, (i + 0.5) / 1000, '', false))
+      Array.from({ length: 1000 }, (_, i) => drawPower(rank, gap, (i + 0.5) / 1000, '', state))
     const leader = pool(1, 0)
     const close = pool(8, 20)
     const distant = pool(8, 300)
@@ -670,14 +932,57 @@ describe('comeback items', () => {
     expect(distant).not.toContain('Banana')
     expect(new Set([1, 2, 4, 6, 8].flatMap((rank) => pool(rank, 20)))).toEqual(new Set(powers))
     for (const [i] of distant.entries())
-      expect(drawPower(8, 300, i / 1000, 'Comet', false)).not.toBe('Comet')
+      expect(drawPower(8, 300, i / 1000, 'Comet', state)).not.toBe('Comet')
+  })
+  it.each(sharedPowers)(
+    'locks %s at the start, while held and for 30 seconds after use',
+    (power) => {
+      const { state, p, input, advance } = practice()
+      const available = () =>
+        Array.from({ length: 1000 }, (_, i) => drawPower(7, 90, i / 1000, '', state)).includes(
+          power,
+        )
+      state.time = 29
+      expect(available()).toBe(false)
+      state.time = 30
+      expect(available()).toBe(true)
+      p.power = 'Surge'
+      p.reserve = power
+      expect(available()).toBe(false)
+      input.use = true
+      advance(tick)
+      expect(p.power).toBe(power)
+      expect(available()).toBe(false)
+      input.use = false
+      advance(tick)
+      input.use = true
+      advance(tick)
+      expect(p.power).toBe('')
+      state.time += 29.99
+      expect(available()).toBe(false)
+      state.time += 0.02
+      expect(available()).toBe(true)
+    },
+  )
+  it('keeps a second projectile or trap out of the reserve', () => {
+    const state = race()
+    state.time = 45
+    const draws = Array.from({ length: 1000 }, (_, i) =>
+      drawPower(4, 50, i / 1000, 'Tracker', state),
+    )
+    expect(draws).toContain('Surge')
+    for (const attack of ['Banana', 'Bloom', 'Skipper', 'Swarm', 'Mine', 'Tracker', 'Crown'])
+      expect(draws).not.toContain(attack)
   })
   it('turns the last kart into a protected autopilot and gives control back after overtaking', () => {
     const { state, p, input, advance } = practice(() => 0.99)
+    state.time = 40
     p.d = 420
     p.x = 10
     p.coins = 4
     p.roll = tick
+    p.rollPlace = 8
+    p.rollGap = 140
     for (let i = 1; i < 8; i++) {
       const q = driver(i, undefined, false)
       q.d = p.d + 20 * i
@@ -830,6 +1135,14 @@ describe('comeback items', () => {
     const frame = { room: 'ABCDE', id: 0, host: 0, started: true, state }
     step(state, [{ ...controls(), use: true }])
     expect(parseFrame(JSON.stringify(frame))).toEqual(frame)
+    if (power === 'Trio' || power === 'Bunch') {
+      expect(state.drivers[0].spent).toBe(1)
+      for (let i = 0; i < 2; i++) {
+        step(state, [])
+        step(state, [{ ...controls(), use: true }])
+      }
+      expect(state.drivers[0].spent).toBe(0)
+    }
     expect(state.drivers[0].power).not.toBe(power)
     for (let i = 0; i < 720; i++) step(state, [])
     expect(state.orbs).toHaveLength(0)
@@ -855,12 +1168,20 @@ describe('race room messages', () => {
     state.drivers[0].reserve = 'Star'
     state.drivers[0].coins = 5
     state.coinTimers[1] = 92
+    state.boxTimers[1] = 23
+    state.readyAt.Storm = 75
     state.drivers[2].doubleRoll = true
     state.drivers[1].star = starTime
     state.drivers[2].roll = rollTime
     state.peels.push({ owner: 1, x: -3, d: 452, life: 4 })
     const frame = { room: 'ABC23', id: 0, host: 0, started: true, state }
     expect(parseFrame(JSON.stringify(frame))).toEqual(frame)
+    state.boxTimers.push(0)
+    expect(parseFrame(JSON.stringify(frame))).toBeUndefined()
+    state.boxTimers.pop()
+    state.boxTimers[1] = boxRespawnTicks + 1
+    expect(parseFrame(JSON.stringify(frame))).toBeUndefined()
+    state.boxTimers[1] = 0
     state.drivers[0].heading = 12
     expect(parseFrame(JSON.stringify(frame))).toBeUndefined()
     state.drivers[0].heading = 0

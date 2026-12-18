@@ -30,7 +30,7 @@ export function startBay(id: number, attacking: number, stage: number) {
 export const bloomworks: ArenaDefinition = {
   id: 'bloomworks',
   name: 'Bloomworks',
-  version: 1,
+  version: 2,
   theme: 'bloomworks',
   preview: 'bloomworks.webp',
   backdrop: 'bloomworks.webp',
@@ -52,7 +52,9 @@ export const bloomworks: ArenaDefinition = {
       h: number,
       bottom = 0,
     ) {
-      blocks.push({ kind, x, z, w, d, h, ...(bottom && { bottom }) })
+      const part: Block = { kind, x, z, w, d, h, ...(bottom && { bottom }) }
+      blocks.push(part)
+      return part
     }
     for (const sign of [-1, 1]) {
       for (const row of [-61, 61]) add('pod', 10 * sign, row, 2.6, 2.6, 1.2)
@@ -67,12 +69,12 @@ export const bloomworks: ArenaDefinition = {
       const s = j === 1 ? -1 : 1
       // An inside shortcut, outside alley and broad lane under the elevated crossing.
       add('station', -7 * s, z, 9, 10, 5.4)
-      add('bulk', 4 * s, z, 4.2, 5, 2.4)
-      if (j === 1) add('bulk', 0, 0, 4.6, 4, 3.15)
+      add('bulk', 4 * s, z, 4.2, 5, 2.4).breakable = 'reactor'
+      if (j === 1) add('bulk', 0, 0, 4.6, 4, 3.15).breakable = 'reactor'
       for (const end of [-1, 1]) {
         add('tower', -19 * s, z + 9 * end, 8, 10, 9)
         add('island', 17 * s, z + 11 * end, 6, 6, 4)
-        add('bench', -11 * s, z + 11 * end, 4, 3, 1.6)
+        add('bench', -11 * s, z + 11 * end, 4, 3, 1.6).breakable = 'conduit'
         add('base', 22 * s, z + 4 * end, 4, 4, 5.4)
         add('step', 10 * s, z + 10 * end, 3, 3, 0.2)
         blocks.at(-1)!.launch = { x: 1.9 * s, y: 20, z: -11.6 * end }

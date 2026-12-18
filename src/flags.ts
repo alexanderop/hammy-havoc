@@ -45,16 +45,29 @@ export function dropFlag(s: State, p: Pilot, blocks: Block[]) {
   if (!c) return
   const flag = c.flags[1 - p.team]
   if (flag.carrier !== p.id) return
-  const { x, y, z } = p.p
-  let ground = floorHeight(blocks, x, z)
-  for (const b of around(blocks, p.p, 0)) {
-    if (b.h <= y + 0.3 && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2)
-      ground = Math.max(ground, b.h)
+  flag.p = restingPoint(p.p, blocks)
+  if (flag.p.y < 0) {
+    reset(flag)
+    notice(c, teams[1 - p.team] + ' flag returned')
+    return
   }
-  flag.p = pt(x, ground, z)
   flag.carrier = -1
   flag.dropped = flagReturnTime
   notice(c, teams[1 - p.team] + ' flag dropped')
+}
+
+export function settleFlags(state: State, blocks: Block[]) {
+  for (const flag of state.ctf?.flags ?? []) if (flag.dropped) flag.p = restingPoint(flag.p, blocks)
+}
+
+function restingPoint(position: Point, blocks: Block[]) {
+  const { x, y, z } = position
+  let ground = floorHeight(blocks, x, z)
+  for (const b of around(blocks, position, 0)) {
+    if (b.h <= y + 0.3 && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2)
+      ground = Math.max(ground, b.h)
+  }
+  return pt(x, ground, z)
 }
 
 function touching(a: Point, b: Point) {

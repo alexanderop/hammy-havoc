@@ -36,6 +36,7 @@ import {
 import { cards, powers } from './powerDeck'
 import { icons } from './powerIcons'
 import { incomingPower } from './racePowers'
+import { finishReplay } from './replay'
 import { inputDevice } from './input'
 import { createView, type Marker } from './view'
 import { connectRace } from './connection'
@@ -96,6 +97,12 @@ const selection = ref(
 const state = shallowRef(eventRace(selection.value, level.value, props.skin))
 const track = computed(() => course(state.value.track))
 const newBest = ref(false)
+const replay = finishReplay()
+const replaying = ref(false)
+const replayReady = ref(false)
+function playFinish() {
+  replaying.value = replay.begin()
+}
 function recordKey() {
   return track.value.id === defaultCourse.id ? 'slipstreamBest' : 'slipstreamBest:' + track.value.id
 }
@@ -105,6 +112,8 @@ function readRecord() {
 }
 const record = ref(readRecord())
 function loadRace(next: Race) {
+  replay.clear()
+  replaying.value = replayReady.value = false
   state.value = next
   record.value = readRecord()
   newBest.value = false
@@ -316,6 +325,10 @@ function onKey(e: KeyboardEvent) {
   )
     return
   if (e.code === 'Escape' && !e.repeat) {
+    if (replaying.value) {
+      replaying.value = false
+      return
+    }
     if (phase.value === 'garage') emit('exit')
     else if (phase.value === 'racing') toggle()
     else if (phase.value === 'room') return
@@ -370,8 +383,10 @@ function animate(now: number) {
       }
       state.value = { ...state.value }
     }
+    replay.capture(state.value, id.value)
     if (!socket && state.value.cup && me.value.finish) settleCup(state.value)
     if (me.value.finish || state.value.cup?.awarded || lobby.value?.rematch) {
+      replayReady.value = replay.begin()
       phase.value = 'results'
       paused.value = false
       if (me.value.finish && (!record.value || me.value.finish < record.value)) {
@@ -381,10 +396,12 @@ function animate(now: number) {
       }
     }
   }
+  const clip = replaying.value ? replay.sample(dt) : undefined
+  if (!clip && replaying.value) replaying.value = false
   audio?.update(
     me.value,
     state.value,
-    !paused.value && !props.muted && (active || phase.value === 'results'),
+    !replaying.value && !paused.value && !props.muted && (active || phase.value === 'results'),
     props.music,
     incomingPower(state.value, me.value),
     finishPlace.value,
@@ -392,13 +409,15 @@ function animate(now: number) {
   if (!paused.value || socket) {
     const elapsed = socket ? (now - received) / 1000 : acc
     markers.value = view.draw(
-      state.value,
+      clip?.frame ?? state.value,
       id.value,
       dt,
       phase.value === 'room' ? 'room' : isGarage.value,
       reverse.value && active,
-      active ? elapsed : 0,
-      finishPlace.value,
+      clip?.elapsed ?? (active ? elapsed : 0),
+      clip ? 0 : finishPlace.value,
+      undefined,
+      !!clip,
     )
   }
   frame = requestAnimationFrame(animate)
@@ -612,14 +631,20 @@ onUnmounted(() => {
             to boost. Pink lasts longest.
           </p>
           <p>
-            Tap Drift to hop a peel. Tap on the blue arrows for a stunt boost on landing. Steer as
-            you tap to corkscrew. At the wing beacons, steer the glider or hold Brake to dive. Bump
-            other racers in the blue tunnels for a shared boost.
+            Tap Drift to hop a peel. Hold it straight until gold, then release to jump. Tap at
+            takeoff for a stunt boost. Steer as you tap to corkscrew. At the wing beacons, steer the
+            glider or hold Brake to dive. Bump other racers in the blue tunnels for a shared boost.
+          </p>
+          <p v-if="track.split">
+            Follow the teal current. Hit the small blue ramps to grind left or ride the wall on the
+            right. Tap Drift to jump off. Glide left for the double or dive right onto the orange
+            boost. At the split, choose speed on the left or items on the right.
           </p>
           <p>
-            Stacked ? boxes fill both slots. Press E or tap Item to use the first and move the next
-            one up. Drive through coins for +1% top speed each, up to 10. A spinout or fall resets
-            your coins to zero.
+            Beat rivals to a ? box or steer for a free one. Stacked boxes fill both slots. Press E
+            or tap Item. Trio and Bunch have three separate charges. Drive through coins for +1% top
+            speed each, up to 10. At ten, collect more to repair your shield. Recover spilled coins
+            after a hit.
           </p>
           <p>
             Gamepad · Steer with the left stick, RT / LT for gas and brake, RB to drift, B for items
@@ -628,8 +653,9 @@ onUnmounted(() => {
           <details class="power-guide">
             <summary>Item guide · {{ powers.length }} items</summary>
             <p>
-              The further you trail, the stronger the draw. Comet steers for you. Drop a Banana to
-              stop a Tracker. Block a Crown with Aegis or use Nova just before it lands.
+              The further you trail, the stronger the draw. Comet steers for you. A trailing peel
+              stops one Tracker. Drop it to set a trap. Block a Crown with Aegis or use Nova just
+              before it lands.
             </p>
             <div v-for="name in powers" :key="name" :style="{ color: cards[name][1] }">
               <component :is="icons[name]" /><b>{{ name }}</b
@@ -647,7 +673,12 @@ onUnmounted(() => {
         </section>
       </div>
     </template>
+    <button v-else-if="replaying" class="replay-back" @click="replaying = false">
+      Finish replay · Back to results
+    </button>
     <CupResults
+      :replay="replayReady"
+      @replay="playFinish"
       v-else-if="phase === 'results' && state.cup"
       :rematch="!!lobby?.rematch"
       :state="state"
@@ -685,9 +716,10 @@ onUnmounted(() => {
           </div>
         </div>
         <p>
-          {{ me.kos }} {{ me.kos === 1 ? 'spinout' : 'spinouts' }} &nbsp; / &nbsp; {{ me.coins }}
-          {{ me.coins === 1 ? 'coin' : 'coins' }} at the flag
+          {{ me.kos }} {{ me.kos === 1 ? 'spinout' : 'spinouts' }} &nbsp; / &nbsp;
+          {{ me.stunts }} tricks · {{ me.rides }} rides · {{ me.blocks }} blocks
         </p>
+        <button v-if="replayReady" class="secondary" @click="playFinish">Watch finish</button>
         <PartyReturn v-if="lobby?.rematch" race @back="showLobby" />
         <p v-else-if="socket">Waiting for the other drivers…</p>
         <button v-else class="race-primary" @click="begin()"><RotateCcw />Race again</button>

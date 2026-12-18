@@ -1,10 +1,10 @@
-import { clearLandings, plan, type Definition } from '../definition.ts'
+import { clearLandings, plan, row, type Definition } from '../definition.ts'
 export const willow: Definition = {
   id: 'willow-creek',
   name: 'Willow Creek',
   theme: 'lake',
   difficulty: 2,
-  version: 1,
+  version: 2,
   tip: 'Boost through the muddy left lane. Jump the bridge or take the green plank on the right.',
   banking: 0.36,
   points: [
@@ -34,6 +34,7 @@ export const willow: Definition = {
       length,
       { Wharf: 0, Orchard: orchard, Bridge: bridge, Falls: falls },
       [0.13, 0.226, 0.33, 0.415, 0.55, 0.65, 0.77, 0.86, 0.935],
+      [row(0.226 * length), row(0.415 * length, 8), row(0.77 * length)],
     )
     const b = bridge * length,
       f = falls * length

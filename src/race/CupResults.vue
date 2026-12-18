@@ -11,9 +11,10 @@ const props = defineProps<{
   id: number
   host: boolean
   rematch: boolean
+  replay: boolean
   newBest: boolean
 }>()
-defineEmits<{ next: []; exit: []; restart: [] }>()
+defineEmits<{ replay: []; next: []; exit: []; restart: [] }>()
 const order = computed(() => standings(props.state))
 const board = computed(() => cupOrder(props.state))
 const cup = computed(() => props.state.cup)
@@ -55,6 +56,7 @@ const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
         }}</span>
         <b>{{ cup.points[q.id] }} pts</b>
       </div>
+      <button v-if="replay" class="secondary" @click="$emit('replay')">Watch finish</button>
       <template v-if="cup.awarded && next">
         <button v-if="host" class="race-primary" @click="$emit('next')">
           <Flag />Next · {{ course(next).name }}

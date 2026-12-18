@@ -1,8 +1,9 @@
 import * as v from 'valibot'
 import { integer, modeIndex, playerName, renameAction, skinIndex } from '../validation.ts'
 import { characters } from './characters.ts'
-import { powers } from './powerDeck.ts'
-import { cometTime, maxOrbs, orbKinds } from './racePowers.ts'
+import { powers, sharedPowers } from './powerDeck.ts'
+import { springTime } from './lines.ts'
+import { spillTime, spillLimit, cometTime, maxOrbs, orbKinds } from './racePowers.ts'
 import { course, knownTrack, tracks } from './tracks/registry.ts'
 import {
   partyStatus,
@@ -15,6 +16,7 @@ import {
 } from '../lobby.ts'
 import { goldenPaw, raceEvents } from './grandPrix.ts'
 import {
+  boxRespawnTicks,
   chassis,
   coinKickTime,
   coinLimit,
@@ -30,7 +32,7 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 10
+export const raceProtocol = 12
 export const catalogue = tracks.map((t) => t.id + '/' + t.fingerprint).join(',')
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
@@ -124,16 +126,25 @@ const participant = v.object({
   flux: v.pipe(number, v.minValue(0), v.maxValue(fluxTime)),
   hop: v.pipe(number, v.minValue(0), v.maxValue(hopTime)),
   heading: v.pipe(number, v.minValue(-headingLimit), v.maxValue(headingLimit)),
+  spring: v.pipe(number, v.minValue(0), v.maxValue(springTime)),
+  spent: integer(0, 2),
+  ride: integer(0, 16),
+  stunts: integer(0, 10_000),
+  blocks: integer(0, 10_000),
+  rides: integer(0, 10_000),
+  splits: v.pipe(v.array(number), v.maxLength(64)),
   coins: integer(0, coinLimit),
   coinKick: v.pipe(number, v.minValue(0), v.maxValue(coinKickTime)),
   power: item,
   reserve: item,
   doubleRoll: v.boolean(),
+  rollPlace: integer(1, gridSize),
+  rollGap: v.pipe(number, v.minValue(0)),
   roll: v.pipe(number, v.minValue(0), v.maxValue(rollTime)),
   star: v.pipe(number, v.minValue(0), v.maxValue(starTime)),
   comet: v.pipe(number, v.minValue(0), v.maxValue(cometTime)),
   ...v.entriesFromList(
-    ['ink', 'shock', 'ghost', 'chomp', 'trio', 'fever', 'orbit'],
+    ['ink', 'shock', 'ghost', 'chomp', 'fever', 'orbit'],
     v.pipe(number, v.minValue(0), v.maxValue(5.6)),
   ),
   notice: v.string(),
@@ -190,6 +201,8 @@ const orbs = v.pipe(
 )
 const peels = v.pipe(v.array(peel), v.maxLength(maxPeels))
 const coinTimers = v.array(integer(0, coinRespawnTicks))
+const boxTimers = v.array(integer(0, boxRespawnTicks))
+const readyAt = v.object(v.entriesFromList(sharedPowers, v.pipe(number, v.minValue(0))))
 const drivers = v.pipe(
   v.array(participant),
   v.check((drivers) => drivers.length === gridSize && drivers.every((p, i) => p.id === i)),
@@ -205,6 +218,12 @@ const cupState = v.nullable(
     awarded: v.boolean(),
   }),
 )
+const spilledCoin = v.strictObject({
+  d: number,
+  x: number,
+  life: v.pipe(number, v.minValue(0), v.maxValue(spillTime)),
+})
+const loose = v.pipe(v.array(spilledCoin), v.maxLength(spillLimit))
 const snapshot = v.pipe(
   json,
   v.object({
@@ -220,8 +239,11 @@ const snapshot = v.pipe(
       time: number,
       drivers,
       peels,
+      loose,
       orbs,
       coinTimers,
+      boxTimers,
+      readyAt,
     }),
   }),
 )
@@ -234,7 +256,15 @@ export function parseFrame(data: unknown): Frame | undefined {
   const { state } = result.output
   if (!knownTrack(state.track)) return
   const track = course(state.track)
-  if (state.fingerprint !== track.fingerprint || state.coinTimers.length !== track.coins.length)
+  if (
+    state.fingerprint !== track.fingerprint ||
+    state.drivers.some(
+      (p) =>
+        p.ride > track.rides.length || (p.spent > 0 && p.power !== 'Bunch' && p.power !== 'Trio'),
+    ) ||
+    state.coinTimers.length !== track.coins.length ||
+    state.boxTimers.length !== track.boxes.length
+  )
     return
   if (state.cup && goldenPaw.tracks[state.cup.round] !== track.id) return
   return result.output

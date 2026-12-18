@@ -13,7 +13,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 11
+export const roomVersion = 12
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -178,6 +178,7 @@ function restore(frame: v.InferOutput<typeof snapshot>, session: Session): State
     !!frame.chomp !== !!layout.features.chomp ||
     systems?.length !== layout.systems?.length ||
     pads.length !== layout.pads.length ||
+    frame.integrity.length !== layout.cover.length ||
     vehicles.length !== layout.vehicles.length ||
     vehicles.some((item, i) => item.kind !== layout.vehicles[i].kind) ||
     frame.ctf?.flags.some(({ home }, i) => {

@@ -1,3 +1,4 @@
+import { throwMotion } from './grenadeMotion'
 import * as T from 'three'
 import { sound, tone } from './audio'
 import { armory, paws } from './models'
@@ -263,7 +264,7 @@ export class FirstPersonRig {
     this.timeSinceShot += dt
     if (this.left && !me.dual) {
       // Lower the previous item, even if a swap already changed both slots.
-      fp.visible = fp.visible && visible && pair > 0
+      fp.visible = fp.visible && visible && pair > 0 && !me.throwTime
       if (fp.visible) {
         fp.position.y -= dt * 2.45
         fp.rotation.z -= dt * 2.6
@@ -556,6 +557,17 @@ export class FirstPersonRig {
       fp.position.x += pair * spread * (0.068 * cant + 0.055 * (pip?.turn ?? 0))
       fp.rotation.y -= pair * (0.14 * cant + 0.37 * (pip?.turn ?? 0))
       fp.position.y -= pair * 0.053 * (pip?.turn ?? 0)
+    }
+    if (!this.left && me.throwTime) {
+      const { lower, reach, drive } = throwMotion(me.throwTime)
+      fp.position.x += (0.13 + 0.032 * drive) * lower
+      fp.position.y -= 0.107 * lower
+      fp.position.z += 0.048 * lower
+      fp.rotation.x -= 0.29 * lower
+      fp.rotation.z -= 0.35 * lower
+      support.position.y -= 1.94 * reach
+      support.position.x -= 0.54 * reach
+      support.visible = support.visible && reach < 0.96
     }
     if (this.left) {
       const draw = 1 - pair

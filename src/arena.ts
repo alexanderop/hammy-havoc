@@ -1,3 +1,4 @@
+import type { Material } from './maps/cover.ts'
 import { spawnEscort, type Kit, type Escort } from './escort.ts'
 import type { Rules } from './customRules.ts'
 import { newReport } from './report.ts'
@@ -31,6 +32,7 @@ import {
 } from './equipment.ts'
 export type Point = { x: number; y: number; z: number }
 export type Block = {
+  breakable?: Material
   launch?: Point
   id?: string
   x: number
@@ -133,8 +135,29 @@ export type Shot = {
 export function terrain(map: number, radius = arenaRadius(defaultPlayers, map)): Terrain {
   return arenaDefinition(map).terrain(radius)
 }
+type TraceContact = { block: Block | undefined }
+export function traceImpact(
+  origin: Point,
+  direction: Point,
+  blocks: Terrain,
+  range: number,
+  pad = 0,
+) {
+  const contact: TraceContact = { block: undefined }
+  const distance = trace(origin, direction, blocks, range, pad, contact)
+  return { distance, block: contact.block }
+}
+
 // Slab intersection with a unit ray. Used by camera, shots and bot visibility.
-export function trace(o: Point, v: Point, blocks: Terrain, distance = 80, pad = 0) {
+export function trace(
+  o: Point,
+  v: Point,
+  blocks: Terrain,
+  distance = 80,
+  pad = 0,
+  contact?: TraceContact,
+) {
+  if (contact) contact.block = undefined
   let nearest = distance
   // Most short sight and movement checks only reach a fraction of a large map.
   const dx = v.x * distance,
@@ -168,9 +191,15 @@ export function trace(o: Point, v: Point, blocks: Terrain, distance = 80, pad = 
       near = Math.max(near, Math.min(l, r))
       far = Math.min(far, Math.max(l, r))
     }
-    if (near <= far) nearest = near
+    if (near <= far && near < nearest) {
+      nearest = near
+      if (contact) contact.block = b
+    }
   }
-  if (v.y < 0) nearest = Math.min(nearest, -o.y / v.y)
+  if (!blocks.suspended && v.y < 0 && -o.y / v.y < nearest) {
+    nearest = -o.y / v.y
+    if (contact) contact.block = undefined
+  }
   // Test the same grass banks as the ground shader. Refine the first
   // intersection for short camera checks and fast projectile sweeps.
   const radius = blocks.basinRadius
@@ -187,6 +216,7 @@ export function trace(o: Point, v: Point, blocks: Terrain, distance = 80, pad = 
         if (below(mid)) hi = mid
         else lo = mid
       }
+      if (contact) contact.block = undefined
       return lo
     }
   }
@@ -321,6 +351,7 @@ export type State = {
   time: number
   players: Pilot[]
   pads: Pad[]
+  integrity: number[]
   vehicles: Vehicle[]
   orbs: Orb[]
   winner: number

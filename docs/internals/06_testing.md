@@ -25,4 +25,6 @@ Extend the nearest example first. One regression at the lowest failing layer usu
 
 Static dependency selection cannot prove a real journey. Run affected Playwright files separately after building. For a wire, map, flight or performance change also use the checks in [development](../operations/development.md).
 
-`pnpm check` runs format, lint, types and all Node tests. [PR checks](../../.github/workflows/maps.yml) add protocol and Rust verification, a production build, Chromium component tests and selected journeys. [Pages](../../.github/workflows/pages.yml) verifies the static build separately. Hardware [performance tests](07_performance.md) run on a suitable local machine.
+`pnpm check` runs format, lint, types and all Node tests. [Arena checks](../../.github/workflows/maps.yml) add protocol and Rust verification, a production build, Chromium component tests and all functional journeys on pull requests, nightly and manual runs. [Pages](../../.github/workflows/pages.yml) verifies the static build separately.
+
+Run `pnpm build && pnpm e2e:functional` locally. CI splits this suite across four runners and uses Chrome for trailer playback. To reproduce one shard with Chrome installed, run `PLAYWRIGHT_CHANNEL=chrome pnpm e2e:functional --shard=1/4` after building. New `*.pw.ts` tests join the suite automatically. Reserve the `@fps` tag for [frame-rate benchmarks](07_performance.md) that need a suitable GPU.

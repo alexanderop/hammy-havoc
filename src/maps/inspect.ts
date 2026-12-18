@@ -1,3 +1,4 @@
+import { coverSync } from '../sim/destruction.ts'
 import { escortMode } from '../matchRules.ts'
 import { rail } from './bloomworks/definition.ts'
 import { pt, trace, add, sub, len, type Point } from '../arena.ts'
@@ -8,18 +9,35 @@ import type { Layout } from './compiler.ts'
 
 // These are the more expensive authoring checks, kept out of the match loop.
 export function inspectLayout(layout: Layout) {
+  const intact = inspectGeometry(layout)
+  let breached = { blocks: layout.blocks, routes: intact.routes }
+  if (layout.cover.length > 0) {
+    const blocks: Layout['blocks'] = layout.blocks.slice()
+    if (layout.blocks.basinRadius) blocks.basinRadius = layout.blocks.basinRadius
+    if (layout.blocks.suspended) blocks.suspended = true
+    coverSync(blocks, layout.cover)(layout.cover.map(() => 0))
+    const after = inspectGeometry({ ...layout, blocks }, intact.exposed)
+    breached = { blocks, routes: after.routes }
+    for (const issue of after.issues)
+      if (!intact.issues.includes(issue)) intact.issues.push('After destruction · ' + issue)
+  }
+  return { issues: intact.issues, routes: intact.routes, breached }
+}
+
+function inspectGeometry(layout: Layout, baseline?: Set<string>) {
   const { blocks, identity, vehicles, flags, starts, pads } = layout
   const nav = new GroundNavigation(layout, blocks)
-  const issues = new Set<string>()
+  const issues = new Set<string>(),
+    exposed = new Set<string>()
   const routes = []
   for (const [i, start] of starts.entries()) {
     const goal = identity.mode === escortMode ? rail(0) : (flags?.flags[1 - (i % 2)].home ?? pt())
     const path = nav.route(start, goal)
     if (!path) issues.add('No ground route from start ' + (i + 1))
     else if (i < identity.players) routes.push([start, ...path])
-    if (!flags && i < identity.players && layout.definition.theme !== 'basin') {
+    if (i < identity.players) {
       for (let j = i + 1; j < identity.players; j++) {
-        if (identity.mode === escortMode && j % 2 === i % 2) continue
+        if ((flags || identity.mode === escortMode) && j % 2 === i % 2) continue
         const delta = sub(starts[j], start),
           distance = len(delta)
         if (
@@ -31,7 +49,7 @@ export function inspectLayout(layout: Layout) {
             distance,
           ) >= distance
         )
-          issues.add('Exposed starts ' + (i + 1) + ' and ' + (j + 1))
+          exposed.add('Exposed starts ' + (i + 1) + ' and ' + (j + 1))
       }
     }
   }
@@ -51,7 +69,8 @@ export function inspectLayout(layout: Layout) {
     const top = add(p, pt(0, 0.65))
     return (
       Math.abs(
-        trace(top, pt(0, -1), blocks, 1, r) - (0.65 - (p.y === 0 && !blocks.basinRadius ? 0 : r)),
+        trace(top, pt(0, -1), blocks, 1, r) -
+          (0.65 - (p.y === 0 && !blocks.basinRadius && !blocks.suspended ? 0 : r)),
       ) < 0.055
     )
   }
@@ -81,5 +100,10 @@ export function inspectLayout(layout: Layout) {
     )
       issues.add('Structure crosses the boundary')
   }
-  return { issues: [...issues], routes }
+  // Some flag and valley starts have intentional long sightlines. Keep those
+  // layouts playable while still rejecting any new exposure after a breach.
+  for (const line of exposed)
+    if (baseline ? !baseline.has(line) : !flags && layout.definition.theme !== 'basin')
+      issues.add(line)
+  return { issues: [...issues], routes, exposed }
 }

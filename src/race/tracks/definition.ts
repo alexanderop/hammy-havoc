@@ -7,9 +7,22 @@ export type Strip = {
   radius: number
   kind: 'mud' | 'belt' | 'shortcut'
 }
+export type Ride = { start: number; end: number; x: number; kind: 'rail' | 'wall' }
+export function rideHeight(ride: Ride, d: number) {
+  const edge = Math.max(0, Math.min(1, (d - ride.start) / 23, (ride.end - d) / 23))
+  return edge * edge * (3 - 2 * edge) * (ride.kind === 'wall' ? 4.5 : 2.4)
+}
+export function currentLane(time: number) {
+  return Math.sin(time * 1.52) * 6.5
+}
 export type Layout = {
+  split?: Span
+  current?: Span
+  rides?: Ride[]
+  kickers?: { d: number; x: number; final?: boolean }[]
+
   pads: { d: number; x: number }[]
-  gates: { d: number; double: number; lanes: number[] }[]
+  gates: { d: number; double: number | undefined; lanes: number[]; aerial?: boolean }[]
   coins: { d: number; x: number }[]
   ramps: number[]
   gliders: number[]
@@ -39,16 +52,21 @@ export const grid = Array.from({ length: 8 }, (_, slot) => ({
 export function trail(d: number, from: number, to: number) {
   return [0, 1, 2].map((i) => ({ d: d + 11 * i, x: from + ((to - from) * i) / 2 }))
 }
-export function row(d: number, double: number, first = false) {
+export function row(d: number, double?: number, first = false) {
   return { d, double, lanes: first ? [-9, -4.5, 0, 4.5, 9] : [-8, 0, 8] }
 }
 
 // Named anchors are fractions of a lap. Local offsets stay in metres when editing the spline.
-export function plan(length: number, anchors: Record<string, number>, rows: number[]): Layout {
+export function plan(
+  length: number,
+  anchors: Record<string, number>,
+  pads: number[],
+  rows: Layout['gates'],
+): Layout {
   const sections = Object.entries(anchors).map(([name, t]) => ({ name, d: t * length }))
   return {
     sections,
-    gates: [row(52, 0, true), ...rows.map((t, i) => row(t * length, [-8, 8, 0][i % 3]))],
+    gates: [row(52, 0, true), ...rows],
     coins: [
       ...trail(10, -3.5, -3.5),
       ...trail(10, 3.5, 3.5),
@@ -57,7 +75,7 @@ export function plan(length: number, anchors: Record<string, number>, rows: numb
         trail(98 + i * 95, 5 * Math.cos(i * 2), 5 * Math.sin(i)),
       ).flat(),
     ],
-    pads: [{ d: 83, x: 0 }, ...rows.map((t, i) => ({ d: t * length + 55, x: i % 2 ? 5 : -5 }))],
+    pads: [{ d: 83, x: 0 }, ...pads.map((t, i) => ({ d: t * length + 55, x: i % 2 ? 5 : -5 }))],
     ramps: [],
     gliders: [],
     openEdges: [],

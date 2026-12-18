@@ -77,6 +77,7 @@ void lettering(void);
 #define REVEAL_W 1280
 #define REVEAL_H 720
 #define REVEAL_SECONDS 102
+#define PHOTO_TIME (1699.0 / FPS)
 extern const Shot reveal[];
 void playShot(const Shot *shot, int frames, bool wideScreen);
 void multiplayer(void);
@@ -86,3 +87,8 @@ typedef struct {
   float left, right;
 } Stereo;
 void dialogue(Stereo *bed);
+void loadStamps(void);
+void stampFrame(Pixel *pixels, float seconds);
+void invitation(Pixel *pixels, float seconds);
+void endCard(Pixel *output, float age);
+void sequence(int start, int end, bool outro);

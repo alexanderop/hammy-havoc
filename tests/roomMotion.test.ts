@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Game, pt } from '../src/game'
+import { grenade } from '../src/equipment'
+import { FootPrediction } from '../src/prediction'
 import { RenderMotion } from '../src/renderMotion'
 
 const interval = 1000 / 30
@@ -159,4 +161,41 @@ describe('observing another player in a room', () => {
     send(20)
     expect(read(20 * interval).p.x).toBe(51)
   })
+})
+
+it('keeps the throwing wrist and grenade on the same timeline between packets, then snaps to a stick', () => {
+  const game = new Game({
+    players: 2,
+    map: 0,
+    mode: 0,
+    level: 1,
+    name: 'Pip',
+    skin: 0,
+    online: true,
+    room: '',
+  })
+  const { state, inputs } = game
+  state.players[0].p = pt()
+  state.players[1].bot = false
+  game.blocks = []
+  inputs[0].grenade = inputs[0].changeBomb = true
+  game.step(1 / 60)
+  const before = structuredClone(state)
+  const motion = new RenderMotion()
+  game.step(1 / 60)
+  game.step(1 / 60)
+  motion.captureRoom(before, state, 0, interval)
+  const now = interval * 1.5
+  const scene = motion.sampleRoom(state, now)
+  const prediction = new FootPrediction()
+  prediction.reconcile(state, 0, 0, interval)
+  prediction.apply(scene, state, 0, inputs[0], game.blocks, now)
+  expect(grenade.duration - scene.players[0].throwTime).toBeCloseTo(1 / 60)
+  expect(grenade.fuse - scene.orbs[0].time).toBeCloseTo(1 / 60)
+  expect(scene.orbs[0].p.z).toBeCloseTo(state.orbs[0].p.z / 2)
+  expect(state.orbs[0].time).toBeCloseTo(grenade.fuse - 2 / 60)
+  const stuck = structuredClone(state)
+  Object.assign(stuck.orbs[0], { attached: 1, time: 0.72, p: pt(0, 1.37, -1) })
+  motion.captureRoom(state, stuck, 0, 2 * interval)
+  expect(motion.sampleRoom(stuck, 2 * interval).orbs[0]).toEqual(stuck.orbs[0])
 })

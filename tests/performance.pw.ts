@@ -19,7 +19,8 @@ test.use({
 })
 
 for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
-  test(`${targetFps} FPS during combat in ${scene}`, async ({ page, browser }) => {
+  const title = `${targetFps} FPS during combat in ${scene}`
+  test(title, { tag: '@fps' }, async ({ page, browser }) => {
     const ctf = scene === 'Sunspire 4v4 CTF'
     const pool = scene === 'Splash Club 8 players'
     const canvas = page.getByLabel('Arena', { exact: true })

@@ -7,7 +7,7 @@ const depth = (radius: number) => radius + 8
 
 export const heaven: ArenaDefinition = {
   id: 'hamster-heaven',
-  version: 1,
+  version: 2,
   name: 'Hamster Heaven',
   theme: 'heaven',
   preview: 'hamster-heaven.webp',
@@ -81,9 +81,9 @@ export const heaven: ArenaDefinition = {
       place('cargo', -1.6, 10, 3.6, 3.6, 2.75)
       place('cargo', 7.3, 1.3, 1.8, 4.4, 2.6)
       // Four gaps in the seed dish allow walk-in access to the zone.
-      place('bench', 0, 5.9, 5, 1, 1.05)
-      place('bench', 5.9, 0, 1, 5, 1.05)
-      if (r >= 25) place('cargo', 15.7, -21, 4.2, 3.2, 2.75)
+      place('bench', 0, 5.9, 5, 1, 1.05).breakable = 'wood'
+      place('bench', 5.9, 0, 1, 5, 1.05).breakable = 'glass'
+      if (r >= 25) place('cargo', 15.7, -21, 4.2, 3.2, 2.75).breakable = 'alloy'
     }
     // Approximate the inside of the circular tread with walkable risers.
     // The slats spin around a fixed axis, so the rideable surface is stable.
