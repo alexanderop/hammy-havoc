@@ -26,7 +26,7 @@ export function attach(
   matches = new Matchmaker(),
   production = false,
 ) {
-  const races = raceRooms()
+  const races = raceRooms(matches)
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 })
   const stale = new Set<WebSocket>()
   let accepting = true

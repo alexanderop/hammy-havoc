@@ -1,10 +1,18 @@
 import * as v from 'valibot'
-import { integer, playerName, renameAction, skinIndex } from '../validation.ts'
+import { integer, modeIndex, playerName, renameAction, skinIndex } from '../validation.ts'
 import { characters } from './characters.ts'
 import { powers } from './powerDeck.ts'
 import { cometTime, maxOrbs, orbKinds } from './racePowers.ts'
 import { course, knownTrack, tracks } from './tracks/registry.ts'
-import { chatAction, history, lockAction, voteAction, seat, resumeTicket } from '../lobby.ts'
+import {
+  partyStatus,
+  chatAction,
+  history,
+  lockAction,
+  voteAction,
+  seat,
+  resumeTicket,
+} from '../lobby.ts'
 import { goldenPaw, raceEvents } from './grandPrix.ts'
 import {
   chassis,
@@ -22,7 +30,7 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 9
+export const raceProtocol = 10
 export const catalogue = tracks.map((t) => t.id + '/' + t.fingerprint).join(',')
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
@@ -56,6 +64,8 @@ const action = v.pipe(
   json,
   v.union([
     v.literal('next'),
+    v.strictObject({ mode: modeIndex }),
+    v.strictObject({ car, character: v.picklist(characters) }),
     voteAction(raceEvents.length),
     chatAction,
     lockAction,
@@ -75,6 +85,7 @@ const lobbyMember = v.object({
 const lobby = v.pipe(
   v.object({
     kind: v.literal('raceLobby'),
+    ...partyStatus,
     reserved: integer(0, gridSize - 1),
     room: code,
     id: slot,

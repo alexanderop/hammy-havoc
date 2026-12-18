@@ -1,3 +1,5 @@
+import { defaultPlayers } from './src/matchRules.ts'
+import type { Rules } from './src/customRules.ts'
 import { randomBytes } from 'node:crypto'
 import { historyLimit, type ChatHistory } from './src/lobby.ts'
 
@@ -11,8 +13,40 @@ export const token = () => randomBytes(24).toString('hex')
 export const grace = 30_000
 export const lobbyTimeout = 600_000
 
-// One session per room. Only the server assigns names, ordering and countdown times.
+export type Traveler = { id: number; ticket: string; name: string; skin: number }
+export type Group = { room: string; lobby: LobbySession; members: Traveler[] }
+
 export class LobbySession {
+  constructor(readonly raceInvite = false) {}
+  switchFull = false
+  get status() {
+    return { moving: this.moving, raceInvite: this.raceInvite, switchFull: this.switchFull }
+  }
+  arena = new Map<number, { map: number; rules: Rules; pinned: boolean }>()
+  players = defaultPlayers
+  race = { event: 1, level: 1 }
+
+  // Load times differ. Restore the host and tie-break order as sockets arrive.
+  private order: number[] = []
+  transfer(members: Traveler[]) {
+    this.switchFull = false
+    this.order = members.map((m) => m.id)
+    this.startAt = this.countdown = 0
+  }
+  arrive<S, M extends { id: number }>(clients: Map<S, M>, reserved: number) {
+    if (this.order.length === 0) return
+    const rank = (m: M) => {
+      const i = this.order.indexOf(m.id)
+      return i === -1 ? this.order.length : i
+    }
+    const sorted = [...clients].sort((a, b) => rank(a[1]) - rank(b[1]))
+    clients.clear()
+    for (const [ws, m] of sorted) clients.set(ws, m)
+    if (!reserved) this.order = []
+  }
+  get moving() {
+    return this.order.length > 0
+  }
   locked = false
   history: ChatHistory = []
   private index = 0
@@ -33,7 +67,8 @@ export class LobbySession {
   }
 
   sync(members: readonly { ready: boolean }[], now: number) {
-    if (members.length > 0 && members.every((m) => m.ready)) this.startAt ||= now + 3000
+    if (!this.moving && members.length > 0 && members.every((m) => m.ready))
+      this.startAt ||= now + 3000
     else this.startAt = 0
     this.countdown = this.remaining(now)
   }
@@ -48,6 +83,7 @@ export class LobbySession {
   }
 
   clear() {
+    this.switchFull = false
     this.history = []
     this.startAt = this.countdown = 0
   }

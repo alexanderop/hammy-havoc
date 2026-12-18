@@ -1,4 +1,5 @@
-import { winningMap } from './src/lobby.ts'
+import type { Matchmaker } from './matchmaker.ts'
+import { switchGame, winningMap } from './src/lobby.ts'
 import { ballot, grace, LobbySession, lobbyTimeout, token, type Ballot } from './lobbySession.ts'
 import { availableName } from './src/names.ts'
 import { randomInt } from 'node:crypto'
@@ -66,6 +67,7 @@ type Room = {
   inputs: RaceInputs
 }
 function broadcastLobby(room: Room) {
+  room.waitingSince = Date.now()
   const { lobby, state } = room
   const members = Array.from(room.clients.values(), ({ id, vote, ready }) => {
     const { name, skin, car, character } = state.drivers[id]
@@ -76,6 +78,7 @@ function broadcastLobby(room: Room) {
     if (socket.readyState !== WebSocket.OPEN) continue
     const party: RaceLobby = {
       kind: 'raceLobby',
+      ...lobby.status,
       reserved: room.reserved.size,
       room: room.room,
       id,
@@ -156,14 +159,16 @@ function release(room: Room, id: number) {
   else room.state.drivers[id] = driver(id, entry)
 }
 
-function welcome(room: Room, ws: WebSocket, member: Member) {
+function welcome(room: Room, ws: WebSocket, member: Member, recovering = false) {
   const { id } = member
   member.ticket = token()
-  if (room.clients.size === 0) room.host = id
   room.clients.set(ws, member)
+  const moving = room.lobby.moving
+  room.lobby.arrive(room.clients, room.reserved.size)
+  room.host = room.clients.values().next().value!.id
   room.state.drivers[id].bot = false
   room.inputs.clear(id)
-  if (room.waitingSince) room.lobby.record(room.state.drivers[id].name, 'joined')
+  if (room.waitingSince && !moving) room.lobby.record(room.state.drivers[id].name, 'joined')
   ws.send(
     sendNotice({
       kind: 'seat',
@@ -174,7 +179,7 @@ function welcome(room: Room, ws: WebSocket, member: Member) {
     }),
   )
   // A recovering driver may have missed the last standings before voting reopened.
-  if (room.waitingSince && room.rematch) sendFrame(room, ws, id)
+  if (recovering && room.waitingSince && room.rematch) sendFrame(room, ws, id)
   broadcast(room, true)
 }
 
@@ -194,8 +199,49 @@ function recover(room: Room, ticket: string) {
   return seat.member
 }
 
-export function raceRooms() {
+function newRoom(
+  room: string,
+  event: number,
+  level: number,
+  skin: number,
+  lobby = new LobbySession(true),
+): Room {
+  const state = eventRace(raceEvents[event].id, level, skin)
+  return {
+    room,
+    clients: new Map(),
+    reserved: new Map(),
+    host: 0,
+    state,
+    botSkins: state.drivers.map((p) => p.skin),
+    inputs: new RaceInputs(),
+    lobby,
+    waitingSince: Date.now(),
+    rematch: false,
+    event,
+  }
+}
+
+export function raceRooms(matches: Matchmaker) {
   const rooms = new Map<string, Room>()
+  matches.racing = {
+    has: (code) => rooms.has(code),
+    accept({ room: code, lobby, members }) {
+      if (rooms.size >= 100 || rooms.has(code)) return false
+      const { event, level } = lobby.race
+      const room = newRoom(code, event, level, members[0].skin, lobby)
+      lobby.transfer(members)
+      for (const { id, ticket, name, skin } of members) {
+        room.state.drivers[id] = driver(id, { name, skin, car: 'buggy', character: 'ranger' })
+        room.reserved.set(ticket, {
+          member: { id, ticket, ...ballot(event) },
+          expires: Date.now() + grace,
+        })
+      }
+      rooms.set(code, room)
+      return true
+    },
+  }
   const server = new WebSocketServer({ noServer: true, maxPayload: 2048 })
   server.on('connection', (ws) => {
     let room: Room | undefined,
@@ -216,6 +262,32 @@ export function raceRooms() {
             room.state = next
             room.inputs = new RaceInputs()
             broadcast(room, true)
+          } else if ('mode' in action) {
+            if (!room.waitingSince || id !== room.host || room.reserved.size > 0) return
+            const current = room
+            const members = Array.from(current.clients.values(), ({ id, ticket }) => {
+              const { name, skin } = current.state.drivers[id]
+              return { id, ticket, name, skin }
+            })
+            current.lobby.race = { event: current.event, level: current.state.level }
+            if (
+              matches.fromRace(
+                { room: current.room, lobby: current.lobby, members },
+                action.mode,
+                performance.now(),
+              )
+            ) {
+              rooms.delete(current.room)
+              for (const peer of current.clients.keys()) peer.close(switchGame, 'Joining arena')
+              current.clients.clear()
+            } else {
+              current.lobby.switchFull = true
+              broadcastLobby(current)
+            }
+          } else if ('car' in action) {
+            if (!room.waitingSince) return
+            Object.assign(room.state.drivers[id], action)
+            broadcastLobby(room)
           } else if ('chat' in action) {
             if (
               room.waitingSince &&
@@ -223,7 +295,12 @@ export function raceRooms() {
             )
               broadcastLobby(room)
           } else if ('locked' in action) {
-            if (!room.waitingSince || id !== room.host || action.locked === room.lobby.locked)
+            if (
+              !room.waitingSince ||
+              room.lobby.moving ||
+              id !== room.host ||
+              action.locked === room.lobby.locked
+            )
               return
             room.lobby.locked = action.locked
             broadcastLobby(room)
@@ -259,6 +336,10 @@ export function raceRooms() {
           car,
           ticket,
         } = parseJoin(text)
+        if (matches.has(requested)) {
+          ws.close(switchGame, 'Joining arena')
+          return
+        }
         if (ticket) {
           const target = rooms.get(requested)
           const seat = target && recover(target, ticket)
@@ -269,7 +350,8 @@ export function raceRooms() {
           clearTimeout(idle)
           id = seat.id
           room = target
-          welcome(room, ws, seat)
+          if (room.lobby.moving) Object.assign(room.state.drivers[id], { car, character })
+          welcome(room, ws, seat, true)
           return
         }
         let code = requested
@@ -283,24 +365,19 @@ export function raceRooms() {
               { length: 5 },
               () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)],
             ).join('')
-          } while (rooms.has(code))
-          const state = eventRace(event, level, skin)
-          rooms.set(code, {
-            room: code,
-            clients: new Map(),
-            reserved: new Map(),
-            host: 0,
-            state,
-            botSkins: state.drivers.map((p) => p.skin),
-            inputs: new RaceInputs(),
-            lobby: new LobbySession(),
-            waitingSince: Date.now(),
-            rematch: false,
-            event: raceEvents.findIndex((e) => e.id === event),
-          })
+          } while (rooms.has(code) || matches.has(code))
+          rooms.set(
+            code,
+            newRoom(
+              code,
+              raceEvents.findIndex((e) => e.id === event),
+              level,
+              skin,
+            ),
+          )
         }
         const target = rooms.get(code)
-        if (!target || !target.waitingSince || target.rematch) {
+        if (!target || !target.waitingSince) {
           ws.close(4001, 'Room not found or race already started.')
           return
         }
@@ -358,6 +435,7 @@ export function raceRooms() {
         room.reserved.delete(ticket)
         release(room, seat.member.id)
       }
+      if (before !== room.reserved.size) room.lobby.arrive(room.clients, room.reserved.size)
       if (room.clients.size === 0) {
         if (room.reserved.size === 0) rooms.delete(room.room)
         continue

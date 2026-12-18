@@ -23,7 +23,7 @@
   margin: auto;
   display: grid;
   grid-template-columns: minmax(294px, 30%) minmax(0, 1fr) minmax(312px, 31%);
-  grid-template-rows: auto minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(224px, 1.55fr) minmax(0, 1fr) auto;
   grid-template-areas: 'top top top' 'brief pilot team' 'chat pilot team' 'chat pilot launch';
   gap: clamp(10px, 2vh, 20px) 0;
 }
@@ -33,7 +33,7 @@
 .access,
 .person,
 .identity strong,
-.person :deep(b),
+.person > b,
 .nameplate,
 .party :deep(.section-title) {
   display: flex;
@@ -41,7 +41,7 @@
 }
 .topline {
   grid-area: top;
-  gap: 16px;
+  gap: 12px;
   padding: 0 0 12px;
   border-bottom: 1px solid #a3e6ff5e;
 }
@@ -54,6 +54,12 @@ h2 {
   margin-left: auto;
   gap: 10px;
 }
+.topline > :deep(.change-look),
+.topline button,
+.topline h2 {
+  white-space: nowrap;
+}
+.topline > :deep(.change-look),
 .topline button {
   height: 44px;
   border-radius: 6px;
@@ -73,6 +79,9 @@ h2 {
 }
 .topline .access:enabled:hover {
   background: #155470;
+}
+.topline .leave svg {
+  transform: scaleX(-1);
 }
 .code {
   font: 700 22px var(--bold);
@@ -146,7 +155,7 @@ button:disabled {
   align-items: start;
   background-size: cover;
   background-position: center;
-  padding: 14px 18px;
+  padding: 12px 14px;
 }
 .poster::before {
   content: '';
@@ -154,6 +163,14 @@ button:disabled {
   inset: 0;
   z-index: -1;
   background: linear-gradient(#00163125, #01183137 20%, #001227ed 92%);
+}
+.poster-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+  margin-bottom: auto;
+  width: 100%;
 }
 .poster span {
   display: inline-flex;
@@ -166,7 +183,6 @@ button:disabled {
   letter-spacing: 1px;
   border-radius: 4px;
   padding: 5px 8px;
-  margin-bottom: auto;
 }
 .poster strong {
   text-transform: uppercase;
@@ -183,8 +199,37 @@ button:disabled {
   font-size: 13px;
   color: #d5ecff;
 }
+.setup-fields {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px 14px;
+}
+.field-row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+.field-row .slots,
+.pin {
+  flex: 0 0 68px;
+}
+.pin {
+  background: #12445e;
+  color: var(--ice);
+  border: 1px solid #5a91af;
+  border-radius: 6px;
+  height: 40px;
+  font-size: 13px;
+  gap: 3px;
+}
+.pin.pinned {
+  color: #ffe67f;
+  border-color: #efbe5c;
+  background: #453419;
+}
 label {
-  padding: 12px 16px;
+  min-width: 0;
+  flex: 1;
   margin: 0;
   font-size: 13px;
   color: #c1deef;
@@ -197,7 +242,8 @@ label {
 select {
   width: 100%;
   appearance: none;
-  padding: 9px 36px 9px 12px;
+  height: 40px;
+  padding: 0 28px 0 10px;
   font: 800 15px 'Nunito Sans';
   border: 1px solid #5a91af;
   border-radius: 6px;
@@ -207,7 +253,7 @@ select {
 }
 .select-box svg {
   position: absolute;
-  right: 12px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--ice);
@@ -301,10 +347,14 @@ select {
   letter-spacing: 0.6px;
 }
 .identity :deep(span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: #b7d6e7;
   font-size: 12px;
 }
-.person :deep(b) {
+.person > b {
   gap: 2px;
   margin-left: auto;
   font-size: 12px;
@@ -385,8 +435,19 @@ select {
   .poster strong {
     font-size: 28px;
   }
-  label {
-    padding: 6px 12px;
+  .setup-fields {
+    padding: 6px 12px 10px;
+    gap: 5px;
+  }
+  .select-box {
+    margin-top: 2px;
+  }
+  select,
+  .pin {
+    height: 35px;
+  }
+  .topline > :deep(.change-look) {
+    padding: 0 10px;
   }
   .launch {
     padding: 10px;
@@ -415,8 +476,13 @@ select {
   .sharing {
     gap: 6px;
   }
+  .topline > :deep(.change-look),
   .topline button {
     padding: 0 9px;
+  }
+  .topline > :deep(.change-look) {
+    font-size: 13px;
+    padding: 0 8px;
   }
   .topline .invite {
     min-width: 0;
@@ -431,19 +497,50 @@ select {
 @media (max-width: 599px), (max-height: 539px) {
   .brief {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 36% 64%;
     align-items: stretch;
   }
   .poster {
-    padding: 10px;
+    padding: 5px 7px;
     min-height: 90px;
   }
+  .poster-top {
+    display: contents;
+  }
+  .poster-top :deep(.rules-trigger) {
+    order: 3;
+    width: 100%;
+    margin-top: auto;
+    padding: 2px;
+    font-size: 12px;
+    min-height: 32px;
+    white-space: normal;
+  }
   .poster span {
+    margin-bottom: auto;
     font-size: 9px;
     padding: 3px 4px;
   }
+  .setup-fields {
+    padding: 5px 7px 8px;
+    gap: 4px;
+    align-content: center;
+  }
+  .field-row {
+    gap: 5px;
+  }
+  .field-row .slots,
+  .pin {
+    flex-basis: 49px;
+  }
+  .pin {
+    font-size: 12px;
+  }
+  .pin.pinned svg {
+    display: none;
+  }
   .poster strong {
-    font-size: 22px;
+    font-size: 20px;
   }
   .poster b {
     font-size: 12px;
@@ -454,10 +551,10 @@ select {
   label {
     align-self: center;
     font-size: 12px;
-    padding: 6px 8px;
+    padding: 0;
   }
   select {
-    padding: 9px 20px 9px 6px;
+    padding: 0 18px 0 5px;
     font-size: 14px;
   }
   .select-box svg {
@@ -498,7 +595,7 @@ select {
       );
     grid-template-areas: 'top' 'brief' 'team' 'chat' 'launch';
     height: 100%;
-    min-height: 530px;
+    min-height: 590px;
     max-height: none;
   }
   .topline {
@@ -510,7 +607,7 @@ select {
   }
   .topline .leave {
     width: 36px;
-    height: 34px;
+    height: 36px;
   }
   .sharing {
     grid-column: 1 / -1;
@@ -518,6 +615,7 @@ select {
     justify-content: space-between;
     gap: 4px;
   }
+  .topline > :deep(.change-look),
   .topline button {
     height: 40px;
     font-size: 13px;
@@ -554,14 +652,58 @@ select {
   .vacancy:last-child:nth-of-type(odd) {
     grid-column: 1/-1;
   }
+  .group {
+    max-height: clamp(154px, 23dvh, 230px);
+    grid-auto-flow: row dense;
+  }
+  .group .self {
+    order: -1;
+  }
+  .group .person:not(.self) {
+    grid-column: auto;
+    position: relative;
+    gap: 4px;
+    padding: 3px 4px;
+    font-size: 13px;
+  }
+  .group .person:not(.self) :deep(.ranger-badge),
+  .group .person:not(.self) :deep(.driver-badge) {
+    width: 24px;
+  }
+  .group .person:not(.self) .identity {
+    flex: 1;
+    overflow: hidden;
+  }
+  .group .person:not(.self) strong {
+    padding-right: 44px;
+    gap: 3px;
+  }
+  .group .person:not(.self) strong svg {
+    width: 13px;
+  }
+  .group .person:not(.self) > b {
+    position: absolute;
+    top: 6px;
+    right: 4px;
+    font-size: 10px;
+  }
+  .group .person:not(.self) :deep(.player-title) {
+    display: none;
+  }
+  .group .person:not(.self) :deep(span) {
+    font-size: 11px;
+  }
+  .group button.vacancy {
+    display: none;
+  }
 }
 @media (min-width: 600px) and (max-width: 735px) {
-  .topline:has(.rules-trigger) h2 {
+  .topline h2 {
     display: none;
   }
 }
 @media (max-width: 360px) {
-  .topline:has(.rules-trigger) h2 {
+  .topline h2 {
     font-size: 23px;
   }
   .deck {
@@ -571,6 +713,7 @@ select {
   .topline .invite svg {
     display: none;
   }
+  .topline > :deep(.change-look),
   .topline button {
     padding: 0 5px;
   }
@@ -590,13 +733,14 @@ select {
     padding-block: 6px;
   }
   .deck {
-    min-height: 352px;
-    grid-template-rows: auto 100px minmax(0, 1fr) auto;
+    min-height: 362px;
+    grid-template-rows: auto 124px minmax(0, 1fr) auto;
     gap: 6px;
   }
   .topline {
     padding-bottom: 4px;
   }
+  .topline > :deep(.change-look),
   .topline button,
   .topline .leave {
     height: 36px;
@@ -652,12 +796,6 @@ select {
 .racing .person :deep(.driver-badge) {
   width: 36px;
   height: 34px;
-}
-.racing .identity :deep(span) {
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .racing .nameplate {
   bottom: -6%;

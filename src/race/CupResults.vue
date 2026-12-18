@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Trophy, Flag } from '@lucide/vue'
+import PartyReturn from '../PartyReturn.vue'
 import DriverBadge from './DriverBadge.vue'
 import { goldenPaw, cupOrder } from './grandPrix'
 import { course } from './tracks/registry'
@@ -60,14 +61,15 @@ const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
         </button>
         <p v-else>Waiting for the host · {{ course(next).name }}</p>
       </template>
+      <PartyReturn v-if="rematch" race @back="$emit('restart')" />
       <button
-        v-if="(host || rematch) && cup.awarded && !next"
+        v-else-if="host && cup.awarded && !next"
         class="race-primary"
         @click="$emit('restart')"
       >
-        {{ rematch ? 'Play again' : 'Race cup again' }}
+        Race cup again
       </button>
-      <button class="secondary" @click="$emit('exit')">Return to garage</button>
+      <button v-if="!rematch" class="secondary" @click="$emit('exit')">Return to garage</button>
     </section>
   </div>
 </template>

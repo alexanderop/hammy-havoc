@@ -117,10 +117,10 @@ test('a team victory shows per-player reports and banks achievements after reloa
     [812, 375],
   ]) {
     await page.setViewportSize({ width, height })
-    await expect(button(page, 'Play again')).toBeInViewport({ ratio: 1 })
-    await expect(button(page, 'Back to lobby')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Back to party')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, 'Keep results')).toBeInViewport({ ratio: 1 })
   }
-  await button(page, 'Back to lobby').click()
+  await button(page, 'Keep results').click()
   await page.reload()
   await button(page, 'Stats').click()
   await page.getByRole('button', { name: /Achievements/ }).click()

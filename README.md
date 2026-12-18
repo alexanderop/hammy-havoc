@@ -36,7 +36,7 @@ Choose any circuit in the garage to race it on its own. Opening `/?mode=race` se
 
 [Watch the 53-second gameplay montage](Slipstream-Aurora-Run.mp4). It combines three recorded races with scripted inputs and the original Aurora Run score.
 
-Pick one of three open karts built for Slipstream. **Riptide** has wide fenders and the most armor, **Manta** has folding wheels and the quickest launch, and **Vortex** has a raised wing and the highest top speed. Choose Solo for seven bots, or **Host → Create room** for a private grid. Share the invite link or have friends choose **Join** and enter the five-character code. Chat, vote for an event and choose **Ready up** together. Choose **Play again** after a race or cup to vote again with the same group. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
+Pick one of three open karts built for Slipstream. **Riptide** has wide fenders and the most armor, **Manta** has folding wheels and the quickest launch, and **Vortex** has a raised wing and the highest top speed. Choose Solo for seven bots, or **Host → Create room** for a private grid. Share the invite link or have friends choose **Join** and enter the five-character code. Chat, vote for an event and choose **Ready up** together. After a race or cup, **Back to party** takes you to the next vote with the same group. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
 
 | Action | Keyboard | Standard gamepad |
 | --- | --- | --- |
@@ -288,7 +288,8 @@ Open [Hammy Havoc on Railway](https://hammy-havoc-production.up.railway.app/) an
 - **Quick Play** finds an open public round with the same arena, mode and roster size, or starts one with bots. It skips games in their last 30 seconds.
 - **Create room** opens a private party lobby. Click the five-character code to copy it, or use **Copy invite link**. Players can chat and vote for an arena. The crown marks the host, who can lock the room to block new players during the lobby and match. Returning seats can still reconnect. When the host leaves, the next connected player becomes host. When everyone is ready, a three-second countdown starts. Changing a vote cancels that player's ready status. Bots fill vacant seats.
 - **Instant room** starts a private round immediately. Copy the code from the HUD or open the pause menu for a link. Friends can also use **Join with code**.
-- **Play again** after a round keeps the group together for another vote. A lobby expires after ten minutes.
+- **Back to party** returns everyone automatically after 15 seconds. **Keep results** pauses your own return. The host can switch **Game mode** between the seven arena modes and Slipstream, change **Seats**, **Pick map** for the group or reopen voting with **Unpin**. The original invite works between rounds. An idle lobby expires after ten minutes.
+- **Change look** opens the Locker in the arena lobby. **Driver & car** changes your racing setup. Everyone sees the new selection when you apply it.
 
 Room chat keeps the last 20 messages and arrival or departure notices in memory, including for players who join later. Messages are limited to 160 characters. Use the eye button to hide chat. The history clears when the round starts.
 

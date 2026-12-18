@@ -91,7 +91,11 @@ function apply() {
           rules.target +
           ' ' +
           (rules.target === 1 ? unit.slice(0, -1) : unit)
-        : 'Custom game'
+        : party
+          ? guest
+            ? 'View rules'
+            : 'Edit rules'
+          : 'Custom game'
     }}
   </button>
   <Teleport to="body">
@@ -192,8 +196,8 @@ function apply() {
   white-space: nowrap;
 }
 .rules-trigger.in-room {
-  font-size: 14px;
-  min-height: 36px;
+  font-size: 13px;
+  min-height: 34px;
   padding: 5px 12px;
   margin: 0;
 }

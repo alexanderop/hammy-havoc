@@ -19,7 +19,7 @@ import { lookName } from './catalog'
 import PlayerName from './PlayerName.vue'
 import RangerBadge from './RangerBadge.vue'
 
-const props = defineProps<{ skin: number; name: string; progress: Progress }>()
+const props = defineProps<{ skin: number; name: string; progress: Progress; party?: boolean }>()
 const emit = defineEmits<{ equip: [skin: number]; ready: []; rename: [name: string] }>()
 function switchTab(name: string) {
   tab.value = name
@@ -127,7 +127,8 @@ function locked(key: Part, index: number) {
             </option>
           </select>
         </label>
-        <p v-if="tab === 'Identity'">
+        <p v-if="party">Apply your look to show it to the party.</p>
+        <p v-else-if="tab === 'Identity'">
           Choose Victory above your pilot to rehearse the celebration.
         </p>
         <p v-else>Preview Footsteps with Run. See Rewards for locked styles.</p>
@@ -190,7 +191,9 @@ function locked(key: Part, index: number) {
       >
         <Undo2 />
       </button>
-      <button class="cta" @click="emit('ready')"><Check />Ready</button>
+      <button class="cta" @click="emit('ready')">
+        <Check />{{ party ? 'Apply look' : 'Ready' }}
+      </button>
     </div>
   </div>
 </template>

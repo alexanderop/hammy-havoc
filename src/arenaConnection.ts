@@ -1,3 +1,4 @@
+import type { Destination } from './lobby'
 import { RoomSocket } from './roomSocket'
 import { FrameDecoder } from './net/frames'
 import type { Options } from './catalog'
@@ -13,6 +14,7 @@ import {
 import type { Input, Shot, State } from './arena'
 
 type Events = {
+  switch: (destination: Destination) => void
   welcome: (session: Session, state: State, resume: boolean) => void
   frame: (state: State, shots: Shot[], ack: number) => void
   lobby: (seat: Seat, party: Party) => void
@@ -31,12 +33,12 @@ export class ArenaConnection {
     options: Options,
     play: Play | undefined,
     private readonly events: Events,
+    ticket?: string,
   ) {
     this.socket = new RoomSocket('arena', {
-      join: (seat) => {
-        this.decoder = new FrameDecoder()
-        return joinRequest(seat ? { ...options, room: seat.room } : options, play, seat?.ticket)
-      },
+      initial: { room: options.room, ...(ticket && { ticket }) },
+      switch: events.switch,
+      join: (seat) => joinRequest({ ...options, room: seat.room }, play, seat.ticket),
       receive: (data) => this.receive(data),
       status: (message) => {
         this.session = undefined
@@ -56,8 +58,11 @@ export class ArenaConnection {
         if (this.session && message.from % 2 === this.session.id % 2) this.events.ping(message)
         return 'streaming'
       }
-      if (message.kind === 'seat') this.socket.accept(message)
-      else if (seat) this.events.lobby(seat, message)
+      if (message.kind === 'seat') {
+        this.session = undefined
+        this.decoder = new FrameDecoder()
+        this.socket.accept(message)
+      } else if (seat) this.events.lobby(seat, message)
       return message.kind === 'party' && !message.countdown ? 'idle' : 'streaming'
     }
     const binary = raw instanceof ArrayBuffer

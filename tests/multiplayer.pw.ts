@@ -241,7 +241,7 @@ test('a finished match opens voting and starts a fresh round in the same room', 
   const code = await roomCode(page)
   if (!arena) throw new Error('Missing arena')
   arena.game.state.time = 0.01
-  await button(page, 'Play again').click({ timeout: 5000 })
+  await button(page, 'Back to party').click({ timeout: 5000 })
   const vote = page.getByLabel('Vote for an arena')
   await vote.selectOption({ label: 'Skyfall Isles' })
   await expect(page.getByLabel('Players', { exact: true })).toContainText('Skyfall Isles')
@@ -256,4 +256,89 @@ test('a finished match opens voting and starts a fresh round in the same room', 
   expect(await roomCode(page)).toBe(code)
   await page.keyboard.press('Escape')
   await expect(page.getByText(/Skyfall Isles · 4 players/)).toBeVisible()
+  await button(page, 'Resume').click()
+  arena.game.state.time = 0.01
+  await expect(button(page, 'Back to party')).toBeVisible()
+  await expect(page.getByLabel('Game mode')).toBeVisible({ timeout: 20_000 })
+  await page.getByLabel('Game mode').selectOption({ label: 'Team Deathmatch' })
+  await button(page, 'Pick map').click()
+  await button(page, 'Ember Canyon').click()
+  await expect(page.getByRole('combobox', { name: 'Arena', exact: true })).toHaveValue('1')
+  await button(page, 'Ready up').click()
+  await expect(page.getByRole('status')).toContainText('Starting in')
+  games.tick((now += 3100))
+  await expect(page.getByLabel('Team Deathmatch', { exact: true })).toBeVisible()
+  expect(await roomCode(page)).toBe(code)
+})
+
+test('one invite follows the host from arenas to Slipstream and back', async ({
+  page,
+  browser,
+}) => {
+  const friend = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  const late = await browser.newPage()
+  const errors: Error[] = []
+  const mode = (p: Page) => p.getByRole('combobox', { name: 'Game mode' })
+  for (const p of [page, friend, late]) p.on('pageerror', (e) => errors.push(e))
+  try {
+    await page.goto('/')
+    await button(page, 'Create room').click()
+    const code = await roomCode(page)
+    await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
+    await button(page, 'Copy invite link').click()
+    const invite = await page.evaluate(() => navigator.clipboard.readText())
+    expect(new URL(invite).searchParams.get('room')).toBe(code)
+    await friend.goto(invite)
+    await button(friend, 'Join match').tap()
+    await expect(mode(friend)).toBeDisabled()
+    await button(friend, 'Change look').tap()
+    await button(friend, 'Dusk Tracker').tap()
+    await button(friend, 'Graphite').tap()
+    await button(friend, 'Apply look').tap()
+    await expect(page.getByRole('img', { name: 'Dusk Tracker · Graphite' })).toBeVisible()
+    await page.getByLabel('Seats').selectOption('5')
+    await button(friend, 'Ready up').tap()
+    await mode(page).selectOption({ label: 'Escort' })
+    await expect(friend.getByLabel('Seats')).toHaveValue('6')
+    await expect(button(friend, 'Ready up')).toBeVisible()
+    await mode(page).selectOption({ label: 'Fiesta' })
+    await button(page, 'Pin arena for everyone').click()
+    await page
+      .getByRole('combobox', { name: 'Arena', exact: true })
+      .selectOption({ label: 'Skyfall Isles' })
+    await expect(friend.getByRole('combobox', { name: 'Arena', exact: true })).toBeDisabled()
+    await button(page, 'Lock room').click()
+    await mode(page).selectOption({ label: 'Slipstream' })
+    await expect(friend.getByLabel('Vote for a race')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('2 of 8 players')).toBeVisible({ timeout: 15_000 })
+    await expect(mode(friend)).toBeDisabled()
+    await button(friend, 'Driver & car').tap()
+    await button(friend, 'Manta').tap()
+    await button(friend, 'Princess Hamcrab').tap()
+    await button(friend, 'Apply changes').tap()
+    await expect(page.getByLabel('Players', { exact: true })).toContainText('Manta')
+    await button(page, 'Unlock room').click()
+    await button(page, 'Copy invite link').click()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(invite)
+    await late.goto(invite)
+    await button(late, 'Join match').click()
+    await expect(late.getByLabel('Vote for a race')).toBeVisible({ timeout: 15_000 })
+    await mode(page).selectOption({ label: 'Fiesta' })
+    for (const p of [page, friend, late]) {
+      await expect(p.getByText('3 of 6 players')).toBeVisible({ timeout: 15_000 })
+      expect(await roomCode(p)).toBe(code)
+      await expect(p.getByRole('combobox', { name: 'Arena', exact: true })).toHaveValue('0')
+      await expect(p.getByRole('img', { name: 'Dusk Tracker · Graphite' })).toBeVisible()
+    }
+    await expect(mode(page)).toBeEnabled()
+    await expect(mode(friend)).toBeDisabled()
+    expect(errors).toEqual([])
+  } finally {
+    await friend.close()
+    await late.close()
+  }
 })

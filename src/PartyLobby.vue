@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { outfit, styles, banners } from './wardrobe'
+import PartyMaps from './PartyMaps.vue'
+import PartyLocker from './PartyLocker.vue'
+import { outfit, styles, banners, type Progress } from './wardrobe'
 import CustomGame from './CustomGame.vue'
 import { isTeamMode } from './matchRules'
 import { teams, teamColors } from './flags'
@@ -12,7 +14,13 @@ import { modes } from './catalog'
 import { goal } from './customRules'
 import { winningMap, type Party, type Seat, type LobbyAction } from './party'
 
-const props = defineProps<{ party: Party; seat: Seat; rematch: boolean; offline: boolean }>()
+const props = defineProps<{
+  party: Party
+  seat: Seat
+  progress?: Progress | undefined
+  rematch: boolean
+  offline: boolean
+}>()
 const emit = defineEmits<{ action: [action: LobbyAction]; exit: []; rename: [name: string] }>()
 const leader = computed(() => winningMap(props.party.members.map((m) => m.vote)))
 const choices = computed(() =>
@@ -30,6 +38,7 @@ function memberStyle(skin: number) {
 <template>
   <PartyRoom
     :party="party"
+    :arena="party"
     :room="seat.room"
     :id="seat.id"
     :rematch="rematch"
@@ -41,10 +50,33 @@ function memberStyle(skin: number) {
     :description="goal(party.mode, party.rules?.target)"
     :poster="art + arenas[leader].preview"
     :member-style="memberStyle"
-    @action="emit('action', $event)"
+    @action="emit('action', 'vote' in $event ? { ...$event, revision: party.revision } : $event)"
+    @mode="emit('action', { mode: $event })"
+    @pin="emit('action', { pin: $event })"
+    @size="emit('action', { players: $event })"
     @exit="emit('exit')"
     @rename="emit('rename', $event)"
   >
+    <template #look="{ me }">
+      <PartyLocker
+        v-if="progress"
+        :me="me"
+        :progress="progress"
+        :offline="offline"
+        @equip="emit('action', { skin: $event })"
+        @rename="emit('rename', $event)"
+      />
+    </template>
+    <template #maps>
+      <PartyMaps
+        :leader="leader"
+        :mode="party.mode"
+        :choices="choices"
+        :pinned="party.pinned"
+        :offline="offline"
+        @pin="emit('action', { pin: $event })"
+      />
+    </template>
     <template #settings="{ host }">
       <CustomGame
         v-if="party.rules"

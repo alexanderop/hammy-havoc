@@ -2,7 +2,11 @@
 
 **First match** · Open [the game](https://hammy-havoc-production.up.railway.app/) and choose **Tutorial** to practise movement. For a solo match, choose **Bots**, pick a map and select **Start Match**. The [solo edition](https://alexanderop.github.io/hammy-havoc/) works without a room server.
 
-**Play with friends** · In the online game choose **Create room** and share the invite. Friends can open the link, choose a name and join. Ready up together. To change the group before a match, cancel ready and wait for everyone to join.
+**Play with friends** · Choose **Create room** and **Copy invite link** once. Friends can open that link, choose a name and join. In the lobby, use **Change look** to try on a saved outfit or build a new one. Select **Apply look** to show the group. In Slipstream, use **Driver & car**.
+
+**Host the next round** · Use **Game mode** to switch the whole party between arena modes and Slipstream. The invite stays the same. In the arena lobby, set **Seats** to fit your group and use **Edit rules** for scoring, time, bots and movement. For five friends in a team mode, choose six seats and a bot will fill the last spot. **Pick map** pins a map for everyone. **Unpin** opens voting again. Everyone chooses **Ready up** after the host changes the setup.
+
+**Stay together** · After a match, single race or final cup podium, the group returns to the party after 15 seconds. Choose **Back to party** to go straight there or **Keep results** to read at your own pace. If a friend joins later, they can use the original link while the lobby is unlocked and has space. A live race needs to finish first. If a player is reconnecting, wait for their seat to return or expire before switching between racing and arenas.
 
 **Arena graphics** · Open **Settings** in the lobby or pause an arena match. Start with **Balanced**. Choose **Competitive** for lighter effects or **Ultra** for sharper edges, longer detail range and higher resolution. The choice stays on this device. Press **F3** in a match to see frame timing.
 
@@ -10,9 +14,9 @@
 
 **Race** · Choose **Slipstream**. Pick a driver portrait and a car for a solo run or choose **Host → Create room**. Select **Copy invite link** to open the garage for friends with the code filled in. They can also choose **Join** and enter the code. The host can lock the room to stop new arrivals.
 
-Use **Room chat** while you wait and vote for a circuit or the Golden Paw Cup. Ties go to the earliest connected driver among the tied choices. Choose **Ready up** together to start a three-second countdown. Changing your vote or choosing **Cancel ready** takes you out of ready status. Bots fill open seats. Chat clears at the start. If your connection drops, keep the tab open. Your seat is held for 30 seconds while you reconnect, even in a locked room. After a single race or the final podium, choose **Play again** to chat and vote with the same group.
+Use **Room chat** while you wait and vote for a circuit or the Golden Paw Cup. Ties go to the earliest connected driver among the tied choices. Choose **Ready up** together to start a three-second countdown. Changing your vote or choosing **Cancel ready** takes you out of ready status. Bots fill open seats. Chat clears at the start. If your connection drops, keep the tab open. Your seat is held for 30 seconds while you reconnect, even in a locked room.
 
-Your browser remembers the driver and car separately. Ranger uses your Locker outfit. Hamcrab, Princess Hamcrab, Crab and Zombie Hamcrab have their own looks. Only the car changes your driving stats. Pick your driver before joining a room. You keep that choice for the entire cup.
+Your browser remembers the driver and car separately. Ranger uses your Locker outfit. Hamcrab, Princess Hamcrab, Crab and Zombie Hamcrab have their own looks. Only the car changes your driving stats. Pick your driver in the garage or party lobby. You keep that choice for the entire cup.
 
 ## Golden Paw Cup
 

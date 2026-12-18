@@ -1,3 +1,4 @@
+import type { Destination } from '../lobby'
 import { RoomSocket } from '../roomSocket'
 import {
   catalogue,
@@ -19,12 +20,17 @@ export function connectRace(
   onLobby: (lobby: RaceLobby) => void,
   status: (message: string) => void,
   exit: (reason: string) => void,
+  switchGame: (destination: Destination) => void,
+  ticket?: string,
 ) {
   const socket = new RoomSocket('race', {
+    initial: { room: join.room, ...(ticket && { ticket }) },
+    switch: switchGame,
     join: (seat) =>
       JSON.stringify({
         ...join,
-        ...(seat && { room: seat.room, ticket: seat.ticket }),
+        room: seat.room,
+        ticket: seat.ticket,
         catalogue,
         protocol: raceProtocol,
       }),

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { outfit, dress, advance, rewards, styles, type Progress } from './wardrobe'
+import type { Destination } from './lobby'
+import PilotOptions from './PilotOptions.vue'
 import Wardrobe from './Wardrobe.vue'
 import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
@@ -200,10 +202,6 @@ const tabs = [
 const color = computed(() => paintIndex(config.skin))
 const tracker = computed(() => isTracker(config.skin))
 const design = ref(helmetIndex(config.skin))
-function chooseRanger(helmet: number) {
-  design.value = helmet
-  config.skin = dress(rangerLook(color.value, helmet), outfit(config.skin))
-}
 function chooseColor(i: number) {
   config.skin = dress(
     tracker.value ? trackerLook(i) : rangerLook(i, design.value),
@@ -222,7 +220,18 @@ watch(sensitivity, (v) => localStorage.setItem('sensitivity', String(v)))
 function cycleMap(i: number) {
   config.map = (config.map + i + maps.length) % maps.length
 }
+const destination = shallowRef<Destination>()
+function changeGame(next: Destination) {
+  destination.value = next
+  racing.value = !racing.value
+  playing.value = !racing.value
+  config.online = true
+  config.room = next.room
+  config.gunner = false
+  play.value = undefined
+}
 function openRace() {
+  destination.value = undefined
   close()
   racing.value = true
 }
@@ -265,6 +274,7 @@ function train(mission: Mission) {
   tone(380, 0.32, 1100, 0.11)
 }
 function start(code = '', style?: PlayStyle) {
+  destination.value = undefined
   play.value = style
   if (!code) config.gunner = false
   close()
@@ -377,6 +387,8 @@ async function fullscreen() {
     :online="roomsAvailable"
     @rename="rename"
     @sound="sound"
+    :destination="destination"
+    @switch="changeGame"
     @exit="racing = false"
   />
   <MapWorkshop
@@ -401,6 +413,10 @@ async function fullscreen() {
     <Match
       v-else
       :config="gameOptions"
+      :progress="progress"
+      :ticket="destination?.ticket"
+      @switch="changeGame"
+      @equip="equip"
       :sensitivity="sensitivity"
       @rename="rename"
       @exit="exit"
@@ -640,59 +656,7 @@ async function fullscreen() {
           @rename="rename"
           @ready="page = 'Play'"
         >
-          <div class="switch pilots" role="group" aria-label="Pilot">
-            <button
-              :class="{ selected: !tracker }"
-              :aria-pressed="!tracker"
-              @click="chooseRanger(design)"
-            >
-              <RangerBadge :skin="rangerLook(color, design)" /> Reef Ranger
-            </button>
-            <button
-              :class="{ selected: tracker }"
-              :aria-pressed="tracker"
-              @click="config.skin = dress(trackerLook(color), outfit(config.skin))"
-            >
-              <RangerBadge :skin="trackerLook(color)" /> Dusk Tracker
-            </button>
-          </div>
-          <h3>
-            Armor color <span class="look-label">{{ paints[color].name }}</span>
-          </h3>
-          <div class="paints" role="group" aria-label="Armor color">
-            <button
-              v-for="(paint, i) in paints"
-              :key="paint.name"
-              :title="paint.name"
-              :aria-label="paint.name"
-              :style="{ '--paint': paint.hex }"
-              :aria-pressed="color === i"
-              @click="chooseColor(i)"
-            >
-              <Check v-if="color === i" />
-            </button>
-          </div>
-          <div v-if="tracker" class="tracker-kit">
-            <RangerBadge :skin="config.skin" />
-            <div><strong>Bounty hunter</strong><span>Brushed steel helm · Split cape</span></div>
-          </div>
-          <template v-else>
-            <h3>
-              Helmet <span class="look-label">{{ helmets[design] }}</span>
-            </h3>
-            <div class="helmets" role="group" aria-label="Helmet">
-              <button
-                v-for="(helmet, i) in helmets"
-                :key="helmet"
-                :aria-pressed="design === i"
-                :class="{ selected: design === i }"
-                @click="chooseRanger(i)"
-              >
-                <RangerBadge :skin="rangerLook(color, i)" />{{ helmet }}
-                <b v-if="design === i"><Check /></b>
-              </button>
-            </div>
-          </template>
+          <PilotOptions :skin="config.skin" :design="design" @equip="equip" />
         </Wardrobe>
         <template v-else>
           <button class="profile" @click="overlay = 'Settings'">

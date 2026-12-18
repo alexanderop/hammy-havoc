@@ -13,7 +13,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 10
+export const roomVersion = 11
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),

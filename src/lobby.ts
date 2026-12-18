@@ -2,6 +2,16 @@ import { maxPlayers } from './matchRules.ts'
 import * as v from 'valibot'
 import { integer } from './validation.ts'
 
+// The other game host owns this room now. Only the private socket carries the ticket.
+export const switchGame = 4011
+export type Destination = { room: string; ticket?: string }
+
+export const partyStatus = {
+  moving: v.boolean(),
+  raceInvite: v.boolean(),
+  switchFull: v.boolean(),
+}
+
 export const resumeTicket = v.pipe(v.string(), v.regex(/^[a-f0-9]{48}$/))
 export const seat = v.object({
   kind: v.literal('seat'),

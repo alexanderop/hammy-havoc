@@ -1,7 +1,10 @@
+import { switchGame, type Destination } from './lobby'
 import type { Seat } from './party'
 
 type Events = {
-  join: (seat: Seat | undefined) => string
+  initial: Destination
+  switch: (destination: Destination) => void
+  join: (seat: Destination) => string
   receive: (data: unknown) => 'streaming' | 'idle'
   status: (message: string) => void
   exit: (reason: string) => void
@@ -45,7 +48,8 @@ export class RoomSocket {
     ws.addEventListener(
       'open',
       () => {
-        if (!this.closed && ws === this.socket) ws.send(this.events.join(this.seat))
+        if (!this.closed && ws === this.socket)
+          ws.send(this.events.join(this.seat ?? this.events.initial))
       },
       { once: true },
     )
@@ -71,9 +75,14 @@ export class RoomSocket {
     if (this.closed || ws !== this.socket) return
     this.socket = undefined
     clearTimeout(this.timer)
+    if (code === switchGame) {
+      const { room, ticket } = this.seat ?? this.events.initial
+      this.events.switch({ room, ...(ticket && { ticket }) })
+      return
+    }
     const now = performance.now()
     this.deadline ||= now + 28_000
-    if (this.seat && code < 4000 && now < this.deadline) {
+    if ((this.seat || this.events.initial.ticket) && code < 4000 && now < this.deadline) {
       this.events.status('Reconnecting… Your seat is reserved.')
       const delay = Math.min(3000, 300 * 2 ** this.retries++)
       this.timer = window.setTimeout(() => this.connect(), delay)

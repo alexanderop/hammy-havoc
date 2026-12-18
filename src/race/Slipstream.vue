@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Destination } from '../lobby'
+import PartyReturn from '../PartyReturn.vue'
 import PlayerName from '../PlayerName.vue'
 import { ref, shallowRef, computed, onMounted, onUnmounted, triggerRef } from 'vue'
 import {
@@ -58,8 +60,14 @@ const props = defineProps<{
   muted: boolean
   music: boolean
   online: boolean
+  destination?: Destination | undefined
 }>()
-const emit = defineEmits<{ exit: []; sound: []; rename: [name: string] }>()
+const emit = defineEmits<{
+  switch: [next: Destination]
+  exit: []
+  sound: []
+  rename: [name: string]
+}>()
 const canvas = ref<HTMLCanvasElement>()
 const character = ref(savedCharacter(localStorage.getItem('raceCharacter')))
 const car = ref<Car>(chassis.find((c) => c === localStorage.getItem('raceCar')) ?? 'buggy')
@@ -214,7 +222,7 @@ function selectMode(next: (typeof modes)[number]) {
   mode.value = next
   issue.value = ''
 }
-function begin() {
+function begin(ticket?: string) {
   paused.value = false
   issue.value = ''
   newBest.value = false
@@ -247,6 +255,8 @@ function begin() {
       issue.value = reason || 'Race connection lost. Try again.'
       garage()
     },
+    (next) => emit('switch', next),
+    ticket,
   )
 }
 function showLobby() {
@@ -264,8 +274,17 @@ function receiveLobby(data: RaceLobby) {
   code.value = data.room
   id.value = data.id
   host.value = data.members[0].id
-  // Keep the finish screen until the player chooses Play again.
-  if (!data.rematch || phase.value === 'room') showLobby()
+  const mine = data.members.find((m) => m.id === data.id)!
+  car.value = mine.car
+  character.value = mine.character
+  if (localStorage.getItem('raceCar') !== mine.car) localStorage.setItem('raceCar', mine.car)
+  if (localStorage.getItem('raceCharacter') !== mine.character)
+    localStorage.setItem('raceCharacter', mine.character)
+  if (!data.rematch || phase.value === 'room' || phase.value === 'connecting') {
+    showLobby()
+    Object.assign(state.value.drivers[id.value], { car: mine.car, character: mine.character })
+    triggerRef(state)
+  }
 }
 function receive(data: Frame) {
   if (!data.started && lobby.value?.rematch) return
@@ -273,6 +292,7 @@ function receive(data: Frame) {
   host.value = data.host
   code.value = data.room
   if (
+    phase.value === 'connecting' ||
     lobby.value ||
     state.value.track !== data.state.track ||
     state.value.cup?.round !== data.state.cup?.round
@@ -298,6 +318,8 @@ function onKey(e: KeyboardEvent) {
   if (e.code === 'Escape' && !e.repeat) {
     if (phase.value === 'garage') emit('exit')
     else if (phase.value === 'racing') toggle()
+    else if (phase.value === 'room') return
+    else if (lobby.value?.rematch) showLobby()
     else garage()
     return
   }
@@ -391,6 +413,11 @@ onMounted(async () => {
   try {
     view = createView(canvas.value, track.value)
     ready.value = true
+    if (props.destination) {
+      mode.value = 'Join'
+      code.value = props.destination.room
+      begin(props.destination.ticket)
+    }
     frame = requestAnimationFrame(animate)
   } catch (error) {
     console.error(error)
@@ -509,7 +536,7 @@ onUnmounted(() => {
         <button
           class="race-primary"
           :disabled="!ready || phase === 'connecting' || (mode === 'Join' && code.length !== 5)"
-          @click="begin"
+          @click="begin()"
         >
           <Play fill="currentColor" />{{
             !ready
@@ -610,7 +637,7 @@ onUnmounted(() => {
             </div>
           </details>
           <button class="race-primary" @click="toggle"><Play />Resume</button>
-          <button v-if="!socket" class="secondary" @click="begin">
+          <button v-if="!socket" class="secondary" @click="begin()">
             <RotateCcw />{{ state.cup ? 'Restart cup' : 'Restart race' }}
           </button>
           <button class="secondary" @click="emit('sound')">
@@ -661,12 +688,12 @@ onUnmounted(() => {
           {{ me.kos }} {{ me.kos === 1 ? 'spinout' : 'spinouts' }} &nbsp; / &nbsp; {{ me.coins }}
           {{ me.coins === 1 ? 'coin' : 'coins' }} at the flag
         </p>
-        <button v-if="lobby?.rematch" class="race-primary" @click="showLobby">
-          <RotateCcw />Play again
-        </button>
+        <PartyReturn v-if="lobby?.rematch" race @back="showLobby" />
         <p v-else-if="socket">Waiting for the other drivers…</p>
-        <button v-else class="race-primary" @click="begin"><RotateCcw />Race again</button>
-        <button class="secondary" @click="garage">Return to garage</button>
+        <button v-else class="race-primary" @click="begin()"><RotateCcw />Race again</button>
+        <button v-if="!lobby?.rematch" class="secondary" @click="garage">
+          {{ socket ? 'Leave party' : 'Return to garage' }}
+        </button>
       </section>
     </div>
   </main>

@@ -1,3 +1,5 @@
+import { arenaSlot } from '../src/maps/registry'
+import { escortMode } from '../src/matchRules'
 import { standardRules } from '../src/customRules'
 import { describe, expect, it } from 'vitest'
 import { Matchmaker, grace } from '../matchmaker'
@@ -338,4 +340,86 @@ describe('changing player names', () => {
       expect(() => readLobbyAction('!' + JSON.stringify(action))).toThrow()
     }
   })
+})
+
+it('takes five friends from a finished match into Escort with the same invite and outfits', () => {
+  const games = new Matchmaker()
+  const host = new Client()
+  const room = games.join(host, joinRequest({ ...config, players: 5 }), 1)!
+  const invite = joinRequest({ ...config, room: host.seat.room })
+  const guest = new Client()
+  games.join(guest, invite, 2)
+  room.game.state.time = 0
+  room.tick(35)
+  const friends = [new Client(), new Client(), new Client()]
+  for (const friend of friends) expect(games.join(friend, invite, 40)).toBe(room)
+  const group = [host, guest, ...friends]
+  const mode = sendNotice({ mode: escortMode })
+  room.receive(guest, mode, 41)
+  room.receive(guest, sendNotice({ skin: 69 }), 42)
+  for (const player of group) room.receive(player, sendNotice({ vote: coast, ready: true }), 43)
+  expect(host.party).toMatchObject({ mode: 0, countdown: 3 })
+  room.receive(host, mode, 45)
+  room.receive(guest, sendNotice({ vote: coast, ready: true }), 46)
+  room.receive(host, sendNotice({ players: 4 }), 47)
+  const map = arenaSlot('bloomworks')!
+  expect(guest.party).toMatchObject({
+    mode: escortMode,
+    players: 6,
+    countdown: 0,
+    rules: standardRules(escortMode),
+    members: group.map(() => ({ ready: false, vote: map })),
+  })
+  for (const player of group) room.receive(player, sendNotice({ vote: map, ready: true }), 50)
+  room.tick(3051)
+  expect(room.game.options).toMatchObject({
+    mode: escortMode,
+    map,
+    players: 6,
+    room: host.seat.room,
+  })
+  expect(room.game.state.players[guest.seat.id]).toMatchObject({ skin: 69, bot: false })
+  expect(room.game.state.players.filter((p) => p.bot)).toHaveLength(1)
+})
+
+it('protects host picks and ignores ready checks from a superseded setup', () => {
+  const games = new Matchmaker()
+  const host = new Client()
+  const guest = new Client()
+  const room = games.join(host, joinRequest(config, 'party'), 1)!
+  const request = { ...config, room: host.seat.room }
+  games.join(guest, joinRequest(request), 2)
+  room.receive(guest, sendNotice({ pin: 1 }), 3)
+  room.receive(guest, sendNotice({ players: 5 }), 4)
+  expect(host.party).toMatchObject({ pinned: false, players: 2 })
+  room.receive(host, sendNotice({ pin: 0 }), 5)
+  room.receive(guest, sendNotice({ ready: true, vote: 0, revision: 0 }), 6)
+  room.receive(guest, sendNotice({ ready: true, vote: 1, revision: 1 }), 7)
+  expect(host.party).toMatchObject({
+    pinned: true,
+    members: [{ vote: 0 }, { vote: 0, ready: false }],
+  })
+  room.leave(guest, true, 8)
+  room.receive(host, sendNotice({ mode: escortMode }), 9)
+  const resumed = new Client()
+  games.join(resumed, joinRequest(request, undefined, guest.seat.ticket), 10)
+  expect(resumed.party).toMatchObject({
+    members: [{ vote: arenaSlot('bloomworks') }, { vote: arenaSlot('bloomworks') }],
+  })
+  room.receive(host, sendNotice({ mode: 0 }), 11)
+  expect(resumed.party).toMatchObject({ pinned: true, map: 0 })
+  room.receive(host, sendNotice({ pin: null }), 12)
+  room.receive(resumed, sendNotice({ ready: true, vote: 1 }), 13)
+  expect(host.party).toMatchObject({
+    pinned: false,
+    members: [{ vote: 0 }, { vote: 1, ready: true }],
+  })
+  for (const action of [
+    { mode: 99 },
+    { pin: -1 },
+    { players: 9 },
+    { skin: -1 },
+    { skin: 2, id: 0 },
+  ])
+    expect(() => readLobbyAction('!' + JSON.stringify(action))).toThrow()
 })

@@ -1,4 +1,4 @@
-import { chatAction, history, lockAction, voteAction, seat } from './lobby.ts'
+import { partyStatus, chatAction, history, lockAction, voteAction, seat } from './lobby.ts'
 export { chatLimit, historyLimit, winningMap } from './lobby.ts'
 import { ruleSchema } from './customRules.ts'
 import * as v from 'valibot'
@@ -6,6 +6,7 @@ import { maps } from './maps/registry.ts'
 import { integer, modeIndex, rosterSize, skinIndex, renameAction } from './validation.ts'
 import { maxPlayers } from './matchRules.ts'
 
+const revision = integer(0, 1_000_000)
 const slot = integer(0, maxPlayers - 1)
 const map = integer(0, maps.length - 1)
 const member = v.object({
@@ -17,6 +18,7 @@ const member = v.object({
 })
 const lobby = v.object({
   kind: v.literal('party'),
+  ...partyStatus,
   countdown: integer(0, 3),
   members: v.pipe(v.array(member), v.maxLength(maxPlayers)),
   locked: v.boolean(),
@@ -25,6 +27,9 @@ const lobby = v.object({
   mode: modeIndex,
   rules: v.exactOptional(ruleSchema),
   players: rosterSize,
+  minimum: rosterSize,
+  pinned: v.boolean(),
+  revision,
   map,
 })
 const coordinate = v.pipe(v.number(), v.finite(), v.minValue(-500), v.maxValue(500))
@@ -37,11 +42,19 @@ const ping = v.object({
 export type TeamPing = v.InferOutput<typeof ping>
 export const pingDuration = 5
 const notice = v.pipe(v.string(), v.parseJson(), v.variant('kind', [seat, lobby, ping]))
+const modeChoice = v.union([modeIndex, v.literal('race')])
 const action = v.pipe(
   v.string(),
   v.parseJson(),
   v.union([
-    voteAction(maps.length),
+    v.strictObject({
+      ...voteAction(maps.length).entries,
+      revision: v.exactOptional(revision),
+    }),
+    v.strictObject({ mode: modeChoice }),
+    v.strictObject({ players: rosterSize }),
+    v.strictObject({ pin: v.nullable(map) }),
+    v.strictObject({ skin: skinIndex }),
     chatAction,
     lockAction,
     v.strictObject({ rules: ruleSchema }),

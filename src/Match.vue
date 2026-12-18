@@ -44,9 +44,11 @@ import { ArenaConnection } from './arenaConnection'
 import { Vector3 } from 'three'
 import { medals, medalIds } from './report'
 import Podium from './Podium.vue'
-import { outfit, styles } from './wardrobe'
+import { outfit, styles, type Progress } from './wardrobe'
 import RoundReport from './RoundReport.vue'
 import { pingDuration, type TeamPing, type Party, type Seat } from './party'
+import type { Destination } from './lobby'
+import PartyReturn from './PartyReturn.vue'
 import PartyLobby from './PartyLobby.vue'
 import { FootPrediction } from './prediction'
 import { RenderMotion } from './renderMotion'
@@ -97,6 +99,8 @@ import './match.css'
 const suit = new ShieldFeedback()
 const props = defineProps<{
   config: Options
+  progress?: Progress
+  ticket?: string | undefined
   play?: Play | undefined
   sensitivity: number
   draft?: ArenaDefinition
@@ -105,6 +109,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   exit: [error?: string]
+  switch: [next: Destination]
+  equip: [skin: number]
   rename: [name: string]
   train: [mission: Mission]
   record: [player: Pilot, won: boolean, mode: number]
@@ -984,55 +990,63 @@ onMounted(() => {
     begin(game.state, compileArena(game.options, props.draft))
     return
   }
-  socket = new ArenaConnection(props.config, props.play, {
-    welcome(session, data, resuming) {
-      clearTimeout(timeout)
-      prediction.reset()
-      renderMotion = new RenderMotion()
-      options.value = session.options
-      id.value = session.id
-      shots.length = 0
-      if (resuming && view) {
-        snapshot = data
-        return
-      }
-      lobby.value = undefined
-      rematch.value = false
-      if (view) {
-        cancelAnimationFrame(frame)
-        view.destroy()
-        environment?.stop()
-        release()
-        paused.value = false
-        state.value = undefined
-        Object.assign(control, input())
-        lastEvent = 0
-      }
-      begin(data, session.layout)
-    },
-    ping: receivePing,
-    frame(data, events, ack) {
-      if (snapshot) renderMotion.captureRoom(snapshot, data, id.value)
-      prediction.reconcile(data, id.value, ack, performance.now())
-      snapshot = data
-      if (!document.hidden) shots.push(...events)
-    },
-    lobby(seat, party) {
-      clearTimeout(timeout)
-      lobby.value = { seat, party }
-    },
-    status(message) {
-      skipReplay()
-      connectionStatus.value = message
-      if (message) {
+  socket = new ArenaConnection(
+    props.config,
+    props.play,
+    {
+      switch: (next) => emit('switch', next),
+      welcome(session, data, resuming) {
+        clearTimeout(timeout)
         prediction.reset()
-        release()
-      }
+        renderMotion = new RenderMotion()
+        options.value = session.options
+        id.value = session.id
+        shots.length = 0
+        if (resuming && view) {
+          snapshot = data
+          return
+        }
+        lobby.value = undefined
+        rematch.value = false
+        if (view) {
+          cancelAnimationFrame(frame)
+          view.destroy()
+          environment?.stop()
+          release()
+          paused.value = false
+          state.value = undefined
+          Object.assign(control, input())
+          lastEvent = 0
+        }
+        begin(data, session.layout)
+      },
+      ping: receivePing,
+      frame(data, events, ack) {
+        if (snapshot) renderMotion.captureRoom(snapshot, data, id.value)
+        prediction.reconcile(data, id.value, ack, performance.now())
+        snapshot = data
+        if (!document.hidden) shots.push(...events)
+      },
+      lobby(seat, party) {
+        clearTimeout(timeout)
+        lobby.value = { seat, party }
+        const mine = party.members.find((member) => member.id === seat.id)
+        if (mine && mine.skin !== props.config.skin) emit('equip', mine.skin)
+      },
+      status(message) {
+        skipReplay()
+        connectionStatus.value = message
+        if (message) {
+          prediction.reset()
+          release()
+        }
+      },
+      exit(reason) {
+        if (!disposed) emit('exit', reason)
+      },
     },
-    exit(reason) {
-      if (!disposed) emit('exit', reason)
-    },
-  })
+    props.ticket,
+  )
   socket.connect()
 })
 onUnmounted(() => {
@@ -1064,6 +1078,7 @@ onUnmounted(() => {
     v-if="lobby && (!state || rematch)"
     v-bind="lobby"
     :rematch="rematch"
+    :progress="progress"
     @exit="emit('exit')"
     :offline="!!connectionStatus"
     @rename="rename"
@@ -2048,8 +2063,8 @@ onUnmounted(() => {
             </p>
           </template>
           <footer v-if="done" class="report-actions">
-            <button v-if="lobby" class="cta" @click="rematch = true">Play again</button>
-            <button :class="lobby ? 'join' : 'cta'" @click="emit('exit')">
+            <PartyReturn v-if="lobby" @back="rematch = true" />
+            <button v-else-if="!room" class="cta" @click="emit('exit')">
               {{ draft ? 'Back to workshop' : 'Back to lobby' }}
             </button>
           </footer>
