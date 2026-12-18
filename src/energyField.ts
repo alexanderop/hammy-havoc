@@ -74,7 +74,15 @@ function makeClouds() {
         float fringe = sin(27.*p.x-13.*p.y) * sin(18.*p.y+eddy*4.);
         float r = length(p) * (1. + .14*eddy + .08*fringe);
         float density = 1.-smoothstep(.15,.83,r);
-        gl_FragColor = vec4(pigment.rgb * (1.25 - .45*r), pigment.a * density);
+        vec3 light=pigment.rgb*(1.25-.45*r);
+        // Keep the fire translucent where successive puffs overlap the sight.
+        if (pigment.r>1.3 && pigment.b<pigment.r*.55) {
+          float roll=sin(21.*r+5.*eddy+fringe*1.6);
+          float heat=clamp(1.-1.4*r+.23*roll+.13*fringe,0.,1.);
+          light=mix(vec3(.74,.035,.003),light,heat*heat);
+          density*=.25+.75*heat;
+        }
+        gl_FragColor = vec4(light, pigment.a * density);
         #include <colorspace_fragment>
       }`,
   })
@@ -171,15 +179,15 @@ export class EnergyField {
       at.y += t * (0.18 + Math.sin(angle) * 0.23)
       at.x += t * Math.cos(angle) * 0.21
       at.z += t * Math.sin(angle) * 0.21
-      const size = 0.5 + t * 1.84
+      const size = 0.34 + t * 1.91
       const strength = near * Math.min(1, o.time * 12)
-      this.cloud(at, size, angle, t > 0.7 ? 0xff4104 : 0xffc000, strength * 0.77, 1.73)
+      this.cloud(at, size, angle, t > 0.7 ? 0xff4104 : 0xff9a0b, strength * 0.57, 2.15)
       this.cloud(
         at,
-        size * (0.74 - t * 0.29),
+        size * (0.57 - t * 0.33),
         -angle,
-        t > 0.67 ? 0xffdd26 : 0xfffdcc,
-        strength * 0.94,
+        t > 0.67 ? 0xffaf26 : 0xffed9b,
+        strength * 0.66,
         6.2 - t * 3.2,
       )
     }

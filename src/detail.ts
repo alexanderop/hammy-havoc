@@ -67,6 +67,7 @@ type Options = {
   mirror?: boolean
   distance?: number
   shadows?: boolean
+  firstPerson?: boolean
 }
 
 // Bake each finish once, then give individual rigs independent GPU lifetimes.
@@ -86,8 +87,9 @@ function install(
   cast: boolean,
   receive: boolean,
   mirror = false,
+  firstPerson = false,
 ) {
-  const material = assetMaterial()
+  const material = assetMaterial(firstPerson)
   const level = (geometry: T.BufferGeometry) => {
     const part = new T.Mesh(geometry.clone(), material)
     part.castShadow = cast
@@ -187,6 +189,7 @@ export function detail(
         options.shadows ?? mesh.castShadow,
         options.shadows ?? mesh.receiveShadow,
         options.mirror,
+        options.firstPerson,
       )
       lod.remove(fallback)
       finishArmor(lod, finish)

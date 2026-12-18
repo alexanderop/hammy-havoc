@@ -1,4 +1,19 @@
-import { type Prop, both, black, rubber, graphite, steel, alloy, ice, orange } from './prop'
+import { carbineHandle } from './receiver'
+import { Plating } from './plating'
+import { carbineReload } from './gearMotion'
+import {
+  hardware,
+  copper,
+  type Prop,
+  both,
+  black,
+  rubber,
+  graphite,
+  steel,
+  alloy,
+  ice,
+  orange,
+} from './prop'
 
 // A swept sea-green shell, inset ceramic cheek panels and raised instrument pod.
 export function pulse(s: Prop) {
@@ -181,4 +196,28 @@ export function pulse(s: Prop) {
     for (let i = 0; i < 4; i++)
       s.box(0, 0.37, -0.312 + i * 0.031, 0.078, 0.007, 0.018, steel, 0.003)
   }
+}
+
+// A separate moving part keeps the same socket on both the GLB and fallback.
+export function pulseCell(s: Prop) {
+  const part = new Plating(1)
+  part.box(0, 0, 0, 0.17, 0.29, 0.21, graphite, 0.014)
+  part.box(0, -0.116, 0, 0.2, 0.08, 0.23, rubber, 0.012)
+  part.box(0, -0.083, 0, 0.192, 0.019, 0.221, orange, 0.004)
+  for (const side of both) {
+    part.box(0.086 * side, 0.019, 0, 0.012, 0.165, 0.134, steel, 0.004)
+    for (let i = 0; i < 4; i++)
+      part.box(0.094 * side, 0.071 - i * 0.037, 0, 0.006, 0.016, 0.105, black, 0.003)
+  }
+  for (let i = -1; i <= 1; i++) part.box(0.048 * i, 0.147, 0, 0.029, 0.015, 0.14, copper, 0.003)
+  const cell = part.pbr(s.group, hardware)
+  cell.name = 'Pulse cell'
+  cell.castShadow = cell.receiveShadow = false
+  const slide = carbineHandle(s)
+  s.motion((_time, _kick, reload, _ammo, age) => {
+    slide(age, reload)
+    const { pull, x, y, z } = carbineReload(reload)
+    cell.position.set(x, y - 0.24, z - 0.165)
+    cell.rotation.z = -0.16 * pull
+  })
 }

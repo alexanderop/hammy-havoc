@@ -45,6 +45,18 @@ export function renderCue(cue: Cue, rate: number) {
   const glass =
     cue === 'bloom' || cue === 'blossom' || cue === 'crack' || cue === 'shield' || cue === 'jelly'
   const hollow = cue === 'splash' || cue === 'step' || cue === 'boost'
+  // The return stroke belongs to the sample, so a busy burst doesn't need
+  // extra audio nodes or a timer for every bolt closing.
+  const cycle =
+    cue === 'pulse'
+      ? 0.054
+      : cue === 'pistol'
+        ? 0.078
+        : cue === 'shotgun'
+          ? 0.182
+          : cue === 'sniper'
+            ? 0.238
+            : 0
   let seed = 381,
     low = 0,
     mid = 0,
@@ -73,7 +85,14 @@ export function renderCue(cue: Cue, rate: number) {
     let value =
       (body * 0.52 + whine * (sweep ? 0.32 : 0.17) + air * grit * 1.4) * snap +
       (gritTail * grit + shards * Math.exp((-t * 6) / duration)) * (sweep ? 1 : 0.47)
-    if (cue === 'aurora' || cue === 'meteor' || cue === 'rebound') {
+    if (cycle) {
+      const bass = Math.sin(rad * base * (0.46 * t + 0.007 * (1 - Math.exp(-t * 94))))
+      const pressure =
+        (bass * 0.34 + low * 1.1) * Math.min(1, t * 155) * Math.exp((-1.85 * t) / decay)
+      const close = Math.max(0, t - cycle)
+      const click = Math.min(1, close * 1800) * Math.exp(-close * 96)
+      value += pressure + click * ((noise - mid) * 0.29 + Math.sin(rad * close * base * 5.2) * 0.21)
+    } else if (cue === 'aurora' || cue === 'meteor' || cue === 'rebound') {
       // The blue pulse chirps down, while the much heavier pod rings upward.
       const pitch =
         cue === 'meteor' ? 0.4 * t + 0.87 * t * t : 0.48 * t + 0.02 * (1 - Math.exp(-74 * t))

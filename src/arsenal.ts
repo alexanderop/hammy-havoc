@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { Prop, both, black, rubber, graphite, steel, alloy, ice, copper, orange } from './prop'
+import { cometReceiver, popcornReceiver } from './receiver'
 import { pip } from './pip'
 import { rangerPart } from './rangerAssets'
-import { pulse } from './pulse'
+import { pulse, pulseCell } from './pulse'
 import { firefly } from './firefly'
 import { fluxPistol } from './fluxPistol'
 import { starbloom } from './starbloom'
@@ -131,11 +132,15 @@ function popcorn(s: Prop) {
       indicators.push(cell)
     } else s.light.box(0, 0.231, z, 0.14, 0.012, 0.033, amber)
   }
-  s.motion((_time, _kick, reload, ammo) =>
-    indicators.forEach((m, i) => {
-      m.visible = i < Math.max(ammo, Math.floor(reload * 5))
-    }),
-  )
+  if (s.hero) {
+    const cycle = popcornReceiver(s)
+    s.motion((_time, _kick, reload, ammo, age, _swap, _cell, reserve) => {
+      const rounds = cycle(age, reload, ammo, reserve)
+      indicators.forEach((m, i) => {
+        m.visible = i < rounds
+      })
+    })
+  }
   s.shell(black, [
     [0.151, 0.102, 0.127, 0.214],
     [0.227, 0.121, 0.121, 0.287],
@@ -183,6 +188,7 @@ function popcorn(s: Prop) {
 }
 
 function comet(s: Prop) {
+  if (s.hero) cometReceiver(s)
   const blue = '#28485b',
     mint = '#84ffcf'
   s.shell(black, [
@@ -386,6 +392,7 @@ const art = {
 export function equipmentModel(kind: Weapon, hero = false) {
   const prop = new Prop(kind, hero)
   if (hero && kind === 'pulse') {
+    pulseCell(prop)
     const body = rangerPart('Pulse')
     if (body) {
       prop.meter(0, 0.231, 0.022, 0.184, 0.161)

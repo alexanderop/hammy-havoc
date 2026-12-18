@@ -1,12 +1,24 @@
+import { handleWeapon } from './handling'
+import { weaponTraces } from './weaponTraces'
 import { throwMotion } from './grenadeMotion'
 import * as T from 'three'
 import { sound, tone } from './audio'
 import { armory, paws } from './models'
-import { gear, canPair, heatsUp, weapons, type Weapon } from './equipment'
+import { heated, gear, canPair, heatsUp, weapons, type Weapon } from './equipment'
 import { dispose } from './sculpt'
 import { ventPose } from './prism'
 import { ventLift } from './fluxPistol'
-import { bashMotion, pipMotion, pipSeat } from './gearMotion'
+import { muzzle } from './muzzle'
+import {
+  stroke,
+  drawMotion,
+  popcornMotion,
+  bashMotion,
+  carbineReload,
+  pipMotion,
+  pipSeat,
+  recoilMotion,
+} from './gearMotion'
 import { fireflyMotion, sealAt } from './fireflyMotion'
 import { novaMotion } from './novaMotion'
 import { sights } from './zoom'
@@ -147,6 +159,9 @@ export class FirstPersonRig {
   private hands = armory(true)
   readonly group = this.hands.group
   private gloves: ReturnType<typeof paws>
+  private flash = muzzle()
+  private traces: ReturnType<typeof weaponTraces>
+  readonly glow = { position: new T.Vector3(), color: new T.Color(), intensity: 0 }
   private timeSinceShot = 1
   private lastShot?: Shot['kind']
   private roll = 0
@@ -158,6 +173,8 @@ export class FirstPersonRig {
     private paint: string,
     private left: boolean,
   ) {
+    this.group.add(this.flash.mesh)
+    this.traces = weaponTraces(this.group, left)
     this.gloves = this.attachGloves()
     this.group.visible = false
     // Bake before play so collecting a second item cannot stall a frame.
@@ -190,6 +207,7 @@ export class FirstPersonRig {
     this.bashHit = shot.kind === 'melee' && (shot.hit >= 0 || !!shot.chomp)
     this.lastShot = shot.kind
     this.timeSinceShot = 0
+    this.flash.fire()
     this.roll = (Math.random() - 0.5) * 0.064
     this.recoil = {
       aurora: 0.32,
@@ -223,7 +241,14 @@ export class FirstPersonRig {
       if (remaining > this.previousReload) sound('latch', 0.32, pan || -0.32, 0.68)
       const duration = gear[active].reload
       const snap =
-        duration * (active === 'rocket' ? 1 - sealAt : active === 'pistol' ? 1 - pipSeat : 0.31)
+        duration *
+        (active === 'rocket'
+          ? 1 - sealAt
+          : active === 'pistol'
+            ? 1 - pipSeat
+            : active === 'sniper'
+              ? 0.45
+              : 0.31)
       if (
         active === 'pistol' &&
         remaining &&
@@ -249,7 +274,14 @@ export class FirstPersonRig {
           tone(320, 0.18, 720, 0.024)
         }
       }
-      if (this.previousReload > snap && remaining <= snap && remaining)
+      if (
+        (active === 'sniper' || active === 'pulse') &&
+        remaining &&
+        this.previousReload > duration * 0.145 &&
+        remaining <= duration * 0.145
+      )
+        sound('latch', 0.42, pan || -0.2, 1.28)
+      if (this.previousReload > snap && remaining <= snap && remaining && active !== 'shotgun')
         sound('latch', 0.45, pan || -0.26, 0.83)
     }
     this.previousReload = remaining
@@ -257,12 +289,12 @@ export class FirstPersonRig {
   draw(frame: Frame) {
     const { me, time, dt, zoom, pair, aspect, impact, shieldImpact, pitchLag, deck, visible } =
       frame
+    this.glow.intensity = 0
     const fp = this.group
     const age = this.timeSinceShot
-    const recoil = this.kick
-    const settle = this.recoil * Math.sin(age * 31) * Math.exp(-age * 12)
     this.timeSinceShot += dt
     if (this.left && !me.dual) {
+      this.flash.mesh.visible = false
       // Lower the previous item, even if a swap already changed both slots.
       fp.visible = fp.visible && visible && pair > 0 && !me.throwTime
       if (fp.visible) {
@@ -272,14 +304,16 @@ export class FirstPersonRig {
       this.previousReload = this.fluxStage = 0
       return
     }
-    const { kind: active, ammo } = me.slots[this.left ? 1 - me.slot : me.slot]
+    const slot = me.slots[this.left ? 1 - me.slot : me.slot]
+    const { kind: active, ammo, reserve } = slot
     const remaining = this.left ? me.offhand.reload : me.reload
     const swap = this.left ? 0 : me.swapTime
     this.audio(me, active, remaining, ammo)
     fp.visible = visible
     const restore = charging(me)
+    const afterglow = me.recoverAfter > 0 ? 0.38 * (1 - me.sinceHit / me.recoverAfter) : 0
     this.gloves.shield(
-      restore ? 0.69 : shieldImpact,
+      restore ? 0.68 : Math.max(shieldImpact, afterglow),
       !me.shield && !restore,
       restore ? shieldPercent(me) / 100 : -1,
     )
@@ -296,14 +330,34 @@ export class FirstPersonRig {
     fp.scale.setScalar(0.24)
     const reload = remaining ? 1 - remaining / gear[active].reload : 0
     const shotAge = this.lastShot === active ? age : Infinity
+    this.flash.draw(active, shotAge, zoom)
+    const { push, climb } = recoilMotion(active, shotAge)
+    const recoil = this.recoil * climb
+    const carbine = active === 'pulse' && remaining ? carbineReload(reload) : undefined
     const launcher = active === 'rocket' ? fireflyMotion(reload, shotAge) : undefined
     const pip = active === 'pistol' ? pipMotion(reload, shotAge, ammo === 0, swap) : undefined
-    const cant = launcher || pip ? 0 : Math.sin(Math.PI * reload) ** 0.72
+    const customReload =
+      launcher ||
+      pip ||
+      carbine ||
+      active === 'sniper' ||
+      active === 'shotgun' ||
+      active === 'bloom'
+    const cant = customReload ? 0 : Math.sin(Math.PI * reload) ** 0.72
     const lower =
       0.048 * cant +
-      (launcher || pip ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
-      (pip ? pip.draw * 0.178 : swap * 0.56)
+      (customReload ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
+      (pip ? pip.draw * 0.178 : drawMotion(swap) * 0.21)
     const cell = handCell(me, heatsUp(active) ? active : 'flux', this.left)
+    if (visible) {
+      this.glow.color.set(gear[active].color)
+      this.glow.position.set(this.left ? 0.31 : -0.31, 0.31, -0.5)
+      if (active === 'bloom') this.glow.intensity = 0.11 * stroke(reload, 0.21, 0.465, 0.93)
+      if (active === 'sword') {
+        this.glow.position.set(-0.15, 0.64, 0.14)
+        this.glow.intensity = ammo ? 0.035 + 0.12 * (nova?.flash ?? 0) : 0
+      }
+    }
     this.hands.show(
       active,
       ammo,
@@ -313,6 +367,7 @@ export class FirstPersonRig {
       shotAge,
       swap,
       cell,
+      reserve,
     )
     const pistol = active === 'pistol' || active === 'flux',
       sword = active === 'sword'
@@ -329,7 +384,7 @@ export class FirstPersonRig {
     support.rotation.set(-0.29 - 0.62 * cant, 0.16, -0.55 - 0.22 * cant)
     support.position.set(
       pose.palm[0] - 0.24 * cant,
-      pose.palm[1] - 0.14 * Math.sin(Math.PI * reload * 2),
+      pose.palm[1] - (customReload ? 0 : 0.14 * Math.sin(Math.PI * reload * 2)),
       pose.palm[2] + (pistol ? 0.18 : 0.61) * cant,
     )
     if (launcher) {
@@ -365,11 +420,21 @@ export class FirstPersonRig {
       )
     }
     const run = (deck?.stride ?? 0) * (1 - zoom)
-    const breath = Math.sin(time * 2.15) * 0.0017
+    const rest = (1 - run) * (1 - zoom)
+    const breath = Math.sin(time * 1.94) * 0.0021 * rest
+    const drift = Math.sin(time * 0.97 + 0.7) * rest
+    // Bring single rifles into the shoulder without crowding portrait or the sights.
+    const shoulder =
+      active === 'pulse' || active === 'shotgun' || active === 'sniper' || pistol
+        ? Math.min(1, Math.max(0, (aspect - 1) * 1.9)) * (1 - zoom) * (1 - pair)
+        : 0
     const handRecoil = launcher?.recoil ?? pip?.kick ?? recoil
+    const travel = launcher?.recoil ?? pip?.kick ?? push * this.recoil
     fp.position.set(
       Math.min(pose.x, (launcher ? 0.225 : sword ? 0.167 : 0.143) * aspect) -
         cut * 0.298 +
+        0.021 * shoulder +
+        0.0022 * drift +
         (0.007 + 0.006 * sprint) * run * Math.sin(phase) -
         0.039 * sprint -
         0.012 * lean -
@@ -387,27 +452,35 @@ export class FirstPersonRig {
         0.026 * impact +
         breath -
         0.17 * pitchLag +
-        0.005 * settle,
+        0.007 * recoil +
+        0.007 * shoulder,
       pose.z +
-        handRecoil * (launcher ? 0.076 : 0.036) +
-        settle * 0.01 +
+        travel * (launcher ? 0.076 : 0.043) +
+        shoulder * (pistol ? 0.024 : 0.038) +
         0.035 * cant +
         0.025 * slide,
     )
     fp.rotation.set(
       pose.tilt +
         handRecoil * (launcher ? 0.113 : pistol ? 0.213 : 0.105) +
-        settle * 0.045 -
+        0.008 * run * Math.sin(2 * phase - 0.65) -
         lower * 2.2 +
         0.04 * lift -
         0.06 * slide +
         0.12 * sprint +
         cant * 0.09 -
         pitchLag * 0.59,
-      pose.turn - 0.15 * portrait + cut * 0.11 - 0.112 * sway + cant * 0.21 + recoil * this.roll,
+      pose.turn +
+        0.028 * shoulder -
+        0.004 * drift -
+        0.15 * portrait +
+        cut * 0.11 -
+        0.112 * sway +
+        cant * 0.21 +
+        recoil * this.roll,
       cut * 0.95 -
         pose.roll -
-        0.026 * run * Math.sin(phase) +
+        0.026 * run * Math.sin(phase - 0.4) +
         0.76 * cant +
         0.19 * slide +
         0.3 * sprint -
@@ -415,39 +488,72 @@ export class FirstPersonRig {
         recoil * this.roll * 1.6 -
         0.23 * impact,
     )
+    if (carbine) {
+      const { turn, reach, pull, seat, x, y, z } = carbine
+      fp.position.x += 0.043 * turn - 0.011 * seat
+      fp.position.y += 0.02 * turn - 0.022 * pull + 0.014 * seat
+      fp.position.z -= 0.069 * turn
+      fp.rotation.x += 0.76 * turn - 0.08 * seat
+      fp.rotation.y += 0.33 * turn
+      fp.rotation.z -= 0.53 * turn - 0.09 * seat
+      support.position.x += x - 0.028 * reach
+      support.position.y += y - 0.14 * reach
+      support.position.z += z + 0.414 * reach
+      support.rotation.x -= 0.66 * reach
+      support.rotation.z += 0.28 * reach
+    }
     if (heatsUp(active)) {
       const vent = ventPose(active, cell.vent)
       const heavy = active === 'meteor'
       const plume = active === 'dragon'
-      // The wrist rolls away from the escaping energy. Brace the heavy
-      // wheel lower and keep the opening jaw clear of the zoom reticle.
-      fp.rotation.x += (heavy ? 0.07 : plume ? 0.14 : 0.26) * vent
-      fp.rotation.z -= (heavy ? 0.16 : plume ? 0.24 : 0.5) * vent
-      fp.position.x += (0.046 + 0.036 * portrait) * vent
-      fp.position.y -= (0.022 + 0.042 * zoom) * vent
-      support.position.x -= (heavy ? 0.29 : 0.57) * vent
-      support.position.y -= (plume ? 0.19 : heavy ? 0.01 : 0.21) * vent
-      support.rotation.z += 0.83 * vent
-      if (heavy) fp.position.z += 0.036 * recoil
-      if (plume) fp.rotation.y += 0.004 * Math.sin(time * 31) * me.dragon.charge
+      const phase = 1 - cell.vent / heated[active].ventTime
+      const jet = stroke(phase, 0, 0.105, 0.37)
+      const close = stroke(phase, 0.81, 0.916, 1)
+      const unseat = stroke(phase, 0.03, 0.32, 0.73)
+      const weight = 1 - 0.65 * zoom
+      const spin = cell.charge
+      this.glow.intensity = visible ? 0.09 * vent + 0.06 * jet + (plume ? 0.088 : 0.035) * spin : 0
+      const lift = vent * weight
+      // Unload the support wrist as the hot port opens, then slap it shut.
+      fp.rotation.x += (heavy ? 0.26 : plume ? 0.35 : 0.5) * lift + 0.15 * jet - 0.121 * close
+      fp.rotation.y += (heavy ? 0.32 : 0.28) * lift - 0.15 * jet
+      fp.rotation.z -= (heavy ? 0.43 : plume ? 0.73 : 0.89) * lift + 0.28 * jet - 0.19 * close
+      fp.position.x += (0.037 + 0.036 * portrait) * vent - 0.044 * unseat
+      fp.position.y += (0.02 - 0.06 * zoom) * vent - 0.035 * jet + 0.019 * close
+      fp.position.z -= (heavy ? 0.084 : 0.062) * lift - 0.023 * jet
+      support.position.x -= (heavy ? 0.46 : 0.663) * vent + 0.224 * unseat
+      support.position.y -= (plume ? 0.47 : heavy ? 0.16 : 0.6) * vent + 0.29 * jet
+      support.position.z += 0.23 * vent
+      support.rotation.z += 0.75 * vent
+      if (heavy) {
+        fp.position.z += 0.036 * recoil
+        fp.rotation.z += 0.205 * stroke(shotAge, 0, 0.126, 0.43)
+      } else if (plume) {
+        fp.rotation.y += (0.032 + 0.011 * Math.sin(time * 31)) * spin
+        fp.position.z += spin * (0.039 + 0.005 * Math.sin(time * 47))
+        fp.rotation.z += spin * (0.14 + 0.023 * Math.cos(time * 28))
+      } else {
+        fp.rotation.z += spin * (ammo % 2 ? 1 : -1) * 0.096 * climb
+        fp.rotation.x += 0.065 * spin * climb
+      }
     }
     if (active === 'flux') {
       const lift = ventLift(cell.vent)
       const hum = cell.charge
+      this.glow.intensity = visible ? 0.109 * hum + 0.055 * lift : 0
       // Keep the growing core outside the sight, including portrait zoom.
       fp.position.y += 0.018 * lift - hum * (0.008 + 0.038 * portrait + 0.021 * zoom)
       fp.position.x += 0.028 * lift + hum * (0.057 * portrait + 0.032 * zoom)
       fp.rotation.x += 0.19 * lift + 0.006 * hum * Math.sin(time * 47)
-      fp.rotation.z -= 0.36 * lift + 0.085 * hum
+      const discharge = stroke(shotAge, 0, 0.1, 0.38) * this.recoil
+      fp.rotation.z -= 0.78 * lift - 0.24 * hum + 0.19 * discharge
+      fp.rotation.x += 0.17 * lift + 0.107 * discharge
+      fp.rotation.y += 0.32 * lift + 0.089 * hum
+      fp.position.z += 0.04 * hum - 0.058 * lift
+      fp.position.x += 0.032 * hum
       support.position.x -= 0.49 * lift
-      support.position.y -= 0.078 * lift
+      support.position.y -= 0.46 * lift
       support.rotation.z += 0.9 * lift
-    }
-    if (active === 'bloom') {
-      const snap = Math.max(0, 1 - shotAge / 0.125)
-      fp.position.y += 0.079 * cant + 0.003 * snap
-      fp.rotation.z += -0.51 * cant + (ammo % 2 ? 1 : -1) * 0.037 * snap
-      fp.rotation.x += 0.093 * cant
     }
     if (launcher) {
       const { recoil: push, lift: brace, snap } = launcher
@@ -468,6 +574,7 @@ export class FirstPersonRig {
       fp.rotation.y += 0.39 * turn - 0.43 * flip
       fp.rotation.z += -0.55 * turn + 0.69 * flip + 0.039 * kick - 0.54 * draw
     }
+    handleWeapon(fp, support, grip, slot, shotAge, reload, swap, zoom)
     if (nova) {
       const { coil, drop, block } = nova
       fp.position.x += 0.069 * coil - 0.09 * drop + 0.07 * block + 0.041 * portrait * (1 - cut)
@@ -476,7 +583,31 @@ export class FirstPersonRig {
       fp.rotation.x += 0.42 * cut + 0.19 * coil - 0.54 * drop
       fp.rotation.z +=
         -0.49 * coil + 0.24 * drop - 0.38 * sprint + 0.21 * cut - 0.46 * portrait * (1 - cut)
-      grip.rotation.z -= 0.74 * cut + 0.28
+      const arc = stroke(me.nova?.age ?? Infinity, 0.111, 0.253, 0.44) * (1 - block)
+      const lunge = me.nova?.opponent !== undefined
+      if (lunge) {
+        fp.position.y += 0.083 * arc - 0.12 * coil
+        fp.position.z -= 0.106 * cut
+        fp.rotation.z -= 0.81 * arc
+        fp.rotation.x += 0.27 * arc
+      }
+      fp.position.x -= 0.112 * arc
+      fp.position.y += 0.03 * coil - 0.055 * arc
+      fp.rotation.y += 0.41 * arc - 0.27 * coil
+      fp.rotation.x -= 0.34 * arc
+      fp.rotation.z += 0.79 * arc - 0.23 * coil
+      grip.rotation.z -= 0.94 * cut + 0.28
+    }
+    if (active === 'shotgun' && !me.dead && me.ride < 0) {
+      const cross = (time: number) => shotAge < time && shotAge + dt >= time
+      if (cross(0.26)) sound('latch', 0.44, -0.27, 0.69)
+      if (cross(0.49)) sound('latch', 0.54, -0.17, 1.08)
+      if (
+        remaining &&
+        popcornMotion(shotAge, reload, ammo, reserve).rounds >
+          popcornMotion(shotAge, reload - dt / gear.shotgun.reload, ammo, reserve).rounds
+      )
+        sound('latch', 0.37, -0.3, 1.38)
     }
     if (me.meleeTime) {
       const { wind, drive, follow, pitch, yaw, roll } = punch
@@ -577,5 +708,12 @@ export class FirstPersonRig {
       fp.rotation.y *= -1
       fp.rotation.z = -fp.rotation.z - draw * 0.66
     }
+    this.traces(
+      active,
+      shotAge,
+      dt,
+      active === 'sword' && ammo ? (me.nova?.age ?? Infinity) : Infinity,
+      zoom,
+    )
   }
 }

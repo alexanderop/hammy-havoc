@@ -1,6 +1,8 @@
 import type { Pilot, Shot } from './arena'
 import { flashDuration } from './vitals'
 
+export const arcDuration = 0.85
+
 export class DamageView {
   impact = 0
   readonly incoming = new Map<number, { bearing: number; remaining: number }>()
@@ -26,9 +28,9 @@ export class DamageView {
       if (arc.remaining <= 0) this.incoming.delete(id)
     }
     for (const shot of shots) {
-      if (shot.hit !== pilot.id || shot.id === pilot.id) continue
+      if (shot.mend || shot.hit !== pilot.id || shot.id === pilot.id) continue
       const bearing = Math.atan2(shot.start.x - pilot.p.x, pilot.p.z - shot.start.z)
-      this.incoming.set(shot.id, { bearing, remaining: 0.85 })
+      this.incoming.set(shot.id, { bearing, remaining: arcDuration })
     }
   }
 }

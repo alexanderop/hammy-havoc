@@ -1,3 +1,5 @@
+import { ionWake } from './ionWake'
+import { stroke, bloomMotion } from './gearMotion'
 import * as T from 'three'
 import { type Prop, both } from './prop'
 import { gear, bloom } from './equipment'
@@ -118,21 +120,29 @@ export function starbloom(s: Prop) {
     s.group.add(gem)
     return gem
   })
+  const glitter = s.hero ? ionWake(s.group, 'bloom') : undefined
   const animate = (time: number, ammo: number, reload: number, age: number) => {
     const kick = Math.max(0, 1 - age / 0.115)
+    const { fold, open } = bloomMotion(reload)
+    glitter?.(time, open, 0, 0.205, -0.3)
     petals.forEach((gem, i) => {
+      const burst = stroke(reload - 0.049 * i, 0.294, 0.45, 0.635)
+      const ripple = stroke(age, i * 0.008, 0.026 + i * 0.008, 0.106 + i * 0.008)
       const lift = Math.min(1, Math.max(0, (reload - 0.34 - i * 0.054) * 6))
       const charge = Math.max(lift, Math.min(1, Math.max(0, (ammo + kick) / perPetal - i)))
       const fan = i % 2 ? 1 : -1
       const wave = Math.sin(time * 3 + i * 0.92)
       gem.rotation.set(
-        0.12 + 0.097 * i + 0.14 * kick,
+        0.12 + 0.097 * i + 0.24 * ripple - 0.31 * burst,
         0.14 * wave,
-        -fan * (0.23 + 0.056 * i + 0.05 * wave + 0.22 * Math.sin(reload * Math.PI)),
+        -fan * (0.23 + 0.056 * i + 0.05 * wave + 0.52 * burst + 0.24 * fold),
       )
       gem.scale.set(
         0.068,
-        0.024 + charge * (0.325 + 0.17 * Math.sin((i * Math.PI) / 6) + wave * 0.014),
+        0.024 +
+          (1 - 0.86 * fold + 0.54 * burst - 0.22 * ripple) *
+            charge *
+            (0.325 + 0.17 * Math.sin((i * Math.PI) / 6) + wave * 0.014),
         0.069,
       )
     })

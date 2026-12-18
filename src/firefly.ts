@@ -1,3 +1,5 @@
+import { ionWake } from './ionWake'
+import { stroke } from './gearMotion'
 import { Prop, black, rubber, steel, graphite, both, alloy } from './prop'
 import { Shapes } from './shapes'
 import { fireflyMotion } from './fireflyMotion'
@@ -211,10 +213,12 @@ export function firefly(s: Prop) {
     s.light.box(k * 0.174, -0.253, -0.489, 0.008, 0.018, 0.219, amber)
   }
 
-  s.motion((_time, _kick, reload, ammo, age) => {
+  const exhaust = s.hero ? ionWake(s.group, 'rocket') : undefined
+  s.motion((time, _kick, reload, ammo, age) => {
+    exhaust?.(time, stroke(age, 0, 0.075, 0.46), -0.26, 0.2, -0.74)
     const m = fireflyMotion(reload, age, !s.hero)
     cells.forEach((cell, i) => (cell.visible = i < ammo))
-    nose.position.set(0, axis, 0.086 * m.recoil)
+    nose.position.set(0, axis, 0.167 * m.recoil)
     // The top eye always fires. The second half turn ends at the home angle.
     nose.rotation.z = ammo === 2 ? 0 : Math.PI * (1 - ammo + m.turn)
     pod.position.set(-0.362 + m.x, 0.083 + m.y, -0.151 + m.z)

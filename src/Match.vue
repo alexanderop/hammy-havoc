@@ -1174,7 +1174,12 @@ onUnmounted(() => {
           {{ rides[nearby.kind].name }}
         </button>
       </template>
-      <ShieldHud :pilot="me" :impact="damage.impact" />
+      <ShieldHud
+        :pilot="me"
+        :impact="damage.impact"
+        :incoming="damage.incoming"
+        :yaw="control.yaw"
+      />
       <div
         v-for="l in labels"
         :key="l.id"

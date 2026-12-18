@@ -1,3 +1,4 @@
+import { shieldCells } from './shieldCells'
 import { detail } from './detail'
 import { Plating } from './plating'
 import { equipmentModel } from './arsenal'
@@ -91,6 +92,7 @@ export function armory(firstPerson = false) {
       age = Infinity,
       swapTime = 0,
       cell?: FluxState,
+      reserve?: number,
     ) => {
       const art = prepare(kind)
       if (previous !== kind) {
@@ -98,7 +100,7 @@ export function armory(firstPerson = false) {
         art.model.visible = true
         previous = kind
       }
-      art.update(ammo, time, kick, reload, age, swapTime, cell)
+      art.update(ammo, time, kick, reload, age, swapTime, cell, reserve)
     },
   }
 }
@@ -131,15 +133,16 @@ export function paws(color: string) {
       varying vec3 local;
       uniform vec3 tint;
       uniform float power,sweep;
+      ${shieldCells}
       void main() {
-        vec2 st=(local.xy+local.z*vec2(.56,-.39))*14.;
-        vec2 size=vec2(1.,1.732);
-        vec2 a=mod(st,size)-size*.5, b=mod(st+size*.5,size)-size*.5;
-        vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
-        float edge=max(h.x,dot(h,vec2(.5,.866)));
-        float cell=smoothstep(.441,.493,edge);
-        float band=1.-smoothstep(.0,.18,abs(local.y+1.-sweep));
-        gl_FragColor=vec4(tint,power*(.14+.66*rim*rim+.37*cell+.74*band));
+        vec2 cell=shieldCells((local.xy+local.z*vec2(.56,-.39))*19.);
+        float d=local.y+.93-sweep*1.07;
+        float band=1.-smoothstep(.0,.14,abs(d));
+        float energy=sweep<0.?1.:.3+.5*smoothstep(-.09,.0,-d);
+        float edge=rim*rim;
+        float line=cell.x*(.45+.46*cell.y);
+        vec3 light=tint*(1.15+.9*edge)+vec3(.42,.52,.57)*(line+.8*band);
+        gl_FragColor=vec4(light,power*(energy*(.1+.23*cell.y+1.1*edge+line)+.97*band));
         #include <colorspace_fragment>
       }`,
   })

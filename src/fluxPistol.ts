@@ -1,3 +1,4 @@
+import { induction, ionWake } from './ionWake'
 import * as T from 'three'
 import { both, Prop } from './prop'
 import { flux, gear, type FluxState } from './equipment'
@@ -147,6 +148,8 @@ export function fluxPistol(s: Prop) {
     s.group.add(model)
     return model
   })
+  const arcs = s.hero ? induction(s.group) : undefined
+  const chargeField = s.hero ? ionWake(s.group, 'flux') : undefined
   const seed = energy(s.group)
   seed.name = 'Flux core'
   seed.position.set(0, 0.118, -0.718)
@@ -158,18 +161,20 @@ export function fluxPistol(s: Prop) {
     const snap = Math.max(0, 1 - age / 0.145)
     gauge.material.color.set(heat > 0.78 || lift ? '#ff6436' : heat > 0.48 ? '#ffbe44' : lime)
     seed.visible = !!ammo && !reload
-    seed.position.y = 0.155 + charge * 0.136
+    seed.position.y = 0.155 + charge * 0.295
+    arcs?.(time, charge)
+    chargeField?.(time, charge, 0, seed.position.y, -0.718)
     seed.rotation.set(time * 4, time * (2 + charge * 4), time * 5)
     seed.scale.setScalar(
       0.046 + 0.161 * charge + 0.029 * snap + 0.008 * Math.sin(time * (7 + charge * 24)),
     )
     wings.forEach((wing, i) => {
       const k = both[i]
-      wing.position.x = k * (0.099 + 0.054 * charge + 0.064 * lift)
+      wing.position.x = k * (0.099 + 0.086 * charge + 0.113 * lift)
       wing.rotation.set(
-        0.27 * lift + 0.074 * snap,
-        -k * (0.185 * charge + 0.29 * lift),
-        -k * (0.11 * charge + 0.54 * lift),
+        0.39 * lift + 0.16 * snap + -0.09 * charge,
+        -k * (0.3 * charge + 0.46 * lift),
+        -k * (0.29 * charge + 0.75 * lift),
       )
     })
   })

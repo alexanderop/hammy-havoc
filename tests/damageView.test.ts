@@ -68,7 +68,17 @@ it('shows simultaneous attackers, merges pellets and clears stale directions', (
     ko: false,
   }
   applyHit(pilot, 9)
-  view.advance(pilot, [hit, { ...hit, extra: true }, { ...hit, id: 0 }, { ...hit, hit: 4 }], 1 / 60)
+  view.advance(
+    pilot,
+    [
+      hit,
+      { ...hit, extra: true },
+      { ...hit, id: 0 },
+      { ...hit, hit: 4 },
+      { ...hit, id: 3, mend: 5 },
+    ],
+    1 / 60,
+  )
   view.advance(pilot, [{ ...hit, id: 2, start: pt(5, 1, pilot.p.z) }], 1 / 60)
   expect(view.incoming.size).toBe(2)
   expect(view.incoming.get(1)?.bearing).toBeCloseTo(-Math.PI / 2)

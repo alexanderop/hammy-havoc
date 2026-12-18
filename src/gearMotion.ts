@@ -64,3 +64,97 @@ export function pipPreview(time: number) {
   const shot = Math.min(2, Math.floor(t / 0.32))
   return { ammo: 2 - shot, age: t - shot * 0.32, reload: Math.max(0, (t - 0.95) / reload) }
 }
+
+// Slide back into the shoulder before the barrel climbs. The return passes
+// through neutral once. Short automatic cycles finish before the next shot.
+export function recoilMotion(kind: Weapon, age: number) {
+  const duration = Math.min(gear[kind].delay, kind === 'sniper' ? 0.46 : 0.36)
+  if (kind === 'sword' || age >= duration) return { push: 0, climb: 0 }
+  const t = age / duration
+  const peak = Math.min(0.27, 0.052 / duration)
+  const push = (0.45 + 0.55 * ease(t, 0, peak * 0.56)) * (1 - ease(t, peak * 0.56, 0.56))
+  const lift = (0.12 + 0.88 * ease(t, 0, peak)) * (1 - ease(t, peak, 0.72))
+  const rebound = ease(t, 0.52, 0.73) - ease(t, 0.73, 1)
+  return { push: push - 0.07 * rebound, climb: lift - 0.115 * rebound }
+}
+
+export function carbineReload(t: number) {
+  const turn = ease(t, 0, 0.23) - ease(t, 0.72, 0.97)
+  const reach = ease(t, 0.06, 0.24) - ease(t, 0.71, 0.93)
+  const pull = ease(t, 0.23, 0.39) - ease(t, 0.49, 0.69)
+  const seat = ease(t, 0.635, 0.69) - ease(t, 0.69, 0.79)
+  // Shared displacement keeps the cell in the palm until the latch closes.
+  return {
+    turn,
+    reach,
+    pull,
+    seat,
+    x: -0.28 * pull,
+    y: -0.64 * pull + 0.014 * seat,
+    z: 0.13 * pull,
+  }
+}
+
+// Timed in seconds for firing, fraction of the current reload for handling.
+// Sampling the clocks directly also works on the first frame after a room update.
+export function stroke(t: number, start: number, peak: number, end: number) {
+  return ease(t, start, peak) - ease(t, peak, end)
+}
+
+export function popcornMotion(age: number, reload: number, ammo: number, reserve = Infinity) {
+  const count = Math.min(reserve, Math.max(0, gear.shotgun.size - ammo))
+  const progress = Math.max(0, Math.min(1, (reload - 0.18) / 0.56)) * count
+  const loaded = Math.floor(progress)
+  const cycle = progress - loaded
+  const present = ease(reload, 0, 0.18) - ease(reload, 0.76, 0.97)
+  const feed = stroke(cycle, 0.08, 0.69, 1)
+  const pump = Math.max(
+    ease(age, 0.17, 0.31) - ease(age, 0.375, 0.51),
+    stroke(reload, 0.775, 0.86, 0.945),
+  )
+  return {
+    pump,
+    present,
+    feed,
+    insert: progress > 0 && loaded < count && cycle < 0.69,
+    rounds: ammo + loaded + Number(cycle >= 0.69),
+    lock: stroke(age, 0.44, 0.51, 0.63) + stroke(reload, 0.9, 0.945, 1),
+  }
+}
+
+export function cometMotion(age: number, reload: number) {
+  const present = ease(reload, 0, 0.19) - ease(reload, 0.8, 1)
+  const reach = ease(reload, 0.04, 0.2) - ease(reload, 0.57, 0.69)
+  const pull = ease(reload, 0.2, 0.34) - ease(reload, 0.405, 0.55)
+  const seat = stroke(reload, 0.5, 0.55, 0.63)
+  const rack = ease(reload, 0.56, 0.69) - ease(reload, 0.817, 0.955)
+  const bolt = stroke(reload, 0.69, 0.79, 0.855)
+  return {
+    present,
+    reach,
+    pull,
+    seat,
+    rack,
+    slide: Math.max(bolt, stroke(age, 0, 0.058, 0.185)),
+    x: -0.29 * pull,
+    y: -0.75 * pull + 0.03 * seat,
+    z: 0.22 * pull,
+    latch: stroke(reload, 0.815, 0.855, 0.935),
+  }
+}
+
+export function bloomMotion(t: number) {
+  const fold = ease(t, 0, 0.2) - ease(t, 0.32, 0.47)
+  const flick = stroke(t, 0.22, 0.415, 0.69)
+  const catchGrip = stroke(t, 0.58, 0.72, 0.91)
+  const open = ease(t, 0.12, 0.35) - ease(t, 0.69, 0.95)
+  return { fold, flick, catchGrip, open }
+}
+
+export function drawMotion(remaining: number) {
+  return ease(remaining, 0.045, 0.23) - 0.125 * stroke(remaining, 0, 0.045, 0.11)
+}
+
+export function carbineRack(t: number) {
+  return stroke(t, 0.795, 0.855, 0.906)
+}

@@ -392,47 +392,43 @@ export class Effects {
       if (fp) hand.localToWorld(from.copy(emitters[s.kind]))
       const width = s.kind === 'sniper' ? 0.054 : s.kind === 'shotgun' ? 0.011 : 0.022
       if (!s.extra) {
-        const size = fp
-          ? s.kind === 'shotgun'
-            ? 0.48
-            : s.kind === 'rocket' || s.kind === 'meteor'
-              ? 0.425
-              : 0.31
-          : 1.24
         if (s.kind === 'rocket' && fp) {
           const wave = this.flash(this.ring, from, '#ffe7a4', 0.145, 0.081, 0.44, 2.1)
           wave.quaternion.copy(camera.quaternion)
         }
-        const flare = this.flash(
-          this.plane,
-          from,
-          color,
-          0.098,
-          size,
-          0.92,
-          0.6,
-          s.kind === 'dragon' ? this.glow : this.star,
-        )
-        flare.quaternion.copy(camera.quaternion)
-        flare.rotateZ(Math.random() * 6)
-        const core = this.flash(
-          this.plane,
-          from,
-          s.kind === 'meteor' || s.kind === 'aurora' ? '#ccffff' : '#fffada',
-          0.065,
-          size * 0.54,
-          1,
-          0.6,
-          this.glow,
-        )
-        core.quaternion.copy(camera.quaternion)
+        if (!fp || s.kind === 'dragon') {
+          const size = fp ? 0.31 : 1.24
+          const flare = this.flash(
+            this.plane,
+            from,
+            color,
+            0.098,
+            size,
+            0.92,
+            0.6,
+            s.kind === 'dragon' ? this.glow : this.star,
+          )
+          flare.quaternion.copy(camera.quaternion)
+          flare.rotateZ(Math.random() * 6)
+          const core = this.flash(
+            this.plane,
+            from,
+            s.kind === 'meteor' || s.kind === 'aurora' ? '#ccffff' : '#fffada',
+            0.065,
+            size * 0.54,
+            1,
+            0.6,
+            this.glow,
+          )
+          core.quaternion.copy(camera.quaternion)
+        }
         if (fp && this.light.intensity < 0.2) {
           this.light.distance = 2.2
           this.light.position
             .copy(from)
             .addScaledVector(new T.Vector3(0, 0.16, 0.08).applyQuaternion(camera.quaternion), 1)
           this.light.color.set(color)
-          this.light.intensity = 0.145
+          this.light.intensity = s.kind === 'shotgun' ? 0.51 : 0.31
         }
       }
       if (s.kind === 'rocket' || s.kind === 'bloom' || s.kind === 'flux' || heatsUp(s.kind)) return
@@ -454,10 +450,12 @@ export class Effects {
       }
       if (s.hit === -1 && length > (s.kind === 'shotgun' ? 12.4 : 79)) return
     } else if (slash && s.mount !== 'mech') {
-      const m = this.flash(this.arc, from, color, 0.21, 1.56, 0.84, 0.35)
-      m.rotation.order = 'YXZ'
-      m.rotation.set(-1.38, Math.atan2(from.x - to.x, from.z - to.z), 0.51)
-      m.scale.z = 1.56
+      if (!(local && hand.visible && s.kind === 'sword')) {
+        const m = this.flash(this.arc, from, color, 0.21, 1.56, 0.84, 0.35)
+        m.rotation.order = 'YXZ'
+        m.rotation.set(-1.38, Math.atan2(from.x - to.x, from.z - to.z), 0.51)
+        m.scale.z = 1.56
+      }
       if (s.clash) {
         const point = from.clone().lerp(to, 0.5)
         point.y += 0.52
@@ -632,6 +630,14 @@ export class Effects {
         drag: !fragment,
       })
     }
+  }
+  // Reuse the flash light so cooling a weapon does not add a scene-wide light pass.
+  illuminate(hand: T.Group, glow: { position: T.Vector3; color: T.Color; intensity: number }) {
+    if (glow.intensity <= this.light.intensity) return
+    this.light.position.copy(glow.position).applyMatrix4(hand.matrixWorld)
+    this.light.intensity = glow.intensity
+    this.light.color.copy(glow.color)
+    this.light.distance = 0.68
   }
   update(dt: number, camera: T.PerspectiveCamera, hand: T.Group, yaw: number, left: T.Group) {
     this.marks.advance(dt)

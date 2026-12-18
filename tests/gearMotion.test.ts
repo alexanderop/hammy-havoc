@@ -2,8 +2,20 @@ import { describe, it, expect } from 'vitest'
 import { fluxPreview } from '../src/fluxPistol'
 import { equipmentModel } from '../src/arsenal'
 import { bash, gear, weapons } from '../src/equipment'
-import { bashMotion, pipMotion, pipPreview, pipSeat } from '../src/gearMotion'
+import {
+  bashMotion,
+  popcornMotion,
+  cometMotion,
+  drawMotion,
+  carbineRack,
+  carbineReload,
+  pipMotion,
+  pipPreview,
+  pipSeat,
+  recoilMotion,
+} from '../src/gearMotion'
 import { dispose } from '../src/sculpt'
+import { armory } from '../src/models'
 
 describe('Pip animations', () => {
   it('moves the hood ahead of the wrist, returns to rest and stays open when empty', () => {
@@ -92,4 +104,90 @@ it('opens both Flux fins during the vent and closes them after cooling', () => {
   expect(vent.gap).toBeGreaterThan(ready.gap)
   expect(pose(5).gap).toBeCloseTo(idle.gap)
   dispose(model)
+})
+
+describe('first-person weapon motion', () => {
+  it('drives the stock back before lifting the muzzle and lets heavy shots settle longer', () => {
+    const start = recoilMotion('pulse', 0)
+    const stock = recoilMotion('pulse', 0.021)
+    const rise = recoilMotion('pulse', 0.038)
+    expect(stock.push).toBeGreaterThan(start.push)
+    expect(stock.push).toBeGreaterThan(rise.push)
+    expect(rise.climb).toBeGreaterThan(stock.climb)
+    expect(recoilMotion('pulse', 0.105).climb).toBeLessThan(0)
+    expect(recoilMotion('shotgun', gear.pulse.delay).climb).toBeGreaterThan(0)
+    for (const kind of weapons) {
+      expect(recoilMotion(kind, gear[kind].delay)).toEqual({ push: 0, climb: 0 })
+    }
+  })
+
+  it('reaches the carbine cell before pulling and seats it before lowering the barrel', () => {
+    const reach = carbineReload(0.23)
+    expect(reach.reach).toBeGreaterThan(0.98)
+    expect(reach.y).toBe(0)
+    expect(carbineReload(0.42).y).toBeLessThan(-0.6)
+    const seated = carbineReload(0.69)
+    expect(seated.y).toBeGreaterThan(0)
+    expect(seated.turn).toBe(1)
+    expect(carbineReload(1)).toEqual(carbineReload(0))
+  })
+})
+
+describe('mechanical cycles', () => {
+  it('cycles the fore-end after the blast and loads only the missing shells', () => {
+    expect(popcornMotion(0.06, 0, 3).pump).toBe(0)
+    expect(popcornMotion(0.32, 0, 3).pump).toBe(1)
+    expect(popcornMotion(gear.shotgun.delay, 0, 3).pump).toBe(0)
+    for (let ammo = 0; ammo < gear.shotgun.size; ammo++) {
+      const rounds = new Set<number>()
+      for (let f = 0; f <= 105; f++) {
+        const step = popcornMotion(Infinity, f / 105, ammo)
+        rounds.add(step.rounds)
+        if (step.insert) expect(step.rounds).toBeLessThan(gear.shotgun.size)
+      }
+      expect([...rounds]).toEqual(
+        Array.from({ length: gear.shotgun.size - ammo + 1 }, (_, i) => ammo + i),
+      )
+    }
+    expect(popcornMotion(Infinity, 0.9, 1, 2).rounds).toBe(3)
+    expect(popcornMotion(Infinity, 0, 2)).toMatchObject({
+      pump: 0,
+      rounds: 2,
+      insert: false,
+      present: 0,
+    })
+  })
+  it('seats both magazines before the hand cycles the bolt', () => {
+    const cycle = (t: number) => cometMotion(Infinity, t)
+    expect(cycle(0.37).y).toBeLessThan(-0.7)
+    expect(cycle(0.55)).toMatchObject({ pull: 0, seat: 1, slide: 0 })
+    expect(cycle(0.79)).toMatchObject({ pull: 0, rack: 1, slide: 1 })
+    expect(cycle(1)).toEqual(cycle(0))
+    expect(carbineRack(0.69)).toBe(0)
+    expect(carbineRack(0.855)).toBe(1)
+    expect(carbineRack(1)).toBe(0)
+  })
+  it('clears every draw and recoil offset by the next trigger window', () => {
+    expect(drawMotion(0.23)).toBe(1)
+    expect(drawMotion(0.045)).toBeLessThan(0)
+    expect(drawMotion(0)).toBe(0)
+    expect(cometMotion(gear.sniper.delay, 0)).toEqual(cometMotion(Infinity, 0))
+  })
+})
+
+it('leaves stowed parts still and catches up on the first frame back in hand', () => {
+  const rig = armory()
+  rig.show('pistol', 5)
+  const hood = rig.prepare('pistol').model.getObjectByName('Pip hood')!
+  rig.group.updateMatrixWorld()
+  const atRest = hood.matrixWorld.clone()
+  rig.show('shotgun', 3)
+  rig.group.position.x = 2
+  rig.group.updateMatrixWorld()
+  expect(hood.matrixWorld.equals(atRest)).toBe(true)
+  rig.show('pistol', 4, 0, 0, 0, 0.027)
+  rig.group.updateMatrixWorld()
+  expect(hood.matrixWorld.elements[12]).toBeCloseTo(2)
+  expect(hood.matrixWorld.elements[14]).toBeGreaterThan(0.1)
+  dispose(rig.group)
 })

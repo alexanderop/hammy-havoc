@@ -961,6 +961,11 @@
 .onTarget .sight circle {
   fill: #ff724c;
 }
+.visor .pickup:not(.vehicle-prompt) {
+  background: linear-gradient(90deg, transparent, #021829d9 12% 88%, transparent);
+  padding-inline: 1.6em;
+  text-shadow: 0 1px 3px #001c31;
+}
 .visor .vehicle-prompt,
 .visor .dashboard {
   background: linear-gradient(100deg, #021829ed, #082334da);

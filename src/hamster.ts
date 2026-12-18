@@ -1,3 +1,4 @@
+import { shieldCells } from './shieldCells'
 import { gear, type Weapon } from './equipment'
 import { footsteps } from './trails'
 import { outfit, lenses } from './wardrobe'
@@ -202,19 +203,20 @@ export function hamster(skin: number, detail = 1, team = -1) {
         uniform vec3 tint,contact;
         uniform float pulse;
         uniform float strength,fracture,sweep;
+        ${shieldCells}
         void main(){
           float edge=pow(1.-clamp(dot(normalize(v),normalize(n)),0.,1.),2.4);
           float scan=1.-smoothstep(.0,.11,abs(local.y*.5+.5-sweep));
-          float fissure=0.;
-          if(fracture>0.){
-            float wave=sin(local.x*16.+local.z*8.)*.095+sin(local.z*38.+local.x*47.)*.033;
-            float line=abs(sin((local.y+wave)*7.+fracture*4.));
-            fissure=1.-smoothstep(.02,.18,line);
-          }
+          vec2 cell=shieldCells((local.xy+local.z*vec2(.35,-.28))*vec2(7.,10.));
           float d=distance(normalize(outward),contact);
           float wave=(1.-smoothstep(.0,.11,abs(d-(1.-pulse)*1.6)))*pulse;
-          float hit=(wave+1.4*exp(-d*d*14.)*pulse);
-          gl_FragColor=vec4(tint*(1.+hit)+vec3(.27*fissure+.55*hit),strength*(.052+edge+.65*scan+.84*fissure+hit));
+          float hit=wave+1.4*exp(-d*d*14.)*pulse;
+          float alive=fracture>0.?smoothstep(.0,.19,fracture-cell.y*.84):1.;
+          float crack=fracture>0.?cell.x+.55*(1.-alive):0.;
+          float lattice=cell.x*(.18+.45*edge+.36*scan+.55*hit);
+          float alpha=strength*alive*(.035+edge+.65*scan+crack+hit+lattice);
+          vec3 light=tint*(1.+hit+.36*edge)+vec3(.56*crack+.68*hit+.42*lattice);
+          gl_FragColor=vec4(light,min(alpha,1.));
           #include <colorspace_fragment>
         }`,
     }),

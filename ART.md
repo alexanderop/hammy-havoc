@@ -146,6 +146,8 @@ The [throw at 2:42](https://www.youtube.com/watch?v=1rug36eaWW4&t=162s) informed
 
 The [Xbox multiplayer reveal](https://www.youtube.com/watch?v=W18OP8BZc6I) and a [technical preview sound comparison](https://www.youtube.com/watch?v=9Y3s-HqhaBg) were visual and timing references. The [studio audio interview](https://www.halowaypoint.com/en-us/news/inside-infinite-march-2021) informed the prioritization of incoming fire. All sounds in this game are synthesized locally. [Soundscape](src/soundscape.ts) builds the waveforms and stereo mix, and [audio](src/audio.ts) schedules them and limits peaks. No footage or audio from the reference videos ships with the game.
 
+[Apollo432’s Team Slayer match](https://www.youtube.com/watch?v=kY-3IBM6wPM&t=65s) informed the short muzzle flare, lit gauntlet and clear sight line during a burst. The [first-person rig](src/firstPerson.ts) drives the [muzzle shader](src/muzzle.ts) from each barrel and seats the Pulse power cell on the reload latch. The [gloves](src/models.ts) and [outer shield](src/hamster.ts) share a [cell pattern](src/shieldCells.ts). Charge progress drives the sweep across the visor and armor.
+
 ## Sunspire Basin
 
 [Major Chomp](Sunspire-Chomp.jpg) is an original articulated T. rex. The [character model](src/chompView.ts) uses a transparent helmet, separate jaw, pressure suit, boots and a swaying tail. The [arena simulation](src/chomp.ts) controls patrol, egg landings and hatching. The screenshot uses a staged room snapshot in the game renderer.
@@ -185,3 +187,7 @@ The built-in image generator also produced the [machinery atlas](public/art/fros
 ### Glacier surface
 
 > Square seamless tileable albedo material for a AAA sci-fi game, highly detailed extreme close up facing a vertical wall made of dense intensely blue glacier ice and fractured sharp dark basalt rock. No sky, no ground, no horizon, absolutely no landscape, an uninterrupted vertical cross section filling the whole frame. Large ragged roughly vertical striated split ice slabs with translucent luminous turquoise cores, deep indigo blue crevasses, streaks and veins of white rime and snow, shattered edges, midnight blue-gray craggy exposed stone bands. Stunningly beautiful frozen geology with natural variation in scale. Real glacier cliff, atmospheric arctic documentary photograph. No people, no objects, no artificial structures. Orthographic front projection, even indirect lighting across the texture. Detailed yet readable from far away. Consistent value across top bottom and sides to tile.
+
+## First-person weapon handling
+
+The [sniper reload](https://www.youtube.com/watch?v=VwISf3OyoE4&t=48s), [crystal refill](https://www.youtube.com/watch?v=VwISf3OyoE4&t=131s) and [sword lunge](https://www.youtube.com/watch?v=GxBQypNwfz4&t=7s) informed the pauses between hand movements and the direction of follow-through. The [handling poses](src/handling.ts) and [moving hardware](src/receiver.ts) sample the same [timing curves](src/gearMotion.ts). The [case and blade effects](src/weaponTraces.ts) follow camera space after release. [Energy effects](src/ionWake.ts) follow the local emitter. All geometry, motion and effects are original to Hammy Havoc.

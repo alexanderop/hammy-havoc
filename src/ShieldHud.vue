@@ -1,17 +1,45 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Shield, ShieldAlert, HeartPulse } from '@lucide/vue'
+import { arcDuration, type DamageView } from './damageView'
 import type { Pilot } from './arena'
 import { critical } from './shieldFeedback'
-import { charging, healing, shieldLimit, maxHealth, shieldPercent, healthPercent } from './vitals'
+import {
+  flashDuration,
+  charging,
+  healing,
+  shieldLimit,
+  maxHealth,
+  shieldPercent,
+  healthPercent,
+} from './vitals'
 
-const props = defineProps<{ pilot: Pilot; impact: number }>()
+const props = defineProps<{
+  pilot: Pilot
+  impact: number
+  incoming: DamageView['incoming']
+  yaw: number
+}>()
 const p = computed(() => props.pilot)
 const charge = computed(() => charging(p.value))
 const heal = computed(() => healing(p.value))
 const empty = computed(() => p.value.shield === 0)
 const danger = computed(() => critical(p.value))
 const wait = computed(() => Math.max(0, p.value.recoverAfter - p.value.sinceHit))
+// Limit the bright lattice to the struck sectors. Reuse the reticle bearings
+// so turning the camera moves both indicators together, including crossfire.
+const sectors = computed(() => {
+  if (!props.impact || charge.value || empty.value) return undefined
+  const cones = []
+  for (const { bearing, remaining } of props.incoming.values()) {
+    if (remaining < arcDuration - flashDuration) continue
+    const angle = bearing - props.yaw
+    cones.push(
+      `conic-gradient(from ${angle}rad, var(--shine), transparent 49deg 311deg, var(--shine))`,
+    )
+  }
+  return cones.join(',') || undefined
+})
 const status = computed(() => {
   if (p.value.dead) return ''
   if (charge.value) return 'Recharging'
@@ -42,12 +70,30 @@ const status = computed(() => {
         v-if="impact || charge"
         class="field"
         aria-hidden="true"
-        :style="{ opacity: charge ? 0.48 : impact * 0.46 }"
+        :style="{
+          opacity: charge ? 0.48 : impact * 0.46,
+          '--front': charge ? 60 - 1.2 * shieldPercent(pilot) + '%' : undefined,
+        }"
       >
-        <div class="cells"></div>
+        <div class="cells" :style="{ backgroundImage: sectors }"></div>
       </div>
     </template>
     <div class="vitals">
+      <svg class="bezel" viewBox="0 0 500 36" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          d="M25 2 Q250 23 475 2 L462 23 Q250 44 38 23Z"
+          fill="#041424"
+          fill-opacity=".85"
+          stroke="currentColor"
+        />
+        <path
+          d="M2 5 19 6 30 23 20 22Z M498 5 481 6 470 23 480 22Z"
+          fill="currentColor"
+          opacity=".8"
+        />
+        <path d="M65 28 Q125 34 202 35 M298 35 Q375 34 435 28" stroke="currentColor" fill="none" />
+        <path d="M240 33 250 36 260 33Z" fill="currentColor" />
+      </svg>
       <div
         class="armor"
         role="meter"
@@ -108,73 +154,94 @@ const status = computed(() => {
   --rim: #18bbae;
 }
 .vitals {
+  --height: clamp(23px, 3.35vh, 37px);
   position: absolute;
   z-index: 1;
-  width: clamp(295px, 36vw, 540px);
+  width: clamp(280px, 31vw, 520px);
   top: max(4%, env(safe-area-inset-top));
   left: 50%;
   translate: -50% 0;
-  filter: drop-shadow(0 2px 2px #001c37aa);
+  filter: drop-shadow(0 1px 2px #001c37bb) drop-shadow(0 0 5px #4fc4ff40);
 }
-.vitals:before,
-.vitals:after {
-  content: '';
+.bezel {
   position: absolute;
-  top: 1px;
-  height: 8px;
-  width: 11%;
-  background: linear-gradient(90deg, transparent, var(--signal));
-  clip-path: polygon(0 0, 85% 0, 100% 100%, 92% 100%, 80% 20%, 0 20%);
-}
-.vitals:after {
-  right: 0;
-  transform: scaleX(-1);
+  inset: 0;
+  width: 100%;
+  height: var(--height);
 }
 .armor {
-  height: clamp(14px, 1.8vh, 21px);
-  width: 79%;
+  height: var(--height);
+  width: 88%;
   margin: auto;
   position: relative;
-  background: linear-gradient(#081d30e6, #142734ba);
-  clip-path: polygon(0 0, 100% 0, 97% 100%, 3% 100%);
-  border-block: 1px solid var(--signal);
-  box-shadow: inset 0 0 7px var(--rim);
+  clip-path: polygon(
+    0 14%,
+    12.5% 20%,
+    25% 25%,
+    37.5% 28%,
+    50% 29%,
+    62.5% 28%,
+    75% 25%,
+    87.5% 20%,
+    100% 14%,
+    97.6% 57%,
+    87.5% 63%,
+    75% 68%,
+    62.5% 71%,
+    50% 72%,
+    37.5% 71%,
+    25% 68%,
+    12.5% 63%,
+    2.4% 57%
+  );
+  background: #10273a;
 }
 .armor span {
   position: absolute;
   inset: 0 auto 0 0;
 }
 .energy {
-  background: linear-gradient(var(--shine), var(--signal) 35%, var(--rim));
-  box-shadow: inset 0 0 0 2px #092b4d80;
+  background:
+    linear-gradient(90deg, transparent 10%, #ffffff73 50%, transparent 90%),
+    linear-gradient(
+      var(--rim) 10%,
+      var(--signal) 35%,
+      var(--shine) 47%,
+      var(--signal) 54%,
+      var(--rim) 78%
+    );
+  box-shadow: inset -3px 0 3px var(--shine);
   overflow: hidden;
 }
 .armor:after {
   content: '';
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0 calc(25% - 1px),
-    #08263866 calc(25% - 1px) 25%
-  );
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), #10355299 calc(25% - 1px) 25%),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(2.5% - 1px),
+      #12405d42 calc(2.5% - 1px) 2.5%
+    );
+  mask: linear-gradient(#0005 30%, #0001 44%, black 70%);
 }
 .reserve {
   transition: width 0.38s ease-out 0.09s;
-  background: #fff3bb;
+  background: linear-gradient(90deg, #ff7445, #ffe994);
 }
 .armor .delay {
   width: 100%;
   height: 2px;
   transform-origin: left;
-  top: auto;
+  top: 54%;
   background: var(--shine);
   box-shadow: 0 -1px 5px var(--signal);
 }
 .health {
   opacity: 0;
   transition: opacity 0.2s;
-  margin: 3px auto 0;
+  margin: 1px auto 0;
   width: 48%;
   height: clamp(5px, 0.72vh, 9px);
   background: #081927ed;
@@ -250,41 +317,51 @@ const status = computed(() => {
   animation-duration: 0.63s;
   box-shadow: inset 0 0 9vmin #ff221863;
 }
-.empty .armor {
+.empty:not(.charge) .armor {
   background: repeating-linear-gradient(-55deg, #45171de6 0 6px, #74282ce6 6px 9px);
   animation: warning 0.65s ease-in-out infinite alternate;
 }
-.empty .vitals {
+.empty:not(.charge) .vitals {
   filter: drop-shadow(0 0 6px var(--rim));
 }
 .field {
   will-change: opacity;
   color: var(--rim);
   transition: color 0.16s ease;
-  background: radial-gradient(ellipse closest-side, transparent 76%, currentColor 145%);
-  mask: radial-gradient(ellipse closest-side, transparent 53%, black 112%);
+  background: radial-gradient(ellipse closest-side, transparent 81%, currentColor 151%);
+  mask: radial-gradient(ellipse closest-side, transparent 62%, #0004 86%, black 120%);
 }
 .cells {
-  background: var(--shine);
-  transition: background-color 0.16s ease;
-  opacity: 0.64;
+  background-color: #b7eeff24;
+  opacity: 0.89;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='21'%3E%3Cpath d='M0 10.5h6L12 0h12l6 10.5h6M6 10.5L12 21h12l6-10.5' stroke='white' stroke-width='1.2' fill='none'/%3E%3C/svg%3E");
-}
-.charge .field {
-  background: linear-gradient(transparent 27%, #52ffed99 50%, transparent 73%);
-  background-size: 100% 200%;
-  animation: sweep 1.2s ease-out infinite;
-}
-.charge .cells {
   mask-size: 24px 14px;
-  opacity: 0.22;
 }
-.charge .energy:after {
+.empty .cells {
+  background: radial-gradient(ellipse closest-side, transparent 65%, #ffb872 121%, #ff543f 146%);
+  mask-size: 42px 24.5px;
+}
+.charge .field,
+.charge .cells {
+  background: none;
+  overflow: hidden;
+}
+.charge .field:before,
+.charge .cells:before {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 30%, white 48%, transparent 62%);
-  animation: scan 0.76s linear infinite;
+  transform: translateY(var(--front));
+  background: linear-gradient(transparent 25%, #50ffeda8 50%, transparent 82%);
+}
+.charge .cells:before {
+  background: linear-gradient(transparent 38%, white 50%, #81fff549 72%);
+}
+.charge .energy {
+  box-shadow:
+    inset -4px 0 2px white,
+    inset -19px 0 13px #ddfffaaf,
+    0 0 16px white;
 }
 @keyframes warning {
   to {
@@ -300,29 +377,11 @@ const status = computed(() => {
     opacity: 1;
   }
 }
-@keyframes sweep {
-  from {
-    background-position: 0 160%;
-  }
-  to {
-    background-position: 0 -60%;
-  }
-}
-@keyframes scan {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
 @media (pointer: coarse), (max-width: 740px) {
   .vitals {
+    --height: 20px;
     width: 49%;
     top: 2.6%;
-  }
-  .armor {
-    height: 12px;
   }
   .condition {
     top: calc(100% + 52px);
@@ -360,6 +419,16 @@ const status = computed(() => {
   .suit *:after {
     animation: none !important;
     transition: none !important;
+  }
+  .charge .field:before,
+  .charge .cells:before {
+    content: none;
+  }
+  .charge .cells {
+    background: #81fff549;
+  }
+  .charge .field {
+    background: #50ffed33;
   }
   .field {
     opacity: 0.2 !important;

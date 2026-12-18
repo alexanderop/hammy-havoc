@@ -230,8 +230,9 @@ export function hardSurface(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMateria
 // Blender supplies contact shading and individual PBR finishes. Project the
 // same wear tile across material boundaries without needing a UV atlas.
 let sharedGrain: T.CanvasTexture | undefined
-export function assetMaterial() {
+export function assetMaterial(firstPerson = false) {
   const mat = surfaceMaterial()
+  mat.customProgramCacheKey = () => (firstPerson ? 'gear-close' : 'gear-world')
   sharedGrain ??= microSurface()
   mat.map = sharedGrain.clone()
   const surface = mat.onBeforeCompile.bind(mat)
@@ -262,6 +263,35 @@ export function assetMaterial() {
             metalnessFactor = mix(metalnessFactor, .91, wear);
           }
           #include <lights_physical_fragment>`,
+        )
+    // Resolve the fine machining on the near rig only. The wear and brushing
+    // use model coordinates so they move with the weapon through a reload.
+    if (firstPerson)
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <lights_physical_fragment>',
+          `
+        vec3 brush = texture2D(map, vMapUv * vec2(.37, 3.8)).rgb;
+        float hard = 1. - smoothstep(.49, .85, roughnessFactor);
+        float scratch = smoothstep(.41,.72,brush.r) * hard;
+        float grain = (brush.g-.5) * hard;
+        diffuseColor.rgb *= .74 + .28*hard + .34*grain;
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.39,.46,.51),.52*scratch);
+        roughnessFactor = clamp(roughnessFactor - hard*.06 + grain*.4 - .15*scratch, .16, 1.);
+        #include <lights_physical_fragment>
+      `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        vec3 eye = normalize(vViewPosition);
+        vec3 reflected = reflect(-eye,normal);
+        float rim = pow(1.-clamp(dot(normal,eye),0.,1.),3.);
+        float strip = 1.-smoothstep(.03,.23,abs(reflected.y-.53));
+        float glint = strip * (.25+.75*abs(reflected.x)) * hard;
+        outgoingLight += vec3(.54,.78,1.) * (.23*rim+.17*glint) * (.54+metalnessFactor);
+        #include <opaque_fragment>
+      `,
         )
   }
   return mat

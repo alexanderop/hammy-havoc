@@ -1,3 +1,6 @@
+import { radiator } from './receiver'
+import { ionWake } from './ionWake'
+import { stroke } from './gearMotion'
 import * as T from 'three'
 import { gear, heated, type Heated } from './equipment'
 import { shotInterval } from './thermal'
@@ -80,11 +83,14 @@ function exhaust(kind: Heated) {
         uniform vec3 color;
         varying vec2 p;
         void main(){
-          float ripple=sin(p.y*8.-phase*7.)*.09+sin(p.y*19.+phase*10.)*.05;
+          float rise=p.y*13.-phase*12.;
+          float ripple=sin(rise*.52)*.14+sin(p.y*18.+phase*8.)*.078;
           float d=length(vec2(p.x+ripple,p.y));
           float fog=1.-smoothstep(.1,.94,d);
           float core=pow(fog,3.)*(.75+.25*sin(phase*16.+p.y*9.));
-          gl_FragColor=vec4(color+core*.52,fog*.65+core*.35);
+          float curl=sin(rise+sin(p.x*13.+phase*4.)*2.)*sin(p.x*22.+rise*.73)*.21;
+          float filament=exp(-abs(p.x+ripple+curl*.32)*44.)*fog;
+          gl_FragColor=vec4(color+core*.65+filament,(fog*(.58+curl)+core*.42+filament));
           #include <colorspace_fragment>
         }`,
     }),
@@ -112,29 +118,49 @@ export function prismRig(body: Prop, kind: Heated) {
   core.position.set(0, axis || 0.088, nose + 0.022)
   core.scale.setScalar(0.042)
   const steam = exhaust(kind)
+  const sparks = body.hero ? ionWake(body.group, kind) : undefined
+  const shutter = body.hero && kind !== 'aurora' ? radiator(body, kind === 'meteor') : undefined
   body.group.add(core, steam.mesh)
   body.motion((time, _kick, reload, ammo, age, _swap, cell) => {
     const vent = ventPose(kind, cell?.vent ?? 0)
     const snap = Math.max(0, 1 - age / (kind === 'meteor' ? 0.27 : gear[kind].delay)) ** 2
     const open = Math.sin(reload * Math.PI)
+    const phase = 1 - (cell?.vent ?? 0) / heated[kind].ventTime
+    const release = stroke(phase, 0, 0.104, 0.38)
+    const hot = cell?.charge ?? 0
+    const flare = kind === 'dragon' ? 0.79 * hot : 0
+    shutter?.(Math.max(open, vent), snap)
+    sparks?.(
+      time,
+      Math.max(vent * (0.62 + 0.47 * release), flare),
+      kind === 'aurora' ? -0.097 : -0.32,
+      0.17,
+      flare > vent ? -1.27 : -0.63,
+    )
     steam.mesh.visible = vent > 0
     if (vent) {
       steam.phase.value = time
-      steam.mesh.scale.set(0.68 * vent, (0.65 + 0.08 * Math.sin(time * 15)) * vent, 1)
+      steam.mesh.scale.set(
+        (0.86 + 0.39 * release) * vent,
+        (1.07 + 0.21 * Math.sin(time * 15) + 0.4 * release) * vent,
+        1,
+      )
     }
     core.visible = !reload && (!!ammo || !!vent)
     core.material.color.set((cell?.heat ?? 0) > 0.85 ? '#ffb646' : gear[kind].color)
     const pulse = 0.004 * Math.sin(time * 9)
     core.scale.setScalar(0.041 + pulse + 0.063 * snap + 0.022 * vent)
-    model.position.z = 0.048 * snap
+    model.position.z = 0.087 * snap
     if (kind === 'aurora') {
-      model.rotation.x = 0.26 * vent + 0.013 * snap + 0.12 * open
-      core.position.y = 0.088 + 0.151 * vent
-      core.scale.y += 0.15 * vent
+      model.rotation.x = 0.49 * vent + 0.109 * release + 0.075 * snap + 0.12 * open
+      core.position.y = 0.088 + 0.258 * vent
+      core.scale.y += 0.28 * vent
     } else {
       const advance = ((gear[kind].size - ammo - snap) * Math.PI) / (kind === 'meteor' ? 3 : 12)
-      model.rotation.z = advance + Math.PI * open
-      model.position.z += 0.075 * vent - 0.12 * open
+      const spin = kind === 'meteor' ? stroke(age, 0.13, 0.25, 0.45) * 0.18 : 0.36 * hot
+      model.rotation.z =
+        advance + Math.PI * open + spin + (phase < 1 ? 2 * Math.PI * phase * (2 - phase) : 0)
+      model.position.z += 0.165 * vent - 0.195 * open
       if (kind === 'dragon') core.scale.z *= 1 + (cell?.charge ?? 0) * (2 + Math.sin(time * 47))
     }
   })

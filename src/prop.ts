@@ -33,10 +33,19 @@ type PropMotion = (
   shotAge: number,
   swapTime: number,
   cell?: FluxState,
+  reserve?: number,
 ) => void
 
+// Keep stowed gear in the scene for precompilation and disposal. Three walks
+// hidden descendants on each camera and reflection pass unless we stop here.
+class EquipmentGroup extends T.Group {
+  override updateMatrixWorld(force?: boolean) {
+    if (this.visible) super.updateMatrixWorld(force)
+  }
+}
+
 export class Prop extends Plating {
-  readonly group = new T.Group()
+  readonly group = new EquipmentGroup()
   private readonly casing = new T.Group()
   readonly light = new Shapes()
   private display?: (ammo: number) => void
@@ -142,9 +151,9 @@ export class Prop extends Plating {
       c.fillStyle = g
       c.fillRect(0, 0, 256, 256)
       c.fillStyle = c.shadowColor = tint
-      c.shadowBlur = 9
+      c.shadowBlur = 6
       c.textAlign = 'center'
-      c.font = 'bold 158px monospace'
+      c.font = 'bold 164px monospace'
       c.fillText(String(ammo).padStart(2, '0'), 128, 181)
       c.fillRect(19, 31, 66, 4)
       c.fillRect(171, 31, 66, 4)
@@ -158,6 +167,16 @@ export class Prop extends Plating {
         c.fillStyle = i < ammo ? tint : '#38454b'
         c.fillRect(19 + (i * 218) / capacity, 209, 218 / capacity - 3, 18)
       }
+      c.shadowBlur = 0
+      c.fillStyle = '#01081428'
+      for (let y = 0; y < 256; y += 5) c.fillRect(0, y, 256, 1)
+      const glass = c.createLinearGradient(0, 0, 68, 242)
+      glass.addColorStop(0, '#aeeaff55')
+      glass.addColorStop(0.47, '#95dbff09')
+      glass.addColorStop(0.48, '#06112011')
+      glass.addColorStop(1, '#09578220')
+      c.fillStyle = glass
+      c.fillRect(0, 0, 256, 256)
       face.material.map!.needsUpdate = true
     }
   }
@@ -173,7 +192,7 @@ export class Prop extends Plating {
       const body = this.pbr(this.casing, hardware)
       if (this.hero) hardSurface(body)
       if (this.light.pieces.length > 0) this.light.lights(this.casing)
-      detail(this.group, asset, this.casing, { shadows: !this.hero })
+      detail(this.group, asset, this.casing, { shadows: !this.hero, firstPerson: this.hero })
     } else this.group.add(asset)
     return {
       model: this.group,
@@ -185,9 +204,10 @@ export class Prop extends Plating {
         age = Infinity,
         swapTime = 0,
         cell?: FluxState,
+        reserve?: number,
       ) => {
         this.display?.(ammo)
-        this.animate?.(time, kick, reload, ammo, age, swapTime, cell)
+        this.animate?.(time, kick, reload, ammo, age, swapTime, cell, reserve)
       },
     }
   }

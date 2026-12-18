@@ -439,6 +439,8 @@ export class View {
     this.effects.projectiles(orbs, state.players, this.lens, fp, view.yaw, dt, left)
     this.structures.advance(dt)
     this.effects.update(dt, this.lens, fp, view.yaw, left)
+    this.effects.illuminate(fp, this.right.glow)
+    this.effects.illuminate(left, this.left.glow)
     this.padLabels = []
     if (!ride && !me.dead && !me.zoom)
       for (const { entry } of this.gates) {

@@ -77,6 +77,6 @@ export function rangerGeometry(part: T.Object3D, paint?: string) {
 
 export function rangerPart(name: Part, paint?: string) {
   const part = source?.getObjectByName(name)
-  if (part) return new T.Mesh(rangerGeometry(part, paint), assetMaterial())
+  if (part) return new T.Mesh(rangerGeometry(part, paint), assetMaterial(true))
   return undefined
 }
