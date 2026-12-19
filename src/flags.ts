@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { award } from './report.ts'
 import { around } from './spatial.ts'
 import { moveLoose } from './sim/drops.ts'
@@ -87,7 +88,7 @@ function touching(a: Point, b: Point) {
 
 export function updateFlags(s: State, blocks: Block[], dt: number) {
   const c = s.ctf!
-  c.notice = Math.max(0, c.notice - dt)
+  c.notice = countdown(c.notice, dt)
   const ready = s.players.filter(
     (p) => !p.dead && !s.vehicles[p.ride]?.mech && s.vehicles[p.ride]?.kind !== 'plane',
   )
@@ -109,7 +110,9 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
         (!flag.lock || flag.thrower !== p.id) &&
         openPath(add(p.p, pt(0, 1)), add(flag.p, pt(0, 0.5)), blocks),
     )
-    if (flag.dropped && ((flag.dropped -= dt) <= 0 || here.some((p) => p.team === team))) {
+    const dropped = flag.dropped
+    flag.dropped = countdown(dropped, dt)
+    if (dropped && (!flag.dropped || here.some((p) => p.team === team))) {
       reset(flag)
       notice(c, teams[team] + ' flag returned')
       continue
@@ -177,7 +180,7 @@ export function pass(s: State, p: Pilot) {
   return true
 }
 function advanceLoose(s: State, item: Flag, blocks: Block[], dt: number) {
-  item.lock = Math.max(0, item.lock - dt)
+  item.lock = countdown(item.lock, dt)
   if (len(item.v) || item === s.ball) moveLoose(s, blocks, item.p, item.v, dt)
   return item.p.y < -5
 }
@@ -197,7 +200,9 @@ export function updateBall(s: State, ball: Ball, blocks: Block[], dt: number) {
       return
     }
   }
-  if (ball.dropped && (advanceLoose(s, ball, blocks, dt) || (ball.dropped -= dt) <= 0)) {
+  const dropped = ball.dropped
+  ball.dropped = countdown(dropped, dt)
+  if (dropped && (advanceLoose(s, ball, blocks, dt) || !ball.dropped)) {
     reset(ball)
     s.feed = 'Oddball reset · Center'
     s.feedTime = 1.5

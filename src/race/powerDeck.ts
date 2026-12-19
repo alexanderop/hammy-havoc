@@ -1,3 +1,4 @@
+import { countdown } from '../sim/time.ts'
 import type { Race } from './simulation.ts'
 
 // Relative weights for first, 2–3, 4–5, 6–7, eighth and a distant eighth.
@@ -100,7 +101,7 @@ export function drawPower(
     if (state.time < 30 && (name === 'Comet' || name === 'Fever')) return 0
     if (
       sharedPower(name) &&
-      (state.time < state.readyAt[name] ||
+      (countdown(state.readyAt[name], state.time) > 0 ||
         state.drivers.some((p) => p.power === name || p.reserve === name))
     )
       return 0

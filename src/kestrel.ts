@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { clamp, type Input } from './arena.ts'
 import type { Vehicle } from './vehicles.ts'
 
@@ -67,8 +68,7 @@ export function flyKestrel(
   const scale = 1 / Math.max(1, magnitude)
   // The pilot commits to a side at the start of the roll. Steering the
   // camera mid-roll can't reverse the impulse or spin the horizon.
-  f.rollCooldown = Math.max(0, f.rollCooldown - dt)
-  if (f.rollCooldown < 1e-8) f.rollCooldown = 0
+  f.rollCooldown = countdown(f.rollCooldown, dt)
   const clear = v.p.y - floor > 3.5 && roof - v.p.y > 2.5
   if (i?.swap && !f.rollCooldown && clear) {
     f.rollSide = right < -0.05 ? -1 : 1

@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { retrievable } from './sim/grapple.ts'
 import { collectSupply, hitBarrier, barrierContact, nearestItem } from './sim/field.ts'
 import type { Destruction } from './sim/destruction.ts'
@@ -265,18 +266,11 @@ export function underSight(p: Pilot, players: Pilot[], blocks: Block[], chomp?: 
 export function nearestPad(p: Pilot, pads: Pad[]) {
   return pads.find((pad) => !pad.wait && len(sub(p.p, pad.p)) < 2.1)
 }
-const recoveringThrow = (p: Pilot) => p.throwTime > grenade.duration - grenade.recovery
+const throwRecovery = (p: Pilot) => countdown(p.throwTime, grenade.duration - grenade.recovery)
+const meleeRecovery = (p: Pilot) => countdown(p.meleeTime, bash.duration - bash.recover)
 
 export function pairPad(p: Pilot, pads: Pad[]) {
-  if (
-    p.dual ||
-    p.dead ||
-    p.ride >= 0 ||
-    p.swapTime ||
-    recoveringThrow(p) ||
-    p.meleeTime > bash.duration - bash.recover
-  )
-    return
+  if (p.dual || p.dead || p.ride >= 0 || p.swapTime || throwRecovery(p) || meleeRecovery(p)) return
   const kind = p.slots[p.slot].kind
   if (!canPair(kind, kind)) return
   const pad = nearestPad(p, pads)
@@ -300,7 +294,7 @@ function advanceHand(p: Pilot, i: Input, dt: number, interrupted: boolean, left:
   const hand = left ? p.offhand : p
   const s = p.slots[left ? 1 - p.slot : p.slot]
   if (hand.reload) {
-    hand.reload = Math.max(0, hand.reload - dt)
+    hand.reload = countdown(hand.reload, dt)
     if (!hand.reload) {
       const n = Math.min(s.reserve, gear[s.kind].size - s.ammo)
       s.ammo += n
@@ -311,15 +305,10 @@ function advanceHand(p: Pilot, i: Input, dt: number, interrupted: boolean, left:
   // continuous fire must never enqueue another shot.
   const held = left ? i.altFire : i.fire
   const tap = left ? i.altTap : i.fireTap
-  hand.bufferedFire = Math.max(0, hand.bufferedFire - dt)
+  hand.bufferedFire = countdown(hand.bufferedFire, dt)
   const tapped = tap || (held && !hand.triggerDown)
-  const lock = Math.max(
-    hand.cool,
-    p.swapTime,
-    hand.reload,
-    p.throwTime - (grenade.duration - grenade.recovery),
-  )
-  if (!p.bot && tapped && lock > 0 && lock <= 0.1) hand.bufferedFire = 0.12
+  const lock = Math.max(hand.cool, p.swapTime, hand.reload, throwRecovery(p))
+  if (!p.bot && tapped && lock > 0 && !countdown(lock, 0.1)) hand.bufferedFire = 0.12
   // Keep an unspent Pip press alive while a swap or throw finishes.
   if (!held || tap) hand.triggerDown = false
   if (s.kind !== 'pistol') hand.triggerDown = held
@@ -476,9 +465,9 @@ export class Combat {
     if (interrupted || (!p.dual && p.slots[p.slot].kind !== 'flux')) p.flux.charge = 0
     if (interrupted && p.slots[1 - p.slot].kind === 'flux') handCell(p, 'flux', true).charge = 0
     for (const key of ['swapTime', 'meleeTime'] as const) {
-      if (p[key]) p[key] = Math.max(0, p[key] - dt)
+      if (p[key]) p[key] = countdown(p[key], dt)
     }
-    p.queuedReload = Math.max(0, p.queuedReload - dt)
+    p.queuedReload = countdown(p.queuedReload, dt)
     if (
       i.swap ||
       i.melee ||
@@ -487,7 +476,7 @@ export class Combat {
       p.queuedReload = 0
       if (p.burstLeft) p.cool = Math.max(p.cool, gear[p.slots[p.slot].kind].delay)
       p.burstLeft = 0
-    } else if (i.reload && ((p.swapTime > 0 && p.swapTime <= 0.1) || p.burstLeft))
+    } else if (i.reload && ((p.swapTime > 0 && !countdown(p.swapTime, 0.1)) || p.burstLeft))
       p.queuedReload = 0.16
     const tapped = advanceHand(p, i, dt, interrupted, false)
     const altTapped = advanceHand(p, i, dt, interrupted, true)
@@ -504,8 +493,9 @@ export class Combat {
       p.nova = undefined
     }
     const contact = bash.duration - bash.contact
-    if (previousMelee > contact && p.meleeTime <= contact) this.slash(p, 'melee', blocks)
-    if (p.meleeTime > bash.duration - bash.recover) {
+    if (countdown(previousMelee, contact) && !countdown(p.meleeTime, contact))
+      this.slash(p, 'melee', blocks)
+    if (meleeRecovery(p)) {
       p.zoom = false
       return
     }
@@ -519,7 +509,7 @@ export class Combat {
         swapSlots(p)
         p.swapTime = 0.23
         this.log.drew(p)
-      } else if (i.dual && !i.melee && !i.grenade && !recoveringThrow(p))
+      } else if (i.dual && !i.melee && !i.grenade && !throwRecovery(p))
         togglePair(p, this.state.pads)
     }
     const s = p.slots[p.slot]
@@ -541,7 +531,7 @@ export class Combat {
     } else if (i.grenade && !p.throwTime && (this.unlimitedGrenades || p.bombs[p.bomb])) {
       stowOffhand(p)
       this.toss(p)
-    } else if (!p.swapTime && !recoveringThrow(p)) {
+    } else if (!p.swapTime && !throwRecovery(p)) {
       this.trigger(p, i, dt, blocks, interrupted, tapped, false)
       if (p.dual) this.trigger(p, i, dt, blocks, interrupted, altTapped, true)
     }
@@ -1156,7 +1146,7 @@ export class Combat {
     }
     o.p = center(q)
     const before = scorchTicks(o.time)
-    o.time = Math.max(0, o.time - dt)
+    o.time = countdown(o.time, dt)
     const ticks = before - scorchTicks(o.time)
     if (!ticks) return
     const shot: Shot = {
@@ -1194,7 +1184,7 @@ export class Combat {
       const q = players[id]
       return q && eligible(q) ? center(q) : undefined
     }
-    o.time -= dt
+    o.time = countdown(o.time, dt)
     if (o.time <= 0) return
     if (o.attached !== -1) {
       const anchor = position(o.attached)
@@ -1443,11 +1433,14 @@ export class Combat {
     this.log.advance(dt)
     settleDrops(this.state, blocks, dt)
     if (this.state.walls)
-      this.state.walls = this.state.walls.filter((w) => (w.time -= dt) > 0 && w.life > 0)
-    for (const supply of this.state.supplies ?? []) supply.wait = Math.max(0, supply.wait - dt)
+      this.state.walls = this.state.walls.filter((w) => {
+        w.time = countdown(w.time, dt)
+        return w.time > 0 && w.life > 0
+      })
+    for (const supply of this.state.supplies ?? []) supply.wait = countdown(supply.wait, dt)
     // Heat dissipates while equipment is stowed or its user is driving.
     for (const p of this.state.players) coolCells(p, dt)
-    for (const pad of this.state.pads) pad.wait = Math.max(0, pad.wait - dt)
+    for (const pad of this.state.pads) pad.wait = countdown(pad.wait, dt)
     for (const o of this.state.orbs) {
       if (o.attached === -1 && this.state.walls?.length) {
         const contact = hitBarrier(
@@ -1480,7 +1473,7 @@ export class Combat {
       }
       if (o.kind === 'rocket' || o.kind === 'meteor') this.explosive(o, dt, blocks)
       else this.bounce(o, dt, blocks)
-      o.time -= dt
+      o.time = countdown(o.time, dt)
       if (o.time <= 0) this.burst(o, blocks)
     }
     this.state.orbs = this.state.orbs.filter((o) => o.time > 0)

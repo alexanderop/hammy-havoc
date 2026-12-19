@@ -1,3 +1,4 @@
+import { countdown, snapSecond } from './sim/time.ts'
 import { pt, type Block, type Input, type Pilot, type State } from './arena.ts'
 import { floorHeight } from './basinLayout.ts'
 import { indexTerrain, namedBlock } from './spatial.ts'
@@ -40,7 +41,7 @@ export function syncWalls(blocks: Block[], systems: BasinSystem[]) {
 }
 export function tickSystems(s: State, blocks: Block[], inputs: Input[], dt: number) {
   if (!s.systems) return
-  for (const g of s.systems) g.timer = Math.max(0, g.timer - dt)
+  for (const g of s.systems) g.timer = snapSecond(countdown(g.timer, dt))
   for (const p of s.players) {
     const i = inputs[p.id]
     if (!i.take || p.bot) continue

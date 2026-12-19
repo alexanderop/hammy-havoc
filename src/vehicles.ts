@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import type { Destruction } from './sim/destruction.ts'
 import { rail } from './maps/bloomworks/definition.ts'
 import { flightState, flyKestrel, flightCeiling } from './kestrel.ts'
@@ -493,7 +494,7 @@ export function moveFleet(
   state.vehicles.forEach((v, index) => {
     const spec = rides[v.kind]
     if (v.wait) {
-      v.wait = Math.max(0, v.wait - dt)
+      v.wait = countdown(v.wait, dt)
       if (!v.wait) {
         if (
           clearSpot(v.home, state, blocks, spec.radius, index) &&
@@ -505,15 +506,14 @@ export function moveFleet(
       return
     }
     const driver = crew(state, index, 'driver')
-    v.disabled = Math.max(0, v.disabled - dt)
+    v.disabled = countdown(v.disabled, dt)
     const input = driver && !v.disabled ? inputs[driver.id] : undefined
     const flying = v.kind === 'plane' || !!v.mech
     v.heat = Math.max(0, v.heat - (v.locked ? 0.48 : 0.22) * dt)
     if (v.heat <= 0.12) v.locked = false
     if (!v.mech && v.kind !== 'buggy') v.boost = !!input?.dash && input.forward > 0.2 && !v.locked
     if (v.airframe) {
-      v.rocketCooldown = Math.max(0, v.rocketCooldown - dt)
-      if (v.rocketCooldown < 1e-8) v.rocketCooldown = 0
+      v.rocketCooldown = countdown(v.rocketCooldown, dt)
     }
     if (flying) driveFlight(v, input, state, blocks, dt)
     const beam = state.valley?.wild.tractor

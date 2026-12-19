@@ -1,3 +1,4 @@
+import { countdown, snapSecond } from '../sim/time.ts'
 import {
   cards,
   drawPower,
@@ -298,10 +299,8 @@ function collectPickups(state: Race, starts: number[]) {
     winner.doubleRoll = !winner.power && stacked
   }
   for (const [i, coin] of coins.entries()) {
-    if (state.coinTimers[i] > 0) {
-      state.coinTimers[i]--
-      continue
-    }
+    if (state.coinTimers[i] > 0) state.coinTimers[i]--
+    if (state.coinTimers[i] > 0) continue
     const winner = firstAcross(state, starts, coin.d, coin.x, 'coin')
     if (winner) {
       collectCoin(winner)
@@ -310,7 +309,7 @@ function collectPickups(state: Race, starts: number[]) {
   }
   for (let i = state.loose.length - 1; i >= 0; i--) {
     const coin = state.loose[i]
-    coin.life -= tick
+    coin.life = countdown(coin.life, tick)
     const winner = firstAcross(state, starts, coin.d, coin.x, 'coin')
     if (winner) collectCoin(winner)
     if (winner || coin.life <= 0) state.loose.splice(i, 1)
@@ -321,7 +320,7 @@ function updatePeels(state: Race) {
   const { gap } = course(state.track)
   for (let i = state.peels.length - 1; i >= 0; i--) {
     const peel = state.peels[i]
-    peel.life -= tick
+    peel.life = countdown(peel.life, tick)
     if (peel.life > 0) {
       const victim = state.drivers.find(
         (q) =>
@@ -643,7 +642,7 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
   const track = course(state.track)
   const { bendAt, gap, ramps, gliders, pads, length, stripAt, presses, breakAt } = track
   if (p.fall) {
-    p.fall = Math.max(0, p.fall - dt)
+    p.fall = countdown(p.fall, dt)
     if (!p.fall) {
       const hole = breakAt(p.d)
       // Place the kart fully on solid decking, even after lap-distance rounding.
@@ -885,7 +884,7 @@ function bump(state: Race, a: Driver, b: Driver, { gap, inFlux }: Course) {
 export const tick = 1 / 60
 export function step(state: Race, inputs: Controls[], random = Math.random) {
   const track = course(state.track)
-  state.time += tick
+  state.time = snapSecond(state.time + tick)
   const commands = state.drivers.map((p) =>
     p.bot && !p.finish ? botInput(p, state) : (inputs[p.id] ?? controls()),
   )
@@ -903,14 +902,14 @@ export function step(state: Race, inputs: Controls[], random = Math.random) {
       boost(p, perfect ? 1.45 : 0.92, perfect ? 'Perfect start' : 'Quick start')
     }
     const automatic = p.comet
-    for (const key of timers) p[key] = Math.max(0, p[key] - tick)
+    for (const key of timers) p[key] = countdown(p[key], tick)
     if (automatic && !p.comet) {
       p.speed = Math.min(68, p.speed)
       p.safe = Math.max(0.7, p.safe)
       tell(p, 'Take the wheel')
     }
     if (p.roll) {
-      p.roll = Math.max(0, p.roll - tick)
+      p.roll = countdown(p.roll, tick)
       if (!p.roll) {
         const draw = (held: Driver['power']) =>
           drawPower(p.rollPlace, p.rollGap, random(), held, state)

@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { aim, clamp, type Input } from './arena.ts'
 import type { Vehicle } from './vehicles.ts'
 
@@ -35,8 +36,8 @@ export function driveCrown(
 ) {
   const m = v.mech!
   m.contact = m.impact = false
-  m.landed = Math.max(0, m.landed - dt)
-  m.chain = Math.max(0, m.chain - dt)
+  m.landed = countdown(m.landed, dt)
+  m.chain = countdown(m.chain, dt)
   const air = v.p.y > floor + 0.08 || v.v.y > 0
   if (i) {
     const turn = i.yaw - v.yaw
@@ -57,7 +58,7 @@ export function driveCrown(
   if (m.diving) m.swing = 0
   const contact = strikeTime - contactTime
   m.contact = m.swing > contact && m.swing - dt <= contact
-  m.swing = Math.max(0, m.swing - dt)
+  m.swing = countdown(m.swing, dt)
   const glide = !!i?.fly && air && !v.locked && !m.diving
   const move = Math.hypot(i?.forward ?? 0, i?.right ?? 0)
   v.boost = !!i?.dash && !!move && !v.locked && !m.diving
@@ -73,7 +74,7 @@ export function driveCrown(
   v.v.z += (x * forward.z + z * forward.x - v.v.z) * response
 
   if (m.windup) {
-    m.windup = Math.max(0, m.windup - dt)
+    m.windup = countdown(m.windup, dt)
     if (!m.windup) v.v.y = 36
   }
   v.v.y = m.diving ? -64 : Math.max(glide ? -3.2 : -48, v.v.y - 32 * dt)

@@ -1,3 +1,4 @@
+import { atDeadline } from './deadline'
 import { it, expect } from 'vitest'
 import { Game, pt } from '../src/game'
 import { oddballMode, ctfMode } from '../src/matchRules'
@@ -165,4 +166,23 @@ it('credits a repulsor ring-out without giving Oddball points for a knockout', (
   expect(enemy.dead).toBeGreaterThan(0)
   expect(p.kos).toBe(1)
   expect(s.teamScores).toEqual([0, 0])
+})
+
+it('returns an unattended Oddball to center at the deadline', () => {
+  const { tick, s } = setup()
+  const ball = s.ball!
+  ball.p = pt(4, 1, 0)
+  ball.dropped = 15
+  expect(atDeadline(15, tick, () => ball.p.x)).toEqual([4, 0, 0])
+})
+
+it('allows the thrower to reclaim the ball when the lock expires', () => {
+  const { tick, s, p } = setup()
+  const ball = s.ball!
+  ball.p = pt(0, 1, 0)
+  p.p = pt()
+  ball.dropped = 15
+  ball.thrower = p.id
+  ball.lock = 0.36
+  expect(atDeadline(0.36, tick, () => ball.carrier)).toEqual([-1, p.id, p.id])
 })

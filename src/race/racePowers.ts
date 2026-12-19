@@ -1,3 +1,4 @@
+import { countdown } from '../sim/time.ts'
 import { course } from './tracks/registry.ts'
 import { cards, type Power } from './powerDeck.ts'
 import type { Driver, Race } from './simulation.ts'
@@ -344,7 +345,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
     if (!crown && interceptTracker(o, state)) return false
     if (o.d >= target.d && Math.abs(target.x - o.x) < 2) {
       // The crown circles overhead before diving. Even a close launch is counterable.
-      if (crown && o.age < 1.35) return true
+      if (crown && countdown(1.35, o.age) > 0) return true
       if (!crown && target.air < 2 && guarded(target) && !protectedDriver(target)) {
         spend(target)
         target.blocks++
@@ -355,7 +356,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
         impact(state, target, owner, target.shield, crown ? 'Crown strike' : 'Tracked')
       return false
     }
-    return o.age < (crown ? 12 : trackerLife)
+    return countdown(crown ? 12 : trackerLife, o.age) > 0
   }
   if (o.kind === 'Mine') {
     o.d += Math.max(0, 100 - 75 * o.age) * dt
@@ -373,7 +374,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
       }
       o.age = 1.34
     }
-    return o.age < 1.65
+    return countdown(1.65, o.age) > 0
   }
   const returning = o.kind === 'Echo' && o.age > 0.85
   if (returning) {
@@ -400,7 +401,7 @@ function moveOrb(o: Orb, state: Race, dt: number) {
     impact(state, q, owner, flame ? 34 : q.shield, o.kind + ' hit')
     if (o.kind !== 'Echo') return false
   }
-  return o.age < (o.kind === 'Bloom' ? 1.1 : 2.6)
+  return countdown(o.kind === 'Bloom' ? 1.1 : 2.6, o.age) > 0
 }
 
 export function updateOrbs(state: Race, dt: number) {

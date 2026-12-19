@@ -1,8 +1,9 @@
+import { atDeadline } from './deadline'
 import { arenaDefinition } from '../src/maps/registry'
 import { rostersFor } from '../src/matchRules'
 import { describe, it, expect } from 'vitest'
 import { bladePose } from '../src/dawnstar'
-import { contactTime, strikeTime } from '../src/crownwing'
+import { contactTime, launchTime, strikeTime } from '../src/crownwing'
 import { basin, ctfMode, maps } from '../src/catalog'
 import { Game, joinPlayer, add, pt } from '../src/game'
 import { boarding, hurtVehicle, rides } from '../src/vehicles'
@@ -174,4 +175,17 @@ describe('Crownwing', () => {
     expect(v.hull).toBe(rides.mech.hull)
     expect(v.p).toEqual(v.home)
   })
+})
+
+it.each([
+  ['windup', launchTime],
+  ['swing', strikeTime],
+  ['chain', 1.12],
+  ['landed', 0.38],
+] as const)('ends Crownwing %s at the first full tick', (key, seconds) => {
+  const { v, board, step } = match()
+  board()
+  const mech = v.mech!
+  mech[key] = seconds
+  expect(atDeadline(seconds, step, () => !!mech[key])).toEqual([true, false, false])
 })

@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { around } from './spatial.ts'
 import {
   add,
@@ -116,13 +117,13 @@ export function tickChomp(
   const c = s.chomp
   if (!c) return
   if (c.wait) {
-    c.wait = Math.max(0, c.wait - dt)
-    if (c.wait < 1e-8) Object.assign(c, majorChomp())
+    c.wait = countdown(c.wait, dt)
+    if (!c.wait) Object.assign(c, majorChomp())
     return
   }
-  c.flash = Math.max(0, c.flash - dt)
+  c.flash = countdown(c.flash, dt)
   if (c.flight) {
-    c.flight = Math.max(0, c.flight - dt)
+    c.flight = countdown(c.flight, dt)
     if (!c.flight) {
       splat(s, c.mark, blocks, shots, hit)
       c.cool = 2.15
@@ -136,7 +137,7 @@ export function tickChomp(
     const delta = Math.atan2(dx, -dz) - c.yaw
     c.yaw += clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -dt * 5, dt * 5)
   }
-  c.cool = Math.max(0, c.cool - dt)
+  c.cool = countdown(c.cool, dt)
   let nearest = range,
     target: Point | undefined
   for (const pilot of s.players) {

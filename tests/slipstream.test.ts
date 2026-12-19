@@ -1,3 +1,4 @@
+import { atDeadline } from './deadline'
 import { describe, expect, it } from 'vitest'
 import { finalJump } from '../src/race/tracks/auroraRun/definition'
 import { finishReplay } from '../src/race/replay'
@@ -20,6 +21,10 @@ import {
   laps,
   race,
   peelLife,
+  coinKickTime,
+  fluxTime,
+  hopTime,
+  recoveryTime,
   rollTime,
   starTime,
   specs,
@@ -45,10 +50,11 @@ function practice(random = () => 0) {
   const p = driver(0, { name: 'Pilot', character: 'ranger', car: 'buggy', skin: 0 }, false)
   state.drivers = [p]
   const input = { ...controls(), gas: true }
-  function advance(seconds: number) {
-    for (let i = 0; i < Math.round(seconds / tick); i++) step(state, [input], random)
+  function frames(count: number) {
+    for (let i = 0; i < count; i++) step(state, [input], random)
   }
-  return { state, p, input, advance }
+  const advance = (seconds: number) => frames(Math.round(seconds / tick))
+  return { state, p, input, advance, frames }
 }
 describe('hosted race controls', () => {
   it('coasts when a driver stops sending controls and accepts new input after the stall', () => {
@@ -958,10 +964,8 @@ describe('comeback items', () => {
       input.use = true
       advance(tick)
       expect(p.power).toBe('')
-      state.time += 29.99
-      expect(available()).toBe(false)
-      state.time += 0.02
-      expect(available()).toBe(true)
+      input.gas = input.use = false
+      expect(atDeadline(30, (n) => advance(n * tick), available)).toEqual([false, true, true])
     },
   )
   it('keeps a second projectile or trap out of the reserve', () => {
@@ -1223,5 +1227,94 @@ describe('race room messages', () => {
         }),
       ),
     ).toThrow()
+  })
+})
+
+describe('Slipstream deadlines', () => {
+  it.each([
+    ['hop', hopTime],
+    ['flux', fluxTime],
+    ['coinKick', coinKickTime],
+    ['ghost', 3],
+    ['shock', 3.2],
+    ['ink', 3.4],
+    ['star', starTime],
+    ['boost', 2.4],
+    ['stun', 0.74],
+    ['safe', 3.25],
+    ['bubble', 4.2],
+    ['hit', 1],
+    ['show', 0.85],
+    ['wave', 0.62],
+    ['fall', recoveryTime],
+    ['comet', 0.65],
+    ['fever', 5],
+    ['chomp', 4],
+    ['orbit', 5.6],
+  ] as const)('expires %s on its first eligible tick', (key, seconds) => {
+    const { p, input, frames } = practice()
+    input.gas = false
+    p[key] = seconds
+    expect(atDeadline(seconds, frames, () => !!p[key])).toEqual([true, false, false])
+  })
+
+  it('reveals the item on the last tick of a roll', () => {
+    const { p, input, frames } = practice()
+    input.gas = false
+    p.roll = rollTime
+    expect(atDeadline(rollTime, frames, () => !!p.power)).toEqual([false, true, true])
+  })
+
+  it.each([-1, 0, 1])('allows a coin pickup %i ticks from respawn', (offset) => {
+    const { p, state, input, frames } = practice()
+    input.gas = false
+    const coin = coins[0]
+    state.coinTimers[0] = coinRespawnTicks
+    frames(coinRespawnTicks + offset - 1)
+    p.d = coin.d - 0.2
+    p.x = coin.x
+    p.speed = 40
+    frames(1)
+    expect(p.coins).toBe(offset < 0 ? 0 : 1)
+  })
+
+  it('starts Slipstream when the grid countdown reaches zero', () => {
+    const { p, state, frames } = practice()
+    state.time = -3.2
+    expect(atDeadline(3.2, frames, () => p.speed > 0)).toEqual([false, true, true])
+  })
+
+  it.each([-1, 0, 1])('allows a box pickup %i ticks from respawn', (offset) => {
+    const { p, state, input, frames } = practice()
+    input.gas = false
+    const box = defaultCourse.boxes[0]
+    state.boxTimers[0] = boxRespawnTicks
+    frames(boxRespawnTicks + offset - 1)
+    p.d = box.d - 0.2
+    p.x = box.x
+    p.speed = 40
+    frames(1)
+    expect(!!p.roll).toBe(offset >= 0)
+  })
+
+  it.each([
+    ['peels', peelLife],
+    ['loose', 5],
+  ] as const)('clears %s when their lifetime ends', (kind, seconds) => {
+    const { p, state, input, frames } = practice()
+    input.gas = false
+    const item = { owner: p.id, x: 0, d: p.d + 40, life: seconds }
+    state[kind].push(item)
+    expect(atDeadline(seconds, frames, () => state[kind].length)).toEqual([1, 0, 0])
+  })
+
+  it.each([
+    ['Bloom', 1.1],
+    ['Skipper', 2.6],
+  ] as const)('expires a missed %s projectile', (kind, seconds) => {
+    const { p, state, input, frames } = practice()
+    input.gas = false
+    state.orbs.push({ kind, owner: p.id, target: -1, x: 0, d: p.d, side: 0, age: 0 })
+    expect(atDeadline(seconds, frames, () => state.orbs.length)).toEqual([1, 0, 0])
   })
 })

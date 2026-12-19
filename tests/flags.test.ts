@@ -1,11 +1,12 @@
+import { atDeadline } from './deadline'
 import { arenaDefinition } from '../src/maps/registry'
 import { describe, expect, it } from 'vitest'
 import { Game, joinPlayer, pt, trace } from '../src/game'
 import { basin, ctfMode, maps } from '../src/catalog'
-import { dropFlag, updateFlags, won } from '../src/flags'
+import { dropFlag, flagReturnTime, won } from '../src/flags'
 import { boarding, crew, joinHostVehicle } from '../src/vehicles'
 import { underSight } from '../src/combat'
-import { barrierCooldown, syncWalls } from '../src/basinSystems'
+import { barrierCooldown, barrierDuration, syncWalls } from '../src/basinSystems'
 
 function match(count = 4, map = basin, bots = false) {
   const g = new Game({
@@ -84,8 +85,9 @@ describe('Capture the Flag', () => {
     step()
     expect(north.carrier).toBe(ally.id)
     dropFlag(s, ally, g.blocks)
+    red.p = pt(-15)
     ally.p = pt(15)
-    updateFlags(s, g.blocks, 15.1)
+    expect(atDeadline(flagReturnTime, step, () => !!north.dropped)).toEqual([true, false, false])
     expect(c.flags[1].p).toEqual(north.home)
     expect(north.dropped).toBe(0)
   })
@@ -240,3 +242,40 @@ describe('Sunspire systems', () => {
     expect(red.warp).toBeGreaterThan(0)
   })
 })
+
+it.each([89, 90, 91])('checks a second team ping after %i ticks', (ticks) => {
+  const { g, step } = match()
+  let pings = 0
+  g.onPing = () => {
+    pings++
+  }
+  g.inputs[0].ping = true
+  step(ticks)
+  g.inputs[0].ping = true
+  step()
+  expect(pings).toBe(ticks < 90 ? 1 : 2)
+})
+
+it.each(['blocking', 'recharging'] as const)(
+  'ends the Sunspire barrier %s phase on time',
+  (phase) => {
+    const { g, s, red, step } = match()
+    const gate = s.systems![0]
+    red.p = { ...gate.terminal }
+    g.inputs[0].take = true
+    step()
+    if (phase === 'blocking') {
+      expect(atDeadline(barrierDuration, step, () => g.blocks.includes(gate.wall))).toEqual([
+        true,
+        false,
+        false,
+      ])
+    } else {
+      expect(atDeadline(barrierDuration + barrierCooldown, step, () => !!gate.timer)).toEqual([
+        true,
+        false,
+        false,
+      ])
+    }
+  },
+)

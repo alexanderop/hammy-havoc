@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { add, handCell, pt, type Block, type Orb, type Pilot } from './arena.ts'
 import { around } from './spatial.ts'
 import { flux, gear, heated, meteor, type FluxState, type Heated } from './equipment.ts'
@@ -24,7 +25,7 @@ function coolCell(cell: FluxState, kind: 'flux' | Heated, spinning: boolean, dt:
   if (!cell.heat && !cell.charge && !cell.vent) return
   const profile = kind === 'flux' ? flux : heated[kind]
   if (cell.vent) {
-    cell.vent = Math.max(0, cell.vent - dt)
+    cell.vent = countdown(cell.vent, dt)
     cell.heat = cell.vent / profile.ventTime
   } else {
     cell.heat = Math.max(0, cell.heat - dt * profile.cooling)

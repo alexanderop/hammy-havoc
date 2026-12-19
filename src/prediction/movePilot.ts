@@ -1,3 +1,4 @@
+import { countdown } from '../sim/time.ts'
 import { gliding, grappleStep } from '../sim/grapple.ts'
 import { novaTravel } from '../novaMotion.ts'
 import { around } from '../spatial.ts'
@@ -50,7 +51,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     p.v.z *= boost
   }
   p.crouched = i.crouch || trapped
-  p.slideTime = p.crouched && !i.jump ? Math.max(0, p.slideTime - dt) : 0
+  p.slideTime = p.crouched && !i.jump ? countdown(p.slideTime, dt) : 0
   const clearance = rangerFit.height - (p.crouched ? duck : 0)
   const magnitude = len(motion)
   let support = floor
@@ -149,7 +150,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   if (floor > 0 && pos.y === floor && !p.jet && ground < floor) pos.y = ground
   // Preserve the fall when a pilot ejects above jetpack height.
   let ceiling = Math.max(jetCeiling, pos.y)
-  p.liftBypass = Math.max(0, p.liftBypass - dt)
+  p.liftBypass = countdown(p.liftBypass, dt)
   let board: Block | undefined
   for (const b of around(blocks, pos, 0.519)) {
     if (Math.abs(pos.x - b.x) >= b.w / 2 + 0.519 || Math.abs(pos.z - b.z) >= b.d / 2 + 0.519)

@@ -1,3 +1,4 @@
+import { countdown } from './time.ts'
 import {
   add,
   aim,
@@ -38,7 +39,7 @@ export function settleDrops(state: State, blocks: Block[], dt: number) {
     const item = drops[i]
     const { p, v } = item
     item.age += dt
-    if (item.age >= dropLife || p.y < -6) {
+    if (!countdown(dropLife, item.age) || p.y < -6) {
       drops.splice(i, 1)
       continue
     }

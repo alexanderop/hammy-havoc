@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import {
   add,
   len,
@@ -144,8 +145,8 @@ export function abilities(s: State, inputs: Input[], dt: number, blocks: Block[]
   for (const p of s.players) {
     const k = p.kit!
     k.boost = k.healing = k.amplified = false
-    k.cooldown = Math.max(0, k.cooldown - dt)
-    k.ultimate = Math.max(0, k.ultimate - dt)
+    k.cooldown = countdown(k.cooldown, dt)
+    k.ultimate = countdown(k.ultimate, dt)
     if (p.dead) {
       k.active = false
       k.ultimate = 0
@@ -289,7 +290,7 @@ export function updateEscort(s: State, dt: number) {
     if (e.notice < 2.4) return false
   } else {
     e.elapsed += dt
-    e.notice = Math.max(0, e.notice - dt)
+    e.notice = countdown(e.notice, dt)
     const center = rail(e.distance)
     const present = s.players.filter((p) => onPayload(p, center))
     const attackers = present.filter((p) => p.team === e.attack)
@@ -330,7 +331,7 @@ export function updateEscort(s: State, dt: number) {
       // starts at three seconds and drains faster after ten seconds of overtime.
       e.overtime += dt
       const drain = Math.max(1, Math.min(6, e.overtime / 10))
-      e.grace = e.pushing ? overtimeGrace : Math.max(0, e.grace - dt * drain)
+      e.grace = e.pushing ? overtimeGrace : countdown(e.grace, dt * drain)
     }
   }
   // Once Red delivered, the second team must equal or beat that time.

@@ -282,7 +282,11 @@ describe('Kestrel flight', () => {
     input.swap = true
     step()
     expect(plane.airframe!.rollCooldown).toBeLessThan(1.7)
-    step(100)
+    step(97)
+    expect(plane.airframe!.canRoll).toBe(false)
+    step()
+    expect(plane.airframe!.canRoll).toBe(true)
+    step()
     expect(plane.airframe!.canRoll).toBe(true)
     expect(plane.airframe!.bank).toBeCloseTo(0)
   })

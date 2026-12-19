@@ -214,3 +214,26 @@ describe('Dragonfruit', () => {
     expect(target.shield).toBe(90)
   })
 })
+
+it('applies each burn tick once and clears the ember with the final hit', () => {
+  const { game, target, step } = range('dragon')
+  game.state.orbs.push({
+    id: 1,
+    kind: 'dragon',
+    owner: 0,
+    p: pt(),
+    v: pt(),
+    time: heated.dragon.scorch,
+    attached: target.id,
+  })
+  for (let hit = 1; hit <= 4; hit++) {
+    step(hit === 1 ? 11 : 10)
+    const before = 90 - (hit - 1) * heated.dragon.burn
+    expect(target.shield).toBe(before)
+    step()
+    expect(target.shield).toBe(before - heated.dragon.burn)
+    expect(game.state.orbs.length).toBe(hit === 4 ? 0 : 1)
+    step()
+    expect(target.shield).toBe(before - heated.dragon.burn)
+  }
+})

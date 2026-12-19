@@ -1,3 +1,4 @@
+import { atDeadline } from './deadline'
 import { arenaDefinition } from '../src/maps/registry'
 import { rostersFor } from '../src/matchRules'
 import { maps } from '../src/catalog'
@@ -162,7 +163,7 @@ describe('vehicle seats', () => {
     expect([a.ride, b.ride, s.players[2].ride]).toEqual([-1, -1, -1])
     expect(buggy.wait).toBeGreaterThan(0)
     driver.forward = 0
-    step(610)
+    expect(atDeadline(10, step, () => buggy.hull > 0)).toEqual([false, true, true])
     expect(buggy.p).toEqual(buggy.home)
     expect(buggy.hull).toBe(rides.buggy.hull)
   })
@@ -334,4 +335,16 @@ it('credits a turret KO to the gunner while the driver is in the line of sight',
   expect(c.dead).toBeGreaterThan(0)
   expect(a.shield).toBe(90)
   expect(a.kos).toBe(0)
+})
+
+it('restores driver control on the tick a Flux disable expires', () => {
+  const { a, buggy, driver, step } = arena()
+  a.p = add(buggy.p, pt(-2))
+  driver.take = true
+  step()
+  expect(a.ride).toBe(0)
+  buggy.disabled = 1.8
+  driver.forward = 1
+  const start = buggy.p.z
+  expect(atDeadline(1.8, step, () => buggy.p.z < start)).toEqual([false, true, true])
 })

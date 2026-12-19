@@ -1,9 +1,18 @@
+import { atDeadline } from './deadline'
 import { describe, it, expect } from 'vitest'
 import { Game, pt, joinPlayer } from '../src/game'
 import { leg, rail, bloomworks } from '../src/maps/bloomworks/definition'
 import { arenaSlot } from '../src/maps/registry'
 import { escortMode } from '../src/matchRules'
-import { winningMargin, spawnEscort, equipClass, overtimeGrace } from '../src/escort'
+import {
+  winningMargin,
+  spawnEscort,
+  equipClass,
+  overtimeGrace,
+  cooldowns,
+  roles,
+  ultimateDuration,
+} from '../src/escort'
 import { cartMarker, cartSignal, cartStatus } from '../src/escortDisplay'
 import { won } from '../src/flags'
 import { parseRoomMessage, welcomeFrame, updateFrame } from '../src/roomProtocol'
@@ -420,4 +429,50 @@ describe('Operation Sunseed', () => {
     expect(s.escort!.best).toBeGreaterThan(0)
     expect([-2, 0, 1]).toContain(s.winner)
   }, 20_000)
+})
+
+describe('Escort deadlines', () => {
+  it.each([12, 10])('ends the %i second setup before the round clock starts', (seconds) => {
+    const { e, s, step } = match()
+    e.setup = seconds
+    const start = s.time
+    expect(atDeadline(seconds, step, () => [!!e.setup, s.time === start])).toEqual([
+      [true, true],
+      [false, true],
+      [false, false],
+    ])
+  })
+
+  it.each(['Tank', 'Support'] as const)('recharges the %s special', (role) => {
+    const { game, red, step } = match()
+    equipClass(red, role)
+    game.inputs[0].dash = true
+    step()
+    game.inputs[0].dash = false
+    expect(atDeadline(cooldowns[role], step, () => !!red.kit?.cooldown)).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
+  it.each(roles)('ends the %s ultimate', (role) => {
+    const { game, red, step } = match()
+    equipClass(red, role)
+    red.kit!.charge = 100
+    game.inputs[0].ultimate = true
+    step()
+    expect(atDeadline(ultimateDuration, step, () => !!red.kit?.ultimate)).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
+  it('switches sides when the initial overtime grace expires', () => {
+    const { e, s, step } = match()
+    s.time = 0
+    e.grace = overtimeGrace
+    expect(atDeadline(overtimeGrace, step, () => s.escort?.attack)).toEqual([0, 1, 1])
+  })
 })

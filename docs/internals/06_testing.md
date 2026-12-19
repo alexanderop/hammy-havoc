@@ -19,6 +19,12 @@ Extend the nearest example first. One regression at the lowest failing layer usu
 - Wait for a visible result or completion signal. Only measure elapsed time when timing itself is under test. Document a necessary exception at the line with `-- reason`. Never add retries to mask an intermittent failure.
 - Focus locally with a path or `-t`. Keep `.only` out of the tree. If a quarantine is unavoidable, include the tracking issue and reason in the lint exception. Use descriptive test names and omit empty step labels or divider comments. For cosmetic or motion changes, capture the same state before and after.
 
+## Testing timer boundaries
+
+Start immediately after the action that sets the timer. Use [atDeadline](../../tests/deadline.ts) to sample the tick before expiry, the first tick covering the full duration and the following tick. Read a value such as ammunition or remaining walls. For a one-shot action, use a fresh match for each timing so an early tap cannot mask a missed press. For damage or respawns, run both player orders.
+
+The [timer property](../../tests/time.test.ts) checks generated durations against integer milliseconds. Use [countdown](../../src/sim/time.ts) for shared simulation timers so fractional ticks leave no positive residue at expiry.
+
 ## Generating arena scenarios
 
 Run `pnpm test:fuzz` for the short pull request campaign or `pnpm test:fuzz 1000000 42` for a million ticks with Vitest run seed 42. The [runner](../../tools/fuzz.ts) starts the [seeded Vitest test](../../tests/arenaFuzz.test.ts) with a tick budget. Each repeat gets a fresh seed and runs enough scenarios for at least 1,000 ticks or until the campaign reaches its budget. The last scenario finishes in full. Nightly and manual CI runs vary the run seed.

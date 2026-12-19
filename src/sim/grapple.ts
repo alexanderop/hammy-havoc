@@ -1,3 +1,4 @@
+import { countdown } from './time.ts'
 import {
   add,
   duck,
@@ -119,7 +120,7 @@ export function grappleStep(
   blocks: Block[],
   motion: Point,
 ) {
-  p.hookCooldown = Math.max(0, p.hookCooldown - dt)
+  p.hookCooldown = countdown(p.hookCooldown, dt)
   if (p.warp || state.escort || (p.bot && p.grapple && !retrievable(p.grapple.kind))) {
     p.grapple = undefined
     return
@@ -136,7 +137,7 @@ export function grappleStep(
   }
   const age = old.age + dt
   if (old.released) {
-    p.grapple = age - old.released < 0.65 ? { ...old, age } : undefined
+    p.grapple = countdown(0.65, age - old.released) > 0 ? { ...old, age } : undefined
     return
   }
   const fixed = old.kind === 'surface' || old.kind === 'ledge'

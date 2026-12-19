@@ -1,3 +1,4 @@
+import { countdown } from './sim/time.ts'
 import { add, len, pt, sub, type Block, type Input, type Pilot, type State } from './arena'
 import { simulationHz } from './performance'
 import { movePilot } from './prediction/movePilot'
@@ -18,8 +19,8 @@ function copy(p: Pilot) {
 }
 
 function advance(p: Pilot, control: Input, state: State, blocks: Block[]) {
-  p.dash = Math.max(0, p.dash - tick)
-  p.warp = Math.max(0, p.warp - tick)
+  p.dash = countdown(p.dash, tick)
+  p.warp = countdown(p.warp, tick)
   movePilot(p, control, tick, state, blocks)
   separatePilot(p, state, blocks)
 }

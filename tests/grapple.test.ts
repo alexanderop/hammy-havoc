@@ -1,3 +1,4 @@
+import { atDeadline } from './deadline'
 import { arenaSlot } from '../src/maps/registry'
 import { escortMode } from '../src/matchRules'
 import { expect, it } from 'vitest'
@@ -173,4 +174,24 @@ it('retrieves a loose gun by stable id with its actual magazine', () => {
   step(15)
   expect(state.drops).toHaveLength(0)
   expect(pilot.slots[pilot.slot]).toEqual({ kind: 'rocket', ammo: 1, reserve: 2 })
+})
+
+it.each([299, 300, 301])('checks a fresh grapple tap %i ticks after launch', (ticks) => {
+  const { pilot, control, step } = setup()
+  step()
+  expect(pilot.grapple?.kind).toBe('surface')
+  control.grapple = true
+  step() // Release before the hook pulls the pilot away from the starting point.
+  step(ticks - 2)
+  control.grapple = true
+  step()
+  expect(pilot.grapple?.kind).toBe(ticks < 300 ? undefined : 'surface')
+})
+
+it('clears a released hook after its recovery window', () => {
+  const { pilot, control, step } = setup()
+  step(15)
+  control.grapple = true
+  step()
+  expect(atDeadline(0.65, step, () => !!pilot.grapple)).toEqual([true, false, false])
 })

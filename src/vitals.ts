@@ -1,3 +1,4 @@
+import { countdown, snapSecond } from './sim/time.ts'
 import type { Pilot } from './arena.ts'
 
 export const maxShield = 90
@@ -48,10 +49,9 @@ export function applyHit(p: Pilot, amount: number) {
 export function advanceVitals(p: Pilot, dt: number) {
   if (p.dead) return
   if (p.shield > shieldLimit(p)) p.shield = Math.max(shieldLimit(p), p.shield - 4 * dt)
-  p.broken = Math.max(0, p.broken - dt)
+  p.broken = countdown(p.broken, dt)
   const elapsed = Math.min(ready, p.sinceHit + dt)
-  // Snap at exact second boundaries despite accumulated 60 Hz rounding.
-  p.sinceHit = Math.abs(elapsed - Math.round(elapsed)) < 1e-9 ? Math.round(elapsed) : elapsed
+  p.sinceHit = snapSecond(elapsed)
 }
 
 // Keep fractional points during recovery, without floating-point residue

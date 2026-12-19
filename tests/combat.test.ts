@@ -1,12 +1,25 @@
+import { respawns, standardRules } from '../src/customRules'
+import { dropLife, spillWeapon } from '../src/sim/drops'
+import { atDeadline } from './deadline'
 import { pilot } from '../src/arena'
-import { chompHealth, majorChomp } from '../src/chomp'
+import { chompHealth, majorChomp, hatchTime, eggFlight } from '../src/chomp'
 import { rangerFit } from '../src/rangerFit'
 import { earned } from '../src/report'
 import { underSight } from '../src/combat'
 import { it, expect, describe } from 'vitest'
 import { Game, joinPlayer, pt, type Block } from '../src/game'
 import { charging, healing, applyHit } from '../src/vitals'
-import { equip, weapons, type Weapon } from '../src/equipment'
+import {
+  equip,
+  gear,
+  weapons,
+  grenade,
+  flux,
+  heated,
+  bash,
+  dualDelay,
+  type Weapon,
+} from '../src/equipment'
 
 const wall: Block = { x: 0, z: -2, w: 6, d: 0.6, h: 4 }
 function duel(kind: Weapon = 'pulse', distance = 4) {
@@ -35,7 +48,13 @@ function duel(kind: Weapon = 'pulse', distance = 4) {
   const tick = (frames = 1) => {
     for (let n = 0; n < frames; n++) game.step(1 / 60)
   }
-  return { game, a, b, i, tick }
+  function tapEveryTick(ticks: number) {
+    for (let n = 0; n < ticks; n++) {
+      i.fireTap = true
+      tick()
+    }
+  }
+  return { game, a, b, i, tick, tapEveryTick }
 }
 describe('equipment', () => {
   it('knocks out a fully shielded opponent from behind', () => {
@@ -1152,4 +1171,287 @@ describe('combat properties', () => {
       }
     },
   )
+})
+
+describe('equipment deadlines', () => {
+  it.each([479, 480, 481])('checks a repulsor jump %i ticks after use', (ticks) => {
+    const { a, i, tick } = duel()
+    i.repulse = true
+    tick(ticks)
+    i.pitch = -1.3
+    i.repulse = true
+    tick()
+    expect(a.v.y > 0).toBe(ticks >= 480)
+  })
+
+  it('removes the wall at seven seconds', () => {
+    const { game, i, tick } = duel()
+    i.wall = true
+    tick()
+    expect(atDeadline(7, tick, () => game.state.walls?.length)).toEqual([1, 0, 0])
+  })
+
+  it.each([1139, 1140, 1141])('checks a new wall %i ticks after deployment', (ticks) => {
+    const { game, i, tick } = duel()
+    i.wall = true
+    tick(ticks)
+    i.wall = true
+    tick()
+    expect(game.state.walls?.length).toBe(ticks < 1140 ? 0 : 1)
+  })
+
+  it.each(weapons.filter((kind) => gear[kind].reload > 0))('refills %s exactly once', (kind) => {
+    const { a, i, tick } = duel(kind)
+    const slot = a.slots[0]
+    const { size, reserve, reload } = gear[kind]
+    slot.ammo--
+    i.reload = true
+    tick()
+    expect(atDeadline(reload, tick, () => [slot.ammo, slot.reserve])).toEqual([
+      [size - 1, reserve],
+      [size, reserve - 1],
+      [size, reserve - 1],
+    ])
+  })
+
+  it.each(weapons)('allows the next %s attack on its first eligible tick', (kind) => {
+    const { a, i, tick, tapEveryTick } = duel(kind, 25)
+    const slot = a.slots[0]
+    i.fireTap = true
+    tick()
+    if (kind === 'arc' || kind === 'striker') {
+      const interval = kind === 'arc' ? 3 : 4
+      tick(interval * 2)
+      expect(slot.ammo).toBe(gear[kind].size - 3)
+    }
+    const ammo = slot.ammo
+    const delay = kind === 'aurora' ? 0.17 : gear[kind].delay
+    const attacked = () => (kind === 'sword' ? !!a.nova : slot.ammo < ammo)
+    expect(atDeadline(delay, tapEveryTick, attacked)).toEqual([false, true, true])
+  })
+
+  it('fires and reloads the second hand independently', () => {
+    const { a, i, tick } = duel()
+    a.dual = true
+    const pistol = a.slots[1]
+    i.altTap = true
+    tick()
+    expect(atDeadline(gear.pistol.delay * dualDelay, tick, () => !a.offhand.cool)).toEqual([
+      false,
+      true,
+      true,
+    ])
+    i.reload = true
+    tick()
+    expect(atDeadline(gear.pistol.reload, tick, () => pistol.ammo)).toEqual([9, 10, 10])
+  })
+
+  it.each(['flux', 'aurora', 'meteor', 'dragon'] as const)('unlocks %s after venting', (kind) => {
+    const { a, tapEveryTick } = duel(kind)
+    const { ventTime } = kind === 'flux' ? flux : heated[kind]
+    a[kind].vent = ventTime
+    expect(atDeadline(ventTime, tapEveryTick, () => a.slots[0].ammo < gear[kind].size)).toEqual([
+      false,
+      true,
+      true,
+    ])
+  })
+
+  it('removes a bouncing grenade at the end of its fuse', () => {
+    const { game, i, tick } = duel()
+    i.grenade = true
+    tick()
+    expect(atDeadline(grenade.fuse, tick, () => game.state.orbs.length)).toEqual([1, 0, 0])
+  })
+
+  it.each([
+    ['melee', 'meleeTime', bash.duration],
+    ['grenade', 'throwTime', grenade.duration],
+    ['swap', 'swapTime', 0.23],
+    ['dash', 'dash', 2.2],
+  ] as const)('ends the %s cooldown', (action, field, duration) => {
+    const { a, i, tick } = duel()
+    i[action] = true
+    tick()
+    i[action] = false
+    expect(atDeadline(duration, tick, () => !a[field])).toEqual([false, true, true])
+  })
+
+  it.each([
+    ['melee', bash.recover],
+    ['grenade', grenade.recovery],
+  ] as const)('unlocks firing at the end of %s recovery', (action, duration) => {
+    const { a, i, tick } = duel()
+    i[action] = true
+    tick()
+    i.fire = true
+    expect(atDeadline(duration, tick, () => a.slots[0].ammo)).toEqual([24, 23, 23])
+  })
+
+  it.each(respawns)('respawns after %s seconds and grants a full protection window', (respawn) => {
+    const { a, b, game, tick } = duel()
+    game.state.rules = { ...standardRules(0), respawn }
+    game.combat.damage(a, b, 150, {
+      kind: 'sniper',
+      id: a.id,
+      start: a.p,
+      end: b.p,
+      hit: b.id,
+      ko: false,
+    })
+    expect(atDeadline(respawn, tick, () => b.life)).toEqual([0, 60, 60])
+    // The sample after respawn already spent one tick of immunity.
+    tick(88)
+    expect(b.immune).toBeGreaterThan(0)
+    tick()
+    expect(b.immune).toBe(0)
+    tick()
+    expect(b.immune).toBe(0)
+  })
+
+  it('expires a loose weapon on the last tick of its lifetime', () => {
+    const { a, game, tick } = duel()
+    spillWeapon(game.state, a, pt(), 1)
+    expect(atDeadline(dropLife, tick, () => game.state.drops?.length)).toEqual([1, 0, 0])
+  })
+
+  it.each([
+    ['shield', 40],
+    ['grenade', 14],
+  ] as const)('respawns a %s supply', (kind, duration) => {
+    const { a, game, tick } = duel()
+    game.state.supplies = [{ kind, p: pt(0, 1), wait: 0 }]
+    a.bombs.pop = 0
+    tick()
+    a.bombs.pop = 0
+    a.shield = 90
+    const collected = () => (kind === 'shield' ? a.shield > 90 : a.bombs.pop > 0)
+    expect(atDeadline(duration, tick, collected)).toEqual([false, true, true])
+  })
+
+  it.each([
+    ['sword', 25],
+    ['sniper', 16],
+  ] as const)('reopens the %s pickup pad', (kind, duration) => {
+    const { game, a, i, tick } = duel()
+    const pad = game.state.pads[0]
+    pad.kind = kind
+    a.p = { ...pad.p }
+    i.take = true
+    tick()
+    expect(atDeadline(duration, tick, () => !pad.wait)).toEqual([false, true, true])
+  })
+
+  it('hatches Major Chomp on schedule', () => {
+    const { game, tick } = duel()
+    const chomp = majorChomp()
+    game.state.chomp = chomp
+    chomp.wait = hatchTime
+    chomp.life = 0
+    expect(atDeadline(hatchTime, tick, () => chomp.life)).toEqual([0, chompHealth, chompHealth])
+  })
+
+  it('finishes the egg flight before starting the next attack cooldown', () => {
+    const { game, tick } = duel()
+    const chomp = majorChomp()
+    game.state.chomp = chomp
+    chomp.flight = eggFlight
+    chomp.mark = pt(18, 0, 18)
+    expect(atDeadline(eggFlight, tick, () => !!chomp.flight)).toEqual([true, false, false])
+    // The sample after the splat already consumed one tick of the cooldown.
+    tick(127)
+    expect(chomp.flight).toBe(0)
+    tick()
+    expect(chomp.flight).toBe(eggFlight)
+    tick()
+    expect(chomp.flight).toBeLessThan(eggFlight)
+  })
+})
+
+describe('pilot deadlines', () => {
+  it.each([0, 1])('gives pilot %i the full respawn delay after a lethal shot', (id) => {
+    const { game, tick } = duel()
+    const victim = game.state.players[id]
+    applyHit(victim, 149)
+    Object.assign(game.inputs[1 - id], {
+      fireTap: true,
+      pitch: 0,
+      yaw: id ? 0 : Math.PI,
+      first: true,
+    })
+    tick()
+    expect(victim.life).toBe(0)
+    expect(atDeadline(2.7, tick, () => victim.life)).toEqual([0, 60, 60])
+  })
+
+  it.each([0, 1])('removes spawn protection before resolving shots at pilot %i', (id) => {
+    const { game, tick } = duel()
+    const victim = game.state.players[id]
+    victim.immune = 1.5
+    tick(89)
+    expect(victim.immune).toBeGreaterThan(0)
+    Object.assign(game.inputs[1 - id], {
+      fireTap: true,
+      pitch: 0,
+      yaw: id ? 0 : Math.PI,
+      first: true,
+    })
+    tick()
+    expect(victim.shield).toBe(81)
+    tick()
+    expect(victim.shield).toBe(81)
+  })
+
+  it.each([
+    ['warp', 0.85],
+    ['liftBypass', 0.8],
+    ['spread', 0.46],
+    ['pushedTime', 2.5],
+    ['slideTime', 0.56],
+  ] as const)('ends %s on time', (field, duration) => {
+    const { a, i, tick } = duel()
+    i.crouch = field === 'slideTime'
+    a[field] = duration
+    expect(atDeadline(duration, tick, () => !!a[field])).toEqual([true, false, false])
+  })
+
+  it('unlocks zoom after taking damage', () => {
+    const { a, i, tick } = duel()
+    applyHit(a, 30)
+    i.zoom = true
+    expect(atDeadline(0.38, tick, () => a.zoom)).toEqual([false, true, true])
+  })
+
+  it('ends the broken shield effect', () => {
+    const { a, tick } = duel()
+    applyHit(a, 90)
+    expect(atDeadline(0.65, tick, () => !!a.broken)).toEqual([true, false, false])
+  })
+})
+
+it.each([
+  ['light hit', 30, 3],
+  ['heavy hit', 90, 5],
+  ['health damage', 100, 10],
+] as const)('starts recovery after %s at the end of the delay', (_, amount, seconds) => {
+  const { b, tick } = duel()
+  applyHit(b, amount)
+  const ready = () => (amount > 90 ? healing(b) : charging(b))
+  expect(atDeadline(seconds, tick, ready)).toEqual([false, true, true])
+})
+
+it.each([8, 9, 10])('checks melee contact %i ticks after the swing starts', (ticks) => {
+  const { b, i, tick } = duel('pulse', 2)
+  i.melee = true
+  tick(ticks + 1)
+  expect(b.shield).toBe(ticks < 9 ? 90 : 12)
+})
+
+it.each([17, 18, 19])('checks a single buffered tap %i ticks after throwing a grenade', (ticks) => {
+  const { a, i, tick } = duel()
+  i.grenade = true
+  tick(ticks)
+  i.fireTap = true
+  tick(12)
+  expect(a.slots[0].ammo).toBe(ticks < 18 ? 24 : 23)
 })

@@ -1,3 +1,4 @@
+import { countdown, snapSecond } from './sim/time.ts'
 import { fieldActions, fieldSupplies } from './sim/field.ts'
 import { abilities, choose, createEscort, updateEscort, spawnEscort } from './escort.ts'
 import { oddballMode, escortMode } from './matchRules.ts'
@@ -82,12 +83,6 @@ function updateDance(p: Pilot, i: Input, dt: number) {
     p.dance = 0
   else if (i.dance) p.dance = p.dance ? 0 : dt
   else if (p.dance) p.dance += dt
-}
-
-// Keep exact second boundaries after summing fractional ticks at 60 Hz.
-function snapSecond(seconds: number) {
-  const whole = Math.round(seconds)
-  return Math.abs(seconds - whole) < 1e-9 ? whole : seconds
 }
 
 export class Game {
@@ -218,6 +213,32 @@ export class Game {
       }
     }
   }
+  private respawn(p: Pilot) {
+    const s = this.state
+    const previous = p.slots[0].kind
+    const positions =
+      s.ctf || s.teamScores || s.escort
+        ? this.spawns.filter((_, slot) => slot % 2 === p.team)
+        : this.spawns.slice()
+    const safety = (pos: Point) =>
+      Math.min(
+        ...s.players
+          .filter((q) => q !== p && !allied(p, q) && q.dead <= 0)
+          .map((q) => len(sub(q.p, pos))),
+      )
+    const spawn = positions.sort((a, b) => safety(b) - safety(a))[0]
+    Object.assign(p, pilot(p.id, p.skin, p.name, p.bot, s.radius, s.depth), {
+      ...(this.options.online && { bomb: p.bomb }),
+      team: p.team,
+      p: { ...spawn },
+      yaw: Math.atan2(-spawn.x, spawn.z),
+      kos: p.kos,
+      report: p.report,
+      score: p.score,
+    })
+    if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
+    if (s.fiesta) dealFiesta(p, previous, this.random)
+  }
   step(dt: number) {
     const s = this.state
     if (s.winner !== -1) return
@@ -225,19 +246,28 @@ export class Game {
     if (s.escort) {
       for (const p of s.players) choose(s, p, this.inputs[p.id])
       if (s.escort.setup > 0) {
-        s.escort.setup = Math.max(0, s.escort.setup - dt)
+        s.escort.setup = countdown(s.escort.setup, dt)
         for (const i of this.inputs) for (const key of actions) i[key] = false
         return
       }
     }
-    for (const [team, order] of this.orders)
-      if ((order.remaining -= dt) <= 0) this.orders.delete(team)
+    for (const [team, order] of this.orders) {
+      order.remaining = countdown(order.remaining, dt)
+      if (!order.remaining) this.orders.delete(team)
+    }
     for (const p of s.players) {
       const remaining = this.pingCooldown.get(p)
-      if (remaining) this.pingCooldown.set(p, Math.max(0, remaining - dt))
+      if (remaining) this.pingCooldown.set(p, countdown(remaining, dt))
+      // Resolve protection and respawns before attacks so seat order cannot
+      // spend a tick of a new knockout or extend an opponent's immunity.
+      if (p.dead) {
+        for (const key of actions) this.inputs[p.id][key] = false
+        p.dead = countdown(p.dead, dt)
+        if (!p.dead) this.respawn(p)
+      } else p.immune = countdown(p.immune, dt)
       advanceVitals(p, dt)
       for (const field of ['pushTime', 'wallTime', 'spread', 'pushedTime'] as const)
-        p[field] = Math.max(0, p[field] - dt)
+        p[field] = countdown(p[field], dt)
       // A disconnected pilot can leave a pair drawn. The bot uses one slot.
       if (p.bot && p.dual) stowOffhand(p)
       if (!p.bot || p.dead) this.arenaBots.forget(p)
@@ -253,50 +283,21 @@ export class Game {
     moveFleet(s, this.inputs, this.blocks, dt, this.destruction)
     for (const p of s.players) fieldActions(s, p, this.inputs[p.id], this.blocks)
     s.time = snapSecond(s.time - dt)
-    s.feedTime -= dt
+    s.feedTime = countdown(s.feedTime, dt)
     for (const p of s.players) {
       if (p.dead) {
         p.dance = 0
         const blocked = this.inputs[p.id]
         if (blocked) for (const key of actions) blocked[key] = false
-      }
-      if (p.dead > 0) {
-        p.dead -= dt
-        if (p.dead <= 0) {
-          const previous = p.slots[0].kind
-          const positions =
-            s.ctf || s.teamScores || s.escort
-              ? this.spawns.filter((_, slot) => slot % 2 === p.team)
-              : this.spawns.slice()
-          const safety = (pos: Point) =>
-            Math.min(
-              ...s.players
-                .filter((q) => q !== p && !allied(p, q) && q.dead <= 0)
-                .map((q) => len(sub(q.p, pos))),
-            )
-          const spawn = positions.sort((a, b) => safety(b) - safety(a))[0]
-          Object.assign(p, pilot(p.id, p.skin, p.name, p.bot, s.radius, s.depth), {
-            ...(this.options.online && { bomb: p.bomb }),
-            team: p.team,
-            p: { ...spawn },
-            yaw: Math.atan2(-spawn.x, spawn.z),
-            kos: p.kos,
-            report: p.report,
-            score: p.score,
-          })
-          if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
-          if (s.fiesta) dealFiesta(p, previous, this.random)
-        }
         continue
       }
-      for (const k of ['cool', 'immune', 'dash', 'warp', 'throwTime'] as const)
-        p[k] = Math.max(0, p[k] - dt)
-      p.offhand.cool = Math.max(0, p.offhand.cool - dt)
+      for (const k of ['cool', 'dash', 'warp', 'throwTime'] as const) p[k] = countdown(p[k], dt)
+      p.offhand.cool = countdown(p.offhand.cool, dt)
       const i = this.inputs[p.id]
       if (p.ride >= 0) {
         p.crouched = false
         p.slideTime = 0
-        p.hookCooldown = Math.max(0, p.hookCooldown - dt)
+        p.hookCooldown = countdown(p.hookCooldown, dt)
         this.combat.mounted(p, i, this.blocks)
       } else {
         this.move(p, i, dt)
