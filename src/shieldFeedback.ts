@@ -45,9 +45,11 @@ export class ShieldFeedback {
       const danger = critical(p)
       tone(danger ? 146 : 390, 0.14, danger ? 64 : 370, 0.064, 'triangle')
       if (danger) sound('step', 0.29, 0, 0.57, 0.14)
-      this.nextPulse = now + (danger ? 630 : 940)
+      else tone(770, 0.084, 716, 0.024, 'sine')
+      this.nextPulse = now + (danger ? 490 : 780)
     }
     if (full) {
+      sound('latch', 0.19, 0, 1.72)
       tone(820, 0.24, 1340, 0.054)
       tone(1230, 0.31, 1580, 0.024)
     }

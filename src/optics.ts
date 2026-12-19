@@ -32,6 +32,7 @@ const composite = `
   uniform vec2 texel, clip;
   uniform float focus, lowRes;
   uniform vec3 grade;
+  uniform float shelter;
   uniform bool smoothEdges;
   uniform bool reduced;
   float viewDepth(vec2 at) {
@@ -77,6 +78,8 @@ const composite = `
       c+=clamp((c-around)*lowRes,-.13*c,vec3(.065))*(1.-edge);
     }
     c*=grade;
+    c*=mix(vec3(1.),vec3(.87,.97,1.07),shelter);
+    c+=shelter*.045*(1.-smoothstep(.0,.32,dot(c,vec3(.25,.65,.1))));
     c*=1.-min(.6,shade*.145);
     c*=mix(vec3(.89,.94,1.02),vec3(1.06,1.02,.985),smoothstep(.0,.52,dot(c,vec3(.25,.65,.1))));
     c+=glow*.105*max(1.-c*.75,vec3(0.));
@@ -135,6 +138,7 @@ export function optics(renderer: T.WebGLRenderer, grade: T.Vector3) {
       focus: { value: 1 },
       lowRes: { value: 0 },
       grade: { value: grade },
+      shelter: { value: 0 },
       smoothEdges: { value: false },
       reduced: { value: false },
     },
@@ -146,7 +150,14 @@ export function optics(renderer: T.WebGLRenderer, grade: T.Vector3) {
   const camera = new T.OrthographicCamera()
   let prepared: T.Texture | null | undefined
   return {
-    render(scene: T.Scene, lens: T.PerspectiveCamera, scale: number, reduced: boolean) {
+    render(
+      scene: T.Scene,
+      lens: T.PerspectiveCamera,
+      scale: number,
+      reduced: boolean,
+      shelter = 0,
+    ) {
+      finish.uniforms['shelter'].value = reduced ? 0 : shelter
       const { width, height } = renderer.domElement
       // When dynamic resolution drops, reduce bandwidth on the scene pass too.
       const samples = !multisample || reduced || scale < 0.9 ? 0 : 2

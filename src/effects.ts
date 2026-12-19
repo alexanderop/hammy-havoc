@@ -8,6 +8,7 @@ import { paint, texture } from './surface'
 import { bloom, gear, heatsUp, type Heated } from './equipment'
 import { emitters, EnergyField } from './energyField'
 import { sound, tone } from './audio'
+import { cometEject } from './gearMotion'
 import { spatialMix } from './soundscape'
 import { handCell, type Shot, type Point, type Orb, type Pilot } from './arena'
 
@@ -62,6 +63,7 @@ export class Effects {
     limit,
   )
   decorated = true
+  shelter = 0
   dust(position: T.Vector3, color: number, size: number) {
     this.field.puff(position, color, size, 0.68)
   }
@@ -267,6 +269,27 @@ export class Effects {
                   ? '#ffe9b2'
                   : gear[s.kind].color
     const mix = spatialMix(from.x - camera.position.x, from.z - camera.position.z, yaw, incoming)
+    if (
+      !local &&
+      !incoming &&
+      !s.extra &&
+      !s.mount &&
+      (s.kind === 'sniper' || s.kind === 'pulse' || s.kind === 'striker' || s.kind === 'pistol')
+    ) {
+      const path = to.clone().sub(from)
+      const along = camera.position.clone().sub(from).dot(path) / Math.max(0.001, path.lengthSq())
+      if (along > 0 && along < 1) {
+        const pass = path.multiplyScalar(along).add(from).sub(camera.position)
+        const miss = pass.length()
+        if (miss < 2.8)
+          sound(
+            'flyby',
+            0.49 * (1 - miss / 2.8),
+            spatialMix(pass.x, pass.z, yaw, false).pan,
+            s.kind === 'sniper' ? 0.83 : 1.13,
+          )
+      }
+    }
     if (!s.extra) {
       const close = local && !burst
       const pan = s.offhand ? -0.47 : this.dual ? 0.47 : 0
@@ -289,13 +312,24 @@ export class Effects {
               ? 0.956
               : 1
           : 0.92,
+        0,
+        !local && from.distanceToSquared(camera.position) > 22 ** 2,
       )
       if (s.mount === 'mech' && slash)
         sound('sword', volume * 0.88, close ? 0 : mix.pan, s.kind === 'sword' ? 0.7 : 0.86)
       if (close && !slash && !flame) sound('latch', 0.105, pan || -0.18, 1.3, 0.04)
       // Keep remote automatic volleys to one voice per pulse, even in a full room.
       if (!slash && !flame && (close || s.kind !== 'aurora') && volume > 0.13)
-        sound(s.mount ?? s.kind, volume * 0.11, close ? -(pan || 0.48) : -mix.pan, 0.69, 0.095)
+        sound(
+          s.mount ?? s.kind,
+          volume * (0.09 + 0.14 * this.shelter),
+          close ? -(pan || 0.48) : -mix.pan,
+          0.7 + 0.12 * this.shelter,
+          0.13 - 0.094 * this.shelter,
+          true,
+        )
+      if (close && (s.kind === 'sniper' || (s.kind === 'striker' && s.round === 3)))
+        sound('bolt', 0.26, 0.33, 1.13, s.kind === 'sniper' ? cometEject : 0.034)
     }
     if (local && (s.hit >= 0 || s.chomp) && !incoming && (!s.extra || s.ko || s.crack)) {
       sound('hit', 0.38, 0, s.critical ? 1.42 : 1)
@@ -423,12 +457,12 @@ export class Effects {
           core.quaternion.copy(camera.quaternion)
         }
         if (fp && this.light.intensity < 0.2) {
-          this.light.distance = 2.2
+          this.light.distance = 3
           this.light.position
             .copy(from)
             .addScaledVector(new T.Vector3(0, 0.16, 0.08).applyQuaternion(camera.quaternion), 1)
           this.light.color.set(color)
-          this.light.intensity = s.kind === 'shotgun' ? 0.51 : 0.31
+          this.light.intensity = s.kind === 'sniper' || s.kind === 'shotgun' ? 1.12 : 0.58
         }
       }
       if (s.kind === 'rocket' || s.kind === 'bloom' || s.kind === 'flux' || heatsUp(s.kind)) return
@@ -440,7 +474,7 @@ export class Effects {
             this.line,
             mid,
             outer ? color : '#f4ffff',
-            s.kind === 'sniper' ? 0.16 : 0.085,
+            s.kind === 'sniper' ? (outer ? 0.57 : 0.21) : 0.085,
             width * (outer ? 1.9 : 0.42) * (fp ? 0.57 : 1),
             outer ? 0.27 : 0.84,
           )
@@ -561,7 +595,7 @@ export class Effects {
                         : surface
                           ? '#d4d7e1'
                           : color
-    to.lerp(from, Math.min(0.25, 0.12 / Math.max(0.01, from.distanceTo(to))))
+    if (s.hit < 0) to.lerp(from, Math.min(0.25, 0.12 / Math.max(0.01, from.distanceTo(to))))
     if (detonation || blossom || !s.extra || s.crack || s.ko) {
       if (local && !burst && !slash && s.hit < 0)
         sound(wet ? 'splash' : 'impact', wet ? 0.25 : 0.14, mix.pan, 0.88, 0.045)
@@ -575,8 +609,13 @@ export class Effects {
     }
     const count =
       !detonation && !blossom && s.extra && !s.crack && !s.ko ? 2 : Math.ceil(10 * power)
+    const deflect = s.hit >= 0 && !explosion ? from.clone().sub(to).normalize() : undefined
     for (let i = 0; i < count && this.particles.length < limit; i++) {
       const v = new T.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 5 + power)
+      if (deflect) {
+        v.addScaledVector(deflect, 1.7 + power)
+        v.y += 0.9
+      }
       if (to.y < 0.3) v.y = Math.abs(v.y)
       if (wet) {
         v.x *= 0.46
@@ -631,6 +670,16 @@ export class Effects {
       })
     }
   }
+  ceilingLight(eye: T.Vector3) {
+    if (this.shelter < 0.05 || !this.decorated || this.light.intensity > 0.045) return
+    // Reuse the flash light so there is no extra light pass in a corridor.
+    this.light.color.set(0x9beaff)
+    this.light.position.set(eye.x, eye.y + 1.65, eye.z)
+    this.light.distance = 5
+    this.light.intensity = this.shelter * 1.9
+    this.ceiling = true
+  }
+  private ceiling = false
   // Reuse the flash light so cooling a weapon does not add a scene-wide light pass.
   illuminate(hand: T.Group, glow: { position: T.Vector3; color: T.Color; intensity: number }) {
     if (glow.intensity <= this.light.intensity) return
@@ -641,6 +690,10 @@ export class Effects {
   }
   update(dt: number, camera: T.PerspectiveCamera, hand: T.Group, yaw: number, left: T.Group) {
     this.marks.advance(dt)
+    if (this.ceiling) {
+      this.light.intensity = 0
+      this.ceiling = false
+    }
     this.light.intensity *= Math.exp(-dt * (this.light.distance > 3 ? 15 : 38))
     for (const f of this.pool) {
       if (!f.mesh.visible) continue

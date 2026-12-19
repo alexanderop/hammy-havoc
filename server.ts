@@ -56,7 +56,7 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
   }
   if (path === '/trailer/reveal.mp4') return trailer(req, res)
   const page = path === '/' || path === '/trailer/'
-  if (!page && !/^\/(art|assets|announcer|score|trailer)\/[a-zA-Z0-9_\-.]+$/.test(path)) {
+  if (!page && !/^\/(art|assets|announcer|score|sound|trailer)\/[a-zA-Z0-9_\-.]+$/.test(path)) {
     res.writeHead(404).end()
     return
   }

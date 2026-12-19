@@ -21,9 +21,9 @@ test('X pairs the starting gear, each trigger fires separately and X stows', asy
   await page.mouse.click(480, 310, { button: 'right' })
   await expect(left).toContainText('9/ 50')
   await expect(main).toContainText('24/ 96')
-  await page.keyboard.down('f')
+  await page.keyboard.down('j')
   await expect(main).toContainText(/(?:1[0-9]|2[0-3])\/ 96/)
-  await page.keyboard.up('f')
+  await page.keyboard.up('j')
   await page.keyboard.press('v')
   await expect(page.getByRole('main').filter({ has: main })).toHaveAttribute(
     'data-view',
@@ -33,9 +33,9 @@ test('X pairs the starting gear, each trigger fires separately and X stows', asy
   await expect(left).toContainText('10/ 49')
   await page.keyboard.press('t')
   await expect(left).toContainText('9/ 49')
-  await page.keyboard.down('f')
+  await page.keyboard.down('j')
   await expect(main).toContainText(/(?:1[0-9]|2[0-3])\/ 9[0-5]/)
-  await page.keyboard.up('f')
+  await page.keyboard.up('j')
   await page.keyboard.press('r')
   await expect(main).toContainText('Reloading')
   await expect(left).toContainText('Reloading')
@@ -124,7 +124,7 @@ for (const kind of ['flux', 'aurora'] as const) {
     await page.keyboard.up('t')
     expect(pilot[kind].heat).toBe(0)
     await expect(page.getByLabel('Main hand', { exact: true })).toContainText(gear[kind].name)
-    await page.keyboard.press('f')
+    await page.keyboard.press('j')
     await expect.poll(() => pilot.slots[0].ammo).toBeLessThan(gear[kind].size)
   })
 }

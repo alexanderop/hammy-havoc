@@ -1,9 +1,10 @@
+import { dropLimit, dropLife } from './sim/drops.ts'
 import { maxCover } from './maps/cover.ts'
 import { roles } from './escort.ts'
 import { leg } from './maps/bloomworks/definition.ts'
 import * as v from 'valibot'
 import { medalIds } from './report.ts'
-import { canPair, weapons } from './equipment.ts'
+import { canPair, gear, weapons } from './equipment.ts'
 import { rides, seats, type Ride } from './vehicles.ts'
 import { maxPlayers, minPlayers } from './roster.ts'
 import { integer, skinIndex } from './validation.ts'
@@ -50,6 +51,18 @@ const escort = v.strictObject({
   delivered: bool,
 })
 const energy = v.pipe(number, v.minValue(0), v.maxValue(100))
+const grapple = v.optional(
+  v.strictObject({
+    kind: v.picklist(['surface', 'ledge', 'pilot', 'vehicle', 'pad']),
+    index: count,
+    at: point,
+    age: timer,
+    flight: timer,
+    released: timer,
+    collected: v.exactOptional(v.literal(true)),
+  }),
+  () => undefined,
+)
 const player = v.object({
   kit: v.exactOptional(
     v.strictObject({
@@ -109,6 +122,8 @@ const player = v.object({
   ...hand,
   dual: bool,
   offhand: v.object(hand),
+  hookCooldown: timer,
+  grapple,
   dash: number,
   dance: v.optional(v.pipe(number, v.minValue(0)), 0),
   dashHeld: bool,
@@ -124,6 +139,8 @@ const player = v.object({
   slots: v.strictTuple([slot, slot]),
   slot: integer(0, 1),
   swapTime: number,
+  burstLeft: integer(0, 2),
+  queuedReload: timer,
   meleeTime: number,
   nova: v.optional(swing, () => undefined),
   throwTime: number,
@@ -204,6 +221,8 @@ export const shot = v.object({
     ['offhand', 'charged', 'clash', 'crack', 'critical', 'extra', 'chomp'],
     v.exactOptional(bool),
   ),
+  round: v.exactOptional(integer(1, 3)),
+  stuck: v.exactOptional(bool),
   crystals: v.exactOptional(number),
   mend: v.exactOptional(timer),
   mount: v.exactOptional(ride),
@@ -278,6 +297,21 @@ const valley = v.object({
   sky: v.strictTuple([number, number]),
 })
 
+const droppedWeapon = v.object({
+  id: integer(0, 10_000_000),
+  slot: v.pipe(
+    v.object({ kind: weapon, ammo: integer(0, 64), reserve: integer(0, 128) }),
+    v.check(({ kind, ammo, reserve }) => ammo <= gear[kind].size && reserve <= gear[kind].reserve),
+  ),
+  p: point,
+  v: point,
+  age: v.pipe(timer, v.maxValue(dropLife)),
+})
+const drops = v.pipe(
+  v.array(droppedWeapon),
+  v.maxLength(dropLimit),
+  v.check((items) => new Set(items.map((item) => item.id)).size === items.length),
+)
 const integrity = v.pipe(v.array(integer(0, 100)), v.maxLength(maxCover))
 export const snapshot = v.pipe(
   v.strictObject({
@@ -287,6 +321,7 @@ export const snapshot = v.pipe(
     players: v.pipe(v.array(player), v.minLength(minPlayers), v.maxLength(maxPlayers)),
     vehicles: v.array(vehicle),
     pads: v.array(number),
+    drops: v.exactOptional(drops),
     integrity,
     orbs: v.array(orb),
     winner: integer(-2, maxPlayers - 1),
@@ -309,6 +344,17 @@ export const snapshot = v.pipe(
       state.players.every(
         (pilot, index) =>
           pilot.id === index &&
+          (!pilot.grapple ||
+            (!state.escort &&
+              pilot.grapple.released <= pilot.grapple.age &&
+              pilot.grapple.index <
+                {
+                  surface: 1,
+                  ledge: 1,
+                  pilot: count,
+                  vehicle: state.vehicles.length,
+                  pad: state.pads.length,
+                }[pilot.grapple.kind])) &&
           (!pilot.dual || (pilot.ride < 0 && canPair(pilot.slots[0].kind, pilot.slots[1].kind))) &&
           pilot.ride < state.vehicles.length &&
           (pilot.nova?.opponent === undefined || pilot.nova.opponent < count) &&

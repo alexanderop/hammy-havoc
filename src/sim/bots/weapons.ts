@@ -38,6 +38,9 @@ function score(p: Pilot, slot: Slot, { pilot, distance }: Target) {
     case 'pistol': {
       return distance > 19 ? 3 : 2
     }
+    case 'striker': {
+      return distance > 9 ? 4 : 2
+    }
     case 'pulse': {
       return 3
     }

@@ -35,6 +35,24 @@ function room() {
 }
 
 describe('local movement prediction', () => {
+  it('predicts a grapple tap once across multiple ticks without pulling the snapshot', () => {
+    const { game, control, local, draw, prediction, state } = room()
+    game.blocks = [{ x: 0, z: -19, w: 15, d: 2, h: 7 }]
+    Object.assign(control, { grapple: true, first: true, pitch: 0, forward: 0 })
+    prediction.send(control, tick * 3)
+    const pose = draw(tick * 3)
+    expect(pose.grapple?.released).toBe(0)
+    expect(local.grapple).toBeUndefined()
+    game.inputs[1] = { ...control }
+    for (let n = 0; n < 3; n++) game.step(tick / 1000)
+    expect(local.grapple).toEqual(pose.grapple)
+    control.grapple = false
+    const before = structuredClone(state)
+    prediction.reconcile(state, 1, 1, 3 * tick)
+    draw(tick * 7)
+    expect(state).toEqual(before)
+  })
+
   it('moves smoothly between 60 Hz ticks before a server response and leaves snapshots untouched', () => {
     const { state, draw } = room()
     const before = structuredClone(state)

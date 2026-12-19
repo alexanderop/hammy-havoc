@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import { fluxPreview } from '../src/fluxPistol'
 import { equipmentModel } from '../src/arsenal'
-import { bash, gear, weapons } from '../src/equipment'
+import { bash, equip, gear, weapons } from '../src/equipment'
 import {
   bashMotion,
   popcornMotion,
   cometMotion,
   drawMotion,
+  SwapMotion,
   carbineRack,
   carbineReload,
   pipMotion,
@@ -16,6 +17,43 @@ import {
 } from '../src/gearMotion'
 import { dispose } from '../src/sculpt'
 import { armory } from '../src/models'
+
+describe('weapon handoff', () => {
+  it.each([60, 120])('lowers the old model and seats the next between packets at %i Hz', (hz) => {
+    const swap = new SwapMotion()
+    const old = equip('pulse')
+    const next = equip('sniper')
+    const dt = 1 / hz
+    swap.advance(old, 0, dt)
+    swap.advance(next, 0.23, dt)
+    expect(swap.outgoing?.kind).toBe('pulse')
+    expect(swap.lower).toBe(0)
+    for (let frame = 1; frame <= hz / 6; frame++) {
+      const remaining = 0.23 - Math.floor((frame * 30) / hz) / 30
+      const previous = swap.lower
+      swap.advance(next, remaining, dt)
+      if (frame <= hz / 20) {
+        expect(swap.lower).toBeGreaterThan(previous)
+        expect(swap.outgoing?.kind).toBe('pulse')
+      }
+    }
+    expect(swap.outgoing).toBeUndefined()
+    expect(swap.drawTime).toBeGreaterThan(0)
+    expect(swap.drawTime).toBeLessThan(0.12)
+    swap.advance(next, 0, dt)
+    expect(swap.drawTime).toBe(0)
+  })
+
+  it('skips the outgoing model on a late update and cancels on respawn', () => {
+    const swap = new SwapMotion()
+    swap.advance(equip('sniper'), 0, 0)
+    swap.advance(equip('pistol'), 0.06, 0.01)
+    expect(swap.outgoing).toBeUndefined()
+    swap.advance(equip('pulse'), 0, 0.01)
+    expect(swap.drawTime).toBe(0)
+    expect(swap.lower).toBe(0)
+  })
+})
 
 describe('Pip animations', () => {
   it('moves the hood ahead of the wrist, returns to rest and stays open when empty', () => {

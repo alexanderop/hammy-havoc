@@ -12,6 +12,7 @@ import type { Slot, Weapon } from './equipment'
 const drawRoll: Record<Weapon, number> = {
   pistol: 0,
   pulse: 0.54,
+  striker: 0.39,
   sniper: -0.68,
   shotgun: 0.91,
   rocket: -0.5,
@@ -91,7 +92,7 @@ export function handleWeapon(
       -0.55 + 0.31 * reach - 0.3 * rack,
     )
   }
-  if (kind === 'pulse') {
+  if (kind === 'pulse' || kind === 'striker') {
     const rack = carbineRack(reload)
     const reach = stroke(reload, 0.686, 0.798, 0.977) + 0.25 * rack
     const press = stroke(reload, 0.36, 0.54, 0.72)

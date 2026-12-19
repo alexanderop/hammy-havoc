@@ -136,7 +136,9 @@ The [Halo Infinite driving demonstration](https://www.youtube.com/watch?v=OOJuGF
 
 ## Announcer
 
-The six [voice clips](public/announcer) were synthesized locally in a single performance with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) using a text description of an original arena announcer. The mix adds compression, a slight pitch shift and short echoes. The browser plays the finished MP3 files directly. [Listen to the sequence](Announcer.mp3).
+The six original [voice clips](public/announcer) were synthesized locally in a single performance with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) using a text description of an original arena announcer. The mix adds compression, a slight pitch shift and short echoes. The browser plays the finished MP3 files directly. [Listen to the sequence](Announcer.mp3).
+
+The six skill calls for [combat medals](src/report.ts) use the local Kokoro `am_fenrir` voice. The mix adds a pitch shift, compression and a short echo. A multi-KO call takes priority when several awards arrive at once.
 
 ## Bounce and Sticky
 
@@ -144,7 +146,9 @@ The [throw at 2:42](https://www.youtube.com/watch?v=1rug36eaWW4&t=162s) informed
 
 ## Combat presentation
 
-The [Xbox multiplayer reveal](https://www.youtube.com/watch?v=W18OP8BZc6I) and a [technical preview sound comparison](https://www.youtube.com/watch?v=9Y3s-HqhaBg) were visual and timing references. The [studio audio interview](https://www.halowaypoint.com/en-us/news/inside-infinite-march-2021) informed the prioritization of incoming fire. All sounds in this game are synthesized locally. [Soundscape](src/soundscape.ts) builds the waveforms and stereo mix, and [audio](src/audio.ts) schedules them and limits peaks. No footage or audio from the reference videos ships with the game.
+The [Xbox multiplayer reveal](https://www.youtube.com/watch?v=W18OP8BZc6I) and a [technical preview sound comparison](https://www.youtube.com/watch?v=9Y3s-HqhaBg) were visual and timing references. The [studio audio interview](https://www.halowaypoint.com/en-us/news/inside-infinite-march-2021) informed the prioritization of incoming fire. [Soundscape](src/soundscape.ts) builds the waveforms and stereo mix, and [audio](src/audio.ts) schedules them and limits peaks. No footage or audio from the reference videos ships with the game.
+
+The [match reference](https://www.youtube.com/watch?v=TNYOpI_c2WU) informed the handoff between weapons and the two-step Comet scope. The Striker uses an original procedural assembly with a three-bar amber sight. The [metallic layers](public/sound) mix two trimmed CC0 field recordings into the synthesized bolt and armor cues. The sources are [Karabiner Click by Rudmer_Rotteveel](https://freesound.org/people/Rudmer_Rotteveel/sounds/457457/) and [Metallic / mechanical sound by Breviceps](https://freesound.org/people/Breviceps/sounds/505669/). The synthesized cues also work before the samples load.
 
 [Apollo432’s Team Slayer match](https://www.youtube.com/watch?v=kY-3IBM6wPM&t=65s) informed the short muzzle flare, lit gauntlet and clear sight line during a burst. The [first-person rig](src/firstPerson.ts) drives the [muzzle shader](src/muzzle.ts) from each barrel and seats the Pulse power cell on the reload latch. The [gloves](src/models.ts) and [outer shield](src/hamster.ts) share a [cell pattern](src/shieldCells.ts). Charge progress drives the sweep across the visor and armor.
 

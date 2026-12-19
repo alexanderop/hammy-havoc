@@ -68,7 +68,6 @@ import {
   modes,
   invasionMode,
   goals,
-  tutorial,
   type Options,
 } from './catalog'
 import { earnedKey, missions, practiceOptions, type Mission } from './academy'
@@ -78,6 +77,8 @@ import RangerBadge from './RangerBadge.vue'
 import LobbyMusic from './LobbyMusic.vue'
 import { arenaDefinition, arenaSlot, arenas } from './maps/registry'
 import { teamRosterSize } from './flags'
+import ControlSettings from './ControlSettings.vue'
+import { provideControls } from './useArenaControls'
 import GraphicsSettings from './GraphicsSettings.vue'
 import { saved } from './savedSettings'
 import { minPlayers, maxPlayers, arenaDepth, arenaRadius } from './roster'
@@ -95,6 +96,7 @@ const roomsAvailable = import.meta.env.MODE !== 'pages'
 const artRoot = new URL('art/', document.baseURI).href
 const canFullscreen = document.fullscreenEnabled
 const params = new URLSearchParams(location.search)
+const { guide } = provideControls()
 const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   overlay = ref(''),
   muted = ref(localStorage.getItem('silent') === 'true'),
@@ -103,7 +105,6 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   ),
   announcer = ref(localStorage.getItem('announcer') !== 'off'),
   preview = ref(''),
-  sensitivity = ref(saved('sensitivity')),
   playing = ref(false)
 const editing = ref(params.has('editor'))
 const initialMode = params.get('mode')
@@ -216,7 +217,6 @@ watch(
   () => config.skin,
   (v) => localStorage.setItem('rangerLook', String(v)),
 )
-watch(sensitivity, (v) => localStorage.setItem('sensitivity', String(v)))
 function cycleMap(i: number) {
   config.map = (config.map + i + maps.length) % maps.length
 }
@@ -394,7 +394,6 @@ async function fullscreen() {
   <MapWorkshop
     v-else-if="editing"
     :config="{ ...config }"
-    :sensitivity="sensitivity"
     @rename="rename"
     @close="editing = false"
   />
@@ -405,7 +404,6 @@ async function fullscreen() {
       :key="attempt"
       :mission="lesson"
       :config="practiceOptions(config, lesson)"
-      :sensitivity="sensitivity"
       @rename="rename"
       @exit="exit"
       @train="train"
@@ -417,7 +415,6 @@ async function fullscreen() {
       :ticket="destination?.ticket"
       @switch="changeGame"
       @equip="equip"
-      :sensitivity="sensitivity"
       @rename="rename"
       @exit="exit"
       :play="play"
@@ -715,8 +712,9 @@ async function fullscreen() {
           </div>
         </template>
         <template v-if="overlay === 'Controls'">
-          <div class="keys" v-for="[key, action] in tutorial" :key="key">
-            <kbd>{{ key }}</kbd>{{ action }}
+          <ControlSettings />
+          <div class="keys" v-for="row in guide" :key="row.id">
+            <kbd>{{ row.keys }}</kbd>{{ row.name }}
           </div>
           <p v-for="(goal, i) in goals" :key="i">
             <strong>{{ modes[i] }}</strong> · {{ goal }}
@@ -726,13 +724,7 @@ async function fullscreen() {
           <label
             >Player name<input v-model="config.name" :maxlength="nameLimit" @keydown.enter="close"
           /></label>
-          <label
-            >Look sensitivity · {{ sensitivity }}%<input
-              type="range"
-              min="20"
-              max="180"
-              v-model.number="sensitivity"
-          /></label>
+          <ControlSettings />
           <GraphicsSettings />
           <button class="join" @click="sound">
             <VolumeX v-if="muted" /><Volume2 v-else />Sound {{ muted ? 'off' : 'on' }}

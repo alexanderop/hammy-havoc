@@ -4,7 +4,7 @@ import { Footwork } from './footwork'
 import { animateRanger } from './rangerMotion'
 import { clamp, rushing, type Pilot } from './arena'
 import { novaMotion } from './novaMotion'
-import { bashMotion } from './gearMotion'
+import { bashMotion, SwapMotion } from './gearMotion'
 import { bash, gear } from './equipment'
 import type { hamster } from './hamster'
 
@@ -20,6 +20,8 @@ export class DeckMotion {
   private lastHeight = Number.NaN
   private lastVertical = 0
   private stairs = 0
+  private lastYaw = 0
+  inertia = 0
   private compression = 0
   phase = 0
   stride = 0
@@ -37,6 +39,10 @@ export class DeckMotion {
     const grounded = !p.jet && p.v.y === 0
     const speed = p.dead || p.ride >= 0 ? 0 : Math.hypot(p.v.x, p.v.z)
     const fresh = !Number.isFinite(this.lastHeight) || !!p.dead || p.ride >= 0
+    this.inertia = fresh
+      ? 0
+      : clamp((this.inertia + angle(yaw - this.lastYaw) * 2.1) * Math.exp(-dt * 12), -1, 1)
+    this.lastYaw = yaw
     const change = fresh ? 0 : p.p.y - this.lastHeight
     const lateral = p.dead ? 0 : cos(yaw) * p.v.x + sin(yaw) * p.v.z
     const sliding = grounded && rushing(p) && speed > 10
@@ -53,7 +59,7 @@ export class DeckMotion {
     else this.stairs = 0
     this.stairs *= Math.exp(-dt * 23)
     this.landing = grounded && !fresh ? unit((-this.lastVertical - 3) / 13) : 0
-    this.compression = Math.max(this.landing, this.compression * Math.exp(-dt * 12))
+    this.compression = Math.max(this.landing, this.compression * Math.exp(-dt * 10))
     this.impact = approach(this.impact, this.compression, 23, dt)
     this.lastHeight = p.dead || p.ride >= 0 ? Number.NaN : p.p.y
     this.lastVertical = p.v.y
@@ -77,6 +83,7 @@ export class Motion {
   danceWeight = 0
   danceAge = 0
   feet = new Footwork()
+  swap = new SwapMotion()
   get phase() {
     return this.feet.phase
   }
@@ -109,6 +116,9 @@ export class Motion {
   ignition = 0
   twoHanded = 1
   dualDraw = 0
+  fallHeight = 0
+  fallX = 0
+  fallZ = 0
   previousDead = false
   spawn = 0
   advance(p: Pilot, dt: number, yaw: number) {
@@ -143,11 +153,17 @@ export class Motion {
           ? 0
           : Math.max(0, this.danceWeight - dt * 9)
     }
-    const item = p.slots[p.slot].kind
+    this.swap.advance(
+      p.slots[p.slot],
+      fresh || p.dead || p.ride >= 0 || p.dual ? 0 : p.swapTime,
+      dt,
+    )
+    const item = (this.swap.outgoing ?? p.slots[p.slot]).kind
     const support = Number(!p.dual && item !== 'sword' && item !== 'pistol')
     this.twoHanded = fresh ? support : approach(this.twoHanded, support, 16, dt)
     if (!p.dual || p.dance || p.ride >= 0 || p.dead) this.dualDraw = 0
     else this.dualDraw = fresh || activeHand ? 1 : unit(this.dualDraw + dt * 5)
+    if (this.previousDead && !p.dead) this.fallHeight = this.fallX = this.fallZ = 0
     this.previousDead = !!p.dead
     this.spawn = Math.max(0, this.spawn - dt * 3)
     const speed = Math.hypot(p.v.x, p.v.z)
@@ -225,8 +241,9 @@ export function animate(
   const { air, landing, dash, forward, right, turn, flinch } = m
   const impact = sin(PI * landing) * landing
   const hit = sin(flinch * PI)
-  const dead = p.dead ? unit((respawn - p.dead) / 0.42) : 0
-  const active = p.slots[p.slot].kind
+  const age = p.dead ? Math.max(0, respawn - p.dead) : 0
+  const dead = unit(age / 0.55)
+  const active = (m.swap.outgoing ?? p.slots[p.slot]).kind
   const sword = active === 'sword'
   const punch = bashMotion(active, p.meleeTime)
   const nova = sword ? novaMotion(p.nova) : undefined
@@ -245,10 +262,22 @@ export function animate(
   const rest = showcase || p.ride >= 0 ? 0 : (1 - weight) * (1 - air) * (1 - m.ready)
   const shift = rest * Math.tanh(1.7 * sin(t * 0.94 + 0.47 * sin(t * 1.73)))
   const tilt = 0.04 * load + 0.033 * shift
-  const size = 1 - dead * dead + sin(m.spawn * PI) * 0.086
+  const size = 1 - unit((age - 1.18) / 0.3) ** 2 + sin(m.spawn * PI) * 0.086
   group.scale.setScalar(Math.max(0.001, size))
-  group.rotation.set(-dead * 1.33, -m.yaw + dead * 3.4, dead * 0.56)
-  group.position.y += 1.28 * sin(dead * PI)
+  group.rotation.set(0, -m.yaw, 0)
+  if (p.dead) {
+    const roll = dead * dead * (3 - 2 * dead)
+    const travel = 1 - (1 - dead) ** 2
+    const direction = Math.atan2(m.fallX, m.fallZ)
+    group.position.x += m.fallX * travel * 0.52
+    group.position.z += m.fallZ * travel * 0.52
+    // Continue the arc when a hit sends a pilot over the lip of a deck.
+    const impactAt = 0.275 + Math.sqrt(0.275 ** 2 + m.fallHeight / 13)
+    const grounded = age - impactAt
+    const bounce = grounded > 0 && grounded < 0.14 ? 0.085 * sin(grounded * 22) : 0
+    group.position.y += 0.42 * roll + Math.max(-m.fallHeight, 13 * age * (0.55 - age)) + bounce
+    group.rotation.set(roll * 1.52, -m.yaw + angle(direction + m.yaw) * roll, 0.24 * roll, 'YXZ')
+  }
   body.position.x = (0.092 - 0.05 * jog) * load + 0.068 * shift - 0.037 * m.bank
   body.position.z = 0.047 * weight + 0.045 * m.push
   body.rotation.set(

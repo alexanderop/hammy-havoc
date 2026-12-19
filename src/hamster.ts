@@ -213,10 +213,12 @@ export function hamster(skin: number, detail = 1, team = -1) {
           float hit=wave+1.4*exp(-d*d*14.)*pulse;
           float alive=fracture>0.?smoothstep(.0,.19,fracture-cell.y*.84):1.;
           float crack=fracture>0.?cell.x+.55*(1.-alive):0.;
+          float arcY=local.y+.09*sin(local.x*19.+fracture*14.)+.035*sin(local.x*54.+local.z*35.-fracture*26.);
+          float arc=(1.-smoothstep(.004,.027,abs(fract(arcY*2.7+.3*fracture)-.5)))*fracture;
           float lattice=cell.x*(.18+.45*edge+.36*scan+.55*hit);
           float alpha=strength*alive*(.035+edge+.65*scan+crack+hit+lattice);
           vec3 light=tint*(1.+hit+.36*edge)+vec3(.56*crack+.68*hit+.42*lattice);
-          gl_FragColor=vec4(light,min(alpha,1.));
+          gl_FragColor=vec4(light+vec3(1.7,2.,2.8)*arc,min(alpha+arc,1.));
           #include <colorspace_fragment>
         }`,
     }),

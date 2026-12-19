@@ -1,4 +1,4 @@
-import { bash, gear, type Weapon } from './equipment'
+import { bash, gear, type Slot, type Weapon } from './equipment'
 
 function ease(t: number, from: number, to: number) {
   const x = Math.min(1, Math.max(0, (t - from) / (to - from)))
@@ -11,7 +11,7 @@ export const pipSeat = 0.58
 export function pipMotion(reload: number, age: number, empty: boolean, swapTime = 0) {
   // Rise from below the frame, overshoot by a few degrees and then settle.
   const draw =
-    ease(swapTime, 0.041, 0.23) - 0.11 * (ease(swapTime, 0, 0.04) - ease(swapTime, 0.04, 0.085))
+    ease(swapTime, 0.041, 0.23) - 0.075 * (ease(swapTime, 0, 0.04) - ease(swapTime, 0.04, 0.085))
   const snap = (0.25 + 0.75 * ease(age, 0, 0.044)) * (1 - ease(age, 0.044, 0.132))
   const settle = ease(age, 0.09, 0.135) - ease(age, 0.135, 0.19)
   const open = empty ? 1 - ease(reload, 0.74, 0.8) : 0
@@ -28,6 +28,7 @@ export function pipMotion(reload: number, age: number, empty: boolean, swapTime 
 // long rigs turn across the screen and the heavy pod takes longer to settle.
 const arcs = {
   pistol: { yaw: 0.42, pitch: 0.86, roll: -0.32, settle: 0.38 },
+  striker: { yaw: 0.94, pitch: 0.24, roll: -0.52, settle: 0.41 },
   pulse: { yaw: 1.04, pitch: 0.18, roll: -0.46, settle: 0.42 },
   shotgun: { yaw: 0.86, pitch: 0.31, roll: -0.57, settle: 0.45 },
   sniper: { yaw: 1.18, pitch: 0.13, roll: -0.31, settle: 0.46 },
@@ -122,6 +123,7 @@ export function popcornMotion(age: number, reload: number, ammo: number, reserve
   }
 }
 
+export const cometEject = 0.09
 export function cometMotion(age: number, reload: number) {
   const present = ease(reload, 0, 0.19) - ease(reload, 0.8, 1)
   const reach = ease(reload, 0.04, 0.2) - ease(reload, 0.57, 0.69)
@@ -135,7 +137,7 @@ export function cometMotion(age: number, reload: number) {
     pull,
     seat,
     rack,
-    slide: Math.max(bolt, stroke(age, 0, 0.058, 0.185)),
+    slide: Math.max(bolt, stroke(age, 0.012, cometEject, 0.238)),
     x: -0.29 * pull,
     y: -0.75 * pull + 0.03 * seat,
     z: 0.22 * pull,
@@ -152,7 +154,44 @@ export function bloomMotion(t: number) {
 }
 
 export function drawMotion(remaining: number) {
-  return ease(remaining, 0.045, 0.23) - 0.125 * stroke(remaining, 0, 0.045, 0.11)
+  return ease(remaining, 0.045, 0.23) - 0.07 * stroke(remaining, 0, 0.045, 0.11)
+}
+
+// Keep the old model through the first third of a confirmed switch. Run
+// between ticks and room packets, but never finish later than the game.
+export class SwapMotion {
+  private last: Slot | undefined
+  private duration = 0
+  private handoff = 0
+  private elapsed = 0
+  private previous = 0
+  outgoing: Slot | undefined
+  lower = 0
+  drawTime = 0
+
+  advance(slot: Slot, remaining: number, dt: number) {
+    if (remaining === 0) {
+      this.outgoing = undefined
+      this.lower = this.drawTime = 0
+    } else {
+      if (remaining > this.previous || slot.kind !== this.last?.kind) {
+        this.duration = remaining
+        this.elapsed = 0
+        this.outgoing = remaining >= 0.12 ? this.last : undefined
+        this.handoff = this.outgoing ? remaining * 0.34 : 0
+      } else this.elapsed += dt
+      const handoff = this.handoff
+      if (this.elapsed >= handoff) this.outgoing = undefined
+      this.lower = this.outgoing ? ease(this.elapsed, 0, handoff) : 0
+      // The weapon-specific wrist, slide and ignition curves use a 230 ms clock.
+      this.drawTime = this.outgoing
+        ? 0
+        : 0.23 *
+          Math.min(1, Math.max(0, (this.duration - this.elapsed) / (this.duration - handoff)))
+    }
+    this.previous = remaining
+    this.last = slot
+  }
 }
 
 export function carbineRack(t: number) {

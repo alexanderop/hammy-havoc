@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useArenaControls } from './useArenaControls'
 import { computed } from 'vue'
 import { Shield, HeartPulse, ChevronsRight, Music, Sun, Flag, Crosshair } from '@lucide/vue'
 import type { Pilot, State } from './arena'
@@ -8,6 +9,8 @@ import EscortSquad from './EscortSquad.vue'
 import { leg, districts } from './maps/bloomworks/definition'
 import EscortDraft from './EscortDraft.vue'
 
+const { key: bind } = useArenaControls()
+const roleKeys = ['tank', 'damage', 'support'] as const
 const props = defineProps<{
   e: Escort
   state: State
@@ -94,14 +97,14 @@ const overtime = computed(() => props.e.grace > 0 && !props.e.delivered)
           :aria-pressed="k.next === role"
           @click="$emit('tap', 'Digit' + (i + 1))"
         >
-          <component :is="[Shield, Crosshair, Music][i]" /> {{ touch ? '' : i + 1 + ' · '
-          }}{{ role }}
+          <component :is="[Shield, Crosshair, Music][i]" />
+          {{ touch ? '' : bind(roleKeys[i]) + ' · ' }}{{ role }}
         </button>
       </div>
     </div>
     <div v-if="!me.dead" class="skills">
       <span v-if="!touch" class="skill"
-        ><kbd>Shift</kbd> {{ specials[k.role] }}
+        ><kbd>{{ bind('dash') }}</kbd> {{ specials[k.role] }}
         <b v-if="cooldown">{{ cooldown.toFixed(1) }}s</b>
       </span>
       <button
@@ -111,7 +114,7 @@ const overtime = computed(() => props.e.grace > 0 && !props.e.delivered)
         :aria-label="ultimates[k.role] + ' ultimate'"
         @click="$emit('tap', 'KeyQ')"
       >
-        <kbd v-if="!touch">Q</kbd><Sun v-else />
+        <kbd v-if="!touch">{{ bind('ultimate') }}</kbd><Sun v-else />
         {{ ultimates[k.role] }}
         <b>{{
           k.ultimate
@@ -152,7 +155,7 @@ const overtime = computed(() => props.e.grace > 0 && !props.e.delivered)
         :aria-pressed="k.active"
         @click="$emit('tap', 'KeyY')"
       >
-        <kbd v-if="!touch">Y</kbd>
+        <kbd v-if="!touch">{{ bind('ability') }}</kbd>
         <Shield v-if="k.role === 'Tank'" /><Music v-else />{{
           k.ultimate
             ? k.role === 'Tank'

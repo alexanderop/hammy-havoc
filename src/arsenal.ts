@@ -377,6 +377,29 @@ function comet(s: Prop) {
 // The rig owns the animated parts and the fallback. The Blender shell
 // replaces only its static casing when the appropriate pack is ready.
 const art = {
+  striker: [
+    (s: Prop) => {
+      pulse(s)
+      pulseCell(s)
+      for (const side of both) {
+        s.box(side * 0.154, 0.228, -0.295, 0.054, 0.255, 0.34, graphite, 0.018)
+        for (let n = 0; n < 3; n++)
+          s.light.box(
+            side * 0.182,
+            0.23,
+            -0.18 - n * 0.095,
+            0.012,
+            0.145,
+            0.047,
+            '#ffb028',
+            0.006,
+          ).rotation.x = -0.26
+      }
+      s.box(0, 0.38, -0.29, 0.32, 0.04, 0.35, black, 0.01)
+      s.box(0, 0.375, -0.3, 0.27, 0.055, 0.15, copper, 0.008)
+    },
+    undefined,
+  ],
   pulse: [pulse, 'Pulse'],
   pistol: [pip, 'Pip'],
   shotgun: [popcorn, 'Popcorn'],
@@ -401,7 +424,8 @@ export function equipmentModel(kind: Weapon, hero = false) {
   }
   const [rig, shell] = art[kind]
   rig(prop)
-  if (kind === 'pulse' || kind === 'sniper' || kind === 'shotgun') cradle(prop)
+  if (kind === 'striker' || kind === 'pulse' || kind === 'sniper' || kind === 'shotgun')
+    cradle(prop)
   return prop.build(shell)
 }
 
@@ -409,7 +433,8 @@ export function equipmentModel(kind: Weapon, hero = false) {
 // inspecting a pickup or when a pilot carries it across their chest.
 function cradle(s: Prop) {
   const paint = s.kind === 'shotgun' ? orange : s.kind === 'sniper' ? '#345368' : '#236064'
-  const end = s.kind === 'pulse' ? 0.84 : s.kind === 'sniper' ? 0.754 : 0.746
+  const end =
+    s.kind === 'striker' || s.kind === 'pulse' ? 0.84 : s.kind === 'sniper' ? 0.754 : 0.746
   s.shell(black, [
     [0.003, 0.059, -0.142, -0.065],
     [0.05, 0.081, -0.299, -0.058],

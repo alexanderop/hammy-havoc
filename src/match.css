@@ -1286,6 +1286,15 @@
     width: 41%;
   }
 }
+/* Keep the same touch targets under the thumbs while clearing the glass. */
+.visor.scopedSniper .action:not(.blast, :active) {
+  opacity: 0.46;
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .visor.scopedSniper .pickup {
+    top: 79%;
+  }
+}
 .visor .pair-hint {
   float: left;
   color: #a7faff;
@@ -1511,4 +1520,60 @@
   .arena .elimination canvas {
     animation: none;
   }
+}
+.hook-lock {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: solid #ffce5b;
+  border-width: 0 2px 2px 0;
+  transform: translateY(28px) rotate(45deg);
+  filter: drop-shadow(0 1px 2px #251800);
+}
+.visor .anchored {
+  color: #ffda7c;
+}
+.action.grapple {
+  width: 50px;
+  height: 50px;
+  right: calc(6% + 155px);
+  bottom: calc(24% + 77px);
+  font: 800 16px var(--bold);
+}
+.action.grapple.anchored {
+  border-color: currentColor;
+  background: #193147dc;
+}
+@media (orientation: portrait) {
+  .action.grapple {
+    right: calc(6% + 84px);
+    bottom: calc(24% + 162px);
+  }
+}
+
+.visor.lowered {
+  --aim-height: 60%;
+}
+.visor.lowered .reticle {
+  top: 20%;
+}
+.visor.scopedSniper :is(.room, .match-info, .abilities, .equipped, .feed) {
+  opacity: 0.26;
+}
+.visor.scopedSniper .tip {
+  display: none;
+}
+.visor.scopedSniper .ribbon {
+  top: 14%;
+  max-width: 32vw;
+}
+.visor.scopedSniper .knockout {
+  top: 11%;
+  font-size: clamp(12px, 1.5vw, 19px);
+}
+.visor .ribbon .badge {
+  width: 3em;
+  height: 3em;
+  margin: -0.5em 0;
+  flex: none;
 }

@@ -12,7 +12,7 @@ import { rostersFor } from './matchRules'
 import { teamRosterSize } from './flags'
 
 const Match = defineAsyncComponent(() => import('./Match.vue'))
-const props = defineProps<{ config: Options; sensitivity: number }>()
+const props = defineProps<{ config: Options }>()
 defineEmits<{ close: []; rename: [name: string] }>()
 const key = 'hammy.yard.v1'
 const notice = ref('')
@@ -221,7 +221,6 @@ function exit(error = '') {
     v-if="playing"
     :config="config"
     :draft="draft"
-    :sensitivity="sensitivity"
     @exit="exit"
     @rename="$emit('rename', $event)"
   />

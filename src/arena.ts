@@ -1,3 +1,4 @@
+import type { Grapple } from './sim/grapple.ts'
 import type { Material } from './maps/cover.ts'
 import { spawnEscort, type Kit, type Escort } from './escort.ts'
 import type { Rules } from './customRules.ts'
@@ -119,6 +120,8 @@ export type Shot = {
   charged?: boolean
   crystals?: number
   clash?: boolean
+  stuck?: boolean
+  round?: number
   crack?: boolean
   critical?: boolean
   extra?: boolean
@@ -227,6 +230,7 @@ export function spawnPoints(radius: number, depth = radius) {
 }
 
 type PilotDefaults = {
+  grapple: Grapple | undefined
   kit?: Kit
   seat: Seat
   nova: NovaSwing | undefined
@@ -234,6 +238,7 @@ type PilotDefaults = {
 }
 const pilotDefaults: PilotDefaults = {
   seat: 'driver',
+  grapple: undefined,
   nova: undefined,
   bomb: 'pop',
 }
@@ -278,6 +283,7 @@ export function pilot(
     ...readyHand(),
     dual: false,
     offhand: readyHand(),
+    hookCooldown: 0,
     dash: 0,
     dance: 0,
     dashHeld: false,
@@ -293,6 +299,8 @@ export function pilot(
     slots,
     slot: 0,
     swapTime: 0,
+    burstLeft: 0,
+    queuedReload: 0,
     meleeTime: 0,
     throwTime: 0,
     bombs: { pop: 2, jelly: 1 },
@@ -323,6 +331,7 @@ export function replaceMain(p: Pilot, kind: Weapon) {
   if (kind === 'flux' || heatsUp(kind)) p[kind] = coolFlux()
   p.slots[p.slot] = equip(kind)
   if (!canPair(kind, other)) stowOffhand(p)
+  p.cool = p.burstLeft = p.queuedReload = 0
   p.swapTime = 0.28
   p.reload = 0
   p.zoom = false
@@ -337,7 +346,9 @@ export function pilotCenterHeight(p: Pilot) {
   return 1.18
 }
 
+export type Drop = { id: number; slot: Slot; p: Point; v: Point; age: number }
 export type State = {
+  drops?: Drop[]
   valley?: Valley
   chomp?: Chomp
   systems?: BasinSystem[]

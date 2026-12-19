@@ -35,8 +35,14 @@ import { dispose } from './sculpt'
 import { animate, DeckMotion, Motion } from './motion'
 import * as T from 'three'
 import { hamster, distantPilot, showDistantPilot } from './hamster'
+import { ArmorImpact } from './armorImpact'
+import { spatialMix } from './soundscape'
+import { ArenaAcoustics } from './arenaAcoustics'
+import { GroundGear } from './groundGear'
 import { padModel } from './models'
 import { grenadeView } from './grenadeView'
+import { tether } from './grappleView'
+import { gliding, extended } from './sim/grapple'
 import { throwingGlove } from './throwingGlove'
 import { FirstPersonRig } from './firstPerson'
 import { pairedFlight } from './energyField'
@@ -69,6 +75,7 @@ export class View {
       role: Role | undefined
       armorTeam: number
       skin: number
+      impact: ArmorImpact
       motion: Motion
       contact: ReturnType<typeof footfall>
       distant: ReturnType<typeof distantPilot> | undefined
@@ -100,6 +107,7 @@ export class View {
   private scale = new RenderScale()
   private lastShadow = -Infinity
   private lastReflection = -Infinity
+  private sightChanged = -Infinity
   get highRefresh() {
     return this.scale.highRefresh
   }
@@ -115,6 +123,8 @@ export class View {
   private readonly expansive: boolean
   private readonly crowded: boolean
   private readonly sceneryCount: number
+  private readonly acoustics: ArenaAcoustics
+  private readonly drops = new GroundGear()
   private readonly deck = new DeckMotion()
   private readonly coastal: boolean
   private readonly inWater: (x: number, z: number) => boolean
@@ -125,6 +135,7 @@ export class View {
   private crystals = new CrystalField()
   private orbs = new Map<number, ReturnType<typeof fluxBolt | typeof cometTrail>>()
   private grenades = new Map<number, ReturnType<typeof grenadeView>>()
+  private tethers = new Map<number, ReturnType<typeof tether>>()
   private glove: ReturnType<typeof throwingGlove>
   padLabels: { name: string; x: number; y: number; color: string }[] = []
   private lastWake: number[] = []
@@ -138,6 +149,7 @@ export class View {
     layout = compileArena(config),
   ) {
     const { definition, radius, depth, blocks, gates, pads } = layout
+    this.acoustics = new ArenaAcoustics(definition.theme)
     this.coastal = definition.theme === 'cove'
     const waterMargin = (x: number, z: number) => definition.water?.(x, z, radius) ?? 0
     this.inWater = (x, z) => waterMargin(x, z) > 0
@@ -213,6 +225,25 @@ export class View {
     this.effects.push(shot)
     const target = this.pilots.get(shot.hit)
     if (target && !shot.mend) {
+      target.impact.hit(target.body, target.distant, target.group.position, shot)
+      if (shot.ko) {
+        const away = vec(shot.end).sub(shot.start)
+        away.y = 0
+        if (away.lengthSq() < 0.01) away.set(0, 0, 1)
+        away.normalize()
+        const distance = trace(
+          vec(target.group.position).add(new T.Vector3(0, 0.65, 0)),
+          away,
+          this.blocks,
+          shot.extra ? 3.5 : 2.2,
+          0.38,
+        )
+        target.motion.fallX = away.x * distance
+        target.motion.fallZ = away.z * distance
+        const landing = vec(target.group.position).addScaledVector(away, distance * 0.52)
+        landing.y += 0.5
+        target.motion.fallHeight = Math.max(0, trace(landing, pt(0, -1), this.blocks, 40) - 0.5)
+      }
       const { contact, pulse } = target.bubbleUniforms
       contact.value.copy(shot.end).sub(target.group.position)
       contact.value.y -= rangerFit.height / 2
@@ -231,7 +262,7 @@ export class View {
     dt: number,
     time: number,
     shieldImpact: number,
-    preparing = false,
+    { preparing, deep, lowered }: { preparing?: boolean; deep?: boolean; lowered?: boolean } = {},
   ) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
     if (state.systems) syncWalls(this.blocks, state.systems)
@@ -239,7 +270,10 @@ export class View {
     const me = state.players[this.id]
     const ride = state.vehicles[me.ride]
     const active = me.slots[me.slot].kind
-    const sight = sights[active]
+    // Retract through the outgoing glass instead of cutting to a wide lens.
+    const optic = me.swapTime && this.zoom.amount ? this.zoom.weapon : active
+    const sight = sights[optic]
+    const wasDeep = this.zoom.deep
     const wasAiming = this.zoom.aiming
     const dance =
       me.dance && !ride && !me.dead
@@ -247,11 +281,27 @@ export class View {
         : undefined
     const disabled = !!(dance || ride || me.dead || me.dual || state.winner >= 0)
     const throwing = me.throwTime > grenade.duration - grenade.recovery
-    this.zoom.advance(active, me.zoom && !throwing, dt, disabled)
+    this.zoom.advance(
+      optic,
+      me.zoom && view.zoom && !throwing && !extended(me.grapple),
+      dt,
+      disabled,
+      deep,
+    )
     const zoom = this.zoom.amount
+    const changingSight =
+      this.zoom.aiming !== wasAiming || this.zoom.deep !== wasDeep || this.lastGear !== active
     if (this.zoom.aiming !== wasAiming && !disabled && sight.pitch) {
       if (this.zoom.aiming) tone(sight.pitch * 0.48, sight.enter, sight.pitch, 0.033, 'triangle')
       else tone(sight.pitch, sight.exit, sight.pitch * 0.45, 0.02)
+    } else if (this.zoom.aiming && wasDeep !== this.zoom.deep) {
+      tone(
+        sight.pitch,
+        sights.sniper.focus,
+        sight.pitch * (this.zoom.deep ? 1.5 : 0.72),
+        0.025,
+        'triangle',
+      )
     }
     // Keep the road visible over the rear rider. Only the driver has a centered chase view.
     const driving = ride?.kind === 'buggy' && me.seat === 'driver'
@@ -300,6 +350,8 @@ export class View {
     }
     const movement = this.pilots.get(me.id)?.motion
     this.deck.advance(me, dt, view.yaw)
+    this.acoustics.sample(me.p, this.blocks, dt)
+    this.effects.shelter = this.acoustics.shelter
     const deck = ride ? undefined : this.deck
     const impact = mech
       ? Math.sin(mech.landed * 16) * mech.landed * 3
@@ -320,14 +372,23 @@ export class View {
           ? Math.min(5, speed * 0.18) + 7 * airframe.boost
           : (deck?.fovBoost ?? (me.dash > 2 ? 14 : me.jet ? 5 : 0))
     const nova = active === 'sword' ? novaMotion(me.nova) : undefined
+    const reel =
+      gliding(me) && !this.quality.reduced
+        ? Math.min(8, Math.hypot(me.v.x, me.v.y, me.v.z) * 0.32)
+        : 0
     const surge = me.nova && (me.nova.x || me.nova.z) ? (nova?.coil ?? 0) * 4 : 0
     const targetFov = dance
       ? Math.max(52, Math.min(96, (2 * Math.atan2(1.92, dance.distance) * 180) / Math.PI))
-      : surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
+      : reel + surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
     this.lens.zoom = this.zoom.power
     this.lens.fov +=
-      (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : Math.min(1, dt * 10))
+      (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : 1 - Math.exp(-11 * dt))
     this.lens.updateProjectionMatrix()
+    if (lowered && !dance && !ride && !me.dead) {
+      // A vertical frustum shift preserves the ray through the reticle at any zoom.
+      this.lens.projectionMatrix.elements[9] = 0.2
+      this.lens.projectionMatrixInverse.copy(this.lens.projectionMatrix).invert()
+    }
     // Place the main kick in the hand rig. Keep the camera close to the aim ray.
     const recoil = me.dual ? (this.right.kick + this.left.kick) * 0.78 : this.right.kick
     const bank = this.right.bank + (me.dual ? this.left.bank : 0)
@@ -339,7 +400,9 @@ export class View {
     this.lastPitch = view.pitch
     this.lens.rotation.order = 'YXZ'
     this.lens.rotation.set(
-      pitch + recoil * (0.007 - 0.005 * zoom) - (deck ? 0 : impact * 0.015 * (1 - zoom)),
+      pitch +
+        (recoil * (0.007 - 0.005 * zoom)) / (1 + this.zoom.focus) -
+        (deck ? 0 : impact * 0.015 * (1 - zoom)),
       -view.yaw,
       mech
         ? -ride.steer * mech.wings * 0.056
@@ -372,14 +435,16 @@ export class View {
         if (deck.takeoff) {
           sound('step', 0.21, 0, 1.06)
           sound('boost', 0.09, 0, 1.9)
+          sound('armor', 0.15, 0.22, 1.1)
         }
         if (deck.landing) {
-          sound(wet ? 'splash' : 'step', 0.38 * deck.landing, 0, 0.72)
+          sound(wet ? 'splash' : this.acoustics.surface, 0.38 * deck.landing, 0, 0.72)
+          sound('armor', 0.24 * deck.landing, -0.23, 0.84, 0.043)
           sound('impact', 0.26 * deck.landing, 0, 0.72, 0.024)
         }
         if (deck.footstep)
           sound(
-            wet ? 'splash' : 'step',
+            wet ? 'splash' : this.acoustics.surface,
             0.14 + deck.sprint * 0.042,
             phase < Math.PI ? 0.21 : -0.21,
             0.93 + Math.random() * 0.1,
@@ -406,7 +471,7 @@ export class View {
     }
     this.right.draw(frame)
     this.left.draw(frame)
-    this.glove.draw(me.throwTime, frame.aspect, frame.visible)
+    this.glove.draw(me.throwTime, frame.aspect, frame.visible, me.grapple)
     const fp = this.right.group
     const left = this.left.group
     this.lens.updateMatrixWorld()
@@ -441,6 +506,7 @@ export class View {
     this.effects.update(dt, this.lens, fp, view.yaw, left)
     this.effects.illuminate(fp, this.right.glow)
     this.effects.illuminate(left, this.left.glow)
+    this.effects.ceilingLight(this.lens.position)
     this.padLabels = []
     if (!ride && !me.dead && !me.zoom)
       for (const { entry } of this.gates) {
@@ -568,7 +634,8 @@ export class View {
       model.visible = halo.visible = !pad.wait
       if (pad.wait) return
       model.rotation.y = time * 1.35 + i
-      model.position.y = 0.95 + 0.1 * Math.sin(time * 3 + i)
+      model.position.set(0, 0.95 + 0.1 * Math.sin(time * 3 + i), 0)
+      model.scale.copy(this.pads[i].restScale)
       const dist = vec(pad.p).distanceTo(vec(me.p))
       if (dist < 1.6 && me.first) model.visible = false
       if (state.vehicles.some((v) => !v.wait && vec(v.p).distanceToSquared(vec(pad.p)) < 4.2))
@@ -620,6 +687,7 @@ export class View {
       y: number
       immune: boolean
     }[] = []
+    this.drops.draw(this.scene, state.drops)
     for (const p of state.players) {
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
@@ -640,6 +708,7 @@ export class View {
           role: p.kit?.role,
           armorTeam,
           skin: p.skin,
+          impact: new ArmorImpact(),
           motion: new Motion(),
           contact: footfall(),
           distant: local ? undefined : distantPilot(p.skin, armorTeam),
@@ -667,6 +736,7 @@ export class View {
         false,
         p.kit?.wave || state.rules?.respawn,
       )
+      model.impact.draw(model.body, model.head, yaw, dt)
       if (p.kit?.role === 'Tank') model.group.scale.x *= 1.23
       const distanceSquared = pos.distanceToSquared(this.lens.position)
       if (mount) {
@@ -683,26 +753,66 @@ export class View {
         !sandBlocks(state, me.p, p.p) &&
         !mount?.mech &&
         mount?.kind !== 'plane' &&
-        (!p.dead || p.dead > (p.kit?.wave || state.rules?.respawn || 2.7) - 0.42) &&
+        (!p.dead || p.dead > (p.kit?.wave || state.rules?.respawn || 2.7) - 1.48) &&
         (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (
         !local &&
         !mount &&
         !p.dead &&
         model.group.visible &&
-        p.p.y < 0.15 &&
         p.v.y === 0 &&
-        Math.sin(previousPhase) * Math.sin(model.motion.phase) < 0 &&
-        this.inWater(p.p.x, p.p.z)
-      )
-        this.effects.ripple(p.p)
+        Math.sin(previousPhase) * Math.sin(model.motion.phase) < 0
+      ) {
+        const wet = p.p.y < 0.15 && this.inWater(p.p.x, p.p.z)
+        if (wet) this.effects.ripple(p.p)
+        const distance = Math.hypot(p.p.x - me.p.x, p.p.z - me.p.z, p.p.y - me.p.y)
+        if (distance < 16 && !me.dead) {
+          const mix = spatialMix(p.p.x - me.p.x, p.p.z - me.p.z, view.yaw, false)
+          const feet = add(p.p, pt(0, 0.3))
+          const path = vec(feet).sub(eye)
+          const length = path.length()
+          const blocked = trace(eye, path.normalize(), this.blocks, length) < length - 0.02
+          const cue = wet ? 'splash' : this.acoustics.environment(p.p, this.blocks).surface
+          sound(
+            cue,
+            (blocked ? 0.06 : 0.18) * (1 - distance / 16),
+            mix.pan,
+            p.sprint ? 1.04 : 0.91,
+            0,
+            blocked,
+          )
+        }
+      }
       if (model.distant) {
-        const useDistant = useProxy(
-          distanceSquared,
-          (this.quality.reduced ? 46 : 62) * detailScale,
-          model.distant.visible,
-        )
+        const useDistant =
+          !p.dead &&
+          useProxy(
+            distanceSquared,
+            (this.quality.reduced ? 46 : 62) * detailScale,
+            model.distant.visible,
+          )
         showDistantPilot(model, model.distant, useDistant, p.slots[p.slot].kind)
+      }
+      let cable = this.tethers.get(p.id)
+      if (p.grapple && !cable) {
+        cable = tether(this.scene)
+        this.tethers.set(p.id, cable)
+      }
+      if (cable) {
+        const first = local && frame.visible
+        const pickup = cable(
+          first || model.group.visible ? p.grapple : undefined,
+          first ? this.glove.nozzle : model.sleeves[0].hand,
+          this.lens,
+          local,
+        )
+        if (pickup && p.grapple?.kind === 'pad') {
+          const pad = this.pads[p.grapple.index]
+          pad.model.visible = true
+          pad.model.position.copy(pickup.end).sub(pad.base.position)
+          pad.model.rotation.y = time * 1.35 + p.grapple.index + pickup.returning * 3
+          pad.model.scale.copy(pad.restScale).multiplyScalar(1 - pickup.returning ** 2)
+        }
       }
       if (local || p.dead || (ride && me.ride === p.ride)) continue
       const line = vec(add(model.group.position, pt(0, 1.3))).sub(this.lens.position)
@@ -780,17 +890,31 @@ export class View {
         actor.traverse((o) => {
           o.castShadow = false
         })
-    const shadows = this.crowded ? bake : time - this.lastShadow >= interval
+    // Magnification can promote several distant rigs over successive frames.
+    // Give those uploads priority, but never starve a pass during rapid swaps.
+    if (changingSight) this.sightChanged = time
+    const focusing = this.highRefresh && time - this.sightChanged < 0.045
+    const due = interval * (focusing ? 2 : 1)
+    const reflectionDue = time - this.lastReflection >= due
+    const prioritizeWater =
+      this.highRefresh && this.coastal && reflectionDue && this.lastReflection < this.lastShadow
+    const shadows = this.crowded ? bake : !prioritizeWater && time - this.lastShadow >= due
     const reflect =
       (!this.highRefresh && !this.quality.reduced) ||
-      (!shadows && time - this.lastReflection >= interval) ||
-      time - this.lastReflection >= 2 * interval
+      (!shadows && reflectionDue) ||
+      (!this.highRefresh && time - this.lastReflection >= 2 * interval)
     if (shadows) this.lastShadow = time
     if (reflect) this.lastReflection = time
     this.renderer.shadowMap.autoUpdate = shadows
     const rays = this.arena.update(time, this.lens, this.renderer, reflect, state)
     if (dt > 0) this.environment?.update?.(me, view, this.deck, state.pads, rays)
-    this.optics.render(this.scene, this.lens, this.scale.value, this.quality.reduced)
+    this.optics.render(
+      this.scene,
+      this.lens,
+      this.scale.value,
+      this.quality.reduced,
+      this.acoustics.shelter,
+    )
     return labels
   }
   destroy() {

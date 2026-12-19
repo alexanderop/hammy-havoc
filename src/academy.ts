@@ -129,7 +129,7 @@ export type TrainingControl =
   | 'KeyB'
   | 'KeyC'
   | 'KeyE'
-  | 'KeyF'
+  | 'KeyJ'
   | 'KeyG'
   | 'KeyH'
   | 'KeyQ'
@@ -176,7 +176,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         go(
           task(
             'Catch the golden paw',
-            'Hold W to walk into the ring. A and D move sideways, S moves back.',
+            'Hold {forward} to walk into the ring. {left} and {right} move sideways, {back} moves back.',
             'Push the left stick up to walk. Swipe the view to turn.',
             () => len(sub(p.p, paw)) < 2,
             'move',
@@ -186,41 +186,41 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         ),
         task(
           'Dash across the pool',
-          'Tap Shift for a quick burst in the direction you’re moving.',
+          'Tap {dash} for a quick burst in the direction you’re moving.',
           'Tap the double chevrons to dash.',
           () => p.dash > 1.91,
           'ShiftLeft',
         ),
         task(
           'Keep up the pace',
-          'Hold W + Shift to sprint. Aiming or firing slows you down.',
+          'Hold {forward} + {dash} to sprint. Aiming or firing slows you down.',
           'Push forward and hold the chevrons to sprint.',
           () => p.sprint,
           'ShiftLeft',
         ),
         task(
           'Hop like a hamster',
-          'Release Shift. Tap Space for a jump that costs no fuel.',
+          'Release {dash}. Tap {jump} for a jump that costs no fuel.',
           'Let go of the stick. Tap ↑ to jump without using fuel.',
           () => p.jumpTime > 0,
           'Space',
         ),
         task(
           'Light the jetpack',
-          'Hold Space to fly. Watch the fuel gauge.',
+          'Hold {jump} to fly. Watch the fuel gauge.',
           'Hold ↑ to fly. Watch the fuel gauge.',
           () => p.jet && p.fuel < 80,
           'Space',
         ),
         task(
           'Land to refuel',
-          'Release Space and land. Stay grounded until fuel reaches 100%.',
+          'Release {jump} and land. Stay grounded until fuel reaches 100%.',
           'Release ↑ and land. Wait for 100% fuel.',
           () => p.fuel === 100 && !p.jetLocked,
         ),
         task(
           'Do the Heartbeat',
-          'Stand still, release aim and press B. Dance for two seconds. Move to stop.',
+          'Stand still, release aim and press {dance}. Dance for two seconds. Move to stop.',
           'Stand still, turn off zoom and tap ♫. Dance for two seconds. Move to stop.',
           () => p.dance > 1.8,
           'KeyB',
@@ -243,14 +243,14 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         ),
         task(
           'Try both views',
-          'Press V to switch between gloves and chase camera. Switch back anytime.',
+          'Press {camera} to switch between gloves and chase camera. Switch back anytime.',
           'Tap the eye icon to switch cameras. Tap again to switch back.',
           () => !p.first,
           'KeyV',
         ),
         task(
           'Get a closer look',
-          'Hold right click or press Z to zoom. Getting hit breaks zoom.',
+          'Hold {aim} or press {toggleZoom} to zoom. Getting hit breaks zoom.',
           'Tap the magnifier to zoom. Getting hit breaks zoom.',
           () => p.zoom,
           'KeyZ',
@@ -258,20 +258,20 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         {
           ...task(
             'Tag Mochi',
-            'Click the arena to aim with the mouse, or use the arrow keys. Aim for orange and fire with left click or F.',
+            'Click the arena to aim with the mouse, or use the arrow keys. Aim for orange and fire with {fire}.',
             'Swipe to aim at Mochi. When the reticle turns orange, tap the crosshair to fire.',
             () => mochi.shield < maxShield || p.kos > 0,
-            'KeyF',
+            'KeyJ',
           ),
           target: () => ({ at: mochi.p, label: 'Mochi' }),
         },
         {
           ...task(
             'Score a knockout',
-            'Nice hit! Hold left click or F. Empty the blue shield, then the red health bar for a KO.',
+            'Nice hit! Hold {fire}. Empty the blue shield, then the red health bar for a KO.',
             'Nice hit! Hold the crosshair. Empty the blue shield and red health bar for a KO.',
             () => p.kos > 0,
-            'KeyF',
+            'KeyJ',
           ),
           target: () => ({ at: mochi.p, label: 'Mochi' }),
         },
@@ -286,35 +286,35 @@ function lessonTasks(s: State, mission: Mission): Task[] {
       return [
         task(
           'Top up your gear',
-          'Press R to reload the Carbine. Wait for all 24 shots. Q switches back if needed.',
+          'Press {reload} to reload the Carbine. Wait for all 24 shots. {swap} switches back if needed.',
           'Tap the circular arrow to reload the Carbine. Wait for all 24 shots.',
           () => p.slots[0].ammo === gear.pulse.size,
           'KeyR',
         ),
         task(
           'Switch slots',
-          'Press Q or scroll to swap gear. The Pip fires once per tap.',
+          'Press {swap} to swap gear. The Pip fires once per tap.',
           'Tap the two arrows to swap gear. The Pip fires once per tap.',
           () => p.slot === 1 && !p.swapTime,
           'KeyQ',
         ),
         task(
           'Pick a sticky',
-          'Press H to switch from Bounce to Sticky. Check the grenade icon.',
+          'Press {changeBomb} to switch from Bounce to Sticky. Check the grenade icon.',
           'Tap B on the utility row to switch from Bounce to Sticky (S).',
           () => p.bomb === 'jelly',
           'KeyH',
         ),
         task(
           'Send it swimming',
-          'Press G to throw a Sticky. Use H if you need to reselect it. Stay clear!',
+          'Press {grenade} to throw a Sticky. Use {changeBomb} if you need to reselect it. Stay clear!',
           'Select S for Sticky, then tap the bomb to throw. Stay clear!',
           () => p.throwTime > 0 && p.bombs.jelly === 0,
           'KeyG',
         ),
         task(
           'Try a quick strike',
-          'Press C for a close-range strike. It even works on empty.',
+          'Press {melee} for a close-range strike. It even works on empty.',
           'Tap the crossed swords for a quick strike. It even works on empty.',
           () => p.meleeTime > 0,
           'KeyC',
@@ -322,7 +322,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         go(
           task(
             'Claim the Nova Sword',
-            'Walk to the center and press E to replace your active gear.',
+            'Walk to the center and press {use} to replace your active gear.',
             'Walk to the center and tap Take Nova Sword.',
             () => p.slots.some((slot) => slot.kind === 'sword'),
             'KeyE',
@@ -371,7 +371,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         ),
         task(
           'Run back to Red',
-          'Turn around or back up with S. Follow Home to your red stand. Your own flag must be there.',
+          'Turn around or back up with {back}. Follow Home to your red stand. Your own flag must be there.',
           'Swipe to turn around. Follow Home to your red stand. Your own flag must be there.',
           () => p.score > 0,
           'move',
@@ -386,7 +386,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         go(
           task(
             'Launch to the island',
-            'Press E on the sky port. Flag carriers must stay below.',
+            'Press {use} on the sky port. Flag carriers must stay below.',
             'Tap Launch to sky island on the sky port.',
             () => p.p.y >= sky.deck.y,
             'KeyE',
@@ -408,7 +408,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         go(
           task(
             'Back to the valley',
-            'Stand on the cyan pad and press E to return to the valley.',
+            'Stand on the cyan pad and press {use} to return to the valley.',
             'Stand on the cyan pad and tap Return to valley.',
             () => p.warp > 0 && p.p.y < 5,
             'KeyE',
@@ -427,10 +427,10 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         {
           ...task(
             'Defend Sunspire',
-            'Aim up at the silver saucer and hold F or left click. Down one to earn your patch.',
+            'Aim up at the silver saucer and hold {fire}. Down one to earn your patch.',
             'Swipe down to look up at the saucer. Hold the crosshair to down one.',
             () => p.score > 0,
-            'KeyF',
+            'KeyJ',
           ),
           target: () => ({ at: saucer.p, label: 'Saucer' }),
         },
@@ -446,7 +446,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
             'Mochi fires back! Track the red dot, aim and fire. Hold Tab for scores. Respawn and retry as often as you like.',
             'Mochi fires back! Follow the red dot, swipe to aim and hold the crosshair. You have unlimited retries.',
             () => p.kos > 0,
-            'KeyF',
+            'KeyJ',
           ),
           target: () => ({ at: s.players[1].p, label: 'Mochi' }),
         },
@@ -466,7 +466,7 @@ function boardTask(v: Vehicle, p: Pilot, s: State): Task {
   return {
     ...task(
       'Board the ' + name,
-      'Walk up and press E when the boarding prompt appears.',
+      'Walk up and press {use} when the boarding prompt appears.',
       'Walk up and tap the boarding prompt.',
       () => s.vehicles[p.ride] === v,
       'KeyE',
@@ -483,7 +483,7 @@ function drivingTasks(s: State, kind: Ride): Task[] {
     dismount: true,
     ...task(
       'Hop out',
-      'Press E to exit. You can board again at any time.',
+      'Press {use} to exit. You can board again at any time.',
       'Tap Exit vehicle to dismount.',
       () => p.ride < 0,
       'KeyE',
@@ -495,21 +495,21 @@ function drivingTasks(s: State, kind: Ride): Task[] {
         board,
         task(
           'Roll out',
-          'Hold W to drive. Look to steer, use A/D to turn and S to reverse.',
+          'Hold {forward} to drive. Look to steer, use {left}/{right} to turn and {back} to reverse.',
           'Push the stick forward to drive. Look to steer and pull back to reverse.',
           () => len(sub(v.p, v.home)) > 3,
           'move',
         ),
         task(
           'Boost down the lane',
-          'Hold W + Shift. Use Space as a handbrake in turns.',
+          'Hold {forward} + {dash}. Use {jump} as a handbrake in turns.',
           'Push forward and hold the chevrons. Tap Brake to slide in turns.',
           () => v.boost,
           'ShiftLeft',
         ),
         task(
           'Take the rear seat',
-          'Press Q to switch seats. Your gunner can aim while a friend drives.',
+          'Press {seat} to switch seats. Your gunner can aim while a friend drives.',
           'Tap Switch to Gunner. You can aim while a friend drives.',
           () => p.seat === 'gunner',
           'KeyQ',
@@ -522,17 +522,17 @@ function drivingTasks(s: State, kind: Ride): Task[] {
         board,
         task(
           'Surf sideways',
-          'Hold A or D to strafe. You can still look around with the mouse.',
+          'Hold {left} or {right} to strafe. You can still look around with the mouse.',
           'Push the stick sideways to strafe while swiping to aim.',
           () => Math.abs(v.v.x * Math.cos(p.yaw) + v.v.z * Math.sin(p.yaw)) > 4,
           'move',
         ),
         task(
           'Test the pulse',
-          'Release boost and press F or left click. Watch the heat bar rise.',
+          'Release boost and press {fire}. Watch the heat bar rise.',
           'Release boost and tap the crosshair. Watch the heat bar rise.',
           () => v.heat > 0,
-          'KeyF',
+          'KeyJ',
         ),
         exit,
       ]
@@ -542,28 +542,28 @@ function drivingTasks(s: State, kind: Ride): Task[] {
         board,
         task(
           'Climb above the runway',
-          'Hold Space to climb 8 m. Let go to hover. Use WASD to move.',
+          'Hold {jump} to climb 8 m. Let go to hover. Use {movement} to move.',
           'Hold ↑ to rise 8 m. Release to hover. Use the stick to move.',
           () => v.airframe!.clearance >= 8,
           'Space',
         ),
         task(
           'Do a barrel roll',
-          'Press Q in open air. Hold A to roll left. Leave space above and below.',
+          'Press {roll} in open air. Hold {left} to roll left. Leave space above and below.',
           'Tap Roll in open air. Steer left to roll left. Leave space above and below.',
           () => v.airframe!.rollCooldown > 0,
           'KeyQ',
         ),
         task(
           'Launch a rocket',
-          'Release boost and right click. Left click fires pulses.',
+          'Release boost and press {rocket}. {fire} fires pulses.',
           'Release boost and tap the rocket. The crosshair fires pulses.',
           () => v.rocketCooldown > 0,
           'Rocket',
         ),
         task(
           'Start your descent',
-          'Hold C to descend. The craft settles when you exit with E.',
+          'Hold {descend} to descend. The craft settles when you exit with {use}.',
           'Hold ↓ to descend. The craft settles when you exit.',
           () => v.v.y < -2,
           'KeyC',
@@ -575,21 +575,21 @@ function drivingTasks(s: State, kind: Ride): Task[] {
         board,
         task(
           'Swing Dawnstar',
-          'Click or press F to swing Crownwing’s greatsword. Hold for the Cyclone finisher.',
+          'Press {fire} to swing Crownwing’s greatsword. Hold for the Cyclone finisher.',
           'Tap the crosshair to swing Dawnstar. Hold for the Cyclone finisher.',
           () => v.mech!.swing > 0,
-          'KeyF',
+          'KeyJ',
         ),
         task(
           'Spread your wings',
-          'Hold Space to leap, then glide. Watch the heat bar.',
+          'Hold {jump} to leap, then glide. Watch the heat bar.',
           'Hold ↑ to leap, then glide. Watch the heat bar.',
           () => v.mech!.clearance > 4,
           'Space',
         ),
         task(
           'Make an entrance',
-          'Press C while airborne to dive. Jump again if you land first.',
+          'Press {dive} while airborne to dive. Jump again if you land first.',
           'Tap Dive while airborne. Jump again if you land first.',
           () => v.mech!.impact,
           'KeyC',
@@ -601,14 +601,14 @@ function drivingTasks(s: State, kind: Ride): Task[] {
 
 const backToCarbine = task(
   'Find your Carbine',
-  'Press Q to switch back to the Carbine before reloading.',
+  'Press {swap} to switch back to the Carbine before reloading.',
   'Tap the two arrows to switch back to the Carbine.',
   () => false,
   'KeyQ',
 )
 const backToDriver = task(
   'Take the wheel',
-  'Press Q to return to the driver seat.',
+  'Press {seat} to return to the driver seat.',
   'Tap Switch to Driver.',
   () => false,
   'KeyQ',

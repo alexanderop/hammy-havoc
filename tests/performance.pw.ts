@@ -79,7 +79,7 @@ for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
         }
         const actions: [number, string, boolean][] = [
           [0, 'KeyW', true],
-          [0, 'KeyF', true],
+          [0, 'KeyJ', true],
           [1400, 'KeyZ', true],
           [1500, 'KeyZ', false],
           [2400, 'KeyW', false],
@@ -122,7 +122,7 @@ for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
           return { times, slow, pixels: [gl.drawingBufferWidth, gl.drawingBufferHeight] }
         } finally {
           gl.clear = clear
-          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }))
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ' }))
         }
       },
       { display, frameBudget },

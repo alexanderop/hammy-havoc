@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useArenaControls } from './useArenaControls'
 import { computed } from 'vue'
 import { Shield, Music, Crosshair, Check, ChevronsRight, Sun, Heart, Users } from '@lucide/vue'
 import type { Pilot } from './arena'
@@ -7,6 +8,8 @@ import { teams } from './flags'
 import { maxHealth, shieldLimit } from './vitals'
 import Podium from './Podium.vue'
 
+const { key: bind } = useArenaControls()
+const roleKeys = ['tank', 'damage', 'support'] as const
 const props = defineProps<{
   e: Escort
   me: Pilot
@@ -62,7 +65,7 @@ const backdrop = new URL('art/bloomworks.webp', document.baseURI).href
           @click="$emit('tap', 'Digit' + (i + 1))"
         >
           <component :is="icons[role]" class="watermark" />
-          <kbd v-if="!touch">{{ i + 1 }}</kbd>
+          <kbd v-if="!touch">{{ bind(roleKeys[i]) }}</kbd>
           <span v-if="me.kit?.role === role" class="selected"><Check /></span>
           <span class="caption">
             <span class="heading"

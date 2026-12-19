@@ -1,3 +1,4 @@
+import { reach as hookReach } from './grappleView'
 import type { throwMotion } from './grenadeMotion'
 import * as T from 'three'
 import { bendLimb } from './limb'
@@ -6,7 +7,7 @@ import type { hamster } from './hamster'
 import { rangerFit, torsoBase } from './rangerFit'
 import { posePairedHand } from './rangerPair'
 import type { novaMotion } from './novaMotion'
-import { pipMotion, type bashMotion } from './gearMotion'
+import { drawMotion, pipMotion, type bashMotion } from './gearMotion'
 import { ventPose } from './prism'
 import { bash, gear, heatsUp } from './equipment'
 import { fireflyMotion } from './fireflyMotion'
@@ -15,6 +16,7 @@ import type { Pilot } from './arena'
 
 type Rig = ReturnType<typeof hamster>
 const { sin, cos, PI } = Math
+const up = new T.Vector3(0, 1, 0)
 const pole = new T.Vector3()
 const hipPoint = new T.Vector3()
 const grip = new T.Vector3()
@@ -36,6 +38,7 @@ export function animateRanger(
   },
 ) {
   const { phase, air, stride, turn, dash, right, forward, bounce, landing } = m
+  const hook = hookReach(p.grapple)
   const { body, head, held, pack, pelvis } = r
   const { load, twist, jog, weight, across } = m.feet
   const gait = weight * (1 - air) * (1 - dash)
@@ -57,11 +60,12 @@ export function animateRanger(
       mount.rotation.x = 0.22 * bounce + 0.17 * impact
     }
   }
-  const active = p.slots[p.slot].kind
+  const { lower, drawTime, outgoing } = m.swap
+  const { kind: active, ammo } = outgoing ?? p.slots[p.slot]
   const sword = active === 'sword'
   const { punch, nova, toss, recoil } = actions
   const cut = nova?.cut ?? 0
-  const swing = (nova?.flash ?? 0) + (nova && !p.slots[p.slot].ammo ? 0 : punch.swing)
+  const swing = (nova?.flash ?? 0) + (nova && !ammo ? 0 : punch.swing)
   const reload = active === 'pistol' ? 0 : actions.reload
   const idle = (1 - m.speed) * (1 - air)
   const seated = p.ride >= 0 && p.seat !== 'gunner'
@@ -87,6 +91,8 @@ export function animateRanger(
   const brace = showcase ? 0 : 0.13 * (1 - m.dualDraw) + 0.48 * m.twoHanded
   body.rotation.y += showcase ? 0.13 * idle : -brace + 0.112 * carryLow + 0.022 * breath * idle
   body.rotation.z *= 0.72
+  body.rotation.x -= 0.23 * hook
+  body.rotation.y -= 0.15 * hook
   head.position.set(
     0,
     rangerFit.helmet - torsoBase - 0.39 * bob - 0.065 * bounce - 0.016 * m.ready,
@@ -104,25 +110,23 @@ export function animateRanger(
   const age =
     p.meleeTime > bash.duration - bash.recover ? Infinity : Math.max(0, gear[active].delay - p.cool)
   const pip =
-    !paired && active === 'pistol'
-      ? pipMotion(progress, age, p.slots[p.slot].ammo === 0, p.swapTime)
-      : undefined
+    !paired && active === 'pistol' ? pipMotion(progress, age, ammo === 0, drawTime) : undefined
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
   const hot = !paired && heatsUp(active)
   const vent = hot ? ventPose(active, p[active].vent) : 0
   const relaxed = launcher || sword ? 0 : carryLow * (1 - actions.reload) * (1 - punch.swing)
   held.group.visible = m.victory < 0 && !p.dead && p.ride < 0 && !m.danceWeight
-  r.offhand.group.visible = paired && held.group.visible
+  r.offhand.group.visible = paired && held.group.visible && hook < 0.6
   const swingArm = gait * sin(phase - 0.39) * (0.32 + 0.68 * relaxed)
   if (!paired) {
     held.show(
       active,
-      p.slots[p.slot].ammo,
+      ammo,
       t,
       swing,
       progress,
       hot && !p.cool ? Infinity : age,
-      p.swapTime,
+      drawTime,
       hot ? p[active] : p.flux,
     )
     const carry = showcase ? 0.98 : 0
@@ -137,7 +141,7 @@ export function animateRanger(
         (launcher ? 0.13 * launcher.recoil : pip ? 0.24 * pip.kick : 0.18 * recoil) -
         (launcher ? 0.24 : 0.55) * reload -
         0.57 * Number(sword) -
-        (pip ? pip.draw * 0.68 : p.swapTime * 2.5) +
+        (pip ? pip.draw * 0.68 : drawMotion(drawTime) * 0.64) +
         0.24 * carry,
       (showcase ? 0.22 : brace - 0.2 * m.lead + 0.39 * carryAngle + 0.53 * twist * m.ready) +
         0.072 * swingArm +
@@ -161,6 +165,11 @@ export function animateRanger(
         0.09 * reload,
       (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut - 0.079 * swingArm,
     )
+    const tuck = lower + Math.max(0, drawMotion(drawTime))
+    held.group.position.y -= tuck * 0.3
+    held.group.position.x += tuck * 0.16
+    held.group.rotation.x -= lower * 0.64
+    held.group.rotation.z -= tuck * 0.42
     if (toss) {
       held.group.position.y -= 0.24 * toss.lower
       held.group.rotation.x -= 0.42 * toss.lower
@@ -280,6 +289,16 @@ export function animateRanger(
           grip.lerp(throwTarget, reach)
         }
       }
+    }
+    if (!i && hook && p.grapple) {
+      const at = p.grapple.at
+      throwTarget.set(at.x - p.p.x, at.y - p.p.y - rangerFit.shoulders, at.z - p.p.z)
+      throwTarget
+        .applyAxisAngle(up, p.yaw)
+        .normalize()
+        .multiplyScalar(2 * rangerFit.armLink)
+        .add(shoulder.position)
+      grip.lerp(throwTarget, hook)
     }
     if (dance) {
       grip.lerp(dance.hand(k), m.danceWeight)

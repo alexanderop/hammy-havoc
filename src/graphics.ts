@@ -19,7 +19,8 @@ export function graphics(profile: Profile, fast: boolean, expansive: boolean, cr
     reduced,
     shadowSize: crowded ? 2048 : ultra ? 2560 : lean ? 1024 : fast ? 1536 : 2048,
     reflectionWidth: ultra ? 960 : lean ? 384 : fast ? 512 : 640,
-    shadowHz: lean ? 30 : ultra ? 90 : 60,
+    // Leave a frame free between the shadow and reflection passes on a 120 Hz panel.
+    shadowHz: lean ? 30 : ultra ? 90 : fast && expansive ? 40 : 60,
     decoration: !lean,
     detail: ultra ? 1.25 : 1,
   }

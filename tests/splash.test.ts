@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { coast } from '../src/catalog'
 import { Game, pt } from '../src/game'
 import { compileArena } from '../src/maps/compiler'
 import { inspectLayout } from '../src/maps/inspect'
@@ -7,8 +8,8 @@ import { splash } from '../src/maps/splash/definition'
 
 const selection = { map: arenaSlot(splash.id)!, mode: 0, players: 4 }
 
-function run(x: number, z: number) {
-  const g = new Game({ ...selection, skin: 0, level: 1, online: false, room: '', name: 'Pip' })
+function run(x: number, z: number, map = selection.map) {
+  const g = new Game({ ...selection, map, skin: 0, level: 1, online: false, room: '', name: 'Pip' })
   g.state.players.length = 1
   const p = g.state.players[0]
   p.p = pt(x, 0, z)
@@ -16,6 +17,32 @@ function run(x: number, z: number) {
   controls.yaw = 0
   return { p, controls, tick: () => g.step(1 / 60) }
 }
+
+describe.each([-1, 1])('Tidebreak catwalk at side %i', (side) => {
+  it('carries a running pilot onto the deck through a midair swap and reload', () => {
+    const { p, controls, tick } = run(11 * side, 11 * side, coast)
+    controls.forward = side
+    p.slots[1].ammo = 4
+    for (let i = 0; i < 32; i++) tick()
+    expect(p.v.y).toBeGreaterThan(0)
+    controls.swap = true
+    for (let i = 0; i < 16; i++) tick()
+    expect(p.slot).toBe(1)
+    controls.reload = true
+    for (let i = 0; i < 34; i++) tick()
+    expect(p.reload).toBeGreaterThan(0)
+    expect(p.p.y).toBeCloseTo(4.6)
+    expect(p.p.z * side).toBeLessThan(0)
+    expect(p.fuel).toBe(100)
+  })
+  it('keeps the water lane open below the deck', () => {
+    const { p, controls, tick } = run(11 * side, 5 * side, coast)
+    controls.forward = side
+    for (let i = 0; i < 72; i++) tick()
+    expect(p.p.y).toBe(0)
+    expect(p.p.z * side).toBeLessThan(-4)
+  })
+})
 
 describe.each([-1, 1])('Splash Club springboard at side %i', (side) => {
   it('lets a pilot climb the stairs, launch and coast into the opposite half without fuel', () => {

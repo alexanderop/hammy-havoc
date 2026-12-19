@@ -6,7 +6,7 @@ export const sunspire: ArenaDefinition = {
   name: 'Sunspire Basin',
   theme: 'basin',
   accent: '#ffdb77',
-  version: 5,
+  version: 6,
   preview: 'map4.webp',
   backdrop: 'map4.webp',
   modes: [0, 1, 5, 4, 2, 3],
@@ -34,6 +34,7 @@ export const sunspire: ArenaDefinition = {
       // A low road approach, the outside end of the bridge, and the island corner.
       pad('aurora', -6 * sign, basinDepth(radius) * 0.36 * sign)
       pad('meteor', radius * 0.46 * sign, basinDepth(radius) * 0.56 * sign)
+      pad('striker', 4 * sign, (basinDepth(radius) - 12) * sign)
       pad('pulse', -6 * sign, 18 * sign)
       pad('pistol', 5 * sign, 26 * sign)
       pad('dragon', 6 * sign, 3.5 * sign)

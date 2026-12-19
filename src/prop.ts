@@ -183,16 +183,18 @@ export class Prop extends Plating {
   motion(fn: PropMotion) {
     this.animate = fn
   }
-  build(asset: GearPart | T.Object3D) {
+  build(asset: GearPart | T.Object3D | undefined) {
     const cached = !this.hero && typeof asset === 'string' ? cachedGear(asset) : undefined
     if (cached) {
       this.group.add(cached)
       this.pieces.length = this.light.pieces.length = 0
-    } else if (typeof asset === 'string') {
+    } else if (typeof asset === 'string' || !asset) {
       const body = this.pbr(this.casing, hardware)
       if (this.hero) hardSurface(body)
       if (this.light.pieces.length > 0) this.light.lights(this.casing)
-      detail(this.group, asset, this.casing, { shadows: !this.hero, firstPerson: this.hero })
+      if (asset)
+        detail(this.group, asset, this.casing, { shadows: !this.hero, firstPerson: this.hero })
+      else this.group.add(this.casing)
     } else this.group.add(asset)
     return {
       model: this.group,

@@ -258,9 +258,9 @@ export function assetMaterial(firstPerson = false) {
             float grain = mask.g - .5;
             float wear = smoothstep(.39,.85,mask.r) * smoothstep(.01,.08,metalnessFactor);
             diffuseColor.rgb *= .82 + grain * .26 + mask.b * .31;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46,.49,.52), wear * .5);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46,.49,.52), wear * .58);
             roughnessFactor = clamp(mix(roughnessFactor, .24, wear) + grain * .13, .1, 1.);
-            metalnessFactor = mix(metalnessFactor, .91, wear);
+            metalnessFactor = mix(metalnessFactor, .95, wear);
           }
           #include <lights_physical_fragment>`,
         )

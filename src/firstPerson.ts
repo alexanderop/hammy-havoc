@@ -1,6 +1,7 @@
 import { handleWeapon } from './handling'
 import { weaponTraces } from './weaponTraces'
 import { throwMotion } from './grenadeMotion'
+import { reach as hookReach } from './grappleView'
 import * as T from 'three'
 import { sound, tone } from './audio'
 import { armory, paws } from './models'
@@ -12,6 +13,7 @@ import { muzzle } from './muzzle'
 import {
   stroke,
   drawMotion,
+  SwapMotion,
   popcornMotion,
   bashMotion,
   carbineReload,
@@ -91,6 +93,15 @@ const poses: Record<Weapon, Pose> = {
     roll: 0.052,
     palm: [-0.135, -0.174, -0.433],
   },
+  striker: {
+    x: 0.181,
+    y: -0.15,
+    z: -0.434,
+    tilt: 0.081,
+    turn: 0.214,
+    roll: 0.052,
+    palm: [-0.165, -0.18, -0.56],
+  },
   pulse: {
     x: 0.168,
     y: -0.142,
@@ -119,9 +130,9 @@ const poses: Record<Weapon, Pose> = {
     palm: [-0.19, -0.168, -0.574],
   },
   sniper: {
-    x: 0.165,
-    y: -0.163,
-    z: -0.411,
+    x: 0.17,
+    y: -0.134,
+    z: -0.425,
     tilt: 0.1,
     turn: 0.205,
     roll: 0.042,
@@ -166,7 +177,9 @@ export class FirstPersonRig {
   private lastShot?: Shot['kind']
   private roll = 0
   private recoil = 0
+  private previousCool = 0
   private previousReload = 0
+  private swap = new SwapMotion()
   private bashHit = false
   private fluxStage = 0
   constructor(
@@ -219,6 +232,7 @@ export class FirstPersonRig {
       pistol: 0.89,
       flux: shot.charged ? 1.26 : 0.48,
       bloom: 0.28,
+      striker: 0.35 + 0.18 * (shot.round ?? 1),
       pulse: 0.56,
       sword: 0,
       melee: 0,
@@ -238,7 +252,10 @@ export class FirstPersonRig {
     }
     this.fluxStage = stage
     if (!me.dead && !ride) {
-      if (remaining > this.previousReload) sound('latch', 0.32, pan || -0.32, 0.68)
+      if (remaining > this.previousReload) {
+        sound('latch', 0.32, pan || -0.32, 0.68)
+        sound('bolt', 0.28, pan || -0.27, 0.83, 0.085)
+      }
       const duration = gear[active].reload
       const snap =
         duration *
@@ -275,14 +292,16 @@ export class FirstPersonRig {
         }
       }
       if (
-        (active === 'sniper' || active === 'pulse') &&
+        (active === 'sniper' || active === 'pulse' || active === 'striker') &&
         remaining &&
         this.previousReload > duration * 0.145 &&
         remaining <= duration * 0.145
       )
         sound('latch', 0.42, pan || -0.2, 1.28)
-      if (this.previousReload > snap && remaining <= snap && remaining && active !== 'shotgun')
+      if (this.previousReload > snap && remaining <= snap && remaining && active !== 'shotgun') {
         sound('latch', 0.45, pan || -0.26, 0.83)
+        sound('bolt', 0.29, pan || 0.22, 1.23, 0.14)
+      }
     }
     this.previousReload = remaining
   }
@@ -304,10 +323,24 @@ export class FirstPersonRig {
       this.previousReload = this.fluxStage = 0
       return
     }
-    const slot = me.slots[this.left ? 1 - me.slot : me.slot]
+    const main = me.slots[this.left ? 1 - me.slot : me.slot]
+    if (!this.left) this.swap.advance(main, me.dead || me.ride >= 0 ? 0 : me.swapTime, dt)
+    const slot = this.swap.outgoing ?? main
     const { kind: active, ammo, reserve } = slot
     const remaining = this.left ? me.offhand.reload : me.reload
-    const swap = this.left ? 0 : me.swapTime
+    const swap = this.swap.drawTime
+    if (
+      active === 'sniper' &&
+      this.previousCool &&
+      !me.cool &&
+      !remaining &&
+      ammo &&
+      !me.dead &&
+      me.ride < 0 &&
+      !me.swapTime
+    )
+      sound('bolt', 0.37, 0.19, 1.48)
+    this.previousCool = active === 'sniper' ? me.cool : 0
     this.audio(me, active, remaining, ammo)
     fp.visible = visible
     const restore = charging(me)
@@ -333,7 +366,8 @@ export class FirstPersonRig {
     this.flash.draw(active, shotAge, zoom)
     const { push, climb } = recoilMotion(active, shotAge)
     const recoil = this.recoil * climb
-    const carbine = active === 'pulse' && remaining ? carbineReload(reload) : undefined
+    const carbine =
+      (active === 'pulse' || active === 'striker') && remaining ? carbineReload(reload) : undefined
     const launcher = active === 'rocket' ? fireflyMotion(reload, shotAge) : undefined
     const pip = active === 'pistol' ? pipMotion(reload, shotAge, ammo === 0, swap) : undefined
     const customReload =
@@ -344,10 +378,11 @@ export class FirstPersonRig {
       active === 'shotgun' ||
       active === 'bloom'
     const cant = customReload ? 0 : Math.sin(Math.PI * reload) ** 0.72
+    const drawWeight = pip?.draw ?? drawMotion(swap)
     const lower =
       0.048 * cant +
       (customReload ? 0 : 0.045 * Math.sin(reload * Math.PI * 2)) +
-      (pip ? pip.draw * 0.178 : drawMotion(swap) * 0.21)
+      drawWeight * (pip ? 0.178 : 0.21)
     const cell = handCell(me, heatsUp(active) ? active : 'flux', this.left)
     if (visible) {
       this.glow.color.set(gear[active].color)
@@ -425,7 +460,11 @@ export class FirstPersonRig {
     const drift = Math.sin(time * 0.97 + 0.7) * rest
     // Bring single rifles into the shoulder without crowding portrait or the sights.
     const shoulder =
-      active === 'pulse' || active === 'shotgun' || active === 'sniper' || pistol
+      active === 'pulse' ||
+      active === 'striker' ||
+      active === 'shotgun' ||
+      active === 'sniper' ||
+      pistol
         ? Math.min(1, Math.max(0, (aspect - 1) * 1.9)) * (1 - zoom) * (1 - pair)
         : 0
     const handRecoil = launcher?.recoil ?? pip?.kick ?? recoil
@@ -648,7 +687,7 @@ export class FirstPersonRig {
       fp.rotation.z *= 1 - zoom
       fp.position.y += rise * 0.028
       if (sight.open) {
-        fp.position.y += zoom * (active === 'pulse' ? 0.008 : 0.004)
+        fp.position.y += zoom * (active === 'pulse' || active === 'striker' ? 0.008 : 0.004)
         fp.position.z -= zoom * 0.038
       } else {
         fp.position.y -= zoom * zoom * 0.3
@@ -688,6 +727,33 @@ export class FirstPersonRig {
       fp.position.x += pair * spread * (0.068 * cant + 0.055 * (pip?.turn ?? 0))
       fp.rotation.y -= pair * (0.14 * cant + 0.37 * (pip?.turn ?? 0))
       fp.position.y -= pair * 0.053 * (pip?.turn ?? 0)
+    }
+    if (deck) {
+      const airborne = Math.abs(deck.lift) * (1 - zoom)
+      const inertia = (1 - zoom) * (1 - 0.8 * drawWeight)
+      fp.position.y -= 0.018 * airborne + 0.013 * deck.impact * inertia
+      fp.rotation.x -= 0.055 * airborne
+      fp.rotation.z += 0.11 * deck.lift * (drawWeight + reload) * (1 - zoom)
+      fp.position.x -= deck.inertia * 0.022 * inertia
+      fp.rotation.y += deck.inertia * 0.087 * inertia
+    }
+    // Sweep the old muzzle down and out before the next grip comes up.
+    // Keep this after sight alignment so swapping out of ADS also clears the glass.
+    const tuck = this.swap.lower
+    const draw = Math.max(0, drawWeight)
+    fp.position.x += 0.083 * tuck + 0.048 * draw
+    fp.position.y -= 0.245 * tuck + 0.035 * draw * draw
+    fp.position.z += 0.062 * tuck + 0.049 * draw
+    fp.rotation.x -= 0.385 * tuck
+    fp.rotation.z -= 0.41 * tuck
+    fp.rotation.y += 0.19 * tuck
+    const hook = hookReach(me.grapple)
+    if (hook) {
+      const lower = hook * (this.left || (!me.cool && !me.reload) ? 1 : 0.18)
+      fp.position.y -= 0.32 * lower
+      fp.rotation.x -= 0.47 * lower
+      fp.rotation.z -= 0.22 * lower
+      support.visible = false
     }
     if (!this.left && me.throwTime) {
       const { lower, reach, drive } = throwMotion(me.throwTime)

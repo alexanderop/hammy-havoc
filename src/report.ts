@@ -15,6 +15,12 @@ export const medals = {
   assist: ['Wingmate', 'Help a teammate earn a KO within six seconds'],
   capture: ['Flag runner', 'Bring home a flag'],
   critical: ['Dead center', 'Finish a rival with a critical hit'],
+  noscope: ['No scope', 'Land an unscoped Comet KO'],
+  long: ['Long shot', 'Finish a rival from 40 metres with a rifle'],
+  stick: ['Stick', 'Finish a rival with an attached Sticky'],
+  sky: ['Sky strike', 'Land an airborne critical KO'],
+  quick: ['Quickdraw', 'Finish a rival within one second of switching weapons'],
+  reversal: ['Reversal', 'Return fire for a KO with a broken shield'],
 } as const
 export type Medal = keyof typeof medals
 // SAFETY: the literal above contains only these own enumerable string keys.
@@ -71,6 +77,10 @@ export class CombatLog {
   private contributors = new WeakMap<Pilot, Map<Pilot, number>>()
   private first = true
   private elapsed = 0
+  private draws = new WeakMap<Pilot, number>()
+  drew(p: Pilot) {
+    this.draws.set(p, this.elapsed)
+  }
   advance(dt: number) {
     this.elapsed += dt
   }
@@ -78,7 +88,6 @@ export class CombatLog {
     victim.report.taken += amount
     if (!attacker || attacker === victim) return
     attacker.report.dealt += amount
-    if (attacker.team < 0) return
     const helpers = this.contributors.get(victim) ?? new Map<Pilot, number>()
     helpers.set(attacker, this.elapsed)
     this.contributors.set(victim, helpers)
@@ -90,6 +99,7 @@ export class CombatLog {
     const helpers = this.contributors.get(victim)
     this.contributors.delete(victim)
     this.previous.delete(victim)
+    this.draws.delete(victim)
     if (!attacker || attacker === victim || !shot) return
     const p = attacker
     this.previous.set(victim, p)
@@ -99,6 +109,25 @@ export class CombatLog {
     if (shot.chain === 2) award(p, 'double')
     if (shot.chain === 3) award(p, 'triple')
     if (shot.critical) award(p, 'critical')
+    if (shot.stuck) award(p, 'stick')
+    if (
+      !shot.mount &&
+      (shot.kind === 'sniper' || shot.kind === 'pulse' || shot.kind === 'striker')
+    ) {
+      if (shot.kind === 'sniper' && !p.zoom) award(p, 'noscope')
+      if (Math.hypot(p.p.x - victim.p.x, p.p.z - victim.p.z) >= 40) award(p, 'long')
+    }
+    if (!p.dead) {
+      if (shot.critical && (p.jet || Math.abs(p.v.y) > 1)) award(p, 'sky')
+      if (
+        shot.kind === p.slots[p.slot].kind &&
+        !shot.mount &&
+        this.elapsed - (this.draws.get(p) ?? -Infinity) <= 1
+      )
+        award(p, 'quick')
+      if (!p.shield && this.elapsed - (this.contributors.get(p)?.get(victim) ?? -Infinity) < 3)
+        award(p, 'reversal')
+    }
     if (this.previous.get(p) === victim) {
       this.previous.delete(p)
       award(p, 'revenge')

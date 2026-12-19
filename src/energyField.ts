@@ -4,6 +4,7 @@ import { aurora, bloom, dragon, flux, heated, type Heated } from './equipment'
 
 // Blender anchors in the first-person rig's local space.
 export const emitters = {
+  striker: new T.Vector3(0, 0.086, -1.42),
   pulse: new T.Vector3(0, 0.086, -1.42),
   pistol: new T.Vector3(0, 0.086, -0.72),
   flux: new T.Vector3(0, 0.118, -0.74),

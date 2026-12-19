@@ -48,34 +48,6 @@ export {
   modes,
 } from './matchRules.ts'
 export const goals = targets.map((_, mode) => goal(mode))
-export const tutorial = [
-  ['W A S D', 'Move'],
-  ['Mouse', 'Look & aim'],
-  ['Left click / F', 'Fire • hold for rapid fire'],
-  ['X', 'Dual wield • press again to stow'],
-  ['Right click / T', 'Fire second weapon while paired'],
-  ['Space', 'Tap to hop • hold for a jet burst'],
-  ['Shift', 'Tap to dash • hold forward to sprint'],
-  ['Right click / Z', 'Zoom • hold / toggle'],
-  ['Q / wheel', 'Swap equipment'],
-  ['E', 'Board • exit • take gear'],
-  ['Q in buggy', 'Switch to an open seat'],
-  ['Space in buggy', 'Handbrake • slide through turns'],
-  ['WASD + mouse', 'Drive • look to steer'],
-  ['Shift in vehicle', 'Boost • pauses pilot fire'],
-  ['Space / C in Kestrel', 'Climb / descend'],
-  ['Right click in Kestrel', 'Launch a rocket'],
-  ['Space in Crownwing', 'Leap • hold to glide'],
-  ['C / right click', 'Crownwing dive • hold fire to combo'],
-  ['R', 'Reload'],
-  ['G / H', 'Throw / switch grenade'],
-  ['C', 'Quick melee'],
-  ['B', 'Heartbeat dance • tap again to stop'],
-  ['V', 'Change camera'],
-  ['P / middle click', 'Ping an enemy or location for your team'],
-  ['Tab', 'Scoreboard'],
-  ['Esc', 'Pause / menu'],
-]
 export interface Options {
   rules?: Rules
   players: number

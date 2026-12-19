@@ -18,6 +18,12 @@ describe('frame timing', () => {
     for (let i = 0; i < 60; i++) scale.advance(1 / 40, true)
     expect(scale.value).toBeLessThan(1)
   })
+  it('reserves room for alternating shadow and reflection updates on wide high-refresh maps', () => {
+    const fast = graphics('Balanced', true, true, false)
+    const standard = graphics('Balanced', false, true, false)
+    expect(3 * fast.shadowHz).toBeLessThanOrEqual(targetFps)
+    expect(standard.shadowHz).toBe(60)
+  })
   it('avoids switching the distant body repeatedly while strafing at the boundary', () => {
     expect(distant(47 ** 2, 46, false)).toBe(true)
     expect(distant(44 ** 2, 46, true)).toBe(true)
@@ -76,6 +82,13 @@ describe('frame timing', () => {
     expect(scale.value).toBe(1)
   })
 
+  it('responds to clusters of long frames without dropping below two steps at a high average', () => {
+    const scale = new RenderScale()
+    for (let i = 0; i < 450; i++) scale.advance(i % 6 ? 0.005 : 0.012)
+    expect(scale.value).toBe(0.8)
+    for (let i = 0; i < 1800; i++) scale.advance(0.007)
+    expect(scale.value).toBe(1)
+  })
   it('does not drop resolution for a 60 Hz panel with isolated short intervals', () => {
     const scale = new RenderScale()
     for (let i = 0; i < 300; i++) scale.advance(i % 30 ? 1 / 60 : 1 / 120)
@@ -157,6 +170,23 @@ describe('high-refresh movement', () => {
     expect(pilot.p.x).toBe(0.1)
     expect(vehicle.p.x).toBe(0.5)
     expect(motion.sample(game.state, 1).players[0].p.x).toBe(0.1)
+  })
+
+  it('smooths tumbling drops between packets without delaying a pickup', () => {
+    const { state } = match()
+    const motion = new RenderMotion()
+    const pilot = state.players[0]
+    state.drops = [{ id: 1, age: 0.1, p: { x: 0, y: 1, z: 0 }, v: pilot.v, slot: pilot.slots[0] }]
+    const before = structuredClone(state)
+    state.drops[0].age += 1 / 30
+    state.drops[0].p.x = 0.2
+    motion.captureRoom(before, state, 0, 100)
+    const item = motion.sampleRoom(state, 100 + 1000 / 60).drops![0]
+    expect(item.p.x).toBeCloseTo(0.1)
+    expect(item.age).toBeCloseTo(0.1 + 1 / 60)
+    expect(state.drops[0].p.x).toBe(0.2)
+    state.drops.length = 0
+    expect(motion.sampleRoom(state, 120).drops).toHaveLength(0)
   })
 
   it('snaps across gates, boarding and respawns', () => {

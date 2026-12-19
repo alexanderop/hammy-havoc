@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { extended, hookTarget } from './sim/grapple'
 import GrenadeIcon from './GrenadeIcon.vue'
+import ControlSettings from './ControlSettings.vue'
+import { lookup, lookScale, type Context } from './arenaControls'
+import { useArenaControls } from './useArenaControls'
 import GraphicsSettings from './GraphicsSettings.vue'
 import { saved } from './savedSettings'
 import type { Profile } from './graphics'
@@ -9,7 +13,6 @@ import { reactive, ref, shallowRef, onMounted, onUnmounted, computed } from 'vue
 import {
   Music2,
   Sun,
-  Medal,
   MapPin,
   TriangleAlert,
   Pause,
@@ -42,7 +45,8 @@ import { simulationHz } from './performance'
 import type { Play } from './roomProtocol'
 import { ArenaConnection } from './arenaConnection'
 import { Vector3 } from 'three'
-import { medals, medalIds } from './report'
+import CombatBadge from './CombatBadge.vue'
+import { medals, medalIds, type Medal } from './report'
 import Podium from './Podium.vue'
 import { outfit, styles, type Progress } from './wardrobe'
 import RoundReport from './RoundReport.vue'
@@ -55,16 +59,19 @@ import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
 import DualHud from './DualHud.vue'
 import ZoomSight from './ZoomSight.vue'
+import { AimControl, sights } from './zoom'
+import type { Weapon } from './equipment'
 import type { ArenaDefinition } from './maps/definition'
 import { compileArena, type Layout } from './maps/compiler'
 import { arenaDefinition } from './maps/registry'
 import { goal } from './customRules'
-import { type Options, modes, maps, tutorial } from './catalog'
+import { type Options, modes, maps } from './catalog'
 import { handCell, type Pilot } from './arena'
 import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
 import { bloom, bombNames, canPair, gear, flux, grenade, heatsUp, otherBomb } from './equipment'
-import { nearestPad, pairPad, sightTarget, underSight } from './combat'
+import { nearbyDrop } from './sim/drops'
+import { scopeReading, nearestPad, pairPad, sightTarget, underSight } from './combat'
 import { View } from './view'
 import {
   boarding,
@@ -101,7 +108,6 @@ const props = defineProps<{
   progress?: Progress
   ticket?: string | undefined
   play?: Play | undefined
-  sensitivity: number
   draft?: ArenaDefinition
   unlocked?: string[]
   mission?: Mission
@@ -163,7 +169,6 @@ let frame = 0,
   hitUntil = 0,
   started = 0,
   disposed = false,
-  firing = false,
   drag = false
 const shots: Shot[] = []
 let renderMotion = new RenderMotion()
@@ -206,6 +211,11 @@ const nearby = computed(() =>
 const pad = computed(() =>
   me.value && !me.value.dead && !ride.value ? nearestPad(me.value, state.value!.pads) : undefined,
 )
+const salvage = computed(() =>
+  me.value && !me.value.dead && !ride.value && view && state.value?.drops
+    ? nearbyDrop(me.value, state.value, view.blocks)?.slot
+    : undefined,
+)
 const active = computed(() => me.value?.slots[me.value.slot])
 const matchingPad = computed(() => me.value && state.value && pairPad(me.value, state.value.pads))
 const compatible = computed(() => {
@@ -236,7 +246,7 @@ const stops = computed(() => {
   ]
 })
 const first = ref(false)
-const toggleZoom = ref(false)
+const aim = reactive(new AimControl())
 function deploy() {
   if (game?.state.escort) game.state.escort.setup = 0
 }
@@ -253,7 +263,7 @@ function tap(code: string) {
   if (code === 'KeyV') {
     first.value = !first.value
     if (!course) localStorage.setItem('firstPerson', String(first.value))
-  } else if (code === 'KeyZ') toggleZoom.value = !toggleZoom.value
+  } else if (code === 'KeyZ') aim.cycle(active.value?.kind === 'sniper', keys.has('Aim'))
   else pending.add(code)
 }
 function handLevel(p: Pilot, left: boolean) {
@@ -266,36 +276,80 @@ function handLevel(p: Pilot, left: boolean) {
   }
   return ammo / gear[kind].size
 }
-function wheel() {
-  if (!lobby.value && !ride.value?.airframe) tap(me.value?.kit ? 'KeyG' : 'KeyQ')
+const { settings, key: bind, keys: bindings, guide, movement } = useArenaControls()
+const context = computed<Context>(() => {
+  const vehicle = ride.value
+  if (vehicle) return vehicle.kind === 'plane' ? 'plane' : vehicle.mech ? 'mech' : 'ground'
+  const pilot = me.value
+  if (pilot?.kit)
+    return pilot.dual ? 'escortPair' : pilot.kit.role === 'Damage' ? 'damage' : 'ability'
+  return pilot?.dual ? 'paired' : 'solo'
+})
+const mapping = computed(() => lookup(settings.bindings, context.value))
+// Remember what each input started even if the player changes seat or weapon
+// before releasing it. Both bindings can hold the same action simultaneously.
+const sources = new Map<string, string>()
+function startInput(input: string, code: string) {
+  if (sources.has(input)) return
+  if (code === 'Escape') {
+    if (paused.value) resume()
+    else pause()
+    return
+  }
+  if (code === 'F3') {
+    toggle()
+    return
+  }
+  if (replaying.value && code === 'Space') {
+    skipReplay()
+    return
+  }
+  if (code === 'Aim' && !keys.has('Aim') && active.value?.kind === 'sniper')
+    aim.pressSniper(performance.now())
+  sources.set(input, code)
+  if (code === 'KeyV' || code === 'KeyZ' || code === 'KeyX') tap(code)
+  else press(code)
+  showScores.value = keys.has('Tab')
+}
+function stopInput(input: string) {
+  const code = sources.get(input)
+  if (!code) return
+  sources.delete(input)
+  if (!Array.from(sources.values()).includes(code)) {
+    if (code === 'Aim') aim.release(performance.now())
+    keys.delete(code)
+  }
+  showScores.value = keys.has('Tab')
+}
+function wheel(e: WheelEvent) {
+  if (!live() || lobby.value || !e.deltaY || e.target !== canvas.value) return
+  const code = mapping.value.get('Wheel')
+  if (!code) return
+  e.preventDefault()
+  startInput('Wheel', code)
+  stopInput('Wheel')
 }
 function buttons(e: MouseEvent) {
-  // A tap on an overlay button can be followed by a synthetic mouse press.
-  if (!live() || (e.type === 'mousedown' && (touch || e.target !== canvas.value))) return
-  if (e.type === 'mousedown' && e.button === 1) {
-    e.preventDefault()
-    tap('KeyP')
-  }
-  firing = (e.buttons & 1) !== 0
-  const secondary = ride.value?.kind === 'plane' || !!ride.value?.mech
-  if (secondary && e.type === 'mousedown' && e.button === 2)
-    pending.add(ride.value?.mech ? 'KeyC' : 'Rocket')
-  if (!(e.buttons & 2)) {
-    keys.delete('Aim')
-    keys.delete('AltMouse')
-  } else if (!secondary && e.type === 'mousedown' && e.button === 2) {
-    if (me.value?.dual) press('AltMouse')
-    else if (me.value?.kit && me.value.kit.role !== 'Damage') tap('KeyY')
-    else keys.add('Aim')
-  }
-  if (e.type === 'mousedown' && e.button === 0) pending.add('KeyF')
+  const input = 'Mouse' + e.button
+  if (e.type === 'mouseup') stopInput(input)
+  if (!live() || lobby.value || touch || e.target !== canvas.value) return
+  if (e.button === 1 || e.button >= 3) e.preventDefault()
+  const code = mapping.value.get(input)
+  if (e.type === 'mousedown' && code) startInput(input, code)
 }
 // Remember short taps that land between simulation frames.
 const pending = new Set<string>()
 const damage = reactive(new DamageView())
 const hitIndex = ref(0)
+const range = ref<number>()
+const elevation = ref(0)
 const zoomAmount = ref(0)
+const scopeKind = ref<Weapon>('pulse')
+const scopeAmmo = ref(0)
+const scopeFocus = ref(0)
+const scopedSniper = computed(() => scopeKind.value === 'sniper' && zoomAmount.value > 0)
 const onTarget = ref(false)
+const hookAim = ref<ReturnType<typeof hookTarget>>()
 const crystalCount = ref(0)
 const kick = ref(0)
 const leftKick = ref(0)
@@ -320,7 +374,7 @@ const jetStatus = computed(() => {
   if (touch && pilot && pilot.v.y > 0 && !pilot.dead && !pilot.jetLocked && !pilot.jet)
     return 'Hold to fly'
   if (!pilot?.jetLocked || pilot.dead) return undefined
-  if (pilot.fuel === 100) return touch ? 'Release Fly' : 'Release Space'
+  if (pilot.fuel === 100) return touch ? 'Release Fly' : 'Release ' + bind('jump')
   if (pilot.fuel === 0 || pilot.v.y !== 0) return 'Land to refuel'
   const remaining = refillSeconds * (1 - pilot.fuel / 100)
   return 'Charging · ' + (Math.ceil(remaining * 10) / 10).toFixed(1) + 's'
@@ -375,6 +429,16 @@ function projectPing(now: number, world: View, s: State, player: Pilot) {
     label: edge < 0 ? '◀ ' + label : edge > 0 ? label + ' ▶' : label,
   }
 }
+const badge = ref<Medal>('first')
+const badgeIndex = ref(0)
+const callsByMedal: Partial<Record<Medal, string>> = {
+  noscope: 'No Scope',
+  sky: 'Sky Strike',
+  stick: 'Stick',
+  quick: 'Quickdraw',
+  long: 'Long Shot',
+  reversal: 'Reversal',
+}
 const ribbon = ref('')
 let ribbonUntil = 0
 let lastAwards: number[] = []
@@ -406,16 +470,21 @@ const zoneText = computed(() => {
 })
 const room = computed(() => options.value.room)
 const live = () => !preparing.value && !paused.value && !done.value && !!view
-function mouseAim(x: number, y: number) {
-  const sensitivity = props.sensitivity / (view?.zoom.power ?? 1)
+function mouseAim(x: number, y: number, finger = false) {
+  const power = view?.zoom.power ?? 1
+  const sensitivity = finger
+    ? settings.look / power
+    : lookScale(settings, view?.zoom.amount ?? 0, power, view?.zoom.weapon === 'sniper')
+  if (!finger && settings.invert) y = -y
   control.yaw += x * 0.000029 * sensitivity
   control.pitch = clamp(control.pitch - y * 0.000029 * sensitivity, -1.23, 1.12)
 }
 function release() {
   keys.clear()
-  toggleZoom.value = false
+  aim.reset()
   pending.clear()
-  firing = drag = false
+  sources.clear()
+  drag = false
   stick.value = { x: 0, y: 0 }
   showScores.value = false
 }
@@ -445,11 +514,22 @@ function pause() {
     }
   }
 }
-function lock() {
-  if (touch || document.pointerLockElement) return
+async function lock() {
+  const target = canvas.value
+  if (touch || !target || document.pointerLockElement) return
   try {
-    canvas.value?.requestPointerLock()?.catch(() => {})
-  } catch {}
+    if (settings.raw) {
+      try {
+        await target.requestPointerLock({ unadjustedMovement: true })
+        return
+      } catch {
+        if (!live() || target !== canvas.value || document.pointerLockElement) return
+      }
+    }
+    await target.requestPointerLock()
+  } catch {
+    // Drag-to-look stays available when pointer lock is denied.
+  }
 }
 function resume() {
   if (course?.complete) return
@@ -457,7 +537,7 @@ function resume() {
   paused.value = false
   last = performance.now()
   reset()
-  if (!state.value?.escort?.setup) lock()
+  if (!state.value?.escort?.setup) void lock()
 }
 function rename(name: string) {
   if (game) {
@@ -467,39 +547,29 @@ function rename(name: string) {
   emit('rename', name)
 }
 function keydown(e: KeyboardEvent) {
-  if (lobby.value) return
-  if (e.code === 'F3') {
-    e.preventDefault()
-    if (!e.repeat) toggle()
+  if (
+    lobby.value ||
+    e.defaultPrevented ||
+    e.metaKey ||
+    (e.ctrlKey &&
+      !e.code.startsWith('Control') &&
+      !sources.has('ControlLeft') &&
+      !sources.has('ControlRight'))
+  )
     return
-  }
-  if (replaying.value && e.code === 'Space') {
-    e.preventDefault()
-    skipReplay()
-    return
-  }
-  if (e.code === 'Escape') {
-    if (paused.value) resume()
-    else pause()
-    return
-  }
-  if (!live()) return
-  if (e.code === 'Enter' && game?.state.escort?.setup) {
+  if (e.code === 'Enter' && live() && game?.state.escort?.setup) {
     e.preventDefault()
     deploy()
     return
   }
-  if (e.code === 'Tab' || e.code === 'Space') e.preventDefault()
-  if (e.code === 'KeyV' || e.code === 'KeyZ' || e.code === 'KeyX') {
-    if (!e.repeat) tap(e.code)
-    return
-  }
-  press(e.code)
-  showScores.value = keys.has('Tab')
+  const code = mapping.value.get(e.code)
+  if (!code || (!live() && code !== 'Escape' && code !== 'F3')) return
+  if (e.code !== 'Escape' && e.target instanceof HTMLInputElement && !live()) return
+  e.preventDefault()
+  if (!e.repeat) startInput(e.code, code)
 }
 function keyup(e: KeyboardEvent) {
-  keys.delete(e.code)
-  showScores.value = keys.has('Tab')
+  stopInput(e.code)
 }
 function mouse(e: MouseEvent) {
   if (live() && (locked.value || drag)) mouseAim(e.movementX, e.movementY)
@@ -522,7 +592,7 @@ function down(e: PointerEvent) {
       y = e.clientY
     const move = (ev: PointerEvent) => {
       if (ev.pointerId === e.pointerId) {
-        mouseAim((ev.clientX - x) * 2, (ev.clientY - y) * 2)
+        mouseAim((ev.clientX - x) * 2, (ev.clientY - y) * 2, true)
         x = ev.clientX
         y = ev.clientY
       }
@@ -536,9 +606,8 @@ function down(e: PointerEvent) {
     target.addEventListener('pointermove', move)
     target.addEventListener('lostpointercapture', end)
   } else {
-    lock()
+    if (e.button === 0 || e.button === 2) void lock()
     drag = true
-    buttons(e)
   }
 }
 function moveStick(e: PointerEvent) {
@@ -564,9 +633,8 @@ function touchKey(e: PointerEvent, key: string) {
 }
 function up(e: PointerEvent) {
   if (e.pointerType !== 'touch') {
-    drag = firing = false
-    keys.delete('Aim')
-    keys.delete('AltMouse')
+    drag = false
+    for (const input of sources.keys()) if (input.startsWith('Mouse')) stopInput(input)
   }
 }
 // Render the selected camera immediately, including the first frame before
@@ -593,18 +661,19 @@ function update(now: number) {
     frame = requestAnimationFrame(update)
     return
   }
-  const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
+  const axis = (a: string, b: string) => Number(held(a)) - Number(held(b))
   control.forward = axis('KeyW', 'KeyS') - stick.value.y
   control.right = axis('KeyD', 'KeyA') + stick.value.x
   control.first = first.value
-  control.zoom = !me.value?.dual && (toggleZoom.value || keys.has('Aim'))
+  control.zoom = !me.value?.dual && (aim.level > 0 || keys.has('Aim'))
   control.tank = pending.has('Digit1')
   control.damage = pending.has('Digit2')
   control.support = pending.has('Digit3')
-  control.ability = pending.has('KeyY')
+  control.ability = !!snapshot.escort && pending.has('KeyY')
+  control.grapple = !course && !snapshot.escort && !ride.value && pending.has('KeyF')
   control.dual = pending.has('KeyX')
-  control.altFire = held('AltMouse') || held('KeyT')
-  control.altTap = pending.has('AltMouse') || pending.has('KeyT')
+  control.altFire = held('KeyT')
+  control.altTap = pending.has('KeyT')
   control.dance = pending.has('KeyB') && !ride.value && !me.value?.dead
   control.ping = !course && pending.has('KeyP') && !me.value?.dead && !cooling.value
   control.swap = pending.has(snapshot.escort ? 'KeyG' : 'KeyQ')
@@ -617,10 +686,10 @@ function update(now: number) {
   control.reload = pending.has('KeyR')
   control.jump = (!ride.value || !!ride.value.mech) && pending.has('Space')
   control.fly = held('Space')
-  control.fire = firing || held('KeyF')
-  control.fireTap = pending.has('KeyF')
+  control.fire = held('KeyJ')
+  control.fireTap = pending.has('KeyJ')
   control.rocket = ride.value?.kind === 'plane' && pending.has('Rocket')
-  control.dash = held('ShiftLeft') || held('ShiftRight')
+  control.dash = held('ShiftLeft')
   const aimStep = dt / view.zoom.power
   control.yaw += axis('ArrowRight', 'ArrowLeft') * aimStep * 2.7
   control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * aimStep * 1.7, -1.23, 1.12)
@@ -678,11 +747,15 @@ function update(now: number) {
     }
   }
   const player = snapshot.players[id.value]
+  let special: string | undefined
   if (!course) {
     const awards = player.report.awards
     if (awards.some((n, index) => n > (lastAwards[index] ?? 0))) {
       const fresh = medalIds.filter((_, index) => awards[index] > (lastAwards[index] ?? 0))
       lastAwards = awards.slice()
+      badge.value = fresh.find((key) => callsByMedal[key]) ?? fresh.at(-1) ?? 'first'
+      badgeIndex.value++
+      special = callsByMedal[badge.value]
       ribbon.value = fresh.map((key) => medals[key][0]).join(' · ')
       ribbonUntil = now + 2200
       tone(610, 0.18, 1080, 0.04)
@@ -694,14 +767,15 @@ function update(now: number) {
     knockout.value = snapshot.players[best.hit]?.name ?? 'Opponent'
     chain.value = best.chain ?? 1
     knockoutUntil = now + 1450
-    void announce(call.value)
+    void announce(special && chain.value === 1 ? special : call.value)
   }
   shots.length = 0
   if (now > noticeUntil) notice.value = ''
   if (now > knockoutUntil) knockout.value = ''
   hit.value = now < hitUntil
-  leftKick.value = Math.exp(-(now - leftFiredAt) / 68)
-  kick.value = Math.exp(-(now - firedAt) / 68)
+  // Stop repainting both reticles once the recoil is below a tenth of a pixel.
+  leftKick.value = now - leftFiredAt < 400 ? Math.exp(-(now - leftFiredAt) / 68) : 0
+  kick.value = now - firedAt < 400 ? Math.exp(-(now - firedAt) / 68) : 0
   if (player.dance && snapshot.winner === -1) {
     stopBeat ??= heartbeat(player.dance)
   } else silenceBeat()
@@ -709,7 +783,7 @@ function update(now: number) {
   if (vehicle) {
     if (!ride.value) {
       sound('latch', 0.5)
-      toggleZoom.value = false
+      aim.reset()
     }
     if (vehicle.mech) {
       const m = vehicle.mech,
@@ -748,7 +822,7 @@ function update(now: number) {
   if (player.warp > (me.value?.warp ?? 0)) {
     sound('boost', 0.4, 0, 1.22)
     tone(380, 0.52, 1490, 0.072)
-    toggleZoom.value = false
+    aim.reset()
   }
   if (me.value?.dead && !player.dead) {
     control.yaw = snapshot.escort ? player.yaw : Math.atan2(-player.p.x, player.p.z)
@@ -762,17 +836,20 @@ function update(now: number) {
         tone(650, 0.17, 1140, 0.045, 'triangle')
     }
     if (me.value.dual !== player.dual) {
-      toggleZoom.value = false
+      aim.reset()
       keys.delete('Aim')
-      keys.delete('AltMouse')
       if (!player.dual) keys.delete('KeyT')
       sound('latch', 0.35, -0.5, player.dual ? 1.2 : 0.84)
     }
-    if ((me.value.reload && !player.reload) || player.swapTime > me.value.swapTime)
-      sound('latch', 0.32, 0.26, 1.22)
-    if (me.value.slot !== player.slot || player.dead) toggleZoom.value = false
+    const switching = player.swapTime > me.value.swapTime
+    if (switching) {
+      sound('latch', 0.23, 0.32, 0.74)
+      sound('latch', 0.3, 0.12, 1.25, player.swapTime * 0.74)
+    } else if (me.value.reload && !player.reload) sound('latch', 0.32, 0.26, 1.22)
+    if (me.value.slot !== player.slot || switching || player.dead) aim.reset()
   }
   const aiming = { ...player, yaw: control.yaw, pitch: control.pitch }
+  hookAim.value = course ? undefined : hookTarget(aiming, snapshot, view.blocks)
   const mainBloom = player.slots[player.slot].kind === 'bloom'
   if (
     player.ride < 0 &&
@@ -783,6 +860,11 @@ function update(now: number) {
     crystalCount.value = snapshot.orbs.filter(
       (o) => o.kind === 'bloom' && o.attached === target,
     ).length
+  } else if (player.zoom && player.slots[player.slot].kind === 'sniper') {
+    const reading = scopeReading(aiming, snapshot, view.blocks)
+    range.value = reading.range
+    elevation.value = Math.round((aiming.pitch * 180) / Math.PI)
+    onTarget.value = reading.tracked
   } else
     onTarget.value =
       !vehicle?.mech && underSight(aiming, snapshot.players, view.blocks, snapshot.chomp)
@@ -794,7 +876,10 @@ function update(now: number) {
       ? snapshot
       : renderMotion.sampleRoom(snapshot, now)
   if (!game) prediction.apply(scene, snapshot, id.value, control, view.blocks, now)
-  labels.value = view.draw(cameraPose(scene), control, dt, now / 1000, damage.impact)
+  labels.value = view.draw(cameraPose(scene), control, dt, now / 1000, damage.impact, {
+    deep: aim.level === 2,
+    lowered: settings.lowered,
+  })
   if (replayEnabled && !course && replayScreen.value && !connectionStatus.value) {
     if (snapshot.winner !== -1 || (me.value?.dead && !player.dead)) skipReplay()
     else if (player.dead) {
@@ -806,6 +891,10 @@ function update(now: number) {
   if (course && beacon) mark.value = beacon(course, player, now)
   record(now)
   zoomAmount.value = view.zoom.amount
+  scopeKind.value = view.zoom.weapon
+  scopeFocus.value = view.zoom.focus
+  const mainHand = player.slots[player.slot]
+  if (mainHand.kind === scopeKind.value) scopeAmmo.value = mainHand.ammo
   padLabels.value = view.padLabels
   markers.value = view.objectives
   if (snapshot.escort) {
@@ -816,7 +905,7 @@ function update(now: number) {
       signal.value = ping = undefined
       nextPing = 0
       control.pitch = -0.1
-      toggleZoom.value = false
+      aim.reset()
     }
     if (e.setup > 0) control.yaw = player.yaw
     if (e.stage !== (prev?.stage ?? 0) || (e.delivered && !prev?.delivered))
@@ -932,7 +1021,7 @@ function begin(data: State, layout: Layout) {
   // before the local clock starts. Online snapshots keep arriving during setup.
   const loading = view
   loading.syncCover(data.integrity)
-  loading.draw(cameraPose(data), control, 0, performance.now() / 1000, 0, true)
+  loading.draw(cameraPose(data), control, 0, performance.now() / 1000, 0, { preparing: true })
   const deadline = performance.now() + (game ? 260 : 100)
   function warm(now: number) {
     if (disposed || loading !== view) return
@@ -977,7 +1066,7 @@ const timeout = setTimeout(() => {
 onMounted(() => {
   window.addEventListener('mousedown', buttons)
   window.addEventListener('mouseup', buttons)
-  window.addEventListener('wheel', wheel)
+  window.addEventListener('wheel', wheel, { passive: false })
   window.addEventListener('keydown', keydown)
   window.addEventListener('keyup', keyup)
   document.addEventListener('pointerlockchange', lockChange)
@@ -1088,10 +1177,23 @@ onUnmounted(() => {
   <main
     :inert="!!lobby && (!state || rematch)"
     class="arena visor"
-    :class="{ 'guide-pickup': guided('KeyE'), preparing, replaying: replaying && !showScores }"
+    :class="{
+      'guide-pickup': guided('KeyE'),
+      scopedSniper,
+      lowered: settings.lowered && !ride && !me?.dance && !me?.dead,
+      preparing,
+      replaying: replaying && !showScores,
+    }"
     :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
-    <canvas ref="canvas" aria-label="Arena" @pointerdown="down" @contextmenu.prevent></canvas>
+    <canvas
+      ref="canvas"
+      aria-label="Arena"
+      @pointerdown="down"
+      @contextmenu.prevent
+      @auxclick.prevent
+      @pointercancel="up"
+    ></canvas>
     <section
       v-show="replaying && !showScores"
       class="elimination"
@@ -1100,7 +1202,9 @@ onUnmounted(() => {
     >
       <canvas ref="replayScreen" aria-hidden="true"></canvas>
       <strong>Elimination replay</strong>
-      <button type="button" @click="skipReplay">Skip replay{{ touch ? '' : ' · Space' }}</button>
+      <button type="button" @click="skipReplay">
+        Skip replay{{ touch ? '' : ' · ' + bind('jump') }}
+      </button>
     </section>
     <div v-if="showFps && !paused" class="frame-meter">{{ reading }}</div>
     <template v-if="state && me && active && !rematch">
@@ -1113,13 +1217,16 @@ onUnmounted(() => {
         {{ label.name }}
       </div>
       <div v-if="me.warp" class="warp-flash" :style="{ opacity: me.warp }"></div>
+      <!-- Build the sight with the weapon so the first zoom frame only reveals it. -->
       <ZoomSight
-        v-if="zoomAmount"
-        :kind="active.kind"
+        :kind="scopeKind"
         :amount="zoomAmount"
-        :ammo="active.ammo"
-        :kick="kick"
-        :on-target="onTarget"
+        :focus="scopeFocus"
+        :ammo="scopeAmmo"
+        :range="range"
+        :elevation="elevation"
+        :kick="zoomAmount ? kick : 0"
+        :on-target="!!zoomAmount && onTarget"
       />
       <div
         v-for="mark in markers"
@@ -1137,32 +1244,38 @@ onUnmounted(() => {
       >
         <Sun v-if="mark.key === 'sunseed'" />{{ mark.text }}
       </div>
-      <template v-if="!me.dance">
+      <template v-if="!me.dance && (!scopedSniper || touch)">
         <button v-if="site" class="pickup" @click="tap('KeyE')">
-          <kbd v-if="!touch">E</kbd>{{ site.label }}
+          <kbd v-if="!touch">{{ bind('use') }}</kbd>{{ site.label }}
         </button>
         <button v-else-if="terminal && !terminal.timer" class="pickup" @click="tap('KeyE')">
-          <kbd v-if="!touch">E</kbd>Raise barrier · 10s
+          <kbd v-if="!touch">{{ bind('use') }}</kbd>Raise barrier · 10s
         </button>
         <template v-else-if="matchingPad">
           <button class="pickup" @click="tap('KeyX')">
-            <kbd v-if="!touch">X</kbd>Pair {{ gear[active.kind].name }}
+            <kbd v-if="!touch">{{ bind('pair') }}</kbd>Pair {{ gear[active.kind].name }}
             <small>Replaces {{ gear[me.slots[1 - me.slot].kind].name }}</small>
           </button>
           <button class="pickup restock" @click="tap('KeyE')">
-            <kbd v-if="!touch">E</kbd>Restock {{ gear[active.kind].name }}
+            <kbd v-if="!touch">{{ bind('use') }}</kbd>Restock {{ gear[active.kind].name }}
           </button>
         </template>
         <button v-else-if="pad" class="pickup" @click="tap('KeyE')">
-          <kbd v-if="!touch">E</kbd
-          >{{ pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name }}
-          <small v-if="pad.kind === 'flux'">Hold fire to charge</small>
+          <kbd v-if="!touch">{{ bind('use') }}</kbd>{{
+            pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name
+          }}
+          <small v-if="pad.kind === 'striker'">Tap for three rounds</small>
+          <small v-else-if="pad.kind === 'flux'">Hold fire to charge</small>
           <small v-else-if="pad.kind === 'aurora'">Hold to build speed</small>
           <small v-else-if="pad.kind === 'meteor'">Early impacts bounce once</small>
           <small v-else-if="pad.kind === 'dragon'">Short range · Lingering burn</small>
         </button>
+        <button v-else-if="salvage && !nearby" class="pickup" @click="tap('KeyE')">
+          <kbd v-if="!touch">{{ bind('use') }}</kbd> Recover {{ gear[salvage.kind].name }}
+          <small>{{ salvage.ammo }} loaded · {{ salvage.reserve }} spare</small>
+        </button>
         <button class="pickup vehicle-prompt" v-else-if="nearby" @click="tap('KeyE')">
-          <kbd v-if="!touch">E</kbd>
+          <kbd v-if="!touch">{{ bind('use') }}</kbd>
           {{
             nearby.seat !== 'driver'
               ? 'Join ' + nearby.seat + ' seat'
@@ -1235,17 +1348,17 @@ onUnmounted(() => {
       </div>
       <div class="objective" v-if="options.mode === 1 && !course">{{ zoneText }}</div>
       <div v-if="ribbon" class="ribbon" role="status" aria-label="Combat medal">
-        <Medal />{{ ribbon }}
+        <CombatBadge :key="badgeIndex" :medal="badge" />{{ ribbon }}
       </div>
       <button
         v-if="(scores || state.escort) && !course"
         class="call-button"
         :disabled="cooling || !!me.dead"
         aria-label="Ping enemy or location"
-        title="Team ping · P or middle click"
+        :title="'Team ping · ' + bindings('ping')"
         @click="tap('KeyP')"
       >
-        <MapPin /><span v-if="!touch">P</span>
+        <MapPin /><span v-if="!touch">{{ bind('ping') }}</span>
       </button>
       <div
         v-if="signal"
@@ -1300,6 +1413,11 @@ onUnmounted(() => {
           <path d="M29 12 Q50 -1 71 12 L50 7 Z" fill="currentColor" />
           <path d="M42 13 50 9 58 13" fill="none" stroke="currentColor" />
         </svg>
+        <span
+          v-if="hookAim && !scopedSniper"
+          class="hook-lock"
+          aria-label="Grapple in range"
+        ></span>
         <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
           <g v-if="me.dual">
             <g
@@ -1336,6 +1454,16 @@ onUnmounted(() => {
               <g v-for="i in 3" :key="i" :transform="'rotate(' + i * 120 + ' 40 40)'">
                 <path d="M28 26 Q40 17 52 26 M40 17 V22" />
               </g>
+            </g>
+            <g v-else-if="!ride && active.kind === 'striker'">
+              <path d="M32 22H26L20 30V46L26 52 M48 22H54L60 30V46L54 52 M16 40H27 M53 40H64" />
+              <path
+                v-for="i in 3"
+                :key="i"
+                :d="'M' + (26 + i * 7) + ' 56h4'"
+                :opacity="active.ammo >= i ? 1 : 0.22"
+                stroke-width="3"
+              />
             </g>
             <g v-else-if="!ride && active.kind === 'aurora'">
               <path
@@ -1477,7 +1605,7 @@ onUnmounted(() => {
         <div v-if="crewmates.length" class="crew-list">
           <div v-for="mate in crewmates" :key="mate.seat" :class="{ vacant: !mate.name }">
             {{ seatNames[mate.seat] }} · {{ mate.name || 'Seat open' }}
-            <b v-if="!touch && nextSeat === mate.seat">Q</b>
+            <b v-if="!touch && nextSeat === mate.seat">{{ bind('seat') }}</b>
           </div>
         </div>
         <template v-if="ride.mech">
@@ -1499,8 +1627,10 @@ onUnmounted(() => {
             }}</strong>
             <strong v-else>{{ Math.round(ride.mech.clearance) }} m</strong>
           </div>
-          <div v-if="!touch">Hold fire · Dawnstar combo / Shift · Boost / E · Exit</div>
-          <div v-if="!touch">Space · Leap & glide / C or right click · Dive</div>
+          <div v-if="!touch">
+            Hold fire · Dawnstar combo / {{ bind('dash') }} · Boost / {{ bind('use') }} · Exit
+          </div>
+          <div v-if="!touch">{{ bind('jump') }} · Leap & glide / {{ bindings('dive') }} · Dive</div>
           <div v-else>Dawnstar · Hold ↑ to glide · ↓ to dive</div>
         </template>
         <template v-else-if="ride.kind === 'plane'">
@@ -1508,7 +1638,7 @@ onUnmounted(() => {
             class="rocket-status"
             :class="{ ready: !ride.disabled && !ride.rocketCooldown && !ride.boost }"
           >
-            <Rocket /> {{ touch ? 'Rocket' : 'Right click · Rocket' }}
+            <Rocket /> {{ touch ? 'Rocket' : bind('rocket') + ' · Rocket' }}
             <strong>{{
               ride.disabled
                 ? 'Disabled'
@@ -1521,7 +1651,9 @@ onUnmounted(() => {
           </div>
           <div class="ride-heading">
             <span>Altitude {{ Math.floor(ride.p.y) }} / {{ flightCeiling }} m</span>
-            <strong v-if="!touch">{{ ride.airframe?.canRoll ? 'Q · ' : '' }}{{ rollLabel }}</strong>
+            <strong v-if="!touch"
+              >{{ ride.airframe?.canRoll ? bind('roll') + ' · ' : '' }}{{ rollLabel }}</strong
+            >
           </div>
           <div>
             {{
@@ -1529,7 +1661,7 @@ onUnmounted(() => {
                 ? 'Boost · Look up to climb or down to dive'
                 : touch
                   ? '↑ climb · ↓ land'
-                  : 'Space climb · C descend · Shift boost · E exit'
+                  : `${bind('jump')} climb · ${bind('descend')} descend · ${bind('dash')} boost · ${bind('use')} exit`
             }}
           </div>
         </template>
@@ -1540,10 +1672,10 @@ onUnmounted(() => {
               : me.seat === 'gunner'
                 ? 'Rear turret · Aim + fire'
                 : ride.kind === 'skimmer'
-                  ? 'WASD · Fire or Shift boost'
-                  : 'WASD · Mouse steer · Space brake · Shift boost'
+                  ? `${movement} · Fire or ${bind('dash')} boost`
+                  : `${movement} · Mouse steer · ${bind('jump')} brake · ${bind('dash')} boost`
           }}
-          · E exit
+          · {{ bind('use') }} exit
         </div>
         <div v-else-if="ride.kind === 'skimmer'">Release boost to fire</div>
       </section>
@@ -1558,7 +1690,12 @@ onUnmounted(() => {
           <div class="equipped" :class="{ low: active.ammo <= gear[active.kind].size * 0.24 }">
             <svg class="silhouette" viewBox="0 0 96 32" aria-hidden="true" fill="currentColor">
               <path
-                v-if="active.kind === 'pulse'"
+                v-if="active.kind === 'striker'"
+                fill-rule="evenodd"
+                d="M1 12H20L26 7H49V2H68L71 7H82L95 11V23H79L72 18H64L62 30H52L51 19H42L36 27H30L33 18H20L17 16H1ZM27 10V14H31V10ZM34 10V14H38V10ZM41 10V14H45V10ZM53 4V7H65V4Z"
+              />
+              <path
+                v-else-if="active.kind === 'pulse'"
                 fill-rule="evenodd"
                 d="M2 12h11l6-6h24l4-4h14l4 4h11l6 3h12v17H77l-10-6H53l-5 10H37l3-11H20l-5-3H2zM24 10v2h11v-2zM49 10v2h23v-2z"
               />
@@ -1621,20 +1758,29 @@ onUnmounted(() => {
           </div>
           <div class="backup">
             <span v-if="compatible && !matchingPad && !touch" class="pair-hint"
-              >X · Dual wield</span
+              >{{ bind('pair') }} · Dual wield</span
             >
-            {{ touch ? 'Swap' : state.escort ? 'G' : 'Q' }} ·
+            <span
+              v-else-if="
+                active.kind === 'sniper' && !touch && settings.bindings['toggleZoom'].some(Boolean)
+              "
+              class="pair-hint"
+            >
+              {{ bind('toggleZoom') }} · {{ gear.sniper.zoom }}× / {{ sights.sniper.high }}×
+            </span>
+            {{ touch ? 'Swap' : bind(state.escort ? 'escortSwap' : 'swap') }} ·
             {{ gear[me.slots[1 - me.slot].kind].name }}
           </div>
         </template>
         <div v-if="!state.escort" class="bomb">
           <GrenadeIcon :kind="me.bomb" />
           <span>
-            {{ touch ? '' : 'G · ' }}{{ bombNames[me.bomb] }}
+            {{ touch ? '' : bind('grenade') + ' · ' }}{{ bombNames[me.bomb] }}
             {{ options.online ? '∞' : '× ' + me.bombs[me.bomb] }}
           </span>
           <small v-if="!touch" :class="{ 'next-bomb': options.online }">
-            H · {{ options.online ? bombNames[otherBomb(me.bomb)] : 'Switch' }}
+            {{ bind('changeBomb') }} ·
+            {{ options.online ? bombNames[otherBomb(me.bomb)] : 'Switch' }}
           </small>
           <progress
             v-if="me.throwTime"
@@ -1699,16 +1845,34 @@ onUnmounted(() => {
               : me.dash > 0
                 ? me.dash.toFixed(1) + 's'
                 : !touch
-                  ? 'Shift · Dash'
+                  ? bind('dash') + ' · Dash'
                   : 'Dash'
           }}
+        </div>
+        <div
+          v-if="!course && !touch"
+          class="hook-status"
+          :class="{ anchored: extended(me.grapple) || hookAim }"
+        >
+          <span
+            >{{ bind('grapple') }} ·
+            {{
+              extended(me.grapple)
+                ? 'Release'
+                : me.hookCooldown
+                  ? me.hookCooldown.toFixed(1) + 's'
+                  : hookAim?.kind === 'pad'
+                    ? 'Retrieve'
+                    : 'Grapple'
+            }}</span
+          >
         </div>
         <div class="jet-fuel">
           <Rocket /><span>{{ Math.floor(me.fuel) }}%</span>
         </div>
       </div>
       <div v-if="me.dance && !me.dead" class="dance-status" role="status">
-        <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : 'B to stop' }}</span>
+        <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : bind('dance') + ' to stop' }}</span>
       </div>
       <div class="tip" v-else-if="!me.dead && showTip && !pad && !nearby && !ride">
         <strong
@@ -1727,15 +1891,43 @@ onUnmounted(() => {
           >Drive the figure eight · Hit the striped ramps to jump</span
         >
         <span v-else-if="canyon"
-          >← Crownwing mech · Left of base · {{ touch ? 'Tap Pilot' : 'E to pilot' }}</span
+          >← Crownwing mech · Left of base ·
+          {{ touch ? 'Tap Pilot' : bind('use') + ' to pilot' }}</span
         >
         <span v-else-if="!touch"
-          >Click to fire · Space jump / hold to fly · E board / pick up · C melee · V camera · B
-          dance</span
+          >{{ bind('fire') }} to fire · {{ bind('jump') }} jump / hold to fly ·
+          {{ bind('use') }} board / pick up · {{ bind('melee') }} melee ·
+          {{ bind('camera') }} camera · {{ bind('dance') }} dance</span
         >
         <span v-else>Drag to aim · Tap ↑ to jump · Hold to fly</span>
       </div>
       <template v-if="touch">
+        <button
+          v-if="!course && !ride && !state.escort"
+          class="action grapple"
+          :aria-label="extended(me.grapple) ? 'Release grapple' : 'Grapple'"
+          :class="{ anchored: extended(me.grapple) || hookAim }"
+          :disabled="!!me.hookCooldown && !extended(me.grapple)"
+          @click="tap('KeyF')"
+        >
+          <span v-if="me.hookCooldown && !extended(me.grapple)">{{
+            me.hookCooldown.toFixed(1)
+          }}</span>
+          <svg
+            v-else
+            viewBox="0 0 24 24"
+            width="26"
+            height="26"
+            stroke="currentColor"
+            stroke-width="2"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 19 18 6m-9 0 10-1-1 10M5 11l-2 2 8 8 2-2" />
+          </svg>
+        </button>
         <div v-if="ride" class="touchkit seats">
           <button
             :class="{ guided: guided('KeyQ') }"
@@ -1781,10 +1973,13 @@ onUnmounted(() => {
           <button
             v-if="!me.dual"
             aria-label="Zoom"
-            :class="{ guided: guided('KeyZ'), on: toggleZoom }"
+            :class="{ guided: guided('KeyZ'), on: aim.level > 0 }"
             @click="tap('KeyZ')"
           >
-            <ZoomIn />
+            <span v-if="active.kind === 'sniper' && aim.level">{{
+              aim.level === 1 ? sights.sniper.high + '×' : '1×'
+            }}</span>
+            <ZoomIn v-else />
           </button>
           <button :class="{ guided: guided('KeyV') }" aria-label="Camera" @click="tap('KeyV')">
             <ScanEye />
@@ -1840,12 +2035,12 @@ onUnmounted(() => {
           <i :style="{ translate: stick.x * 65 + '% ' + stick.y * 65 + '%' }"></i>
         </div>
         <button
-          :class="{ guided: guided('KeyF') }"
+          :class="{ guided: guided('KeyJ') }"
           v-if="!ride || canShoot(me, ride)"
           class="action blast"
           :style="me.dual ? { backgroundColor: gear[active.kind].color + 'a8' } : undefined"
           aria-label="Fire"
-          @pointerdown="touchKey($event, 'KeyF')"
+          @pointerdown="touchKey($event, 'KeyJ')"
         >
           <Crosshair /><span v-if="me.dual">R</span>
         </button>
@@ -1929,6 +2124,7 @@ onUnmounted(() => {
         @exit="emit('exit')"
       >
         <PlayerName :name="me.name" @rename="rename" />
+        <ControlSettings v-if="paused && !course.complete" />
       </AcademyHud>
       <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
         <section
@@ -2048,6 +2244,7 @@ onUnmounted(() => {
             </div>
           </div>
           <template v-if="paused">
+            <ControlSettings />
             <GraphicsSettings @change="changeGraphics" />
             <label v-if="state.valley" class="waypoint-picker"
               >Waypoint
@@ -2072,14 +2269,14 @@ onUnmounted(() => {
               {{
                 touch
                   ? 'Tap your ultimate at 100%.'
-                  : 'Shift for skill · Q for ultimate · G to swap · 1–3 on respawn.'
+                  : `${bind('dash')} for skill · ${bind('ultimate')} for ultimate · ${bind('escortSwap')} to swap · ${bind('tank')} / ${bind('damage')} / ${bind('support')} on respawn.`
               }}
             </p>
             <p v-else-if="!touch">
               {{
-                tutorial
-                  .slice(0, -2)
-                  .map((t) => t.join(' '))
+                guide
+                  .slice(0, 17)
+                  .map((row) => row.keys + ' ' + row.name)
                   .join(' • ')
               }}
             </p>

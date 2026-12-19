@@ -1,5 +1,6 @@
 import { chompHealth, majorChomp } from '../src/chomp'
 import { rangerFit } from '../src/rangerFit'
+import { earned } from '../src/report'
 import { underSight } from '../src/combat'
 import { it, expect, describe } from 'vitest'
 import { Game, joinPlayer, pt, type Block } from '../src/game'
@@ -35,6 +36,127 @@ function duel(kind: Weapon = 'pulse', distance = 4) {
   return { game, a, b, i, tick }
 }
 describe('equipment', () => {
+  it('credits a quick reversal against the rival who broke the shield in free for all', () => {
+    const { game, a, b, i, tick } = duel()
+    game.combat.damage(b, a, 93, {
+      id: b.id,
+      kind: 'sniper',
+      start: b.p,
+      end: a.p,
+      hit: a.id,
+      ko: false,
+    })
+    i.swap = true
+    tick(16)
+    game.combat.damage(a, b, 150, {
+      id: a.id,
+      kind: 'pistol',
+      start: a.p,
+      end: b.p,
+      hit: b.id,
+      ko: false,
+    })
+    expect(earned(a.report)).toEqual(['first', 'quick', 'reversal'])
+  })
+  it('boosts a surviving pilot away from a blast only with a clear path', () => {
+    for (const blocked of [true, false]) {
+      const { game, a, tick } = duel()
+      if (blocked) game.blocks = [{ ...wall, z: 1 }]
+      game.state.orbs.push({
+        id: 1,
+        owner: 0,
+        kind: 'pop',
+        p: pt(0, 0.3, 1.9),
+        v: pt(),
+        time: 0.001,
+        attached: -1,
+      })
+      tick(4)
+      expect(a.dead).toBe(0)
+      if (blocked) expect(a.p).toEqual(pt())
+      else {
+        expect(a.shield).toBe(0)
+        expect(a.p.y).toBeGreaterThan(0.2)
+        expect(a.p.z).toBeLessThan(0)
+      }
+    }
+  })
+  it('fires the drawn Pip immediately without resetting the holstered Comet', () => {
+    const { a, i, tick } = duel('sniper')
+    i.fire = true
+    tick()
+    i.fire = false
+    i.swap = true
+    tick(15)
+    i.fireTap = true
+    tick()
+    expect(a.slots[1].ammo).toBe(9)
+    i.swap = true
+    tick(15)
+    i.fire = true
+    tick(10)
+    expect(a.slots[0].ammo).toBe(3)
+    tick(15)
+    expect(a.slots[0].ammo).toBe(2)
+  })
+  it('buffers a fresh tap or reload only near the end of a draw', () => {
+    for (const reload of [false, true]) {
+      const { a, i, tick } = duel()
+      a.slots[1].ammo = 6
+      i.swap = true
+      tick(11)
+      i.fireTap = !reload
+      i.reload = reload
+      tick(6)
+      if (reload) expect(a.reload).toBeGreaterThan(0)
+      else expect(a.slots[1].ammo).toBe(5)
+    }
+  })
+  it('tracks a new aim ray for every Striker round and requires another press', () => {
+    const { a, b, i, tick } = duel('striker')
+    i.fire = true
+    tick()
+    expect(a.slots[0].ammo).toBe(26)
+    const shield = b.shield
+    i.yaw = Math.PI
+    tick(36)
+    expect(a.slots[0].ammo).toBe(24)
+    expect(b.shield).toBe(shield)
+    i.fire = false
+    tick()
+    i.fireTap = true
+    tick(10)
+    expect(a.slots[0].ammo).toBe(21)
+  })
+  it('finishes a short Striker magazine without skipping the second round', () => {
+    const { game, a, i, tick } = duel('striker')
+    game.state.pads = []
+    a.slots[0].ammo = 2
+    i.fireTap = true
+    tick()
+    i.dual = i.take = true
+    tick(10)
+    expect(game.shots.map((s) => s.round)).toEqual([1, 2])
+    expect(a.reload).toBeGreaterThan(0)
+  })
+  it('drops the actual magazine once and lets the survivor recover it', () => {
+    const { game, a, b, i, tick } = duel('sniper')
+    game.state.pads = []
+    b.slots[0] = equip('striker')
+    b.slots[0].ammo = 8
+    b.slots[0].reserve = 31
+    i.fire = true
+    tick(56)
+    i.fire = false
+    const item = game.state.drops![0]
+    expect(item.slot).toMatchObject({ kind: 'striker', ammo: 8, reserve: 31 })
+    tick(58)
+    a.p = { ...item.p }
+    i.take = true
+    tick()
+    expect(a.slots[a.slot]).toEqual(item.slot)
+    expect(game.state.drops).toHaveLength(0)
+  })
   it('tracks a standing helmet but ignores the space above it even at range', () => {
     for (const distance of [10, 40]) {
       const { a, b } = duel('pulse', distance)
@@ -338,6 +460,7 @@ describe('equipment', () => {
     expect(game.state.orbs).toHaveLength(0)
     expect(a.score).toBe(1)
     expect(b.dead).toBeGreaterThan(0)
+    expect(earned(a.report)).toContain('stick')
   })
 })
 
@@ -346,7 +469,9 @@ describe('60 Hz duels from full health and shields', () => {
     ['pulse', false, 10, 15, 2.1],
     ['pistol', false, 6, 9, 2.4],
     ['pistol', true, 6, 7, 1.8],
-    ['sniper', false, 1, 2, 68 / 60],
+    ['striker', false, 8, 12, 95 / 60],
+    ['striker', true, 8, 9, 66 / 60],
+    ['sniper', false, 1, 2, 53 / 60],
     ['sniper', true, 1, 1, 0],
   ] as const)('%s, high hit %s', (kind, high, crack, hits, seconds) => {
     const { game, i, b, tick } = duel(kind, 10)
@@ -354,7 +479,7 @@ describe('60 Hz duels from full health and shields', () => {
     i.pitch = high ? 0.05 : 0
     let frame = 0
     for (; frame < 180 && !b.dead; frame++) {
-      if (kind === 'pistol') i.fireTap = true
+      if (kind === 'pistol' || kind === 'striker') i.fireTap = true
       tick()
     }
     expect(b.dead).toBeGreaterThan(0)

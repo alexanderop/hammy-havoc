@@ -18,7 +18,41 @@
 
 **Elimination replay** · Turn on **Replay my elimination** in the same menu to see a silent slow-motion replay from your own camera during respawn. Skip with **Space** or **Skip replay**. The room keeps playing and your live view returns on respawn. The game keeps only a short buffer in memory and clears it on pause or disconnect. Training skips replays.
 
-**Race** · Choose **Slipstream**. Pick a driver portrait and a car for a solo run or choose **Host → Create room**. Select **Copy invite link** to open the garage for friends with the code filled in. They can also choose **Join** and enter the code. The host can lock the room to stop new arrivals.
+## Keyboard and mouse
+
+Open **Settings → Keyboard & Mouse** in the lobby or **Pause → Keyboard & Mouse** in an arena. The same setup works in training, bot matches and online rooms. Slipstream has its own controls.
+
+- **Gaming** is the default. Throw with the rear thumb button (Mouse 4), grapple or release with the front one (Mouse 5) and ping with middle click.
+- **Standard** puts throw on middle click for a three-button mouse. Both presets keep **G** for grenades, **F** for the hook and **P** for team pings.
+- Fire with left click or **J**. Right click aims, fires the second weapon when paired or uses a vehicle's secondary attack. Scroll either way or press **Q** to swap gear. In Escort, **Q** activates your ultimate and **G** swaps gear.
+- With the **Comet Sniper**, tap right click, **Z** or the touch magnifier once for **4×**, again for **8×** and once more to zoom out. For a quick look, hold right click, press **Z** to switch between powers and release right click to zoom out. Swapping weapons clears the selected power. The bottom of the scope shows the distance to the target or surface in metres and the angle of your aim in degrees.
+
+Select either slot beside an action, then press a key, click a mouse button or scroll. **Backspace** clears that slot and **Esc** cancels. If another action needs that input at the same time, choose **Move binding** to take it over. **Esc** always opens the match menu.
+
+Adjust **Look sensitivity** for normal movement. **Aiming sensitivity** and **Sniper sensitivity** scale that speed while zoomed. Turn on **Lowered crosshair** to aim 60% of the way down the screen on foot. The camera and sights shift together. Choose **Invert vertical axis** to reverse mouse look up and down. **Raw mouse input** requests unaccelerated movement when the browser supports it. Changes save on this device. **Reset defaults** restores the Gaming preset and mouse response.
+
+## Weapons and movement
+
+- Try the **Striker Burst Rifle** on the approaches to the Tidebreak inlet or just outside either Sunspire outpost. Tap once for three rounds. Keep tracking through the burst. The first eight hits strip a full shield and a helmet hit can finish the fight on the ninth.
+- After firing the Comet, swap to the Pip to finish the duel. Each weapon recovers independently. Swapping cancels the reload. A fresh trigger tap or reload press in the last tenth of a second of the draw carries through.
+- Look for the glowing ring around a fallen weapon. Press **E** or tap **Recover** to take it with the ammunition shown. On-foot opponents outside Escort can drop their active weapon for up to 14 seconds.
+- At **Tidebreak Cove**, run over the glowing arrows to launch onto the catwalk. Steer in the air and reload on the way up. Walk underneath for a covered approach. An explosion behind you can also launch you forward, but the blast costs shield or health and can knock you out.
+
+Try a **Long shot** from at least 40 metres with the Comet, Striker or Pulse. **No scope** rewards an unzoomed Comet finish. Earn **Quickdraw** within one second of switching, **Sky strike** with an airborne critical hit and **Stick** with an attached Sticky. For **Reversal**, knock out a recent attacker while your shield is down.
+
+## Grappling hook
+
+In a standard arena match, aim at a surface within 35 metres. A gold chevron under the crosshair means the hook can reach it. Press **F** or tap the arrow hook near the grenade button. The line tightens and pulls you forward. Steer sideways to swing, then press **F** or tap again to release while carrying your speed. Steer back to brake. You can fire, dash or use your jetpack during the pull.
+
+- Aim just below the top of a ledge to clear it. If somebody breaks your anchor or a wall cuts the line, you let go.
+- Hook a moving pilot or vehicle to follow it. The other player keeps control. You still need **E** or **Board** to take an open seat.
+- Try **Tidebreak Cove** in first person. Aim at the Firefly Launcher between the vehicles. When **Retrieve** appears, fire the hook. The first player to reach the pickup gets it.
+
+A successful launch starts a five-second cooldown. Misses cost nothing. The cable releases automatically on arrival or after three seconds. Escort keeps its class abilities, and the hook stays inactive in training and while riding.
+
+## Race
+
+Choose **Slipstream**. Pick a driver portrait and a car for a solo run or choose **Host → Create room**. Select **Copy invite link** to open the garage for friends with the code filled in. They can also choose **Join** and enter the code. The host can lock the room to stop new arrivals.
 
 Use **Room chat** while you wait and vote for a circuit or the Golden Paw Cup. Ties go to the earliest connected driver among the tied choices. Choose **Ready up** together to start a three-second countdown. Changing your vote or choosing **Cancel ready** takes you out of ready status. Bots fill open seats. Chat clears at the start. If your connection drops, keep the tab open. Your seat is held for 30 seconds while you reconnect, even in a locked room.
 

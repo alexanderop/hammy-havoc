@@ -90,6 +90,19 @@ function pose(latest: Pilot, from: Frame, to: Frame, at: number): Pilot {
         result.offhand[key] = start + (end - start) * t
     }
   }
+  if (
+    latest.grapple &&
+    a.grapple &&
+    b.grapple &&
+    a.grapple.age <= b.grapple.age &&
+    b.grapple.age <= latest.grapple.age
+  ) {
+    const age = Math.max(
+      latest.grapple.released,
+      a.grapple.age + (b.grapple.age - a.grapple.age) * t,
+    )
+    result.grapple = { ...latest.grapple, age }
+  }
   if (latest.nova && a.nova && b.nova && a.nova.age <= b.nova.age && b.nova.age <= latest.nova.age)
     result.nova = { ...latest.nova, age: a.nova.age + (b.nova.age - a.nova.age) * t }
   return result

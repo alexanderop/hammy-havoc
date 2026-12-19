@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import { useArenaControls } from './useArenaControls'
 import { handCell, type Pilot } from './arena'
 import { gear, heatsUp } from './equipment'
 
+const { key, keys } = useArenaControls()
+function trigger(left: boolean) {
+  return keys(left ? 'altFire' : 'fire')
+    .replace('Right click', 'RMB')
+    .replace('Left click', 'LMB')
+}
 const props = defineProps<{ pilot: Pilot; touch: boolean }>()
 
 function readout(left: boolean) {
@@ -40,9 +47,7 @@ function readout(left: boolean) {
       :aria-label="hand.left ? 'Offhand' : 'Main hand'"
       :style="{ '--tint': hand.color }"
     >
-      <span class="trigger">{{
-        touch ? (hand.left ? 'L' : 'R') : hand.left ? 'RMB / T' : 'LMB / F'
-      }}</span>
+      <span class="trigger">{{ touch ? (hand.left ? 'L' : 'R') : trigger(hand.left) }}</span>
       <span class="title">{{ hand.label || hand.name }}</span>
       <strong>{{ hand.ammo }}</strong><span class="reserve">/ {{ hand.reserve }}</span>
       <div class="rail">
@@ -55,7 +60,9 @@ function readout(left: boolean) {
         ></i>
       </div>
     </div>
-    <div v-if="!touch" class="backup">R · Reload <span>X · Stow</span></div>
+    <div v-if="!touch" class="backup">
+      {{ key('reload') }} · Reload <span>{{ key('pair') }} · Stow</span>
+    </div>
   </div>
 </template>
 

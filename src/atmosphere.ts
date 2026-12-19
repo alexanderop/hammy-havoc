@@ -71,12 +71,12 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
     }
   }
   const grade = new T.Vector3(r, g, b)
-  const beams = theme === 'canopy' ? sunbeams(scene, blocks) : undefined
+  const beams = theme === 'canopy' || theme === 'cove' ? sunbeams(scene, blocks) : undefined
   const dry = theme === 1 || theme === 'basin'
   const garden = theme === 'canopy' || theme === 'bloomworks'
   const frost = theme === 'frostline'
   const pod = frost ? skyRays(scene) : undefined
-  if (!frost && !dry && !garden && theme !== 'cove') return { grade }
+  const interior = !frost && !dry && !garden && theme !== 'cove'
   // Wrap a single batch in world space so turning or strafing doesn't drag particles.
   const rand = randomSequence(571)
   const geometry = new T.PlaneGeometry(1, 1)
@@ -105,7 +105,7 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
         float d=length(v.xyz);
         fade=smoothstep(2.5,6.,d)*(1.-smoothstep(14.,20.,d))*(.36+.2*sin(phase*1.6));
         st=uv*2.-1.;
-        v.xy+=position.xy*vec2(.045*wind+.048,.058);
+        v.xy+=position.xy*vec2(.045*wind+.048,.058)*${interior ? '.58' : '1.'};
         gl_Position=projectionMatrix*v;
       }`,
       fragmentShader: `
@@ -117,7 +117,7 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
         #include <colorspace_fragment>
       }`,
     }),
-    frost ? 1700 : garden ? 260 : 180,
+    frost ? 1700 : garden ? 260 : interior ? 95 : 220,
   )
   const matrix = new T.Matrix4()
   for (let i = 0; i < dust.count; i++)

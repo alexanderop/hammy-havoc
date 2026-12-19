@@ -30,6 +30,7 @@ export class FootPrediction {
   private sequence = 0
   private sentAt = -Infinity
   private jumped = -1
+  private hooked = -1
   private history: Step[] = []
   private lastFrame: number | undefined
   private lastPacket = -Infinity
@@ -109,7 +110,12 @@ export class FootPrediction {
     const seq = now === this.sentAt ? this.sequence : this.sequence + 1
     this.fraction += elapsed / tickMs
     while (this.fraction >= 1 && this.history.length < maxTicks) {
-      const input = { ...control, jump: control.jump && this.jumped !== seq }
+      const input = {
+        ...control,
+        grapple: control.grapple && this.hooked !== seq,
+        jump: control.jump && this.jumped !== seq,
+      }
+      if (input.grapple) this.hooked = seq
       if (input.jump) this.jumped = seq
       this.history.push({ seq, input })
       advance(p, input, state, blocks)
@@ -119,7 +125,16 @@ export class FootPrediction {
     let pos = p.p
     if (this.fraction > 0) {
       const next = copy(p)
-      advance(next, { ...control, jump: control.jump && this.jumped !== seq }, state, blocks)
+      advance(
+        next,
+        {
+          ...control,
+          grapple: control.grapple && this.hooked !== seq,
+          jump: control.jump && this.jumped !== seq,
+        },
+        state,
+        blocks,
+      )
       pos = add(p.p, sub(next.p, p.p), this.fraction)
     }
     this.offset = add(pt(), this.offset, Math.exp(-elapsed / 45))
@@ -129,6 +144,8 @@ export class FootPrediction {
       p: add(pos, this.offset),
       v: { ...p.v },
       sprint: p.sprint,
+      grapple: p.grapple,
+      hookCooldown: p.hookCooldown,
       dash: p.dash,
       jet: p.jet,
     }

@@ -44,10 +44,11 @@ const icons = {
 const earned = new Set(props.missions.filter((m) => localStorage.getItem(earnedKey(m)) === 'yes'))
 const next = computed(() => props.missions.find((m) => !earned.has(m)))
 const gearTips: Record<Weapon, string> = {
+  striker: 'Tap once per three-round burst. Follow the helmet through the last round.',
   pulse: 'Hold fire for a steady stream. The blue bar on your rival is their shield.',
   pistol: 'One shot per tap. Give it a moment between taps.',
   shotgun: 'Get close so more of the spread connects.',
-  sniper: 'Zoom in for a 4× view across long lanes.',
+  sniper: 'Zoom to 4× or 8× and aim for the helmet.',
   rocket: 'Bursts on impact. Leave room to avoid your own splash.',
   bloom: 'Wait for orange brackets. Land eight crystals quickly for a burst.',
   flux: 'Hold until the ring fills, then release to strip shields or stall a vehicle.',

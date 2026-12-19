@@ -51,6 +51,7 @@ function updateDance(p: Pilot, i: Input, dt: number) {
     p.dead ||
     p.ride >= 0 ||
     p.jet ||
+    p.grapple ||
     p.v.y ||
     p.warp ||
     p.sinceHit === 0 ||
@@ -183,6 +184,7 @@ export class Game {
   private escortStep(s: State, dt: number) {
     if (updateEscort(s, dt) && s.escort) {
       s.orbs = []
+      s.drops = []
       s.feedTime = 0
       for (const pad of s.pads) pad.wait = 0
       this.orders.clear()
@@ -270,12 +272,15 @@ export class Game {
         p[k] = Math.max(0, p[k] - dt)
       p.offhand.cool = Math.max(0, p.offhand.cool - dt)
       const i = this.inputs[p.id]
-      if (p.ride >= 0) this.combat.mounted(p, i, this.blocks)
-      else {
+      if (p.ride >= 0) {
+        p.hookCooldown = Math.max(0, p.hookCooldown - dt)
+        this.combat.mounted(p, i, this.blocks)
+      } else {
         this.move(p, i, dt)
         separatePilot(p, s, this.blocks)
         crossSystems(p, s, this.blocks)
         if (this.gates.length > 0) crossGate(p, this.gates, s.players)
+        if (p.warp) p.grapple = undefined
         if (this.layout.blocks.suspended && p.p.y < -8) this.combat.fall(p)
         else this.combat.act(p, i, dt, this.blocks)
       }

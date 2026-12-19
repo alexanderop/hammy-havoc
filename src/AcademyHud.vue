@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useArenaControls } from './useArenaControls'
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +16,7 @@ import { earnedKey, missions, type Course, type Mission } from './academy'
 import { rangerLook } from './catalog'
 import RangerBadge from './RangerBadge.vue'
 
+const { hint } = useArenaControls()
 const props = defineProps<{
   course: Course
   index: number
@@ -93,7 +95,7 @@ const next = order.find((m) => localStorage.getItem(earnedKey(m)) !== 'yes')
             >· {{ Math.floor(score) }} / 3</template
           ></b
         >
-        {{ touch ? task.touch : task.desktop }}
+        {{ touch ? task.touch : hint(task.desktop) }}
       </div>
       <small :key="index" class="help">{{
         touch ? 'Tap pause for tips or a retry.' : 'Press Esc for tips or a retry.'

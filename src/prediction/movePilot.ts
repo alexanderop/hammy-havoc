@@ -1,3 +1,4 @@
+import { gliding, grappleStep } from '../sim/grapple.ts'
 import { novaTravel } from '../novaMotion.ts'
 import { around } from '../spatial.ts'
 import { rangerFit } from '../rangerFit.ts'
@@ -77,7 +78,13 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     const reverse = p.v.x * motion.x + p.v.z * motion.z < 0
     if (airborne) accel = neutral ? (Math.hypot(p.v.x, p.v.z) > 12 ? 6 : 1.15) : reverse ? 10 : 7
     else if (rushing(p)) accel = reverse ? 26 : 9
-    else accel = neutral || reverse ? 29 : 21
+    else accel = reverse ? 32 : neutral ? 30 : 22
+  }
+  grappleStep(p, i, dt, state, blocks, motion)
+  if (gliding(p)) {
+    const braking = p.v.x * motion.x + p.v.z * motion.z < -1
+    if (!p.grapple?.released) accel = 0
+    else if (!braking) accel = airborne ? 0.55 : 5
   }
   const swing = p.nova
   const opponent = swing?.opponent === undefined ? undefined : state.players[swing.opponent]
@@ -126,7 +133,14 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   pos.y = clamp(pos.y + p.v.y * dt, ground, ceiling)
   if (pos.y === ground || pos.y === ceiling) p.v.y = 0
   if (board?.launch && pos.y === ground && ground === board.h && !p.warp) {
-    p.v = { ...board.launch }
+    const launch = board.launch
+    // Keep a controllable part of the approach velocity on open jump pads.
+    const carry = launch.y >= 10 ? 0.42 : 0
+    p.v = {
+      x: launch.x + carry * clamp(p.v.x, -8, 8),
+      y: launch.y,
+      z: launch.z + carry * clamp(p.v.z, -8, 8),
+    }
     p.jumpGrace = p.jumpBuffer = 0
     p.warp = 0.55
     p.dash = 2.26

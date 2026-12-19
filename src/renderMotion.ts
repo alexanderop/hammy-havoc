@@ -5,11 +5,13 @@ import type { Vehicle } from './vehicles'
 // The simulation mutates coordinates in place. Save the last tick's poses,
 // keeping object identity so newly spawned actors never inherit an old pose.
 type Moving = {
+  age?: number
   throwTime?: number
   time?: number
   kind?: string
   attached?: number
   dance?: number
+  grapple?: Pilot['grapple']
   nova?: Pilot['nova']
   mech?: Vehicle['mech']
   airframe?: Vehicle['airframe']
@@ -23,6 +25,7 @@ type Pose = Point & {
   countdown: number
   attached: number | undefined
   dance: number
+  hookAge?: number | undefined
   swingAge: number | undefined
   mech?: Vehicle['mech']
   airframe?: Vehicle['airframe']
@@ -52,11 +55,12 @@ export class RenderMotion {
       }
       this.previous.set(key, pose)
     }
-    pose.countdown = item.throwTime ?? item.time ?? 0
+    pose.countdown = item.age ?? item.throwTime ?? item.time ?? 0
     pose.attached = item.attached
     pose.dance = item.dance ?? 0
     if (item.mech) pose.mech = { ...item.mech }
     if (item.airframe) pose.airframe = { ...item.airframe }
+    pose.hookAge = item.grapple?.age
     pose.swingAge = item.nova?.age
     pose.x = item.p.x
     pose.y = item.p.y
@@ -73,6 +77,10 @@ export class RenderMotion {
       const old = before.vehicles[index]
       if (old) this.remember(old, v)
     })
+    for (const drop of after.drops ?? []) {
+      const old = before.drops?.find((item) => item.id === drop.id)
+      if (old && old.age <= drop.age) this.remember(old, drop)
+    }
     for (const orb of after.orbs) {
       if (orb.kind !== 'pop' && orb.kind !== 'jelly') continue
       const old = before.orbs.find(
@@ -102,6 +110,7 @@ export class RenderMotion {
     for (const player of state.players) this.remember(player)
     for (const vehicle of state.vehicles) this.remember(vehicle)
     for (const orb of state.orbs) this.remember(orb)
+    for (const drop of state.drops ?? []) this.remember(drop)
   }
 
   private blend<T extends Moving>(item: T, alpha: number): T {
@@ -121,18 +130,28 @@ export class RenderMotion {
         !item.nova &&
         !item.dance &&
         !item.throwTime &&
+        !item.grapple &&
         !distance &&
         (item.yaw ?? 0) === from.yaw)
     )
       return item
     const p = { x: from.x + dx * alpha, y: from.y + dy * alpha, z: from.z + dz * alpha }
     if (item.yaw === undefined) {
+      if (item.age !== undefined)
+        return { ...item, p, age: from.countdown + (item.age - from.countdown) * alpha }
       if (grenade && item.time !== undefined)
         return { ...item, p, time: from.countdown + (item.time - from.countdown) * alpha }
       return { ...item, p }
     }
     const turn = item.yaw - from.yaw
     const yaw = from.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha
+    if (item.grapple && from.hookAge !== undefined && from.hookAge <= item.grapple.age) {
+      const age = Math.max(
+        item.grapple.released,
+        from.hookAge + (item.grapple.age - from.hookAge) * alpha,
+      )
+      return { ...item, p, yaw, grapple: { ...item.grapple, age } }
+    }
     if (item.throwTime && item.throwTime <= from.countdown && !item.nova) {
       const throwTime = from.countdown + (item.throwTime - from.countdown) * alpha
       return { ...item, p, yaw, throwTime }
@@ -177,6 +196,7 @@ export class RenderMotion {
       }),
       vehicles: state.vehicles.map((v) => this.blend(v, alpha)),
       orbs: state.orbs.map((o) => this.blend(o, alpha)),
+      ...(state.drops?.length && { drops: state.drops.map((item) => this.blend(item, alpha)) }),
     }
   }
 }

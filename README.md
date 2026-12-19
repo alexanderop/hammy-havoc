@@ -83,13 +83,13 @@ Choose either mode on any of the ten shared maps with bots, Quick Play or a priv
 - [Team Deathmatch](https://hammy-havoc-production.up.railway.app/?mode=tdm) pairs Red and Blue in 2v2, 3v3 or 4v4. First to 25 KOs wins. At three minutes the higher score wins, or the game ends in a draw. Friendly fire and self-KOs award no points. A new player taking over a bot slot starts with fresh personal stats and keeps the team's points.
 - [Fiesta](https://hammy-havoc-production.up.railway.app/?mode=fiesta) gives everyone two distinct random gear picks at spawn. Respawning changes your primary. Pickups still work. First to 10 KOs wins, or highest score after three minutes.
 
-In Team Deathmatch, Escort and Capture the Flag, press **P**, middle-click or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
+In Team Deathmatch, Escort and Capture the Flag, press **P**, middle-click with the Gaming preset or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
 
 ## Match reports and achievements
 
 Select any player in the results to see damage dealt and taken, best streak, hits, shots and medals. D means deaths and A means assists. Accuracy counts ranged hits on pilots, with each pellet counted separately and each explosion credited at most once. Melee and thrown grenades are excluded. Damage dealt counts shield and health removed from other pilots. Help a teammate within six seconds of a KO or drive for a scoring passenger to earn an assist.
 
-Each of the 13 combat medals unlocks an achievement on first earning it in a completed match. Six additional milestones reward playing, winning, teamwork and career totals. **Stats → Achievements** shows the collection and requirements. Progress stays in this browser. Training and workshop previews do not count.
+Each of the 19 combat medals unlocks an achievement on first earning it in a completed match. Six additional milestones reward playing, winning, teamwork and career totals. **Stats → Achievements** shows the collection and requirements. Progress stays in this browser. Training and workshop previews do not count.
 
 ## Play
 
@@ -98,10 +98,12 @@ The GitHub Pages edition includes the Locker and bot matches on all eleven arena
 Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScript rules. Run `pnpm install` and `pnpm dev`, then open the local address Vite prints. The browser needs WebGL 2.
 
 - Cycle Ranger colors with the arrows or click the portrait to open the Locker. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
-- Open **Locker → Gear** to inspect all eleven models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
+- Open **Locker → Gear** to inspect all twelve models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
-- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or F, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
+- Open **Settings → Keyboard & Mouse** or pause an arena match to change bindings. **Gaming** is the default. Mouse 4 (rear thumb) throws a grenade, Mouse 5 (front thumb) fires or releases the grapple and middle click pings. **Standard** puts grenades on middle click. Both keep **G** for grenades, **F** for grapple and **P** for team pings. See [keyboard and mouse setup](docs/user/gameplay.md#keyboard-and-mouse).
+- Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or J, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
 - Press **B** while standing still or tap the music note on touchscreens to start [Heartbeat](Ranger-Heartbeat.mp4). Your camera turns to face you and other players see the dance. The beat plays locally. Press **B** again, move, or use equipment to stop and return to your previous view.
+- Press **F** or tap **Grapple** when the gold chevron appears. Steer sideways to swing and tap again to release. Aim at the upper edge of a wall to vault it, a vehicle or pilot to chase it, or a weapon to reel it in. See the [grapple guide](docs/user/gameplay.md#grappling-hook).
 - Keep **Space** or the touch **Fly** button held after takeoff for up to 1.5 seconds of jetpack thrust. Tap just before landing to jump again or just after stepping off a ledge to catch yourself. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
 - Touch players use the left stick to move, swipe to aim, and use the crosshair to fire. Tap the up arrow to jump or hold it to fly. Tap the chevrons to dash or keep them pressed while moving forward to sprint.
 
@@ -198,7 +200,7 @@ The **bottom-left motion tracker** points the way you face. The white rim tick m
 - On the inner roads, drive or fly low under the steel bridges. Jet up from the sandstone shelves for a resupply on either deck.
 - The match starts in first person unless you have already saved a camera preference.
 
-**Tidebreak Cove** opens in first person unless you've already set a camera preference. Cross the shallow inlet on foot or fly above the rocks. In Zone Control the capture point sits in the middle of the water. The glowing offshore relay is a landmark you can use to get your bearings. It and the sea stacks sit outside the arena.
+**Tidebreak Cove** opens in first person unless you've already set a camera preference. Run over a bank of glowing arrows to launch onto a catwalk, or cross the shallow inlet underneath it. In Zone Control the capture point sits in the middle of the water. The glowing offshore relay is a landmark you can use to get your bearings. It and the sea stacks sit outside the arena.
 
 The other three maps have four stairways each. Walk up the marked steps to reach raised cover while saving jetpack fuel. The low perimeter rail marks the edge of play. The scenery beyond it is decorative.
 
@@ -262,17 +264,20 @@ You normally spawn with the Pulse Carbine and Pip Pistol. You can carry two weap
 | Right click or T while paired | Fire the left hand |
 | Q or scroll wheel | Switch slots and stow the second weapon |
 | R | Reload each equipped weapon that needs it |
-| Right mouse or Z while solo | Hold or toggle zoom, up to 4× on the sniper |
-| G | Throw the current grenade |
+| Right mouse or Z while solo | Hold or toggle zoom. The Comet steps through 4× and 8× |
+| G or Mouse 4 | Throw the current grenade |
 | H | Switch between bounce and sticky |
 | C | Strike with the equipped weapon, even when empty |
-| Left click or F | Fire, or lunge with the sword |
+| F or Mouse 5 | Grapple or release the cable |
+| Left click or J | Fire, or lunge with the sword |
 
-Press **X** at spawn to pair the Pulse Carbine and Pip Pistol. Hold **F** or left click for the carbine and tap **T** or right click for each pistol shot. Each hand has its own ammo, recoil and reload. The two colored arcs show rounds left, energy or reload progress. On touch screens tap **Dual**, then use the two fire buttons. Tap **Solo** to stow the second weapon.
+Press **X** at spawn to pair the Pulse Carbine and Pip Pistol. Hold **J** or left click for the carbine and tap **T** or right click for each pistol shot. Each hand has its own ammo, recoil and reload. The two colored arcs show rounds left, energy or reload progress. On touch screens tap **Dual**, then use the two fire buttons. Tap **Solo** to stow the second weapon.
 
 Mix any two of **Pulse Carbine**, **Pip Pistol**, **Flux Pistol**, **Starbloom** and **Aurora Blaster**. To carry two copies of any of these five, equip one and press **X** on a matching pad. This replaces your backup. Each Flux Pistol or Aurora Blaster charges and vents independently. Press **E** to restock instead. Find extra Pip Pistols on Skyfall Isles, Pulse Carbines on Neon Heights and both on Sunspire Basin. Swap, melee, throw a grenade or board a vehicle to leave dual wielding. Zoom is available with one weapon drawn.
 
-The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All eleven weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+Pick up the **Striker Burst Rifle** near the inlet at Tidebreak Cove or in front of either Sunspire outpost. Tap once and track through all three rounds. It has a 2× sight and holds nine bursts. On-foot rivals outside Escort drop their current weapon with its remaining ammunition. Press **E** or tap **Recover** by the glowing ring.
+
+The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All twelve weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
 
 Pick up the lime **Flux Pistol** with **E**. Four quick taps that land break a full shield. Hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **Q** to follow up while the pistol cools. **R** refills the cell.
 
@@ -280,7 +285,9 @@ Look for the pink **Starbloom** pads on the flanks or near the bases in Sunspire
 
 The **Nova Sword** starts with six charges. Its brackets turn orange and point inward when a lunge is available. Press fire to commit to a short dash and sweep. Opponents can sidestep or move behind cover before contact. Only a connected strike spends a charge. Two opposing swings can clash and bounce apart without draining either sword. When the light goes out, **C** still works.
 
-Each ranged weapon has its own sight. Try **Q** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the sniper has a graduated 4× scope. The sword stays unzoomed.
+Each ranged weapon has its own sight. Try **Q** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the Comet Sniper has a wide 4× / 8× scope. Tap right click, **Z** or the touch magnifier to cycle through 4×, 8× and back out. For momentary aim, hold right click and press **Z** to change power. Release right click to exit. The scope reads distance and elevation. The sword stays unzoomed.
+
+Try a Comet shot followed by a switch to the Pip. Each weapon recovers independently while holstered. The last tenth of a second of a draw accepts a fire tap or reload. For more room above the sights, choose **Settings → Keyboard & Mouse → Lowered crosshair**. See the [play guide](docs/user/gameplay.md#weapons-and-movement) for launch routes and medal challenges.
 
 On touch screens use the swap, reload, zoom, camera and grenade selector buttons. Tap a pickup prompt to collect it. The grenade and crossed swords buttons trigger a throw and quick melee.
 

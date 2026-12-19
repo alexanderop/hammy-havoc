@@ -1,21 +1,28 @@
 <script setup lang="ts">
+import { sights } from './zoom'
 import { gear, type Weapon } from './equipment'
 
 defineProps<{
   kind: Weapon
   amount: number
+  focus: number
   ammo: number
+  range: number | undefined
+  elevation: number
   onTarget: boolean
   kick: number
 }>()
 
 const outside = 'M-3000 -3000h6000v6000h-6000Z'
+const aperture = 'M-241 -166H241L292 -115V115L241 166H-241L-292 115V-115Z'
 const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
 </script>
 
 <template>
   <div
+    v-show="amount > 0"
     class="optic"
+    :class="{ comet: kind === 'sniper' }"
     role="img"
     :aria-label="gear[kind].name + ' scope'"
     :style="{ opacity: amount, color: gear[kind].color }"
@@ -30,35 +37,92 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
       </defs>
 
       <!-- The outer assembly settles independently of the center point. -->
-      <g
-        v-if="kind === 'pistol' || kind === 'sniper'"
-        :transform="'scale(' + (1 + (1 - amount) * (kind === 'pistol' ? 0.42 : 0.75)) + ')'"
-      >
-        <g :transform="kind === 'pistol' ? 'scale(.84)' : 'scale(.88)'">
+      <g v-if="kind === 'sniper'">
+        <g :transform="'scale(' + (1 + (1 - amount) * 0.42 + kick * 0.016) + ')'">
+          <path :d="outside + aperture" fill="#020c18" fill-rule="evenodd" opacity=".8" />
+          <path :d="aperture" stroke="#030e18" stroke-width="13" />
+          <path :d="aperture" fill="url(#glass)" fill-opacity=".4" stroke-width="1.25" />
+          <path :d="aperture" transform="scale(1.04 1.065)" opacity=".38" />
+          <path d="M-5 -166H5L0 -158Z" fill="currentColor" />
+          <g v-for="side in [-1, 1]" :key="side" :transform="'scale(' + side + ' 1)'">
+            <path d="M170 -177H246L303 -120V-57M303 57V120L246 177H170" stroke-width="2.5" />
+            <path d="M208 -160H235L286 -109V-80M286 80V109L235 160H208" opacity=".54" />
+            <path d="M295 -95V95" stroke-width="7" stroke-dasharray="1 6" />
+            <path d="M262 -134L284 -112M262 134L284 112" stroke-width="5" stroke-dasharray="2 3" />
+            <path d="M56 -166H160M56 166H160" stroke-dasharray="1 5" stroke-width="4" />
+          </g>
+        </g>
+
+        <!-- Only the fine stadia change spacing. The point of aim stays put. -->
+        <g class="etched" :class="{ tracked: onTarget }">
+          <path d="M-294 0H-13M13 0H294M0 -166V-13M0 13V166" opacity=".68" stroke-width=".8" />
+          <g v-for="side in [-1, 1]" :key="side" :transform="'scale(' + side + ' 1)'">
+            <path d="M294 -4H196L170 0L196 4H294Z" fill="#051827" />
+            <path d="M-11 0H-5" stroke-width="2" />
+            <path
+              v-for="i in 7"
+              :key="i"
+              :transform="'translate(' + i * 20 * (1 + focus) + ' 0)'"
+              :opacity="Math.min(1, Math.max(0, 8 - i * (1 + focus)))"
+              :d="i % 2 ? 'M0 -3V3' : 'M0 -6V6'"
+            />
+            <path d="M3 -24H0M6 -48H0M3 -72H0M6 -96H0M3 -120H0" />
+            <path d="M0 24H5M0 48H9M0 72H5M0 96H13M0 120H5M0 144H17" />
+          </g>
+          <circle r="1.6" fill="currentColor" />
+        </g>
+
+        <g transform="translate(0 145)" font-size="12" fill="currentColor">
+          <path
+            d="M-224 -12H-139L-126 9H-224ZM224 -12H139L126 9H224Z"
+            fill="#061827"
+            stroke-opacity=".55"
+          />
+          <text x="-178" y="3">{{ range ?? '—' }} M</text>
+          <text x="178" y="3">{{ elevation > 0 ? '+' : '' }}{{ elevation }}°</text>
+        </g>
+        <g transform="translate(0 -144)">
+          <path
+            d="M-236 -11H-157L-146 0L-157 11H-214Z M236 -11H157L146 0L157 11H214Z"
+            fill="#061827"
+            stroke-width=".8"
+          />
+          <text x="-192" y="5" fill="currentColor">
+            {{ focus >= 0.5 ? sights.sniper.high : gear.sniper.zoom }}×
+          </text>
+          <path d="M-174 -4H-163" stroke-width="3" :opacity="1 - focus * 0.78" />
+          <path d="M-174 4H-163" stroke-width="3" :opacity="0.22 + focus * 0.78" />
+          <text x="194" y="5" :fill="ammo ? 'currentColor' : '#ff674b'">
+            {{ String(ammo).padStart(2, '0') }}
+          </text>
+          <path
+            v-for="i in gear.sniper.size"
+            :key="i"
+            :d="'M' + (156 + i * 5) + ' -5V5'"
+            stroke-width="3"
+            :opacity="i <= ammo ? 1 : 0.2"
+          />
+        </g>
+      </g>
+
+      <g v-else-if="kind === 'pistol'" :transform="'scale(' + (1 + (1 - amount) * 0.42) + ')'">
+        <g transform="scale(.84)">
           <path
             :d="outside + 'M0 -240a240 240 0 1 1 0 480a240 240 0 1 1 0 -480Z'"
             fill-rule="evenodd"
             fill="#020b18"
-            :opacity="kind === 'pistol' ? 0.36 : 0.9"
+            opacity=".36"
           />
           <circle r="240" fill="url(#glass)" />
           <circle r="244" stroke="#031225" stroke-width="8" />
           <circle r="240" stroke-width="1.5" />
           <circle r="250" opacity=".42" />
           <circle r="245" stroke-width="3" stroke-dasharray="65 319.845" transform="rotate(-7.6)" />
-          <g v-if="kind === 'pistol'" :transform="'rotate(' + (1 - amount) * 55 + ')'">
+          <g :transform="'rotate(' + (1 - amount) * 55 + ')'">
             <g v-for="i in 4" :key="i" :transform="'rotate(' + (45 + i * 90) + ')'">
               <path d="M-50 -255 A260 260 0 0 1 50 -255" stroke-width="3" />
               <path d="M-43 -250 A254 254 0 0 1 43 -250" stroke-dasharray="2 4" stroke-width="5" />
               <path d="M-5 -234H5L0 -227Z" fill="currentColor" />
-            </g>
-          </g>
-          <g v-else>
-            <circle r="233" stroke-dasharray="1 9.167" stroke-width="5" opacity=".68" />
-            <circle r="230" stroke-dasharray="1.5 38.643" stroke-width="12" />
-            <g v-for="i in 4" :key="i" :transform="'rotate(' + i * 90 + ')'">
-              <path d="M-9 -258H9L4 -249H-4Z" fill="currentColor" />
-              <path d="M-3 -239V-170L0 -148L3 -170V-239" fill="#061827" />
             </g>
           </g>
         </g>
@@ -76,13 +140,13 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
         </g>
       </g>
 
-      <g v-else class="etched">
+      <g v-else>
         <g
           v-for="side in [-1, 1]"
           :key="side"
           :transform="'scale(' + side + ' 1) translate(' + (1 - amount) * 100 + ' 0)'"
         >
-          <template v-if="kind === 'pulse'">
+          <template v-if="kind === 'pulse' || kind === 'striker'">
             <path d="M45 -124H146L193 -77V47L149 91H121" opacity=".6" />
             <path d="M111 -129H148L198 -79V-47M198 25V49L158 89" stroke-width="3" />
             <path d="M188 -29V27" stroke-width="5" stroke-dasharray="1 6" />
@@ -114,20 +178,8 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
         </g>
       </g>
 
-      <g
-        class="etched"
-        :class="{ tracked: onTarget }"
-        :transform="kind === 'sniper' ? 'scale(.88)' : undefined"
-      >
-        <g v-if="kind === 'sniper'">
-          <path d="M-201 0H-10M10 0H201M0 -201V-10M0 10V201" />
-          <g v-for="i in 4" :key="i" :transform="'rotate(' + i * 90 + ')'">
-            <path d="M-3 20H3M-6 40H6M-3 60H3M-8 80H8M-3 100H3M-10 120H10" />
-            <path d="M0 13V6" stroke-width="1.8" />
-          </g>
-          <path d="M-24 40H-18M18 40H24M-40 80H-34M34 80H40M-56 120H-50M50 120H56" />
-        </g>
-        <g v-else-if="kind === 'pistol'">
+      <g v-if="kind !== 'sniper'" class="etched" :class="{ tracked: onTarget }">
+        <g v-if="kind === 'pistol'">
           <g v-for="i in 4" :key="i" :transform="'rotate(' + 90 * i + ')'">
             <path d="M0 -202V-147M0 -138V-130M0 -123V-120M0 -37V-9" />
             <path d="M-4 -189L0 -178L4 -189Z" fill="currentColor" />
@@ -137,6 +189,16 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
               :transform="'scale(' + (1 + kick * 0.35) + ')'"
             />
           </g>
+        </g>
+        <g v-else-if="kind === 'striker'" :transform="'scale(' + (1 + kick * 0.22) + ')'">
+          <path d="M-32 0H-12M32 0H12M-19 6V-7L-12 -14H-7M19 6V-7L12 -14H7" stroke-width="2" />
+          <path
+            v-for="i in 3"
+            :key="i"
+            :d="'M' + (i * 7 - 16) + ' 14h4'"
+            :opacity="ammo >= i ? 1 : 0.22"
+            stroke-width="3"
+          />
         </g>
         <g v-else-if="kind === 'pulse'" :transform="'scale(' + (1 + kick * 0.28) + ')'">
           <path d="M-9 -15H-15L-20 -10V10L-15 15H-9M9 -15H15L20 -10V10L15 15H9" stroke-width="2" />
@@ -157,14 +219,13 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
             <path d="M-7 -20L0 -13L7 -20" stroke-width="2" />
           </g>
         </g>
-        <circle :r="kind === 'sniper' ? 1.4 : 2" fill="currentColor" />
+        <circle r="2" fill="currentColor" />
       </g>
 
       <g
+        v-if="kind !== 'sniper'"
         :transform="
-          'translate(0 ' +
-          (kind === 'sniper' ? -140 : kind === 'pistol' ? -136 : kind === 'rocket' ? -128 : -82) +
-          ')'
+          'translate(0 ' + (kind === 'pistol' ? -136 : kind === 'rocket' ? -128 : -82) + ')'
         "
       >
         <path
@@ -205,7 +266,7 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
 }
 .optic svg {
   position: absolute;
-  top: 50%;
+  top: var(--aim-height, 50%);
   left: 50%;
   translate: -50% -50%;
   width: min(100dvh, 105vw);
@@ -213,6 +274,14 @@ const launcher = 'M-176 -170H176L248 -98V98L176 170H-176L-248 98V-98Z'
   overflow: visible;
   fill: none;
   stroke: currentColor;
+}
+.comet svg {
+  width: min(100dvh, 94vw);
+}
+@media (max-width: 550px), (max-height: 500px) {
+  .comet text {
+    font-size: 18px;
+  }
 }
 .etched {
   filter: drop-shadow(0 1px 1px #021023);

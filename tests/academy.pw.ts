@@ -86,11 +86,11 @@ test('a practice capture and Invasion count toward graduation without recording 
   await button(page, 'Missions').click()
   await page.getByRole('button', { name: /Saucer season/ }).click()
   await expect(coach).toContainText('Defend Sunspire', { timeout: 15_000 })
-  await page.keyboard.down('f')
+  await page.keyboard.down('j')
   await expect(page.getByRole('dialog', { name: 'Mission complete' })).toBeVisible({
     timeout: 10_000,
   })
-  await page.keyboard.up('f')
+  await page.keyboard.up('j')
   await button(page, 'Missions').click()
   await expect(page.getByText('2 / 12 patches')).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('matches'))).toBeNull()

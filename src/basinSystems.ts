@@ -71,9 +71,9 @@ export function crossSystems(p: Pilot, s: State, blocks: Block[]) {
   for (const g of s.systems) {
     const { x, y, z } = p.p
     if (y < 1.6 && Math.abs(x) < 2.6 && Math.abs(z - g.launch.z) < 1.9 && p.v.z * g.sign < -1) {
-      p.v.z = -g.sign * 41
+      p.v.z = -g.sign * Math.max(41, Math.abs(p.v.z))
       p.v.y = 20
-      p.v.x = 0
+      p.v.x = Math.min(7, Math.max(-7, p.v.x))
       p.dash = 2.65
       p.warp = 0.48
       return

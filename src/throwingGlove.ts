@@ -1,3 +1,5 @@
+import { reach } from './grappleView'
+import type { Grapple } from './sim/grapple'
 import * as T from 'three'
 import { hardSurface } from './finish'
 import { pivot } from './sculpt'
@@ -74,6 +76,20 @@ export function throwingGlove(paint: string) {
   for (const x of [-0.047, 0, 0.047]) plate.box(x, -0.075, 0.162, 0.02, 0.041, 0.01, alloy, 0.003)
   armor(arm)
 
+  const launcher = pivot(arm, 0, -0.32, 0.19)
+  plate.box(0, 0, 0, 0.244, 0.48, 0.135, graphite, 0.037)
+  plate.box(0, -0.032, 0.068, 0.154, 0.33, 0.038, black, 0.013)
+  for (const sign of [-1, 1]) {
+    plate.box(sign * 0.105, 0.015, 0.06, 0.028, 0.37, 0.054, alloy, 0.009)
+    for (let i = 0; i < 3; i++)
+      plate.box(sign * 0.038, -0.119 + i * 0.07, 0.092, 0.05, 0.032, 0.013, '#59f7ff', 0.004)
+  }
+  plate.cylinder(0, 0.205, 0.024, 0.097, 0.13, black)
+  plate.cylinder(0, 0.264, 0.024, 0.089, 0.042, orange)
+  plate.cylinder(0, 0.288, 0.024, 0.059, 0.018, steel)
+  armor(launcher)
+  const nozzle = pivot(launcher, 0, 0.3, 0.024)
+
   plate.ball(0, 0.014, 0, 0.119, 0.11, 0.108, rubber)
   plate.box(0, 0.126, 0, 0.286, 0.26, 0.144, rubber, 0.055)
   plate.plate(0, 0, 0, paint, [
@@ -107,7 +123,34 @@ export function throwingGlove(paint: string) {
   armor(thumb)
   const down = new T.Vector3(0, -1, 0)
   const axis = new T.Vector3()
-  function draw(remaining: number, aspect: number, visible: boolean) {
+  function draw(remaining: number, aspect: number, visible: boolean, hook?: Grapple) {
+    launcher.visible = false
+    const extension = reach(hook)
+    if (visible && hook && extension && !remaining) {
+      group.visible = launcher.visible = true
+      const width = Math.min(1, aspect * 0.72)
+      const kick =
+        Math.exp(-Math.max(0, hook.age - 0.09) * 15) * Math.sin(Math.max(0, hook.age - 0.09) * 35)
+      const brace = T.MathUtils.smoothstep(hook.age, hook.flight, hook.flight + 0.15)
+      wrist.position.set(
+        (-0.32 + 0.105 * extension - 0.06 * brace) * width,
+        -0.46 + 0.396 * extension - 0.017 * brace + 0.023 * kick,
+        -0.29 - 0.27 * extension + 0.062 * kick,
+      )
+      wrist.scale.setScalar(gripScale)
+      wrist.rotation.set(-1.25 + 0.23 * kick, 0.17, 0.58 - 0.34 * extension, 'ZXY')
+      for (const [i, { base, tip }] of fingers.entries()) {
+        base.rotation.set(-1.25 * extension, -0.055 * (i - 1), 0.025 * (1.5 - i))
+        tip.rotation.x = -1.42 * extension
+      }
+      thumb.rotation.set(-1.14, 0.58, -0.21)
+      arm.position.copy(wrist.position)
+      axis.set(-0.47 * width, -0.195, -0.035).sub(arm.position)
+      arm.scale.set(gripScale, axis.length() / 1.42, gripScale)
+      arm.quaternion.setFromUnitVectors(down, axis.normalize())
+      arm.rotateY(-0.36)
+      return
+    }
     group.visible = false
     if (!visible || !remaining) return
     const { age, lift, drive, open, follow } = throwMotion(remaining)
@@ -127,6 +170,7 @@ export function throwingGlove(paint: string) {
       'ZXY',
     )
     for (const [i, { base, tip }] of fingers.entries()) {
+      base.rotation.y = 0
       base.rotation.x = -0.84 + 0.89 * open - 0.045 * Math.abs(i - 2)
       base.rotation.z = (1.5 - i) * (0.03 + 0.113 * open)
       tip.rotation.x = -1.24 + 1.095 * open
@@ -138,5 +182,5 @@ export function throwingGlove(paint: string) {
     arm.quaternion.setFromUnitVectors(down, axis.normalize())
     arm.rotateY(-0.48 + 0.42 * drive)
   }
-  return { group, draw, socket }
+  return { group, draw, socket, nozzle }
 }

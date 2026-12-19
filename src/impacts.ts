@@ -50,7 +50,7 @@ function soot() {
 
 // One instanced draw for the most recent impacts. Slot ownership makes removing
 // scars on a demolished panel independent of shot order and frame rate.
-const scarLimit = 48
+const scarLimit = 72
 function scarBatch(scene: T.Scene) {
   const c = paint(64)
   c.translate(32, 32)
@@ -86,7 +86,16 @@ export class ImpactMarks {
   private slot = 0
   private revision = 0
   strike(b: Block, p: Point) {
-    if (!b.breakable && (b.id !== undefined || (b.kind && b.kind !== 'cargo' && b.kind !== 'bulk')))
+    if (
+      !b.breakable &&
+      (b.id !== undefined ||
+        (b.kind &&
+          b.kind !== 'cargo' &&
+          b.kind !== 'bulk' &&
+          b.kind !== 'bridge' &&
+          b.kind !== 'tower' &&
+          b.kind !== 'station'))
+    )
       return
     const dx = p.x - b.x,
       dz = p.z - b.z

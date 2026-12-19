@@ -49,7 +49,7 @@ export function padModel(pad: Pad) {
   const halo = ring(base, 0.69, 0.041, 0.174, c)
   base.position.set(pad.p.x, pad.p.y, pad.p.z)
   base.add(model)
-  return { base, model, halo }
+  return { base, model, halo, restScale: model.scale.clone() }
 }
 export function armory(firstPerson = false) {
   const group = new T.Group()

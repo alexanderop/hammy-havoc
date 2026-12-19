@@ -29,8 +29,8 @@ export function footfall() {
     }
     void main(){
       float r=length(coord);
-      float shadow=.48*pow(max(0.,1.-r*r*3.1),2.)/(1.+.95*height);
-      shadow+=.52*(contact(soles[0])+contact(soles[1]))*max(0.,1.-height*3.);
+      float shadow=.55*pow(max(0.,1.-r*r*3.1),2.)/(1.+.95*height);
+      shadow+=.6*(contact(soles[0])+contact(soles[1]))*max(0.,1.-height*3.);
       float edge=abs(r-(1.-.78*impact));
       float ripple=(1.-smoothstep(.0,.072*impact+.003,edge))*impact*.9;
       gl_FragColor=vec4(mix(vec3(.016,.01,.054),vec3(.95,.86,.61),step(shadow,ripple)),max(shadow,ripple));

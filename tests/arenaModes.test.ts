@@ -80,7 +80,7 @@ describe('Team Deathmatch and match reports', () => {
     hit(game, a, b)
     hit(game, a, d)
     expect(c.report.assists).toBe(0)
-    expect(earned(a.report)).toEqual(['first', 'double'])
+    expect(earned(a.report)).toEqual(['first', 'double', 'long'])
     for (let n = 0; n < 170; n++) game.step(1 / 60)
     hit(game, b, a)
     expect(earned(b.report)).toContain('revenge')

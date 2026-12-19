@@ -33,6 +33,25 @@ describe('room messages', () => {
   const joined = welcomeFrame(host, 0)
   const frame = updateFrame(state, [])
 
+  it('preserves partial magazines and burst order while rejecting invalid drops', () => {
+    const game = new Game(options)
+    const pilot = game.state.players[0]
+    pilot.slots[0] = { kind: 'striker', ammo: 12, reserve: 35 }
+    game.inputs[0].fireTap = true
+    game.step(1 / 60)
+    const drop = { id: 42, slot: { ...pilot.slots[0] }, p: pilot.p, v: pilot.v, age: 1 }
+    game.state.drops = [drop]
+    const receive = () => parseRoomMessage(updateFrame(game.state, game.shots), session)
+    expect(receive()).toMatchObject({
+      state: { drops: [{ slot: { kind: 'striker', ammo: 11, reserve: 35 } }] },
+      shots: [{ kind: 'striker', round: 1 }],
+    })
+    game.state.drops.push(drop)
+    expect(receive()).toBeUndefined()
+    game.state.drops.pop()
+    drop.slot.ammo = 28
+    expect(receive()).toBeUndefined()
+  })
   it('only accepts client-controlled lobby settings', () => {
     const request = JSON.stringify({
       ...options,

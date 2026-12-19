@@ -1,3 +1,4 @@
+import { catwalks } from './maps/tidebreak/catwalk'
 import { inlet } from './maps/tidebreak/definition'
 import { around } from './spatial.ts'
 import { relay } from './relay'
@@ -315,7 +316,9 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
   plant(0.4, 7.15, -37, 6.6, 6.3, 2)
   plant(24.2, 9.25, -47, 5.7, 5.1, 2)
   batch(false)
+  catwalks(scene, blocks)
   for (const b of blocks) {
+    if (b.kind === 'board' || b.kind === 'bridge' || b.kind === 'tower') continue
     const { x, z, w, d, h } = b
     rock(x, h * 0.42, z, w * 0.5, h * 0.58, d * 0.5, true)
     for (let j = 0; j < 13; j++) {

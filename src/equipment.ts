@@ -31,7 +31,7 @@ export const gear = {
     color: '#8fffc0',
     size: 4,
     reserve: 8,
-    delay: 1.12,
+    delay: 0.88,
     reload: 1.9,
     zoom: 4,
   },
@@ -98,6 +98,15 @@ export const gear = {
     reload: 2.2,
     zoom: 1.2,
   },
+  striker: {
+    name: 'Striker Burst Rifle',
+    color: '#ffc45c',
+    size: 27,
+    reserve: 81,
+    delay: 0.34,
+    reload: 1.55,
+    zoom: 2,
+  },
 }
 export type Weapon = keyof typeof gear
 
@@ -112,6 +121,7 @@ export const dualDelay = 1.35
 export const readyHand = () => ({ cool: 0, reload: 0, triggerDown: false, bufferedFire: 0 })
 
 export const directDamage = {
+  striker: { pilot: 18, shield: 12, hull: 13, saucer: 16 },
   pulse: { pilot: 14, shield: 9, hull: 12, saucer: 14 },
   pistol: { pilot: 23, shield: 15, hull: 19, saucer: 20 },
   shotgun: { pilot: 19, hull: 12, saucer: 20 },
@@ -139,6 +149,7 @@ export const actions = [
   'fireTap',
   'altTap',
   'dual',
+  'grapple',
   'jump',
   'swap',
   'reload',
@@ -159,6 +170,7 @@ export const commands = () => ({
   fireTap: false,
   altTap: false,
   dual: false,
+  grapple: false,
   jump: false,
   swap: false,
   reload: false,

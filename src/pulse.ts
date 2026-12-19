@@ -17,9 +17,10 @@ import {
 
 // A swept sea-green shell, inset ceramic cheek panels and raised instrument pod.
 export function pulse(s: Prop) {
-  const jade = '#236064',
-    deep = '#14383e',
-    lit = '#62f7ff'
+  const burst = s.kind === 'striker'
+  const jade = burst ? '#ba5926' : '#236064',
+    deep = burst ? '#28314d' : '#14383e',
+    lit = burst ? '#ffbc45' : '#62f7ff'
   s.shell(black, [
     [-1.28, 0.101, -0.063, 0.139],
     [-0.96, 0.156, -0.155, 0.162],

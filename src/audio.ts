@@ -6,6 +6,8 @@ import { cues, renderCue, type Cue } from './soundscape'
 let engine: AudioContext | undefined
 let output: DynamicsCompressorNode
 const bank = new Map<Cue, AudioBuffer>()
+const foley = new Set<Cue>()
+const muffled = new Map<Cue, AudioBuffer>()
 function context() {
   if (localStorage.getItem('silent') === 'true' || !window.AudioContext) return
   if (!engine) {
@@ -21,21 +23,29 @@ function context() {
   return engine
 }
 
-function sample(ctx: AudioContext, cue: Cue) {
-  let buffer = bank.get(cue)
+function sample(ctx: AudioContext, cue: Cue, far = false): AudioBuffer {
+  const cache = far ? muffled : bank
+  let buffer = cache.get(cue)
   if (!buffer) {
-    const data = renderCue(cue, ctx.sampleRate)
+    const data = far ? sample(ctx, cue).getChannelData(0).slice() : renderCue(cue, ctx.sampleRate)
     buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
+    if (far) {
+      let low = 0
+      for (let i = 0; i < data.length; i++) {
+        low += 0.19 * (data[i] - low)
+        data[i] = low
+      }
+    }
     buffer.getChannelData(0).set(data)
-    bank.set(cue, buffer)
+    cache.set(cue, buffer)
   }
   return buffer
 }
 
-export function sound(cue: Cue, volume = 0.42, pan = 0, pitch = 1, delay = 0) {
+export function sound(cue: Cue, volume = 0.42, pan = 0, pitch = 1, delay = 0, far = false) {
   const ctx = context()
   if (!ctx || volume < 0.012) return
-  const buffer = sample(ctx, cue)
+  const buffer = sample(ctx, cue, far)
   const voice = ctx.createBufferSource(),
     gain = ctx.createGain(),
     stereo = ctx.createStereoPanner()
@@ -77,6 +87,26 @@ export function ambience(theme: ArenaDefinition['theme']) {
   if (!ctx) return
   // Synthesize the short effects once before the match clock starts.
   for (const cue of cues) sample(ctx, cue)
+  // Playback stays synchronous, even when offline or before the metal layers load.
+  for (const name of ['armor', 'bolt'] as const) {
+    if (!foley.has(name)) {
+      foley.add(name)
+      const buffer = sample(ctx, name)
+      void fetch('sound/' + name + '.mp3')
+        .then(async (response) => {
+          if (!response.ok) throw new Error(response.statusText)
+          const layer = await ctx.decodeAudioData(await response.arrayBuffer())
+          const mixed = ctx.createBuffer(1, Math.max(layer.length, buffer.length), ctx.sampleRate)
+          const data = mixed.getChannelData(0)
+          data.set(buffer.getChannelData(0))
+          const recording = layer.getChannelData(0)
+          for (let i = 0; i < recording.length; i++)
+            data[i] = Math.tanh(0.52 * data[i] + recording[i] * 1.3)
+          bank.set(name, mixed)
+        })
+        .catch(() => foley.delete(name))
+    }
+  }
   if (theme === 'frostline') return frostlineAudio(ctx, output)
   const coastal = theme === 'cove'
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 8, ctx.sampleRate)
@@ -186,7 +216,17 @@ export function shieldSweep(fraction: number, duration: number) {
 export function prepareAnnouncer() {
   if (localStorage.getItem('announcer') === 'off') return
   const ctx = context()
-  if (ctx) for (const name of calls) void loadClip(ctx, name)
+  if (ctx)
+    for (const name of [
+      ...calls,
+      'No Scope',
+      'Sky Strike',
+      'Stick',
+      'Quickdraw',
+      'Long Shot',
+      'Reversal',
+    ])
+      void loadClip(ctx, name)
 }
 
 export function stopAnnouncer() {

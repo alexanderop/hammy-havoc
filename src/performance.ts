@@ -74,14 +74,14 @@ export class RenderScale {
       if (!this.highRefresh) this.value = 1
     }
     const goal = preferQuality ? minimumFps : this.target
-    // A high average can hide bursts of missed refreshes. Reserve one
-    // resolution step for them, leaving deeper cuts to sustained overload.
+    // A high average can hide bursts of missed refreshes. Reserve a second
+    // step only if at least eight frames miss in a half-second window.
     const uneven = goal === targetFps && this.late >= 3
     this.healthy = fps >= goal - 0.5 && !uneven ? this.healthy + this.elapsed : 0
     if (fps < goal - 2) {
       this.value = Math.max(0.6, this.value - (fps < goal * 0.75 ? 0.2 : 0.1))
     } else if (uneven) {
-      this.value = Math.min(this.value, 0.9)
+      this.value = Math.min(this.value, this.late >= 8 ? 0.8 : 0.9)
     } else if (this.healthy >= 5 && this.value < 1) {
       this.value = Math.min(1, this.value + 0.1)
       this.healthy = 0

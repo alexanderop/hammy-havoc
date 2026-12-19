@@ -1,6 +1,21 @@
 import { describe, it, expect } from 'vitest'
+import { ArenaAcoustics } from '../src/arenaAcoustics'
+import { tidebreak } from '../src/maps/tidebreak/definition'
 import { cues, renderCue, spatialMix } from '../src/soundscape'
 describe('combat audio', () => {
+  it('fades out the underpass echo as the listener reaches the metal deck', () => {
+    const blocks = tidebreak.terrain(30)
+    const room = new ArenaAcoustics('cove')
+    const feet = { x: 11, y: 0, z: 0 }
+    room.sample(feet, blocks, 0.2)
+    expect(room.surface).toBe('sand')
+    expect(room.shelter).toBeGreaterThan(0.5)
+    expect(room.shelter).toBeLessThan(1)
+    feet.y = 4.6
+    room.sample(feet, blocks, 0.3)
+    expect(room.surface).toBe('metal')
+    expect(room.shelter).toBeLessThan(0.1)
+  })
   it('keeps attacks on the correct side as the listener turns', () => {
     expect(spatialMix(12, 0, 0, false).pan).toBeGreaterThan(0)
     expect(spatialMix(12, 0, Math.PI, false).pan).toBeLessThan(0)

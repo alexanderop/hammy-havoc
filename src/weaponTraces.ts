@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cometEject } from './gearMotion'
 import { Plating } from './plating'
 import { hardware, steel } from './prop'
 import { hull } from './receiver'
@@ -96,9 +97,10 @@ export function weaponTraces(rig: T.Group, left: boolean) {
   let airborne = false
   return (kind: Weapon, age: number, dt: number, slash: number, zoom: number) => {
     const pump = kind === 'shotgun'
-    const eject = pump || kind === 'sniper' || kind === 'pulse' || kind === 'pistol'
+    const eject =
+      pump || kind === 'sniper' || kind === 'striker' || kind === 'pulse' || kind === 'pistol'
     if (age === 0) released = false
-    const delay = pump ? 0.295 : 0.026
+    const delay = pump ? 0.295 : kind === 'sniper' ? cometEject : 0.026
     const release = eject && !released && age >= delay && age < delay + 0.12
     group.visible = (eject && (release || airborne)) || kind === 'sword'
     if (!group.visible) {

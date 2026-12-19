@@ -6,6 +6,7 @@ const profiles = {
   buggy: [110, 703, 0.074, 0.31, 0.83],
   plane: [165, 1160, 0.115, 0.38, 0.32],
   skimmer: [183, 1320, 0.12, 0.38, 0.32],
+  striker: [109, 1530, 0.064, 0.31, 0.84],
   pulse: [142, 980, 0.085, 0.34, 0.58],
   pistol: [195, 1640, 0.068, 0.29, 0.42],
   shotgun: [88, 350, 0.155, 0.65, 0.88],
@@ -28,6 +29,13 @@ const profiles = {
   hit: [440, 1270, 0.025, 0.098, 0.52],
   crack: [214, 2650, 0.124, 0.47, 0.77],
   latch: [310, 1880, 0.028, 0.14, 0.9],
+  flyby: [390, 3100, 0.036, 0.14, 1],
+  stone: [116, 512, 0.043, 0.23, 0.86],
+  metal: [147, 895, 0.049, 0.28, 0.63],
+  sand: [81, 0, 0.062, 0.23, 1.26],
+  grass: [73, 0, 0.091, 0.26, 0.87],
+  armor: [305, 2350, 0.035, 0.16, 0.79],
+  bolt: [205, 1780, 0.052, 0.21, 0.95],
   step: [93, 0, 0.035, 0.22, 0.82],
   splash: [119, 0, 0.074, 0.36, 1],
   boost: [78, 290, 0.21, 0.5, 0.76],
@@ -48,7 +56,7 @@ export function renderCue(cue: Cue, rate: number) {
   // The return stroke belongs to the sample, so a busy burst doesn't need
   // extra audio nodes or a timer for every bolt closing.
   const cycle =
-    cue === 'pulse'
+    cue === 'pulse' || cue === 'striker'
       ? 0.054
       : cue === 'pistol'
         ? 0.078
@@ -85,6 +93,18 @@ export function renderCue(cue: Cue, rate: number) {
     let value =
       (body * 0.52 + whine * (sweep ? 0.32 : 0.17) + air * grit * 1.4) * snap +
       (gritTail * grit + shards * Math.exp((-t * 6) / duration)) * (sweep ? 1 : 0.47)
+    if (cue === 'flyby') {
+      value =
+        (Math.sin(rad * (2200 * t - 5800 * t * t)) * 0.28 + 0.9 * mid + 0.13 * noise) *
+        Math.exp(-((t - 0.032) ** 2) / 0.00057)
+    } else if (cue === 'sand' || cue === 'grass') {
+      const grit = cue === 'sand' ? mid - low : noise - mid
+      value =
+        body * 0.37 * snap + (0.5 + 0.45 * Math.sin(t * 143)) * grit * Math.exp(-t * 18) * 0.63
+    } else if (cue === 'metal' || cue === 'armor' || cue === 'bolt') {
+      const clack = Math.max(0, t - 0.052)
+      value += Math.sin(rad * ring * 0.72 * clack) * Math.exp(-clack * 39) * 0.22
+    }
     if (cycle) {
       const bass = Math.sin(rad * base * (0.46 * t + 0.007 * (1 - Math.exp(-t * 94))))
       const pressure =

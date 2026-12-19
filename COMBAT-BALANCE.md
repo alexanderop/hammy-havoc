@@ -2,7 +2,7 @@
 
 ## Live rules
 
-Local and online pilots spawn with **90 shield and 60 health**. The shield absorbs damage first. Starting weapons, mounted primary fire, Aurora pulses and Flux bolts spend the whole hit on any remaining shield. Other attacks can carry excess damage into health. Every damaging hit resets both recovery timers, including a hit absorbed entirely by the shield.
+Local and online pilots spawn with **90 shield and 60 health**. The shield absorbs damage first. Starting weapons, Striker rounds, mounted primary fire, Aurora pulses and Flux bolts spend the whole hit on any remaining shield. Other attacks can carry excess damage into health. Every damaging hit resets both recovery timers, including a hit absorbed entirely by the shield.
 
 - With full health and more than 45 shield remaining after a hit, recharge starts after three seconds without damage. Otherwise the delay is five seconds. The shield recovers 45 points per second. An empty shield is full at seven seconds.
 - At ten seconds, health starts recovering 12 points per second. Any surviving pilot can fully recover within 15 seconds of the last hit.
@@ -19,12 +19,16 @@ The [duel tests](tests/combat.test.ts) run the shared simulation at 60 Hz. Both 
 | Pulse Carbine | 10 | 15 | 2.10 s |
 | Pip Pistol, body | 6 | 9 | 2.40 s |
 | Pip Pistol, precision finish | 6 | 7 | 1.80 s |
-| Comet Sniper, body | 1 | 2 | 1.13 s |
+| Striker Burst Rifle, body | 8 | 12 | 1.58 s |
+| Striker Burst Rifle, precision finish | 8 | 9 | 1.10 s |
+| Comet Sniper, body | 1 | 2 | 0.88 s |
 | Comet Sniper, head | 1 | 1 | First hit |
 | Popcorn Shotgun, close and centered | 1 | 1 | First blast |
 | Starbloom, continuous hits | 8 | 8 | 0.70 s |
 | Nova Sword, connected | 1 | 1 | First hit |
 | Quick melee | 2 | 2 | 0.83 s |
+
+A Striker trigger press starts up to three rounds four ticks apart. Each checks the current aim. The final round starts a 21-tick recovery. A hit takes 12 shield or 18 health. A helmet hit on an unshielded pilot finishes the duel. The Comet takes 53 ticks to cycle. Switching slots lets the other weapon fire as soon as its draw finishes and preserves the first weapon’s remaining cooldown.
 
 Flux taps take 24 shield or 10 health. Four taps break a full shield. Any remaining shield absorbs the whole hit. A charged bolt strips the shield, or takes 18 health if the target has no shield. Charging takes 0.85 seconds. The 1.25-second vent after firing a full charge continues during a weapon swap. A charged hit disables a vehicle for 1.8 seconds.
 
@@ -81,7 +85,7 @@ The Halo column uses estimates from published game data, with standard damage, a
 | --- | --- | --- |
 | Pulse Carbine | [Assault Rifle](https://www.halopedia.org/H3:Assault_Rifle) | Both break shields on hit 10. Our carbine takes 1.35 s to break and 2.10 s to finish on hit 15. Halo takes about 0.90 s and 1.50 s respectively, finishing on hit 16. |
 | Pip Pistol | [Single Magnum](https://www.halopedia.org/H3:Magnum) | Our pistol fires every 0.30 s at full speed. It breaks shields on hit six at 1.50 s. The Magnum fires 2.5 times per second and breaks on hit five at 1.60 s. A precision finish takes seven hits here versus five there, or 1.80 s versus 1.60 s. Body hits take nine versus eight, or 2.40 s versus 2.80 s. |
-| Comet Sniper | [Sniper Rifle](https://www.halopedia.org/Head_shot) | Both take one head hit or two body hits. Our second body hit comes after 1.13 s versus about 0.70 s in the [Halo 3 weapon data](https://steamcommunity.com/sharedfiles/filedetails/?id=3522848989). |
+| Comet Sniper | [Sniper Rifle](https://www.halopedia.org/Head_shot) | Both take one head hit or two body hits. Our second body hit comes after 0.88 s versus about 0.70 s in the [Halo 3 weapon data](https://steamcommunity.com/sharedfiles/filedetails/?id=3522848989). |
 | Popcorn Shotgun | [Shotgun](https://primagames.com/eguides/halo-3-eguide/multiplayer/online-play/multiplayer-tactics) | Both can finish in one close blast. Our spread needs eight of nine pellets. Equal maximum lethality does not imply equal effective range. |
 | Firefly Launcher | [Rocket Launcher](https://www.halopedia.org/Forge_Objects/Weapons) | Both can finish in one direct hit. Our maximum blast damage is 190 against 150 total durability. Splash weakens with distance. |
 | Starbloom | [Needler](https://steamcommunity.com/sharedfiles/filedetails/?id=3522848989) | Our detonation needs eight embedded crystals within 1.15 s. Both the Halo 3 weapon data and [HaloRuns](https://github.com/HaloRuns/HaloRunsWiki/blob/main/site/content/Halo_3.md#weapon-damage-per-hit-ordered-from-most-damage-to-least-damage) list eight for Halo 3. The [series medal page](https://www.halopedia.org/Needle_Combine_Kill) gives seven without separating versions. |
