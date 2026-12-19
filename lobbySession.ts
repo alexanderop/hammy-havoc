@@ -26,17 +26,17 @@ export class LobbySession {
   players = defaultPlayers
   race = { event: 1, level: 1 }
 
-  // Load times differ. Restore the host and tie-break order as sockets arrive.
-  private order: number[] = []
-  transfer(members: Traveler[]) {
+  // A reconnect keeps its member object. Seats can be reused and tickets rotate.
+  private order: Ballot[] = []
+  transfer(reserved: ReadonlyMap<string, { member: Ballot }>) {
     this.switchFull = false
-    this.order = members.map((m) => m.id)
+    this.order = Array.from(reserved.values(), (seat) => seat.member)
     this.startAt = this.countdown = 0
   }
-  arrive<S, M extends { id: number }>(clients: Map<S, M>, reserved: number) {
+  arrive<S, M extends Ballot>(clients: Map<S, M>, reserved: number) {
     if (this.order.length === 0) return
     const rank = (m: M) => {
-      const i = this.order.indexOf(m.id)
+      const i = this.order.indexOf(m)
       return i === -1 ? this.order.length : i
     }
     const sorted = [...clients].sort((a, b) => rank(a[1]) - rank(b[1]))

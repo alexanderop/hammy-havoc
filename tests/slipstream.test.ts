@@ -204,10 +204,10 @@ describe('Aurora Run', () => {
     input.drift = false
     advance(0.85)
     expect(p.stunts).toBe(1)
-    expect(p.finish).toBe(0)
+    expect(p.finish).toBeNull()
     expect(p.boost).toBeGreaterThan(1)
     advance(0.5)
-    expect(p.finish).toBeGreaterThan(108)
+    expect(p.finish?.time).toBeGreaterThan(108)
   })
   it('blocks one seeker per held peel and promotes the reserve after the third', () => {
     const { p, state, advance } = practice()
@@ -269,7 +269,7 @@ describe('Aurora Run', () => {
       p.d = i
       clip.capture(state, 0)
     }
-    p.finish = 89
+    p.finish = { by: 'human', time: 89 }
     p.lapTimes.push(7)
     expect(clip.begin()).toBe(true)
     const first = clip.sample(0)?.frame
@@ -277,7 +277,7 @@ describe('Aurora Run', () => {
     expect(first?.drivers[0].lapTimes).toEqual([40, 42])
     expect(clip.sample(3)?.frame.drivers[0].d).toBeGreaterThan(200)
     expect(clip.sample(4)).toBeUndefined()
-    expect(p.finish).toBe(89)
+    expect(p.finish.time).toBe(89)
     clip.clear()
     expect(clip.begin()).toBe(false)
   })
@@ -488,7 +488,7 @@ describe('Aurora Run', () => {
     expect(p.x).toBe(-14)
     expect(p.air).toBe(0)
     p.fall = 0
-    p.finish = state.time
+    p.finish = { by: 'human', time: state.time }
     const finished = frame(tick)
     expect(finished.d).toBe(start)
     finished.d += 10
@@ -910,11 +910,14 @@ describe('Aurora Run', () => {
       }
       const order = standings(state)
       expect(order).toHaveLength(8)
-      for (const [i, q] of order.entries()) {
+      let previousTime = 0
+      for (const q of order) {
         expect(q.lapTimes).toHaveLength(laps)
-        expect(q.finish).toBeGreaterThan(90)
+        if (!q.finish) throw new Error(q.name + ' did not finish')
+        expect(q.finish.time).toBeGreaterThan(90)
         expect(q.d).toBeCloseTo(length * laps)
-        if (i) expect(q.finish).toBeGreaterThanOrEqual(order[i - 1].finish)
+        expect(q.finish.time).toBeGreaterThanOrEqual(previousTime)
+        previousTime = q.finish.time
       }
     },
   )
@@ -1019,7 +1022,7 @@ describe('comeback items', () => {
     p.power = 'Comet'
     input.use = true
     advance(0.6)
-    expect(p.finish).toBeGreaterThan(0)
+    expect(p.finish?.time).toBeGreaterThan(0)
     expect(p.comet).toBe(0)
     expect(p.d).toBe(length * laps)
   })

@@ -86,7 +86,7 @@ Your browser remembers the driver and car separately. Ranger uses your Locker ou
 
 ## Golden Paw Cup
 
-Choose **Grand Prix** in the Slipstream garage, then **Start Grand Prix** for solo play or **Host → Create room** for friends. Pick a circuit instead to practise one race. Your best time for each circuit counts in both modes.
+Choose **Grand Prix** in the Slipstream garage, then **Start Grand Prix** for solo play or **Host → Create room** for friends. Pick a circuit instead to practise one race. Your best time for each circuit counts in both modes. If a replacement bot crosses the line while you reconnect, **Bot finish** appears in your results. The finish counts for your seat in the cup and leaves your personal best unchanged.
 
 1. **Sunflower Speedway** opens with wide bends. Charge a drift through the field and tap Drift at the ramp by the wheel.
 2. **Willow Creek** has a muddy strip on the left. Cross it with a boost or stay on the boards. Jump the gap in the bridge at speed or take the narrow green plank on the right. Red posts mark an open edge.
@@ -95,7 +95,7 @@ Choose **Grand Prix** in the Slipstream garage, then **Start Grand Prix** for so
 
 First through eighth earn 15, 12, 10, 8, 6, 4, 2 and 1 point. The standings show the points added and the running total. The latest race breaks ties. Use **Next** between rounds. **Restart cup** in the solo pause menu resets all points.
 
-In a room, the host advances the cup between races. Each round ends when the last human finishes, 45 seconds after the first human finishes, or at 10 minutes, whichever comes first. Unfinished racers are ranked by distance. A bot takes over a departing driver's seat and points. If the host leaves, another player gets the controls for the room.
+In a room, the host advances the cup between races. Each round ends when the last human finishes, 45 seconds after the first human finishes, or at 10 minutes, whichever comes first. The 45-second clock keeps running if that finisher leaves. A bot crossing the line never starts it, even if its player reconnects. Unfinished racers are ranked by distance. A bot takes over a departing driver's seat and points. If the host leaves, another player gets the controls for the room.
 
 ## Your first lap on Aurora Run
 

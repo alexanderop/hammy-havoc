@@ -23,6 +23,9 @@
     "bots:bench": "tsx tools/botScrimmage.ts",
     "maps:bench": "tsx tools/mapBenchmark.ts",
     "test:fps": "pnpm build && playwright test tests/performance.pw.ts",
+    "verify:cup": "sh verification/checkCup.sh && pnpm test tests/tracks.test.ts tests/raceRooms.test.ts",
+    "verify:ownership": "sh verification/check.sh ownership hostOrder && pnpm test tests/matchmaker.test.ts",
+    "verify:snapshots": "sh verification/check.sh snapshots snapshotSafety && pnpm test tests/frames.test.ts tests/matchmaker.test.ts",
     "protocol:check": "buf lint && buf build && buf generate && git diff --exit-code -- src/net/gen",
     "net:bench": "tsx tools/binaryBenchmark.ts",
     "test:fuzz": "tsx tools/fuzz.ts"
@@ -44,6 +47,7 @@
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",
     "@bufbuild/protoc-gen-es": "^2.17.0",
+    "@informalsystems/quint": "0.35.0",
     "@oxlint/plugins": "1.98.0",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",

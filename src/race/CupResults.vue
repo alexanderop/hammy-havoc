@@ -17,6 +17,7 @@ const props = defineProps<{
 defineEmits<{ replay: []; next: []; exit: []; restart: [] }>()
 const order = computed(() => standings(props.state))
 const board = computed(() => cupOrder(props.state))
+const finish = computed(() => props.state.drivers[props.id].finish)
 const cup = computed(() => props.state.cup)
 const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
 </script>
@@ -34,8 +35,8 @@ const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
       </div>
       <p v-if="!cup.awarded">Waiting for the other drivers…</p>
       <p v-else>
-        {{ newBest ? 'Personal best' : 'Your race' }} ·
-        {{ state.drivers[id].finish ? clock(state.drivers[id].finish) : 'Time limit' }} · +{{
+        {{ finish?.by === 'bot' ? 'Bot finish' : newBest ? 'Personal best' : 'Your race' }}
+        · {{ finish ? clock(finish.time) : 'Time limit' }} · +{{
           goldenPaw.points[order.findIndex((p) => p.id === id)]
         }}
         {{ order.at(-1)?.id === id ? 'pt' : 'pts' }}
@@ -51,7 +52,7 @@ const next = computed(() => goldenPaw.tracks[(cup.value?.round ?? 0) + 1])
           cup.awarded
             ? '+' + goldenPaw.points[order.indexOf(q)]
             : q.finish
-              ? clock(q.finish)
+              ? clock(q.finish.time)
               : 'Racing'
         }}</span>
         <b>{{ cup.points[q.id] }} pts</b>

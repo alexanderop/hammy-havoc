@@ -25,6 +25,13 @@ jobs:
         with:
           version: 12.29.0
       - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm verify:ownership
+      - run: pnpm verify:snapshots
+      - run: pnpm verify:cup
       - run: pnpm protocol:check
       - name: Check protocol compatibility with the pull request base
         if: github.event_name == 'pull_request'

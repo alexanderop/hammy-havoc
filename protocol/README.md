@@ -6,6 +6,12 @@ A new stream starts with an independent keyframe, then patches refer to the imme
 
 The generated Protobuf types describe the envelope and edits. The patch format preserves the exact JSON, including binary64 round trips, variable-length arrays, and non-ASCII names. Changes to the game payload still require updating the game validator and checking the room protocol version. Changes to the patch semantics require a new protocol version even if field numbers stay unchanged.
 
+## Checking snapshot recovery
+
+Run `pnpm verify:snapshots` with JDK 21 on the path or set `JAVA_HOME`. Quint downloads Apalache on first use. TLC checks the [snapshot model](../verification/snapshots.qnt) for two peers and up to five broadcasts per round. Each peer can join, reconnect, leave or miss sends independently. The final update must reach every open peer as a keyframe. Rematches reset the stream. Extra keyframes can occur at any tick, covering periodic renewal and size-based fallback.
+
+The model assumes ordered delivery on each live socket and ignores callbacks from replaced sockets. It tracks sequence numbers, leaving the bytes and game state to the implementation tests. It checks safety on each send, without assuming that a slow connection eventually clears. The same command checks all 216 combinations of decoder sequence, patch base and incoming sequence from zero through five against the [real decoder](../tests/frames.test.ts). The [room tests](../tests/matchmaker.test.ts) exercise all 64 patterns of two clients skipping sends across three ticks followed by a clear tick.
+
 ## Verification
 
 - `pnpm protocol:check` lints, builds and regenerates the Protobuf bindings. Check in both the schema and generated TypeScript.

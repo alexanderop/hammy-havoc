@@ -17,7 +17,41 @@ const options = {
   room: 'BENCH',
 }
 
+function patch(base: number, sequence: number) {
+  // Prepend whitespace so an accidental edit is observable even on an empty baseline.
+  const value = create(PatchSchema, { base, runs: [1], cuts: [0], literals: [' '] })
+  return toBinary(
+    SnapshotSchema,
+    create(SnapshotSchema, { sequence, body: { case: 'patch', value } }),
+  )
+}
+
 describe('arena snapshot transport', () => {
+  it('accepts only consecutive patches and preserves the baseline on rejection', () => {
+    // Same sequence domain as verification/snapshots.qnt, including the uninitialized decoder.
+    for (let last = 0; last <= 5; last++) {
+      const json = JSON.stringify({ last })
+      const keyframe = create(SnapshotSchema, {
+        sequence: last,
+        body: { case: 'keyframe', value: json },
+      })
+      for (let base = 0; base <= 5; base++) {
+        for (let sequence = 0; sequence <= 5; sequence++) {
+          const decoder = new FrameDecoder()
+          if (last) decoder.decode(toBinary(SnapshotSchema, keyframe))
+          const packet = patch(base, sequence)
+          const label = `last=${last}, base=${base}, sequence=${sequence}`
+          if (last && base === last && sequence === last + 1) {
+            expect(decoder.decode(packet), label).toBe(' ' + json)
+          } else {
+            expect(() => decoder.decode(packet), label).toThrow()
+            if (last) expect(decoder.decode(patch(last, last + 1)), label).toBe(' ' + json)
+          }
+        }
+      }
+    }
+  })
+
   it('restores validated updates across every layout and roster size', () => {
     for (const selection of layouts()) {
       const room = new Game({ ...options, ...selection })

@@ -73,7 +73,7 @@ function seek(distance: number) {
   state.drivers[0].d = distance
   const gap = track.value.dividerAt(distance)
   state.drivers[0].x = gap ? -gap - 5.8 : 0
-  for (const p of state.drivers.slice(1)) p.finish = 1
+  for (const p of state.drivers.slice(1)) p.finish = { by: 'bot', time: 1 }
 }
 function drive() {
   if (!running.value && state.drivers[1].finish) {

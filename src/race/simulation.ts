@@ -79,7 +79,15 @@ export function botEntry(i: number, skin = botLooks()[i]): Entry {
     name: ['Fizz', 'Orbit', 'Pepper', 'Cosmo', 'Bubbles', 'Jet', 'Echo', 'Ziggy'][i],
   }
 }
+type DriverTiming = {
+  // Seat control can change after the line. The crossing stays with its original driver.
+  finish: { readonly by: 'human' | 'bot'; readonly time: number } | null
+  lapTimes: number[]
+  lastLap: number
+}
+
 export function driver(id: number, entry: Entry = botEntry(id), bot = true) {
+  const timing: DriverTiming = { finish: null, lapTimes: [], lastLap: 0 }
   // The host starts in the middle of the action. IDs stay stable in a room.
   const slot = [4, 3, 2, 5, 0, 7, 1, 6][id]
   return {
@@ -137,9 +145,7 @@ export function driver(id: number, entry: Entry = botEntry(id), bot = true) {
     show: 0,
     kos: 0,
     hits: 0,
-    finish: 0,
-    lapTimes: new Array<number>(),
-    lastLap: 0,
+    ...timing,
     draft: 0,
     launch: 0,
   }
@@ -182,7 +188,7 @@ export function race(level = 1, hostSkin = 0, track = defaultCourse): Race {
 }
 export function standings(state: Race) {
   return [...state.drivers].sort((a, b) =>
-    a.finish && b.finish ? a.finish - b.finish : b.d - a.d || a.id - b.id,
+    a.finish && b.finish ? a.finish.time - b.finish.time : b.d - a.d || a.id - b.id,
   )
 }
 export function lap(p: Driver) {
@@ -784,7 +790,7 @@ function drive(p: Driver, input: Controls, state: Race, dt: number, leader: numb
     p.lapTimes.push(time - p.lastLap)
     p.lastLap = time
     if (p.lapTimes.length === laps) {
-      p.finish = time
+      p.finish = { by: p.bot ? 'bot' : 'human', time }
       p.air = p.vy = p.trickSide = 0
       p.gliding = p.trick = false
       p.d = length * laps

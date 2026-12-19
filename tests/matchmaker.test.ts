@@ -3,6 +3,7 @@ import { escortMode } from '../src/matchRules'
 import { standardRules } from '../src/customRules'
 import { describe, expect, it } from 'vitest'
 import { Matchmaker, grace } from '../matchmaker'
+import { LobbySession, token } from '../lobbySession'
 import { joinRequest, parseRoomMessage } from '../src/roomProtocol'
 import { FrameDecoder } from '../src/net/frames'
 import { historyLimit, partyMessage, sendNotice, readLobbyAction } from '../src/party'
@@ -35,6 +36,11 @@ class Client {
     const seat = partyMessage(this.messages[0])
     if (seat.kind !== 'seat') throw new Error('Expected a seat')
     return seat
+  }
+  get welcome() {
+    const message = parseRoomMessage(this.messages[1])
+    if (!message || !('options' in message)) throw new Error('No welcome')
+    return message
   }
   get party() {
     return partyMessage(this.messages.at(-1)!)
@@ -184,6 +190,51 @@ describe('arena room lifecycle', () => {
       expect(() => readLobbyAction('!' + JSON.stringify(action))).toThrow()
   })
 
+  it.each(['arrival', 'expiry', 'reconnect'])(
+    'keeps host priority with travelers after seat reuse and %s',
+    (end) => {
+      const games = new Matchmaker()
+      const room = 'ABCDE'
+      const members = ['Alex', 'Bea', 'Cam'].map((name, id) => ({
+        id,
+        name,
+        skin: 0,
+        ticket: token(),
+      }))
+      const options = { ...config, room, players: 4 }
+      expect(games.fromRace({ room, members, lobby: new LobbySession() }, 0, 1)).toBe(true)
+      const alex = new Client()
+      let bea = new Client()
+      const drew = new Client()
+      const arena = games.join(alex, joinRequest(options, undefined, members[0].ticket), 2)!
+      games.join(bea, joinRequest(options, undefined, members[1].ticket), 3)
+      arena.leave(alex, false, 4)
+      games.join(drew, joinRequest({ ...options, name: 'Drew' }), 5)
+      expect(drew.seat.id).toBe(alex.seat.id)
+      if (end === 'reconnect') arena.leave(bea, true, 6)
+      if (end === 'expiry') games.tick(1 + grace)
+      else games.join(new Client(), joinRequest(options, undefined, members[2].ticket), 7)
+      if (end === 'reconnect') {
+        const ticket = bea.seat.ticket
+        bea = new Client()
+        games.join(bea, joinRequest(options, undefined, ticket), 8)
+      }
+
+      const lock = sendNotice({ locked: true })
+      arena.receive(drew, lock, 2 + grace)
+      expect(bea.party).toMatchObject({
+        moving: false,
+        locked: false,
+        members:
+          end === 'expiry'
+            ? [{ name: 'Bea' }, { name: 'Drew' }]
+            : [{ name: 'Bea' }, { name: 'Cam' }, { name: 'Drew' }],
+      })
+      arena.receive(bea, lock, 3 + grace)
+      expect(drew.party).toMatchObject({ locked: true })
+    },
+  )
+
   it('only lets the current host lock, while reserved seats can still return', () => {
     const games = new Matchmaker()
     const host = new Client()
@@ -209,11 +260,67 @@ describe('arena room lifecycle', () => {
     expect(games.join(new Client(), join, 10)).toBe(arena)
   })
 
+  it('keeps both streams decodable through every three-tick pattern of skipped sends', () => {
+    // Each tick uses two bits, one per slow client. Tick four always reaches both.
+    for (let pattern = 0; pattern < 64; pattern++) {
+      const games = new Matchmaker()
+      const host = new Client()
+      const guest = new Client()
+      const arena = games.join(host, joinRequest(config), 1)!
+      games.join(guest, joinRequest({ ...config, room: host.seat.room }), 2)
+      const peers = [host, guest].map((client) => ({
+        client,
+        welcome: client.welcome,
+        decoder: new FrameDecoder(),
+      }))
+      for (let tick = 0; tick < 4; tick++) {
+        for (const [i, { client }] of peers.entries()) {
+          client.bufferedAmount = pattern & (1 << (2 * tick + i)) ? 64_001 : 0
+        }
+        arena.tick(35 + tick * 34)
+        for (const { client, welcome, decoder } of peers) {
+          const label = `pattern=${pattern}, tick=${tick}, player=${welcome.id}`
+          expect(client.frames, label).toHaveLength(client.bufferedAmount ? 0 : 1)
+          const frame = client.frames.shift()
+          if (!frame) continue
+          const json = decoder.decode(frame.subarray(4))
+          expect(parseRoomMessage(json, welcome)?.state, label).toEqual(arena.game.state)
+        }
+      }
+    }
+  })
+
+  it('sends independent snapshots on reconnect and at round end despite backpressure', () => {
+    const games = new Matchmaker()
+    const host = new Client()
+    const arena = games.join(host, joinRequest(config), 1)!
+    arena.tick(35)
+    const guest = new Client()
+    const opts = { ...config, room: host.seat.room }
+    games.join(guest, joinRequest(opts), 36)
+    arena.tick(69)
+    const first = new FrameDecoder().decode(guest.frames[0].subarray(4))
+    expect(parseRoomMessage(first, guest.welcome)?.state).toEqual(arena.game.state)
+    arena.leave(guest, true, 70)
+    arena.tick(103)
+    const resumed = new Client()
+    games.join(resumed, joinRequest(opts, undefined, guest.seat.ticket), 104)
+    arena.tick(137)
+    const recovered = new FrameDecoder().decode(resumed.frames[0].subarray(4))
+    expect(parseRoomMessage(recovered, resumed.welcome)?.state).toEqual(arena.game.state)
+
+    resumed.bufferedAmount = 64_001
+    arena.game.state.time = 0.01
+    arena.tick(171)
+    expect(arena.game.state.winner).not.toBe(-1)
+    expect(resumed.frames).toHaveLength(2)
+    const final = new FrameDecoder().decode(resumed.frames[1].subarray(4))
+    expect(parseRoomMessage(final, resumed.welcome)?.state).toEqual(arena.game.state)
+  })
+
   it('acknowledges consumed input and recovers after skipped packets', () => {
     const host = new Client()
     const arena = new Matchmaker().join(host, joinRequest(config), 1)!
-    const welcome = parseRoomMessage(host.messages[1])
-    if (!welcome || !('options' in welcome)) throw new Error('No welcome')
     arena.receive(host, '{"seq":5,"forward":1}', 2)
     arena.receive(host, '{"seq":4,"forward":-1}', 3)
     arena.tick(35)
@@ -228,7 +335,7 @@ describe('arena room lifecycle', () => {
     expect(arena.game.inputs[0].forward).toBe(0)
     expect(host.frames).toHaveLength(2)
     const recovered = new FrameDecoder().decode(host.frames[1].subarray(4))
-    expect(parseRoomMessage(recovered, welcome)?.state).toEqual(arena.game.state)
+    expect(parseRoomMessage(recovered, host.welcome)?.state).toEqual(arena.game.state)
   })
 })
 
@@ -313,6 +420,17 @@ describe('custom game lobbies', () => {
 })
 
 describe('changing player names', () => {
+  it('distinguishes a replacement bot from a player using its default name', () => {
+    const rooms = new Matchmaker()
+    const host = new Client(),
+      guest = new Client()
+    const room = rooms.join(host, joinRequest(config), 1)!
+    rooms.join(guest, joinRequest({ ...config, room: host.seat.room, name: 'Bea' }), 2)
+    room.receive(host, sendNotice({ rename: 'Bot 2' }), 3)
+    room.leave(guest, true, 4)
+    expect(room.game.state.players.map((p) => p.name)).toEqual(['Bot 2', 'Bot 2 2'])
+  })
+
   it('updates chat and scores in place, keeps an interrupted seat and carries the name into rematches', () => {
     const host = new Client(),
       guest = new Client()

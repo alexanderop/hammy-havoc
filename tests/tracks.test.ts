@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { RaceInputs } from '../raceRooms'
 import { tracks, course } from '../src/race/tracks/registry'
 import { validateTrack } from '../src/race/tracks/validation'
 import { controls, laps, race, step, tick } from '../src/race/simulation'
@@ -34,7 +35,7 @@ describe.each(tracks)('$name', (track) => {
     for (const p of state.drivers) {
       expect(p.lapTimes).toHaveLength(laps)
       expect(p.d).toBeCloseTo(track.length * laps)
-      expect(p.finish).toBeGreaterThan(0)
+      expect(p.finish?.time).toBeGreaterThan(0)
     }
   })
   it('clears each ramp and lands on the road at cruising and boosted speeds', () => {
@@ -82,11 +83,11 @@ it('shares a four-race grid, freezes points once and resets transient controls a
     state.drivers[0].power = 'Star'
     state.coinTimers[0] = 23
     state.drivers[0].d = state.drivers[1].d = course(id).length * laps
-    state.drivers[0].finish = 100
+    state.drivers[0].finish = { by: 'human', time: 100 }
     state.time = 120
     settleCup(state)
     expect(state.cup?.awarded).toBe(false)
-    state.drivers[1].finish = 94
+    state.drivers[1].finish = { by: 'human', time: 94 }
     settleCup(state)
     settleCup(state)
     expect(state.cup?.points[1]).toBe(15 * (round + 1))
@@ -114,6 +115,7 @@ it('rejects unknown circuits, incompatible builds and mismatched cup rounds', ()
     event: goldenPaw.id,
   }
   expect(parseJoin(JSON.stringify(join))).toEqual(join)
+  expect(() => parseJoin(JSON.stringify({ ...join, protocol: raceProtocol - 1 }))).toThrow()
   expect(() => parseJoin(JSON.stringify({ ...join, character: 'unknown' }))).toThrow()
   expect(() => parseJoin(JSON.stringify({ ...join, event: 'bad' }))).toThrow()
   expect(() => parseJoin(JSON.stringify({ ...join, catalogue: 'old' }))).toThrow()
@@ -158,17 +160,95 @@ it('crosses the plank without jumping and recovers on solid road after missing t
   expect(p.d).toBeGreaterThan(track.length + end)
   expect(p.lapTimes).toEqual([40])
 })
+function crossFinishLine(bot: boolean) {
+  const state = eventRace(goldenPaw.id, 1, 0)
+  const [first, other] = state.drivers
+  other.bot = false
+  state.time = 100
+  Object.assign(first, {
+    bot,
+    d: course(state.track).length * laps - 0.1,
+    x: 0,
+    speed: 45,
+    lapTimes: [48, 48],
+    lastLap: 96,
+  })
+  step(state, [])
+  if (!first.finish) throw new Error('Expected the driver to cross the line')
+  expect(first.finish.time).toBeGreaterThan(100)
+  return { state, finish: first.finish }
+}
+
 it('allows a slow player to finish before the online grace period closes', () => {
-  const state = eventRace(goldenPaw.id, 1, 1)
-  const [a, b] = state.drivers
-  a.bot = b.bot = false
-  a.finish = 100
-  a.d = 3 * course(state.track).length
-  state.time = 144.99
+  const { state, finish } = crossFinishLine(false)
+  const deadline = finish.time + 45
+  state.time = deadline - 0.01
   settleCup(state)
   expect(nextRound(state)).toBeUndefined()
-  state.time = 145
+  state.time = deadline
   settleCup(state)
   expect(nextRound(state)?.track).toBe(goldenPaw.tracks[1])
   expect(state.cup?.points[0]).toBe(15)
 })
+
+it.each([
+  { bot: false, change: 'the first human finisher disconnects' },
+  { bot: true, change: 'a driver reclaims a finished bot' },
+])('keeps the original deadline when $change', ({ bot }) => {
+  const { state, finish } = crossFinishLine(bot)
+  const first = state.drivers[0]
+  settleCup(state)
+  first.bot = !bot
+  state.time = finish.time + 45
+  settleCup(state)
+  expect(state.cup?.awarded).toBe(!bot)
+  state.time = 600
+  settleCup(state)
+  expect(state.cup?.points[0]).toBe(15)
+  const next = nextRound(state)
+  expect(next?.cup?.round).toBe(1)
+  expect(next?.drivers.every((p) => p.finish === null)).toBe(true)
+})
+
+it('freezes cup points before a pass on the second tick of a broadcast', () => {
+  const { state } = crossFinishLine(false)
+  const [, human, bot] = state.drivers
+  state.time = 145
+  Object.assign(human, { d: 100, x: -4, speed: 0 })
+  Object.assign(bot, { d: 99, x: 4, speed: 45 })
+  const inputs = new RaceInputs()
+  expect(inputs.advance(state, 1000)).toBe(true)
+  expect(inputs.advance(state, 1033)).toBe(true)
+  expect(state.cup?.points.slice(0, 3)).toEqual([15, 12, 10])
+  expect(state.time).toBeCloseTo(145 + tick, 8)
+})
+
+it('preserves who crossed the line when a finished bot is reclaimed', () => {
+  const { state } = crossFinishLine(true)
+  state.drivers[0].bot = false
+  const received = parseFrame(
+    JSON.stringify({ room: 'ABCDE', host: 1, id: 0, started: true, state }),
+  )
+  expect(received?.state.drivers[0].finish).toMatchObject({ by: 'bot' })
+})
+
+it('settles without another tick if the last unfinished human disconnects', () => {
+  const { state } = crossFinishLine(false)
+  state.drivers[1].bot = true
+  const before = structuredClone(state.drivers)
+  const inputs = new RaceInputs()
+  expect(inputs.advance(state, 1000)).toBe(true)
+  expect(state.cup?.awarded).toBe(true)
+  expect(state.drivers).toEqual(before)
+})
+
+it.each([100, { by: 'guest', time: 100 }, { by: 'human', time: -1 }])(
+  'rejects invalid or legacy finish data %j',
+  (finish) => {
+    const state = race()
+    Object.assign(state.drivers[0], { finish })
+    expect(
+      parseFrame(JSON.stringify({ room: 'ABCDE', host: 0, id: 0, started: true, state })),
+    ).toBeUndefined()
+  },
+)

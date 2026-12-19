@@ -380,18 +380,22 @@ function animate(now: number) {
         reverse.value = data.reverse
         step(state.value, [data.input])
         acc -= tick
+        if (state.value.drivers[id.value].finish) {
+          settleCup(state.value)
+          break
+        }
       }
       state.value = { ...state.value }
     }
     replay.capture(state.value, id.value)
-    if (!socket && state.value.cup && me.value.finish) settleCup(state.value)
     if (me.value.finish || state.value.cup?.awarded || lobby.value?.rematch) {
       replayReady.value = replay.begin()
       phase.value = 'results'
       paused.value = false
-      if (me.value.finish && (!record.value || me.value.finish < record.value)) {
+      const finish = me.value.finish
+      if (finish?.by === 'human' && (!record.value || finish.time < record.value)) {
         newBest.value = true
-        record.value = me.value.finish
+        record.value = finish.time
         localStorage.setItem(recordKey(), String(record.value))
       }
     }
@@ -692,7 +696,13 @@ onUnmounted(() => {
     <div v-else-if="phase === 'results'" class="race-cover results">
       <div class="finish-flag" aria-hidden="true">Finish!</div>
       <section class="race-panel">
-        <small>{{ newBest ? 'New personal best' : track.name + ' · Finish' }}</small>
+        <small>{{
+          me.finish?.by === 'bot'
+            ? 'Bot finish'
+            : newBest
+              ? 'New personal best'
+              : track.name + ' · Finish'
+        }}</small>
         <h2>
           <template v-if="!finishPlace">Race over</template>
           <template v-else-if="finishPlace === 1">Victory!</template>
@@ -704,7 +714,7 @@ onUnmounted(() => {
         <div v-for="(q, index) in order" :key="q.id" class="grid-row" :class="{ you: q.id === id }">
           <span>{{ index + 1 }} <DriverBadge :character="q.character" /> {{ q.name }}</span
           ><span>{{ specs[q.car].name }}</span
-          ><b>{{ q.finish ? clock(q.finish) : lobby?.rematch ? 'DNF' : 'Racing' }}</b>
+          ><b>{{ q.finish ? clock(q.finish.time) : lobby?.rematch ? 'DNF' : 'Racing' }}</b>
         </div>
         <div class="lap-results">
           <div

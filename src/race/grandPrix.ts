@@ -20,9 +20,11 @@ export function eventRace(event: string, level: number, skin: number) {
 export function settleCup(state: Race) {
   const cup = state.cup
   if (!cup || cup.awarded) return
-  const humans = state.drivers.filter((p) => !p.bot)
-  const first = Math.min(...humans.map((p) => p.finish || Infinity))
-  if (state.time < 600 && state.time < first + 45 && humans.some((p) => !p.finish)) return
+  let deadline = 600
+  for (const { finish } of state.drivers) {
+    if (finish?.by === 'human') deadline = Math.min(deadline, finish.time + 45)
+  }
+  if (state.time < deadline && state.drivers.some((p) => !p.bot && !p.finish)) return
   for (const [rank, p] of standings(state).entries()) cup.points[p.id] += goldenPaw.points[rank]
   cup.awarded = true
 }

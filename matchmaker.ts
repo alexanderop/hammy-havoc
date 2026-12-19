@@ -40,17 +40,6 @@ type Member = Ballot & {
 }
 type Reserved = { member: Member; expires: number }
 
-function release(game: Game, id: number) {
-  const { state, blocks } = game
-  const p = state.players[id]
-  dropFlag(state, p, blocks)
-  dismount(p, state, blocks)
-  p.bot = true
-  p.skin = game.botSkins[id]
-  p.name = 'Bot ' + (id + 1)
-  game.inputs[id] = input()
-}
-
 export class ArenaRoom {
   readonly clients = new Map<Peer, Member>()
   readonly reserved = new Map<string, Reserved>()
@@ -84,11 +73,11 @@ export class ArenaRoom {
 
   restore(group: Group, now: number) {
     this.pinned = this.lobby.arena.get(this.mode)?.pinned ?? false
-    this.lobby.transfer(group.members)
     for (const seat of group.members) {
       const member = { ...seat, ...ballot(this.map), seq: 0, lastInput: now, played: false }
       this.reserved.set(member.ticket, { member, expires: now + grace })
     }
+    this.lobby.transfer(this.reserved)
   }
 
   private remember() {
@@ -197,7 +186,7 @@ export class ArenaRoom {
     this.lobbySince = 0
     this.encoder = new FrameEncoder()
     // Game reserves seat zero for a local player. The original host may have left.
-    release(this.game, 0)
+    this.release(0)
     for (const { member } of this.reserved.values()) {
       member.vote = map
       member.played = true
@@ -216,6 +205,18 @@ export class ArenaRoom {
       if (player.bot) player.name = this.displayName(player.name, player.id)
     }
     for (const [ws, member] of this.clients) this.welcome(ws, member)
+  }
+
+  private release(id: number) {
+    const { game } = this
+    const { state, blocks } = game
+    const p = state.players[id]
+    dropFlag(state, p, blocks)
+    dismount(p, state, blocks)
+    p.bot = true
+    p.skin = game.botSkins[id]
+    p.name = this.displayName('Bot ' + (id + 1), id)
+    game.inputs[id] = input()
   }
 
   private displayName(preferred: string, id: number) {
@@ -284,7 +285,7 @@ export class ArenaRoom {
     }
     const name = this.displayName(opts.name, id)
     if (!this.lobbySince) {
-      release(game, id)
+      this.release(id)
       joinPlayer(state, id, opts.skin, name, game.spawns[id])
       if (gunner && opts.room) joinHostVehicle(state, id)
       game.inputs[id].yaw = state.players[id].yaw
@@ -311,7 +312,7 @@ export class ArenaRoom {
     if (!member) return
     this.clients.delete(ws)
     if (this.lobbySince) this.lobby.record(member.name, 'left')
-    if (!this.lobbySince) release(this.game, member.id)
+    if (!this.lobbySince) this.release(member.id)
     member.ready = false
     if (unexpected) this.reserved.set(member.ticket, { member, expires: now + grace })
     this.broadcastLobby(now)

@@ -32,7 +32,7 @@ import {
   type Race,
 } from './simulation.ts'
 
-export const raceProtocol = 12
+export const raceProtocol = 13
 export const catalogue = tracks.map((t) => t.id + '/' + t.fingerprint).join(',')
 const json = v.pipe(v.string(), v.parseJson())
 const code = v.pipe(v.string(), v.regex(/^[A-Z0-9]{5}$/))
@@ -111,6 +111,15 @@ export function parseRaceNotice(text: string) {
   return v.parse(notice, text)
 }
 const item = v.picklist(['', ...powers])
+const finish = v.nullable(
+  v.strictObject({
+    by: v.picklist(['human', 'bot']),
+    time: v.pipe(
+      number,
+      v.check((time) => time > 0),
+    ),
+  }),
+)
 const participant = v.object({
   id: slot,
   name: playerName,
@@ -118,6 +127,7 @@ const participant = v.object({
   skin: skinIndex,
   character: v.picklist(characters),
   bot: v.boolean(),
+  finish,
   used: v.boolean(),
   driftHeld: v.boolean(),
   trick: v.boolean(),
@@ -171,7 +181,6 @@ const participant = v.object({
       'show',
       'kos',
       'hits',
-      'finish',
       'lastLap',
       'draft',
       'launch',

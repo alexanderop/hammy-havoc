@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { roomCode } from './roomCode'
+import { race, step, laps } from '../src/race/simulation'
+import { defaultCourse } from '../src/race/tracks/registry'
 import { powers } from '../src/race/powerDeck'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const slot = (page: Page) => page.getByRole('status', { name: 'Race item' })
@@ -347,4 +349,49 @@ test('a driver reconnects to a locked lobby and keeps control after another drop
     { timeout: 10_000 },
   )
   await page.keyboard.up('w')
+})
+
+test('only saves a personal best when the returning driver crossed the line', async ({ page }) => {
+  let replacement = true
+  await page.routeWebSocket('**/race', (client) => {
+    let joined = false
+    client.onMessage(() => {
+      if (joined) return
+      joined = true
+      const state = race()
+      state.time = 100
+      const driver = state.drivers[0]
+      Object.assign(driver, {
+        bot: replacement,
+        d: defaultCourse.length * laps - 0.1,
+        x: 0,
+        speed: 45,
+        lapTimes: [33, 33],
+        lastLap: 66,
+      })
+      step(state, [])
+      driver.bot = false
+      client.send(
+        '!' +
+          JSON.stringify({ kind: 'seat', room: 'ABCDE', id: 0, round: 1, ticket: 'a'.repeat(48) }),
+      )
+      client.send(JSON.stringify({ room: 'ABCDE', host: 0, id: 0, started: true, state }))
+    })
+  })
+  await garage(page)
+  await button(page, 'Host').click()
+  for (const bot of [true, false]) {
+    replacement = bot
+    await button(page, 'Create room').click()
+    await expect(button(page, 'Leave party')).toBeVisible()
+    const saved = await page.evaluate(() => localStorage.getItem('slipstreamBest'))
+    if (bot) {
+      expect(saved).toBeNull()
+      await expect(page.getByText('Bot finish', { exact: true })).toBeVisible()
+    } else {
+      expect(Number(saved)).toBeCloseTo(100, 1)
+      await expect(page.getByText('New personal best', { exact: true })).toBeVisible()
+    }
+    await button(page, 'Leave party').click()
+  }
 })
