@@ -453,3 +453,97 @@ it('protects host picks and ignores ready checks from a superseded setup', () =>
   ])
     expect(() => readLobbyAction('!' + JSON.stringify(action))).toThrow()
 })
+
+it(
+  'keeps exactly one controller through reconnects, delayed closes and stale packets',
+  { repeats: 99, shrink: true },
+  ({ random }) => {
+    const sequence = random.many(
+      'events',
+      () => random.pick(['disconnect', 'resume', 'old input', 'old close', 'replay ticket']),
+      { min: 1, max: 24 },
+    )
+    const games = new Matchmaker()
+    let current = new Client()
+    const room = games.join(current, joinRequest(config), 1)!
+    const options = { ...config, room: current.seat.room }
+    const old: Client[] = []
+    let connected = true
+    let now = 1
+    for (const event of sequence) {
+      now++
+      if (event === 'disconnect') {
+        room.leave(current, true, now)
+        connected = false
+      } else if (event === 'resume') {
+        const next = new Client()
+        expect(games.join(next, joinRequest(options, undefined, current.seat.ticket), now)).toBe(
+          room,
+        )
+        expect(next.seat.id).toBe(0)
+        old.push(current)
+        current = next
+        connected = true
+      } else {
+        for (const stale of old) {
+          if (event === 'old close') room.leave(stale, true, now)
+          if (event === 'old input') room.receive(stale, '{"fire":true}', now)
+          if (event === 'replay ticket') {
+            const duplicate = new Client()
+            games.join(duplicate, joinRequest(options, undefined, stale.seat.ticket), now)
+            expect(duplicate.code).toBe(4004)
+          }
+        }
+      }
+      expect(room.game.state.players[0].bot).toBe(!connected)
+      expect(room.game.inputs[0].fire).toBe(false)
+      if (connected) {
+        room.receive(current, '{"forward":1}', now)
+        expect(room.game.inputs[0].forward).toBe(1)
+      }
+    }
+  },
+)
+
+it(
+  'only starts a rematch when both players confirmed the current setup',
+  { repeats: 99, shrink: true },
+  ({ random }) => {
+    const sequence = random.many(
+      'events',
+      () => random.pick(['resize', 'host', 'guest', 'stale host', 'stale guest']),
+      { min: 1, max: 20 },
+    )
+    const games = new Matchmaker()
+    const host = new Client()
+    const guest = new Client()
+    const room = games.join(host, joinRequest(config), 1)!
+    games.join(guest, joinRequest({ ...config, room: host.seat.room }), 2)
+    const previous = room.game
+    previous.state.time = 0
+    room.tick(35)
+    let revision = 0
+    let now = 40
+    const ready = new Set<Client>()
+    for (const event of sequence) {
+      now++
+      if (event === 'resize') {
+        revision++
+        ready.clear()
+        room.receive(host, sendNotice({ players: 2 + (revision % 2) }), now)
+      } else {
+        const player = event.endsWith('host') ? host : guest
+        const stale = event.startsWith('stale')
+        if (stale && revision === 0) continue
+        if (!stale) ready.add(player)
+        room.receive(
+          player,
+          sendNotice({ ready: true, vote: coast, revision: stale ? revision - 1 : revision }),
+          now,
+        )
+      }
+    }
+    room.tick(now + 3001)
+    expect(room.game !== previous).toBe(ready.size === 2)
+  },
+)

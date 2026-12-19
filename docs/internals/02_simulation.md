@@ -11,7 +11,7 @@ For an issue that appears only under jitter, first replay the input and acknowle
 
 ## Tuning arena bots
 
-[ArenaBots](../../src/arenaBots.ts) produces one input per active bot. Local matches and the room host both use `Game.start` to choose a fresh bot seed each round. For a repeatable scenario use `new Game(options, undefined, seed)`. The seed controls bot choices only. Cosmetics, Fiesta loadouts and human input are independent. Pilot memory stays in the simulation and resets on death, human takeover and side changes.
+[ArenaBots](../../src/arenaBots.ts) produces one input per active bot. Local matches and the room host both use `Game.start` to choose a fresh bot seed each round. For a repeatable scenario use `new Game(options, undefined, seed)`. The seed controls bot choices only. For deterministic cosmetics and Fiesta deals at startup and respawn, pass a random source as the fourth argument, as in the [arena property](../../tests/arenaFuzz.ts). Human input is supplied separately. Pilot memory stays in the simulation and resets on death, human takeover and side changes.
 
 | What to adjust                                             | Start here                                                                                                                                                                                                                           |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

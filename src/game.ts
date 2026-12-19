@@ -84,6 +84,12 @@ function updateDance(p: Pilot, i: Input, dt: number) {
   else if (p.dance) p.dance += dt
 }
 
+// Keep exact second boundaries after summing fractional ticks at 60 Hz.
+function snapSecond(seconds: number) {
+  const whole = Math.round(seconds)
+  return Math.abs(seconds - whole) < 1e-9 ? whole : seconds
+}
+
 export class Game {
   readonly destruction: Destruction
   private readonly syncDoors: ReturnType<typeof garageDoors>
@@ -111,6 +117,7 @@ export class Game {
     public options: Options,
     draft?: ArenaDefinition,
     readonly botSeed = 1,
+    private readonly random = Math.random,
   ) {
     if (draft && options.online) throw new Error('Custom layouts are local only')
     const { mode } = options
@@ -127,7 +134,7 @@ export class Game {
     this.blocks = blocks
     this.syncDoors = garageDoors(blocks)
     this.inputs = Array.from({ length: count }, input)
-    this.botSkins = botLooks(options.skin)
+    this.botSkins = botLooks(options.skin, random)
     const names = [options.name, 'Mochi', 'Pip', 'Waffles', 'Bean', 'Peanut', 'Boba', 'Toast']
     const players = Array.from({ length: count }, (_, i) =>
       pilot(
@@ -140,7 +147,7 @@ export class Game {
         starts[i],
       ),
     )
-    if (mode === fiestaMode) for (const p of players) dealFiesta(p)
+    if (mode === fiestaMode) for (const p of players) dealFiesta(p, undefined, random)
     if (isTeamMode(mode))
       for (const p of players) {
         placeTeammate(p, ctf)
@@ -245,7 +252,7 @@ export class Game {
     if (s.escort) abilities(s, this.inputs, dt, this.blocks)
     moveFleet(s, this.inputs, this.blocks, dt, this.destruction)
     for (const p of s.players) fieldActions(s, p, this.inputs[p.id], this.blocks)
-    s.time -= dt
+    s.time = snapSecond(s.time - dt)
     s.feedTime -= dt
     for (const p of s.players) {
       if (p.dead) {
@@ -278,7 +285,7 @@ export class Game {
             score: p.score,
           })
           if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
-          if (s.fiesta) dealFiesta(p, previous)
+          if (s.fiesta) dealFiesta(p, previous, this.random)
         }
         continue
       }
@@ -331,7 +338,10 @@ export class Game {
         (p) => p.dead <= 0 && p.p.y < 3 && Math.hypot(p.p.x, p.p.z) < zone,
       )
       s.owner = inZone.length === 1 ? inZone[0].id : inZone.length > 0 ? -2 : -1
-      if (s.owner >= 0) s.players[s.owner].score += dt
+      if (s.owner >= 0) {
+        const owner = s.players[s.owner]
+        owner.score = snapSecond(owner.score + dt)
+      }
     }
     const [first, second] = standings(s)
     if (first.score >= (s.rules?.target ?? targets[this.options.mode]) || s.time <= 0)

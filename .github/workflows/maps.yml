@@ -39,6 +39,19 @@ jobs:
       - run: RUSTUP_TOOLCHAIN=1.95.0 rust/build.sh check
       - run: RUSTUP_TOOLCHAIN=1.95.0 rust/benchmark.sh
       - run: pnpm check
+      - name: Exercise generated arena matches
+        if: github.event_name == 'pull_request'
+        run: pnpm test:fuzz
+      - name: Exercise a fresh million arena ticks
+        if: github.event_name != 'pull_request'
+        run: pnpm test:fuzz 1000000 "$((GITHUB_RUN_NUMBER * 1000 % 2147483648))"
+      - name: Save minimized arena failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: arena-counterexample
+          path: test-results/fuzz-*.test.ts
+          if-no-files-found: ignore
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:browser
       - if: github.event_name != 'pull_request'

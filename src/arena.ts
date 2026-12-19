@@ -441,11 +441,11 @@ export function camera(p: Pilot, blocks: Block[], chassis?: Point, boom = 7.3) {
   return { eye, dir, focus }
 }
 // Only the authoritative simulation rolls gear. Clients receive the actual slots.
-export function dealFiesta(p: Pilot, previous?: Weapon) {
+export function dealFiesta(p: Pilot, previous?: Weapon, random = Math.random) {
   const choices = weapons.filter((kind) => kind !== previous)
-  const primary = choices[Math.floor(Math.random() * choices.length)]
+  const primary = choices[Math.floor(random() * choices.length)]
   const secondaries = weapons.filter((kind) => kind !== primary)
-  p.slots = [equip(primary), equip(secondaries[Math.floor(Math.random() * secondaries.length)])]
+  p.slots = [equip(primary), equip(secondaries[Math.floor(random() * secondaries.length)])]
 }
 export function joinPlayer(state: State, id: number, skin: number, name: string, start?: Point) {
   if (state.valley) state.valley.passports[id] = passport()

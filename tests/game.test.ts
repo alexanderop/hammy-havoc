@@ -1,3 +1,5 @@
+import { durations, scoreChoices, standardRules } from '../src/customRules'
+import { simulationHz } from '../src/performance'
 import { rangerFit } from '../src/rangerFit'
 import { describe, it, expect } from 'vitest'
 import {
@@ -285,3 +287,33 @@ it.each([0, 1, 2.1, 9, Infinity, Number.NaN])(
     expect(match(0, 0, count).state.players).toHaveLength(4)
   },
 )
+
+describe('Zone Control scoring', () => {
+  it.each(scoreChoices(1))('wins on the exact tick of %i seconds of control', (target) => {
+    const game = match(1, 0, 2)
+    const s = game.state
+    s.rules = { ...standardRules(1), target }
+    const [owner, opponent] = s.players
+    owner.p = pt()
+    opponent.bot = false
+    opponent.p = pt(6, 0, 0)
+    for (let tick = 1; tick < target * simulationHz; tick++) game.step(1 / simulationHz)
+    expect(s.winner).toBe(-1)
+    game.step(1 / simulationHz)
+    expect(s.winner).toBe(owner.id)
+    opponent.p = pt(3, 0, 0)
+    game.step(1 / simulationHz)
+    expect(owner.score).toBe(target)
+  })
+})
+
+it.each(durations)('ends a tied match at exactly %i seconds', (seconds) => {
+  const game = match(0, 0, 2)
+  game.state.players[1].bot = false
+  game.state.time = seconds
+  for (let tick = 1; tick < seconds * simulationHz; tick++) game.step(1 / simulationHz)
+  expect(game.state.winner).toBe(-1)
+  game.step(1 / simulationHz)
+  expect(game.state.winner).toBe(-2)
+  expect(game.state.time).toBeCloseTo(0, 12)
+})

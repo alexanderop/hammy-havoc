@@ -1,9 +1,9 @@
 import { playwright } from '@vitest/browser-playwright'
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vitest/config'
+import type { TestUserConfig } from 'vitest/node'
 
 // The app's Vite config opens multiplayer sockets. Component tests only need Vue.
-export default defineConfig({
+export default {
   test: {
     allowOnly: false,
     retry: 0,
@@ -32,4 +32,4 @@ export default defineConfig({
       },
     ],
   },
-})
+} satisfies { test: TestUserConfig }

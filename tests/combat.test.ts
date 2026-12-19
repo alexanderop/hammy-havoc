@@ -1,3 +1,4 @@
+import { pilot } from '../src/arena'
 import { chompHealth, majorChomp } from '../src/chomp'
 import { rangerFit } from '../src/rangerFit'
 import { earned } from '../src/report'
@@ -1090,4 +1091,65 @@ describe('specialist weapons', () => {
     expect(game.state.pads[0].wait).toBeGreaterThan(0)
     expect(game.state.drops?.[0].p.z).toBeGreaterThan(-6)
   })
+})
+
+describe('combat properties', () => {
+  it(
+    'spends damage on shield first and never removes more than the remaining vitality',
+    { repeats: 99, shrink: true },
+    ({ random }) => {
+      const shield = random.span('shield', () => random.int(0, 165, { edgeCases: true }))
+      const hits = random.many('hits', () => random.int(0, 250, { edgeCases: true }), {
+        min: 1,
+        max: 12,
+      })
+      const p = pilot(0, 0, 'Pip', false)
+      p.shield = shield
+      let remaining = shield + p.life
+      for (const hit of hits) {
+        const previousShield = p.shield
+        const cracked = applyHit(p, hit)
+        remaining = Math.max(0, remaining - hit)
+        expect(p.life + p.shield).toBe(remaining)
+        expect(p.shield).toBe(Math.max(0, previousShield - hit))
+        expect(cracked).toBe(previousShield > 0 && hit >= previousShield)
+        if (!remaining) break
+      }
+    },
+  )
+
+  it(
+    'conserves ammunition through swaps, pairing, reloads, drops and recovery',
+    { repeats: 149, shrink: true },
+    ({ random }) => {
+      const main = random.span('main', () => random.pick(weapons))
+      const other = random.span('other', () => random.pick(weapons))
+      // Under 14 seconds so a drop cannot expire. There is no firing or resupply.
+      const moves = random.many(
+        'moves',
+        () => ({
+          action: random.pick(['swap', 'dual', 'drop', 'take', 'reload'] as const),
+          ticks: random.pick([1, 6, 18, 90]),
+        }),
+        { min: 1, max: 9 },
+      )
+      const { game, a, i, tick } = duel(main)
+      game.state.pads = []
+      a.slots[1] = equip(other)
+      for (const slot of a.slots) slot.ammo = Math.ceil(slot.ammo / 2)
+      const inventory = () => {
+        const counts = new Map<Weapon, number>()
+        const slots = [...a.slots, ...(game.state.drops ?? []).map((drop) => drop.slot)]
+        for (const slot of slots)
+          counts.set(slot.kind, (counts.get(slot.kind) ?? 0) + slot.ammo + slot.reserve)
+        return counts
+      }
+      const initial = inventory()
+      for (const move of moves) {
+        i[move.action] = true
+        tick(move.ticks)
+        expect(inventory()).toEqual(initial)
+      }
+    },
+  )
 })
