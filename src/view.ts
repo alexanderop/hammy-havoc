@@ -27,7 +27,6 @@ import { crew, rides, openSeat, seatNames, boardingRange } from './vehicles'
 import { healthPercent, shieldPercent } from './vitals'
 import { compileArena } from './maps/compiler'
 import { novaMotion } from './novaMotion'
-import { rangerFit } from './rangerFit'
 import { danceCamera } from './dance'
 import { footfall } from './footfall'
 import { prepareRanger } from './rangerAssets'
@@ -246,7 +245,7 @@ export class View {
       }
       const { contact, pulse } = target.bubbleUniforms
       contact.value.copy(shot.end).sub(target.group.position)
-      contact.value.y -= rangerFit.height / 2
+      contact.value.y -= target.bubble.position.y
       if (contact.value.lengthSq() < 0.04) contact.value.copy(shot.start).sub(shot.end)
       contact.value.normalize()
       pulse.value = 1
@@ -828,7 +827,7 @@ export class View {
       )
         continue
       const screen = vec(
-        add(model.group.position, pt(0, (rangerFit.height + 0.34) * model.group.scale.y)),
+        add(model.group.position, pt(0, (model.motion.height + 0.34) * model.group.scale.y)),
       ).project(this.lens)
       if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) continue
       labels.push({

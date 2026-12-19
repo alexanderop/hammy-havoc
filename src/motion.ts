@@ -2,7 +2,8 @@ import { throwMotion } from './grenadeMotion'
 import { breakDuration, charging, flashDuration, shieldPercent } from './vitals'
 import { Footwork } from './footwork'
 import { animateRanger } from './rangerMotion'
-import { clamp, rushing, type Pilot } from './arena'
+import { clamp, duck, rushing, type Pilot } from './arena'
+import { rangerFit } from './rangerFit'
 import { novaMotion } from './novaMotion'
 import { bashMotion, SwapMotion } from './gearMotion'
 import { bash, gear } from './equipment'
@@ -80,6 +81,11 @@ export class DeckMotion {
 // Presentation state belongs to the rig. The match simulation remains authoritative.
 export class Motion {
   victory = -1
+  crouch = 0
+  slide = 0
+  get height() {
+    return rangerFit.height - duck * this.crouch
+  }
   danceWeight = 0
   danceAge = 0
   feet = new Footwork()
@@ -129,6 +135,10 @@ export class Motion {
       p.warp > this.warp
     this.ride = p.ride
     this.warp = p.warp
+    const crouching = p.crouched && p.ride < 0
+    const sliding = crouching && p.slideTime > 0
+    this.crouch = fresh ? Number(crouching) : unit(this.crouch + dt * (crouching ? 10 : -8))
+    this.slide = fresh ? Number(sliding) : unit(this.slide + dt * (sliding ? 10 : -8))
     if (fresh) {
       this.yaw = yaw
       this.driftX = p.v.x
@@ -315,6 +325,8 @@ export function animate(
   uniforms.fracture.value = fracture
   uniforms.sweep.value = restoring ? shieldPercent(p) / 100 : -1
   bubble.scale.set(0.87, 1.115, 0.87).multiplyScalar(1 + fracture * (1 - fracture) * 0.74)
+  bubble.position.y = m.height / 2
+  bubble.scale.y *= m.height / rangerFit.height
   rig.steps?.(p, dt, showcase)
   animateRanger(rig, m, p, t, showcase, { punch, nova, toss, reload, recoil })
 }

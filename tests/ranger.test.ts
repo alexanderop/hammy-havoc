@@ -14,6 +14,7 @@ import { isMesh } from '../src/mesh'
 import { raceCar } from '../src/race/garage'
 import { driver } from '../src/race/simulation'
 import { rangerFit } from '../src/rangerFit'
+import { duck } from '../src/arena'
 import { distantPilot, hamster, showDistantPilot } from '../src/hamster'
 import { animate, Motion } from '../src/motion'
 import { dispose } from '../src/sculpt'
@@ -262,6 +263,93 @@ describe('third-person footwork', () => {
 })
 
 describe('weight transfer', () => {
+  it('drops onto one knee with the front boot planted and the shield centered', () => {
+    const rig = hamster(0, 0.39)
+    const p = pilot(0, 0, 'Scout', false)
+    const m = new Motion()
+    const height = () => rig.head.getWorldPosition(new Vector3()).y
+    animate(rig, m, p, 1 / 60, 0)
+    const standing = height()
+    const [front, rear] = rig.legs
+    const planted = front.foot.position.clone()
+    p.crouched = true
+    animate(rig, m, p, 1 / 60, 1 / 60)
+    expect(height()).toBeLessThan(standing)
+    expect(height()).toBeGreaterThan(standing - duck / 2)
+    for (let frame = 2; frame <= 12; frame++) {
+      animate(rig, m, p, 1 / 60, frame / 60)
+      expect(front.foot.position).toEqual(planted)
+    }
+    expect(rear.shin.position.y).toBeGreaterThan(0.13)
+    expect(rear.shin.position.y).toBeLessThan(0.3)
+    expect(rear.foot.position.z).toBeGreaterThan(rear.shin.position.z)
+    expect(
+      rear.foot.localToWorld(new Vector3(0, -rangerFit.ankle, -0.249 / rear.foot.scale.z)).y,
+    ).toBeCloseTo(0)
+    expect(height()).toBeCloseTo(rangerFit.helmet - duck, 1)
+    expect(rig.bubble.position.y).toBeCloseTo((rangerFit.height - duck) / 2)
+    p.crouched = false
+    for (let frame = 13; frame <= 24; frame++) animate(rig, m, p, 1 / 60, frame / 60)
+    expect(height()).toBeCloseTo(standing, 1)
+    expect(rear.foot.position.y).toBeCloseTo(rangerFit.ankle)
+    dispose(rig.group)
+  })
+
+  it('steps low with bent knees above the floor when ducking in any direction', () => {
+    const rig = hamster(0, 0.39)
+    for (const [x, z] of [
+      [0, -4.35],
+      [0, 4.35],
+      [4.35, 0],
+      [0, -2.9],
+    ]) {
+      const p = pilot(1, 0, 'Scout', false)
+      const m = new Motion()
+      p.crouched = true
+      p.v.x = x
+      p.v.z = z
+      for (let n = 0; n < 120; n++) {
+        p.p.x += x / 60
+        p.p.z += z / 60
+        animate(rig, m, p, 1 / 60, n / 60, 0)
+        if (n < 30) continue
+        let sole = Infinity
+        for (const { thigh, shin, foot } of rig.legs) {
+          expect(shin.position.y).toBeGreaterThan(foot.position.y)
+          expect(thigh.position.distanceTo(foot.position)).toBeLessThan(2 * rangerFit.legLink)
+          for (const edge of [0.151, -0.249])
+            sole = Math.min(
+              sole,
+              foot.localToWorld(new Vector3(0, -rangerFit.ankle, edge / foot.scale.z)).y,
+            )
+        }
+        expect(sole).toBeCloseTo(0, 4)
+      }
+    }
+    dispose(rig.group)
+  })
+
+  it('holds a lead heel out through a slide without cycling the running legs', () => {
+    const rig = hamster(0, 0.39)
+    const p = pilot(0, 0, 'Scout', false)
+    const m = new Motion()
+    p.v.z = -16
+    animate(rig, m, p, 1 / 60, 0, 0)
+    p.crouched = true
+    p.slideTime = 0.5
+    for (let n = 1; n <= 10; n++) animate(rig, m, p, 1 / 60, n / 60, 0)
+    const boots = rig.legs.map(({ foot }) => foot.position.clone())
+    expect(Math.min(...boots.map((v) => v.z))).toBeLessThan(-0.9)
+    for (let n = 11; n <= 26; n++) {
+      p.p.z += p.v.z / 60
+      p.slideTime -= 1 / 60
+      animate(rig, m, p, 1 / 60, n / 60, 0)
+      for (const [i, { foot }] of rig.legs.entries())
+        expect(foot.position.distanceTo(boots[i])).toBeLessThan(0.001)
+    }
+    dispose(rig.group)
+  })
+
   it('walks heel to toe without floating or dragging the contact edge', () => {
     const rig = hamster(2, 0.39)
     const p = pilot(1, 2, 'Guest', false)

@@ -166,6 +166,8 @@ The [hatchlings and saucers](src/parade.ts), [wildlife](src/wildlifeView.ts), [l
 
 ## On-foot movement and suit feedback
 
+The [side view of a Halo Infinite crouch](https://www.youtube.com/watch?v=yOTWujidPlw&t=8s) and [third-person slide at 7:18](https://www.youtube.com/watch?v=_FlF8P5345k&t=438s) informed the Ranger’s low poses. [Footwork](src/footwork.ts) keeps the front boot planted while the rear knee drops, then alternates short steps as the pilot moves. [Ranger motion](src/rangerMotion.ts) keeps the weapon raised and leans the torso back during slides.
+
 [Shyway's movement breakdown](https://www.youtube.com/watch?v=6R50o9H1VJQ&t=118s) informed the jump arc and the transition out of a sprint. [Team Slayer gameplay](https://www.youtube.com/watch?v=lNJ4wA8xI0U&t=41s) informed the timing of the directional hit flash, warning pulse and recharge sweep. The visor, glove shader and sound effects are original. The four pilot reactions in `public/announcer/pilot-*.mp3` were synthesized locally with Qwen3-TTS VoiceDesign and mixed with FFmpeg. They play offline. No reference footage, voices or audio were imported into the game.
 
 ## Frostline

@@ -88,6 +88,7 @@ export class Footwork {
   phase = 0
   jog = 0
   weight = 0
+  gait = 0
   load = 0
   twist = 0
 
@@ -104,12 +105,13 @@ export class Footwork {
     // step and quicken the cadence so the inside foot can clear the other.
     const sideSpeed = cos(m.yaw) * x + sin(m.yaw) * z
     const shuffle = abs(sideSpeed) / Math.max(speed, 1.25)
-    const running = smooth((run - 2.65) / 3.4)
+    const running = smooth((run - 2.65) / 3.4) * (1 - m.crouch)
     const rate =
       Math.min(run * 5, 3.68 + 1.17 * run, 6.35 + 0.59 * run) *
       this.tempo *
+      (1 + 0.32 * m.crouch) *
       (1 + (0.27 + 0.2 * (1 - running)) * shuffle)
-    if (!p.jet && !p.v.y) this.phase = (this.phase + rate * dt) % (2 * PI)
+    if (!p.jet && !p.v.y && !p.slideTime) this.phase = (this.phase + rate * dt) % (2 * PI)
     if (speed >= 1.15 || reset || m.air > 0.05 || p.jet) {
       this.moving = speed >= 1.15 && !p.jet && m.air < 0.05
       // If the player immediately reverses, blend back into the new stride.
@@ -125,17 +127,20 @@ export class Footwork {
     this.ahead += ((sin(m.yaw) * x - cos(m.yaw) * z) / scale - this.ahead) * factor
     this.jog += (running - this.jog) * factor
     this.weight += (smooth(run / 1.75) - this.weight) * (1 - Math.exp(-13 * dt))
-    this.reach += (run / Math.max(rate, 4) - this.reach) * factor
     const lateral = abs(this.across)
-    // Walking has a short double-support interval. Faster strides shorten
-    // the stance, leaving time for a real flight phase between steps.
-    this.support = Math.min(
+    // Keep at least one boot down in a crouch. Limit how far the heel can
+    // travel instead of letting a sprint or shove straighten the low leg.
+    const reach = run / Math.max(rate, 4)
+    const lowReach = Math.min(reach, 0.335 - 0.12 * lateral)
+    this.reach += (reach + (lowReach - reach) * m.crouch - this.reach) * factor
+    const support = Math.min(
       1.76 - this.jog * 0.7,
       (0.636 - 0.043 * this.jog - 0.201 * lateral) / Math.max(this.reach, 0.1),
     )
-    const gait = this.weight * (1 - m.air) * (1 - m.dash)
-    this.load = cos(this.phase - 0.12) * gait
-    this.twist = -sin(this.phase + 0.12) * this.ahead * (0.145 + 0.065 * this.jog) * gait
+    this.support = support + (PI / 2 - support) * m.crouch
+    this.gait = this.weight * (1 - m.air) * (1 - m.dash) * (1 - m.slide)
+    this.load = cos(this.phase - 0.12) * this.gait
+    this.twist = -sin(this.phase + 0.12) * this.ahead * (0.145 + 0.065 * this.jog) * this.gait
     if (reset || speed > 1 || m.air > 0.15) {
       this.left = this.right = m.yaw
       this.side = this.pivot = 0
@@ -158,10 +163,9 @@ export class Footwork {
   }
 
   boot(m: Motion, p: Pilot, k: number, impact: number, showcase: boolean) {
-    const { air, dash, sprint } = m
-    const { jog, support, across, ahead } = this
+    const { air, dash, sprint, crouch, slide } = m
+    const { jog, support, across, ahead, gait } = this
     const lateral = abs(across)
-    const gait = this.weight * (1 - air) * (1 - dash)
     const phase = wrap(this.phase + (k < 0 ? PI : 0))
     const stance = abs(phase) <= support
     const s = stance ? 0 : ((phase < 0 ? phase + 2 * PI : phase) - support) / (2 * (PI - support))
@@ -178,17 +182,22 @@ export class Footwork {
         (forward ? 1 : -1) * (0.055 + 0.18 * drive) * sin(2 * PI * swing)
     // The leg folds farther behind on recovery than it extends in front.
     // Keep the landing foot under the weight of the moving torso.
-    const sweep = travel - ahead * (0.036 + 0.02 * jog + 0.105 * drive * recovery)
+    const sweep = travel - ahead * (0.036 + 0.02 * jog + 0.105 * drive * recovery - 0.16 * crouch)
     const toe = stance
       ? smooth(((forward ? phase : -phase) / support - 0.64) / 0.36)
       : 1 - smooth((swing - 0.16) / 0.52)
     const heel = stance
       ? smooth((-(forward ? phase : -phase) / support - 0.76) / 0.24)
       : smooth((swing - 0.63) / 0.28)
+    const lead = k > 0
+    // The front foot bears the weight while the rear boot rolls onto its toe.
+    const kneel = lead ? crouch * smooth(1 - this.weight) * (1 - air) * (1 - dash) : 0
     const pitch =
       (heel * (0.225 - 0.12 * jog) - toe * (0.49 + 0.26 * jog) - recovery * (0.23 + 0.47 * jog)) *
-      abs(ahead) *
-      gait
+        abs(ahead) *
+        gait *
+        (1 - 0.68 * crouch) -
+      1.06 * kneel
     // Rotate around the heel or toe touching the floor, not the ankle.
     const edge = pitch > 0 ? 0.151 : -0.249
     const rollHeight = edge * sin(pitch) + rangerFit.ankle * (cos(pitch) - 1)
@@ -196,24 +205,26 @@ export class Footwork {
     const clearance =
       (recovery * (0.086 + 0.147 * drive + 0.079 * lateral + 0.039 * sprint) +
         drive * sin(PI * swing) * (0.206 + 0.018 * cos(PI * swing))) *
-      gait
-    const tuck = air * (0.78 + 0.22 * Math.tanh(m.lastY / 5))
-    const lead = k > 0
+      gait *
+      (1 - 0.5 * crouch)
+    const tuck = air * (0.78 + 0.22 * Math.tanh(m.lastY / 5)) * (1 - 0.6 * crouch)
     const offset = clamp(wrap(m.yaw - (lead ? this.right : this.left)), -0.75, 0.75)
     const pivot = this.side === k ? 0.13 * sin(this.pivot * PI) : 0
     const width =
       0.276 +
       0.024 * sin(p.id * 2.8) * (1 - gait) +
       0.089 * lateral +
+      0.06 * crouch * gait +
       0.06 * impact -
-      0.125 * abs(ahead) * gait
+      0.125 * abs(ahead) * gait * (1 - crouch)
     const x = k * Math.max(0.13 + 0.05 * lateral, width + k * sweep * across * gait)
     const z =
-      k * (0.145 * (1 - gait) + 0.155 * lateral) -
+      0.72 * kneel +
+      k * (0.145 * (1 - gait) + 0.155 * lateral * (1 - 0.65 * crouch)) -
       sweep * ahead * gait +
       (lead ? -0.38 : 0.43) * tuck +
       (lead ? -0.42 : 0.48) * dash
-    const yaw = offset - k * (0.18 - 0.13 * gait) - 0.4 * across
+    const yaw = offset - k * (0.18 - 0.13 * gait) - 0.4 * across * (1 - 0.6 * crouch) + 0.18 * kneel
     const index = lead ? 1 : 0
     const plant = this.plants[index]
     const lock = stance && !showcase && gait > 0.95 && !p.v.y && !p.jet && p.ride < 0
@@ -233,6 +244,7 @@ export class Footwork {
       y:
         rangerFit.ankle +
         rollHeight +
+        0.065 * sin(PI * kneel) +
         clearance +
         (lead ? 0.48 : 0.255) * tuck +
         (lead ? 0.018 : 0.18) * dash +
@@ -252,6 +264,16 @@ export class Footwork {
       boot.y = from.y + (boot.y - from.y) * u + lift * sin(PI * u)
       boot.pitch = from.pitch + (boot.pitch - from.pitch) * u
       boot.yaw = from.yaw + wrap(boot.yaw - from.yaw) * u
+    }
+    if (slide) {
+      // Skim on the lead heel with the other leg pulled in beside it.
+      boot.x += (k * 0.29 - boot.x) * slide
+      boot.z += ((lead ? -1.11 : -0.58) - boot.z) * slide
+      const heelPitch = lead ? 0.65 : 0
+      const ankle = rangerFit.ankle * cos(heelPitch) + 0.151 * sin(heelPitch)
+      boot.pitch += (heelPitch - boot.pitch) * slide
+      boot.y += (ankle - boot.y) * slide
+      boot.yaw += (-k * 0.18 - boot.yaw) * slide
     }
     return boot
   }

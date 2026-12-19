@@ -38,11 +38,10 @@ export function animateRanger(
     recoil: number
   },
 ) {
-  const { phase, air, stride, turn, dash, right, forward, bounce, landing } = m
+  const { phase, air, stride, turn, dash, right, forward, bounce, landing, crouch, slide } = m
   const hook = hookReach(p.grapple)
   const { body, head, held, pack, pelvis } = r
-  const { load, twist, jog, weight, across } = m.feet
-  const gait = weight * (1 - air) * (1 - dash)
+  const { load, twist, jog, gait, across } = m.feet
   const side = Math.abs(across)
   // Hips rise as the weight passes over a straight walking leg. At a run
   // the low point moves to mid-stance and the high point to flight.
@@ -81,10 +80,12 @@ export function animateRanger(
     0.147 * impact -
     0.242 * dash -
     0.034 * bounce
-  if (p.crouched && !seated) {
-    body.position.y -= duck
-    body.rotation.x += p.slideTime ? 0.34 : -0.13
-  }
+  // Sit back over the heels. The forward lean supplies part of the drop
+  // so the knees still have room to fold even at the bottom of a stride.
+  const lowHips = rangerFit.hips - duck + 0.12 + 0.012 * breath + 0.35 * bob - 0.05 * impact
+  body.position.y += (lowHips - body.position.y) * crouch - 0.23 * slide
+  body.position.z += (0.15 + 0.14 * gait) * (crouch - slide)
+  body.rotation.x += (-0.41 - 0.05 * forward - body.rotation.x) * crouch + 0.55 * slide
   pelvis.position.copy(body.position)
   pelvis.rotation.set(
     -0.066 * forward,
@@ -93,9 +94,12 @@ export function animateRanger(
     'YXZ',
   )
   // Lead with the support shoulder, keeping the equipment facing the reticle.
-  const brace = showcase ? 0 : 0.13 * (1 - m.dualDraw) + 0.48 * m.twoHanded
-  body.rotation.y += showcase ? 0.13 * idle : -brace + 0.112 * carryLow + 0.022 * breath * idle
+  const brace = showcase ? 0 : 0.13 * (1 - m.dualDraw) + (0.48 - 0.18 * crouch) * m.twoHanded
+  body.rotation.y += showcase
+    ? 0.13 * idle
+    : -brace + 0.112 * carryLow * (1 - crouch) + 0.022 * breath * idle
   body.rotation.z *= 0.72
+  body.rotation.z -= crouch * sin(body.rotation.x) * sin(body.rotation.y)
   body.rotation.x -= 0.23 * hook
   body.rotation.y -= 0.15 * hook
   head.position.set(
@@ -119,7 +123,8 @@ export function animateRanger(
   const launcher = active === 'rocket' ? fireflyMotion(progress, age, true) : undefined
   const hot = !paired && heatsUp(active)
   const vent = hot ? ventPose(active, p[active].vent) : 0
-  const relaxed = launcher || sword ? 0 : carryLow * (1 - actions.reload) * (1 - punch.swing)
+  const relaxed =
+    launcher || sword ? 0 : carryLow * (1 - actions.reload) * (1 - punch.swing) * (1 - crouch)
   held.group.visible = m.victory < 0 && !p.dead && p.ride < 0 && !m.danceWeight
   r.offhand.group.visible = paired && held.group.visible && hook < 0.6
   const swingArm = gait * sin(phase - 0.39) * (0.32 + 0.68 * relaxed)
@@ -170,6 +175,10 @@ export function animateRanger(
         0.09 * reload,
       (showcase ? -0.513 - 0.09 * carry : -0.445) + 0.085 * recoil - 0.22 * cut - 0.079 * swingArm,
     )
+    if (!launcher && !sword) {
+      held.group.position.y += 0.185 * crouch
+      held.group.rotation.x += 0.085 * crouch
+    }
     const tuck = lower + Math.max(0, drawMotion(drawTime))
     held.group.position.y -= tuck * 0.3
     held.group.position.x += tuck * 0.16
@@ -249,7 +258,7 @@ export function animateRanger(
       shin,
       hipPoint,
       foot.position,
-      pole.set((0.23 - 0.19 * gait) * k - sin(boot.yaw), 0, -cos(boot.yaw)),
+      pole.set((0.23 - 0.19 * gait + 0.07 * crouch) * k - sin(boot.yaw), 0, -cos(boot.yaw)),
       rangerFit.legLink,
       0.369,
     )
