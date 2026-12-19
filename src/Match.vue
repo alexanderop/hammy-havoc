@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { extended, hookTarget } from './sim/grapple'
+import { carried } from './flags'
+import { locationName } from './locationName'
+import { retrievable, extended, hookTarget } from './sim/grapple'
 import GrenadeIcon from './GrenadeIcon.vue'
 import ControlSettings from './ControlSettings.vue'
 import { lookup, lookScale, type Context } from './arenaControls'
@@ -220,7 +222,7 @@ const active = computed(() => me.value?.slots[me.value.slot])
 const matchingPad = computed(() => me.value && state.value && pairPad(me.value, state.value.pads))
 const compatible = computed(() => {
   const p = me.value
-  return p && canPair(p.slots[0].kind, p.slots[1].kind)
+  return p && p.vacant < 0 && canPair(p.slots[0].kind, p.slots[1].kind)
 })
 const theme = computed(() => arenaDefinition(options.value.map).theme)
 const coastal = computed(() => theme.value === 'cove')
@@ -369,6 +371,7 @@ function held(code: string) {
   return keys.has(code) || pending.has(code)
 }
 const me = computed(() => state.value?.players[id.value])
+const holdingBall = computed(() => state.value?.ball?.carrier === id.value)
 const jetStatus = computed(() => {
   const pilot = me.value
   if (touch && pilot && pilot.v.y > 0 && !pilot.dead && !pilot.jetLocked && !pilot.jet)
@@ -421,7 +424,15 @@ function projectPing(now: number, world: View, s: State, player: Pilot) {
       ? Math.sign(targetPoint.x)
       : 0
   const sender = from === player.id ? 'You' : (s.players[from]?.name ?? 'Team')
-  const label = sender + ' · ' + (enemy ? 'Enemy' : 'Rally') + ' · ' + distance + 'm'
+  const label =
+    sender +
+    ' · ' +
+    (enemy ? 'Enemy' : 'Rally') +
+    ' · ' +
+    locationName(s, at, theme.value) +
+    ' · ' +
+    distance +
+    'm'
   signal.value = {
     enemy,
     x: edge ? 50 + edge * 23 : clamp(50 + targetPoint.x * 50, 27, 73),
@@ -670,6 +681,10 @@ function update(now: number) {
   control.damage = pending.has('Digit2')
   control.support = pending.has('Digit3')
   control.ability = !!snapshot.escort && pending.has('KeyY')
+  control.crouch = !ride.value && held('ControlLeft')
+  control.repulse = !course && pending.has('KeyL')
+  control.wall = !course && pending.has('KeyN')
+  control.drop = !course && pending.has('KeyU')
   control.grapple = !course && !snapshot.escort && !ride.value && pending.has('KeyF')
   control.dual = pending.has('KeyX')
   control.altFire = held('KeyT')
@@ -1264,6 +1279,8 @@ onUnmounted(() => {
           <kbd v-if="!touch">{{ bind('use') }}</kbd>{{
             pad.kind === 'refill' ? 'Resupply' : 'Take ' + gear[pad.kind].name
           }}
+          <small v-if="pad.kind === 'arc'">Three pulses · Chain via gear</small>
+          <small v-if="pad.kind === 'thorn'">Arcing slug · Heavy melee</small>
           <small v-if="pad.kind === 'striker'">Tap for three rounds</small>
           <small v-else-if="pad.kind === 'flux'">Hold fire to charge</small>
           <small v-else-if="pad.kind === 'aurora'">Hold to build speed</small>
@@ -1337,6 +1354,7 @@ onUnmounted(() => {
         :scores="scores"
         :target="options.rules?.target ?? targets[options.mode]"
         :ctf="state.ctf"
+        :ball="state.ball?.carrier"
         :me="me"
         :clock="course ? '∞' : clock"
       />
@@ -1447,7 +1465,10 @@ onUnmounted(() => {
                 ? 1
                 : 1 - zoomAmount
             "
-            :style="{ transform: 'scale(' + (1 + kick * 0.27) + ')' }"
+            :style="{
+              transform:
+                'scale(' + (1 + kick * 0.27 + (active.kind === 'pistol' ? me.spread : 0)) + ')',
+            }"
             class="brackets"
           >
             <g v-if="!ride && active.kind === 'flux'">
@@ -1455,7 +1476,7 @@ onUnmounted(() => {
                 <path d="M28 26 Q40 17 52 26 M40 17 V22" />
               </g>
             </g>
-            <g v-else-if="!ride && active.kind === 'striker'">
+            <g v-else-if="!ride && (active.kind === 'striker' || active.kind === 'arc')">
               <path d="M32 22H26L20 30V46L26 52 M48 22H54L60 30V46L54 52 M16 40H27 M53 40H64" />
               <path
                 v-for="i in 3"
@@ -1573,7 +1594,13 @@ onUnmounted(() => {
           />
         </svg>
       </div>
-      <MotionTracker :state="state" :me="me" :yaw="control.yaw" :zone="options.mode === 1" />
+      <MotionTracker
+        :state="state"
+        :me="me"
+        :yaw="control.yaw"
+        :zone="options.mode === 1"
+        :location="locationName(state, me.p, theme)"
+      />
       <section v-if="ride" class="dashboard" aria-label="Vehicle">
         <div class="ride-heading">
           <b
@@ -1685,12 +1712,20 @@ onUnmounted(() => {
         aria-label="Equipment"
         :style="{ '--accent': gear[active.kind].color }"
       >
-        <DualHud v-if="me.dual" :pilot="me" :touch="touch" />
+        <template v-if="holdingBall">
+          <div class="equipped">
+            <span>Oddball</span><strong>{{ me.score }}s</strong>
+          </div>
+          <div class="backup">
+            {{ touch ? 'Melee or pass' : bind('melee') + ' · Melee   ' + bind('drop') + ' · Pass' }}
+          </div>
+        </template>
+        <DualHud v-else-if="me.dual" :pilot="me" :touch="touch" />
         <template v-else>
           <div class="equipped" :class="{ low: active.ammo <= gear[active.kind].size * 0.24 }">
             <svg class="silhouette" viewBox="0 0 96 32" aria-hidden="true" fill="currentColor">
               <path
-                v-if="active.kind === 'striker'"
+                v-if="active.kind === 'striker' || active.kind === 'arc'"
                 fill-rule="evenodd"
                 d="M1 12H20L26 7H49V2H68L71 7H82L95 11V23H79L72 18H64L62 30H52L51 19H42L36 27H30L33 18H20L17 16H1ZM27 10V14H31V10ZM34 10V14H38V10ZM41 10V14H45V10ZM53 4V7H65V4Z"
               />
@@ -1718,7 +1753,10 @@ onUnmounted(() => {
                 v-else-if="active.kind === 'flux'"
                 d="M15 10Q38 -5 60 6L74 17 64 21 68 31H52L46 20 24 19 18 15 43 14 38 10Z"
               />
-              <path v-else-if="active.kind === 'pistol'" d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z" />
+              <path
+                v-else-if="active.kind === 'pistol' || active.kind === 'thorn'"
+                d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z"
+              />
               <path
                 v-else-if="active.kind === 'sniper'"
                 d="M0 13h39l5-4h8V6h-6V2h25v4h-8v3h15l4 4h14v11H81l-8-5h-9l-5 9H49l4-10H39l-2-2H0z"
@@ -1756,7 +1794,7 @@ onUnmounted(() => {
               }"
             ></i>
           </div>
-          <div class="backup">
+          <div v-if="me.vacant < 0" class="backup">
             <span v-if="compatible && !matchingPad && !touch" class="pair-hint"
               >{{ bind('pair') }} · Dual wield</span
             >
@@ -1772,7 +1810,7 @@ onUnmounted(() => {
             {{ gear[me.slots[1 - me.slot].kind].name }}
           </div>
         </template>
-        <div v-if="!state.escort" class="bomb">
+        <div v-if="!state.escort && !holdingBall" class="bomb">
           <GrenadeIcon :kind="me.bomb" />
           <span>
             {{ touch ? '' : bind('grenade') + ' · ' }}{{ bombNames[me.bomb] }}
@@ -1821,7 +1859,7 @@ onUnmounted(() => {
         v-if="!ride && !me.dual && (me.reload || (!active.ammo && !active.reserve))"
         class="reload"
       >
-        {{ me.reload ? 'Reloading…' : 'Empty · Swap gear' }}
+        {{ me.reload ? 'Reloading…' : me.vacant >= 0 ? 'Empty · Find gear' : 'Empty · Swap gear' }}
       </div>
       <div
         class="abilities"
@@ -1861,7 +1899,7 @@ onUnmounted(() => {
                 ? 'Release'
                 : me.hookCooldown
                   ? me.hookCooldown.toFixed(1) + 's'
-                  : hookAim?.kind === 'pad'
+                  : hookAim && retrievable(hookAim.kind)
                     ? 'Retrieve'
                     : 'Grapple'
             }}</span
@@ -1871,10 +1909,57 @@ onUnmounted(() => {
           <Rocket /><span>{{ Math.floor(me.fuel) }}%</span>
         </div>
       </div>
+      <div
+        v-if="!course && !ride && !me.dead && !me.dance && !scopedSniper"
+        class="field-kit"
+        :class="{ mobile: touch }"
+      >
+        <template v-if="touch">
+          <button
+            aria-label="Crouch or slide"
+            :aria-pressed="me.crouched"
+            @pointerdown="touchKey($event, 'ControlLeft')"
+          >
+            {{ me.slideTime ? 'Slide' : 'Duck' }}
+          </button>
+          <template v-if="!state.escort">
+            <button aria-label="Repulsor" :disabled="!!me.pushTime" @click="tap('KeyL')">
+              {{ me.pushTime ? me.pushTime.toFixed(1) : 'Push' }}
+            </button>
+            <button aria-label="Drop wall" :disabled="!!me.wallTime" @click="tap('KeyN')">
+              {{ me.wallTime ? Math.ceil(me.wallTime) : 'Wall' }}
+            </button>
+            <button
+              v-if="!holdingBall"
+              :disabled="me.vacant >= 0 && !carried(state, me)"
+              @click="tap('KeyU')"
+            >
+              {{ carried(state, me) ? 'Pass' : 'Drop' }}
+            </button>
+          </template>
+        </template>
+        <template v-else>
+          <span :class="{ lit: me.crouched }"
+            >{{ bind('crouch') }} · {{ me.slideTime ? 'Slide' : 'Duck' }}</span
+          >
+          <template v-if="!state.escort">
+            <span :class="{ cool: me.pushTime }"
+              >{{ bind('repulse') }} ·
+              {{ me.pushTime ? me.pushTime.toFixed(1) + 's' : 'Push' }}</span
+            >
+            <span :class="{ cool: me.wallTime }"
+              >{{ bind('wall') }} · {{ me.wallTime ? Math.ceil(me.wallTime) + 's' : 'Wall' }}</span
+            >
+            <span v-if="me.vacant < 0 || carried(state, me)" :class="{ lit: carried(state, me) }"
+              >{{ bind('drop') }} · {{ carried(state, me) ? 'Pass' : 'Drop' }}</span
+            >
+          </template>
+        </template>
+      </div>
       <div v-if="me.dance && !me.dead" class="dance-status" role="status">
         <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : bind('dance') + ' to stop' }}</span>
       </div>
-      <div class="tip" v-else-if="!me.dead && showTip && !pad && !nearby && !ride">
+      <div class="tip" v-else-if="!me.dead && !holdingBall && showTip && !pad && !nearby && !ride">
         <strong
           >{{ draft?.name ?? maps[options.map] }} ·
           {{ goal(options.mode, options.rules?.target) }}</strong
@@ -1955,6 +2040,7 @@ onUnmounted(() => {
           <button
             :class="{ guided: guided('KeyQ') }"
             aria-label="Swap"
+            :disabled="me.vacant >= 0"
             @click="tap(state.escort ? 'KeyG' : 'KeyQ')"
           >
             <Repeat2 />
@@ -1971,7 +2057,7 @@ onUnmounted(() => {
             {{ me.dual ? 'Solo' : 'Dual' }}
           </button>
           <button
-            v-if="!me.dual"
+            v-if="!me.dual && !holdingBall"
             aria-label="Zoom"
             :class="{ guided: guided('KeyZ'), on: aim.level > 0 }"
             @click="tap('KeyZ')"
@@ -1986,7 +2072,7 @@ onUnmounted(() => {
           </button>
           <button
             :class="{ guided: guided('KeyH') }"
-            v-if="!state.escort"
+            v-if="!state.escort && !holdingBall"
             aria-label="Change grenade"
             :title="'Switch to ' + bombNames[otherBomb(me.bomb)]"
             @click="tap('KeyH')"
@@ -1997,7 +2083,7 @@ onUnmounted(() => {
         </div>
         <button
           :class="{ guided: guided('KeyG') }"
-          v-if="!ride && !state.escort"
+          v-if="!ride && !state.escort && !holdingBall"
           class="action toss"
           aria-label="Throw grenade"
           @click="tap('KeyG')"
@@ -2034,9 +2120,12 @@ onUnmounted(() => {
         >
           <i :style="{ translate: stick.x * 65 + '% ' + stick.y * 65 + '%' }"></i>
         </div>
+        <button v-if="holdingBall" class="action blast" @click="tap('KeyU')">
+          <span>Pass</span>
+        </button>
         <button
           :class="{ guided: guided('KeyJ') }"
-          v-if="!ride || canShoot(me, ride)"
+          v-else-if="!ride || canShoot(me, ride)"
           class="action blast"
           :style="me.dual ? { backgroundColor: gear[active.kind].color + 'a8' } : undefined"
           aria-label="Fire"
@@ -2045,7 +2134,7 @@ onUnmounted(() => {
           <Crosshair /><span v-if="me.dual">R</span>
         </button>
         <button
-          v-if="me.dual"
+          v-if="me.dual && !holdingBall"
           class="action blast off-blast"
           :style="{ backgroundColor: gear[me.slots[1 - me.slot].kind].color + 'a8' }"
           aria-label="Fire offhand"
@@ -2205,7 +2294,7 @@ onUnmounted(() => {
                 ? 'Flags'
                 : state.escort
                   ? 'Cart (s)'
-                  : options.mode === 1
+                  : state.ball || options.mode === 1
                     ? 'Sec'
                     : state.valley?.wave.length
                       ? 'UFOs'

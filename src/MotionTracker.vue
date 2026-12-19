@@ -8,7 +8,13 @@ import { leg, rail } from './maps/bloomworks/definition'
 import { cartSignal } from './escortDisplay'
 import { radius } from './escort'
 
-const props = defineProps<{ state: State; me: Pilot; yaw: number; zone: boolean }>()
+const props = defineProps<{
+  state: State
+  me: Pilot
+  yaw: number
+  zone: boolean
+  location?: string
+}>()
 const project = computed(() => trackerProjection(props.me.p, props.yaw))
 // Clip the path to the dial. Clamping the individual turns would distort the route.
 const turns = [rail(0)]
@@ -62,6 +68,10 @@ const pins = computed(() => {
     const position = project.value(state.chomp.p)
     if (position) pins.push({ key: 'chomp', kind: 'chomp-pin', position, color: '#adff48' })
   }
+  if (state.ball) {
+    const position = project.value(state.ball.p, true)
+    if (position) pins.push({ key: 'ball', kind: 'tram', position, color: '#ffdb65' })
+  }
   return pins
 })
 </script>
@@ -105,9 +115,23 @@ const pins = computed(() => {
       <i class="you"></i>
     </div>
     <span>{{ detectionRange }} m</span>
+    <strong class="callout">{{ location }}</strong>
   </div>
 </template>
 <style scoped>
+.callout {
+  position: absolute;
+  bottom: 103%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 5px #001326;
+  text-transform: uppercase;
+}
 .radar {
   position: absolute;
   left: max(3.4%, env(safe-area-inset-left));
@@ -260,6 +284,9 @@ i {
     bottom: 2.5%;
     left: 3%;
     font-size: 10px;
+  }
+  .callout {
+    bottom: 98%;
   }
   .pickup-pin {
     display: none;

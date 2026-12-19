@@ -4,6 +4,7 @@ import * as T from 'three'
 import { bendLimb } from './limb'
 import { danceBody, danceFoot, dancePose } from './dance'
 import type { hamster } from './hamster'
+import { duck } from './arena'
 import { rangerFit, torsoBase } from './rangerFit'
 import { posePairedHand } from './rangerPair'
 import type { novaMotion } from './novaMotion'
@@ -80,6 +81,10 @@ export function animateRanger(
     0.147 * impact -
     0.242 * dash -
     0.034 * bounce
+  if (p.crouched && !seated) {
+    body.position.y -= duck
+    body.rotation.x += p.slideTime ? 0.34 : -0.13
+  }
   pelvis.position.copy(body.position)
   pelvis.rotation.set(
     -0.066 * forward,

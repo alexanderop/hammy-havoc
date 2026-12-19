@@ -24,14 +24,38 @@ Open **Settings → Keyboard & Mouse** in the lobby or **Pause → Keyboard & Mo
 
 - **Gaming** is the default. Throw with the rear thumb button (Mouse 4), grapple or release with the front one (Mouse 5) and ping with middle click.
 - **Standard** puts throw on middle click for a three-button mouse. Both presets keep **G** for grenades, **F** for the hook and **P** for team pings.
-- Fire with left click or **J**. Right click aims, fires the second weapon when paired or uses a vehicle's secondary attack. Scroll either way or press **Q** to swap gear. In Escort, **Q** activates your ultimate and **G** swaps gear.
+- Fire with left click or **J**. Right click aims, fires the second weapon when paired or uses a vehicle's secondary attack. Scroll either way or press **N** to swap gear. In Escort, **Q** activates your ultimate and **G** swaps gear.
 - With the **Comet Sniper**, tap right click, **Z** or the touch magnifier once for **4×**, again for **8×** and once more to zoom out. For a quick look, hold right click, press **Z** to switch between powers and release right click to zoom out. Swapping weapons clears the selected power. The bottom of the scope shows the distance to the target or surface in metres and the angle of your aim in degrees.
 
 Select either slot beside an action, then press a key, click a mouse button or scroll. **Backspace** clears that slot and **Esc** cancels. If another action needs that input at the same time, choose **Move binding** to take it over. **Esc** always opens the match menu.
 
 Adjust **Look sensitivity** for normal movement. **Aiming sensitivity** and **Sniper sensitivity** scale that speed while zoomed. Turn on **Lowered crosshair** to aim 60% of the way down the screen on foot. The camera and sights shift together. Choose **Invert vertical axis** to reverse mouse look up and down. **Raw mouse input** requests unaccelerated movement when the browser supports it. Changes save on this device. **Reset defaults** restores the Gaming preset and mouse response.
 
+## Oddball and flag passes
+
+Select **Oddball** on Tidebreak Cove, Skyfall Isles or Frostline with 4, 6 or 8 players. Run over the gold ball on foot. Each second your team holds it adds a point. The first team to 60 wins by default. After three minutes the higher score wins. Change the target or timer in **Custom game**.
+
+The carrier can melee with **C**. Throw the ball with **U** or **Pass** before firing or throwing a grenade. If you’re trapped on a Frostline bridge, toss it into the ravine to reset it at center. Loose balls and flags also return home after 15 seconds.
+
+In **Capture the Flag**, jump and press **U** on foot to throw the flag ahead. Your momentum carries into the throw. Sprint to catch it, slide under fire or pass to a teammate. A defender can return a loose flag by touching it. Check the place name above the radar and ping with **P** to tell teammates where to meet you.
+
+## Field equipment
+
+These actions work on foot in standard arenas, in bot matches and online rooms. Escort uses its own class abilities.
+
+- **L / Push** sends nearby enemies flying and interrupts a sword lunge. For a higher jump, look down toward the floor and push during takeoff. The repulsor recharges in eight seconds.
+- **Q / Wall** places a seven-second barrier ahead while grounded. Shoot through it from behind. Facing one, hit the orange base to collapse it. The next wall is ready after 19 seconds.
+- Walk through the **cyan overshield** for a full shield plus 75 extra points. The bonus fades by four points a second. A fully charged Flux hit strips both layers.
+- Collect an **orange grenade** to refresh your throw and add two Bounce grenades offline. Shoot the grenade on its stand to detonate it. A nearby grenade blast can also knock a weapon off its rack or move a loose flag or ball.
+- Without an objective, **U / Drop** drops your active weapon and draws your backup faster than a normal swap. Take another weapon to fill the empty slot. Recover your dropped weapon with **E** to keep its remaining ammo.
+
 ## Weapons and movement
+
+- Hold **Ctrl / Duck** to lower your profile. Crouch near the top of a jump to clear a higher ledge. Crouch while sprinting or dashing on the ground to slide. Release or jump to end the slide.
+- Land a quick melee with **C** from directly behind for an instant knockout. Face the attacker to avoid the bonus.
+- Rapid **Pip Pistol** shots widen the reticle. Pause between taps to restore precision.
+- On **Tidebreak Cove** and **Frostline**, track a helmet through all three **Arc Rifle** pulses for a single-burst knockout. Hit a rival or nearby gear to arc electricity into other enemies.
+- Find the **Thorn Pistol** on the same maps. Its slug drops over distance. Lead a moving target or follow a close body hit with a heavy melee to finish a fully shielded opponent.
 
 - Try the **Striker Burst Rifle** on the approaches to the Tidebreak inlet or just outside either Sunspire outpost. Tap once for three rounds. Keep tracking through the burst. The first eight hits strip a full shield and a helmet hit can finish the fight on the ninth.
 - After firing the Comet, swap to the Pip to finish the duel. Each weapon recovers independently. Swapping cancels the reload. A fresh trigger tap or reload press in the last tenth of a second of the draw carries through.
@@ -46,6 +70,8 @@ In a standard arena match, aim at a surface within 35 metres. A gold chevron und
 
 - Aim just below the top of a ledge to clear it. If somebody breaks your anchor or a wall cuts the line, you let go.
 - Hook a moving pilot or vehicle to follow it. The other player keeps control. You still need **E** or **Board** to take an open seat.
+- Pull in a dropped weapon, overshield, grenade or loose flag. A flag on its home stand stays put.
+- When descending over a blue **Frostline** lift, hook the floor below before the lift catches you. Ride the pull down through the updraft.
 - Try **Tidebreak Cove** in first person. Aim at the Firefly Launcher between the vehicles. When **Retrieve** appears, fire the hook. The first player to reach the pickup gets it.
 
 A successful launch starts a five-second cooldown. Misses cost nothing. The cable releases automatically on arrival or after three seconds. Escort keeps its class abilities, and the hook stays inactive in training and while riding.

@@ -38,6 +38,12 @@ function score(p: Pilot, slot: Slot, { pilot, distance }: Target) {
     case 'pistol': {
       return distance > 19 ? 3 : 2
     }
+    case 'arc': {
+      return distance > 10 ? 5 : 3
+    }
+    case 'thorn': {
+      return distance < 13 ? 5 : 2
+    }
     case 'striker': {
       return distance > 9 ? 4 : 2
     }
@@ -58,6 +64,7 @@ export function chooseWeapon(p: Pilot, i: Input, target: Target | undefined, fol
   if (!target) return
   i.swap = score(p, other, target) > score(p, active, target)
   const { distance } = target
+  if (active.kind === 'thorn') i.pitch += follow * Math.min(0.25, (14 * distance) / (2 * 45 ** 2))
   if (active.kind === 'meteor') {
     if (distance <= 7) i.fire = false
     else i.pitch += follow * Math.min(0.26, (meteor.gravity * distance) / (2 * meteor.speed ** 2))

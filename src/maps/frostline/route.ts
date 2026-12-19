@@ -32,7 +32,14 @@ export function crossFrostline(p: Pilot, i: Input, goal: Point, routes: Routes, 
   const speed = Math.min(1, gap(p.p, dest) * 2)
   i.forward = Math.cos(heading) * speed
   i.right = Math.sin(heading) * speed
-  i.dash = false
+  // Sprint the length of a covered hall. Leave room to brake before a turn or drop.
+  i.dash =
+    !p.dash &&
+    !p.p.y &&
+    Math.abs(p.p.x) > 3.8 &&
+    Math.abs(p.p.x) < 6.4 &&
+    Math.abs(dest.x - p.p.x) < 1.1 &&
+    gap(p.p, dest) > 9
   i.fly = p.p.y < 0
   return i
 }

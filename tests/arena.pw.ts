@@ -4,7 +4,8 @@ import { parseInput, welcomeFrame, updateFrame } from '../src/roomProtocol'
 import { roomCode } from './roomCode'
 import { applyHit, advanceVitals, recover } from '../src/vitals'
 import { chompHealth } from '../src/chomp'
-import { basin } from '../src/catalog'
+import { basin, oddballMode } from '../src/catalog'
+import { coast } from '../src/maps/registry'
 import { Game, joinPlayer, pt } from '../src/game'
 import { test, expect, type Page } from '@playwright/test'
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
@@ -241,8 +242,11 @@ test('equipment actions work through the online server', async ({ page }) => {
   const gear = page.getByLabel('Equipment')
   await expect(gear).toContainText('Pulse Carbine')
   await page.keyboard.press('q')
+  await expect(page.getByText(/Q · \d+s/)).toBeVisible()
+  await expect(gear).toContainText('N · Pip Pistol')
+  await page.keyboard.press('n')
   await expect(gear).toContainText('Pip Pistol')
-  await expect(gear).toContainText('Q · Pulse Carbine')
+  await expect(gear).toContainText('N · Pulse Carbine')
   await page.keyboard.press('h')
   await expect(gear).toContainText('Sticky ∞')
   await expect(gear).toContainText('H · Bounce')
@@ -270,8 +274,8 @@ test('the online Pip fires once on hold and melee cancels the reload without spe
   const kit = page.getByLabel('Equipment')
   const count = kit.getByRole('strong')
   await expect(kit).toContainText('Pulse Carbine')
-  await page.keyboard.press('q')
-  await expect(kit).toContainText('Q · Pulse Carbine')
+  await page.keyboard.press('n')
+  await expect(kit).toContainText('N · Pulse Carbine')
   await page.keyboard.press('z')
   await expect(page.getByRole('img', { name: 'Pip Pistol scope' })).toHaveCSS('opacity', '1')
   await page.keyboard.down('j')
@@ -364,7 +368,7 @@ test('the cove opens in first person and remembers a camera change', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('the Locker rotates all twelve gear designs and returns to the pilot', async ({ page }) => {
+test('the Locker rotates all fourteen gear designs and returns to the pilot', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
@@ -390,6 +394,8 @@ test('the Locker rotates all twelve gear designs and returns to the pilot', asyn
     'Aurora Blaster',
     'Meteor Lobber',
     'Dragonfruit',
+    'Arc Rifle',
+    'Thorn Pistol',
     'Striker Burst Rifle',
   ]) {
     await expect(page.getByText(name, { exact: true })).toBeVisible()
@@ -651,7 +657,7 @@ test('old story links open the multiplayer lobby even with progress saved', asyn
   await expect(page.getByRole('button', { name: /campaign/i })).toHaveCount(0)
 })
 
-async function playSunspire(page: Page, match: Game) {
+async function playRoom(page: Page, match: Game, url = '/?map=sunspire') {
   const { state } = match
   await page.routeWebSocket('**/arena', (ws) => {
     let joined = false
@@ -666,10 +672,44 @@ async function playSunspire(page: Page, match: Game) {
       ws.send(updateFrame(state, match.shots.splice(0)))
     })
   })
-  await page.goto('/?map=sunspire')
+  await page.goto(url)
   await button(page, 'Online').click()
   await button(page, 'Instant room').click()
 }
+
+test('touch carriers see their possession time and can pass to restore fire controls', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    const game = new Game({
+      map: coast,
+      mode: oddballMode,
+      players: 4,
+      online: true,
+      name: 'Fern',
+      room: 'CATCH',
+      skin: 0,
+      level: 1,
+    })
+    for (const p of game.state.players) p.bot = false
+    game.state.players[0].p = pt()
+    await playRoom(page, game, '/?mode=oddball')
+    const kit = page.getByLabel('Equipment', { exact: true })
+    await expect(kit).toContainText(/Oddball\s*1s/, { timeout: 15_000 })
+    await expect(button(page, 'Fire')).toHaveCount(0)
+    await button(page, 'Pass').tap()
+    await expect(button(page, 'Fire')).toBeVisible()
+    await expect(kit).toContainText('Pulse Carbine')
+    expect(game.state.ball?.carrier).toBe(-1)
+  } finally {
+    await page.close()
+  }
+})
 
 async function boardKestrel(page: Page, altitude = 12) {
   const match = new Game({
@@ -689,7 +729,7 @@ async function boardKestrel(page: Page, altitude = 12) {
   match.step(1 / 60)
   plane.p.y = altitude
   match.step(1 / 60)
-  await playSunspire(page, match)
+  await playRoom(page, match)
   const dashboard = page.getByLabel('Vehicle', { exact: true })
   await expect(dashboard).toContainText('Rocket Ready', { timeout: 15_000 })
   return { dashboard, state }
@@ -767,7 +807,7 @@ test('recovers a dropped Striker with its remaining ammunition and fires one bur
   match.state.drops = [
     { id: 1, slot: { kind: 'striker', ammo: 7, reserve: 31 }, p: pt(0, 0.17, 8), v: pt(), age: 1 },
   ]
-  await playSunspire(page, match)
+  await playRoom(page, match)
   const pickup = page.getByRole('button', { name: /Recover Striker Burst Rifle/ })
   await expect(pickup).toContainText('7 loaded · 31 spare', { timeout: 15_000 })
   await pickup.click()
@@ -815,7 +855,7 @@ for (const touch of [false, true]) {
         )
       }
       await traceVoicePlayback(page)
-      await playSunspire(page, match)
+      await playRoom(page, match)
       const pickup = page.getByRole('button', { name: /Take Comet Sniper/ })
       await expect(pickup).toBeVisible({ timeout: 15_000 })
       if (touch) await pickup.tap()
@@ -847,7 +887,7 @@ for (const touch of [false, true]) {
         await expect(scope).toContainText('4×')
         await page.mouse.click(480, 310, { button: 'right' })
         await expect(scope).toContainText('8×')
-        await page.keyboard.press('q')
+        await page.keyboard.press('n')
       }
       await expect(scope).toHaveCount(0)
       await expect.poll(() => pilot.slot === 1 && !pilot.swapTime).toBe(true)
@@ -876,7 +916,7 @@ test('right-click zoom stays up while firing and switches to the pistol scope', 
   await page.mouse.down()
   await page.mouse.up()
   await expect(carbine).toContainText('1.5×23')
-  await page.keyboard.press('q')
+  await page.keyboard.press('n')
   await expect(carbine).toHaveCount(0)
   await expect(pistol).toHaveCSS('opacity', '1')
   await expect(pistol).toContainText('1.9×10')

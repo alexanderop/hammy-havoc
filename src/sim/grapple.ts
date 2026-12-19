@@ -1,5 +1,7 @@
 import {
   add,
+  duck,
+  pilotCenterHeight,
   camera,
   clamp,
   len,
@@ -20,15 +22,31 @@ export const hookRange = 35
 export const hookCooldown = 5
 export const windup = 0.085
 export const retract = 0.22
-type Anchor = { kind: 'ledge' | 'surface' | 'pilot' | 'vehicle' | 'pad'; index: number; at: Point }
+type Anchor = {
+  kind: 'ledge' | 'surface' | 'pilot' | 'vehicle' | 'pad' | 'flag' | 'drop' | 'supply'
+  index: number
+  at: Point
+}
 export type Grapple = Anchor & { age: number; flight: number; released: number; collected?: true }
 
+export function retrievable(kind: Anchor['kind']) {
+  return kind === 'pad' || kind === 'flag' || kind === 'drop' || kind === 'supply'
+}
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z
-const chest = (p: Pilot) => add(p.p, pt(0, rangerFit.camera))
+const chest = (p: Pilot) => add(p.p, pt(0, rangerFit.camera - (p.crouched ? duck : 0)))
 function movingTarget(state: State, kind: Anchor['kind'], index: number): Point | undefined {
+  if (kind === 'drop') return state.drops?.find((item) => item.id === index)?.p
+  if (kind === 'flag') {
+    const flag = state.ctf?.flags[index]
+    return flag?.dropped ? add(flag.p, pt(0, 0.65)) : undefined
+  }
+  if (kind === 'supply') {
+    const supply = state.supplies?.[index]
+    return supply && !supply.wait ? supply.p : undefined
+  }
   if (kind === 'pilot') {
     const q = state.players[index]
-    if (q && !q.dead && q.ride < 0 && !q.warp) return add(q.p, pt(0, rangerFit.height / 2))
+    if (q && !q.dead && q.ride < 0 && !q.warp) return add(q.p, pt(0, pilotCenterHeight(q)))
   } else if (kind === 'vehicle') {
     const v = state.vehicles[index]
     if (v && !v.wait) return add(v.p, pt(0, v.mech ? 2 : 0.9))
@@ -49,16 +67,7 @@ function clear(from: Point, to: Point, blocks: Block[]) {
 // Cast through the reticle, then verify the physical tether from the pilot.
 // The shoulder camera cannot reach around cover or extend the cable's range.
 export function hookTarget(p: Pilot, state: State, blocks: Block[]): Anchor | undefined {
-  if (
-    p.bot ||
-    p.dead ||
-    p.ride >= 0 ||
-    p.warp ||
-    p.throwTime ||
-    p.nova ||
-    p.hookCooldown ||
-    state.escort
-  )
+  if (p.dead || p.ride >= 0 || p.warp || p.throwTime || p.nova || p.hookCooldown || state.escort)
     return
   const { eye, focus, dir } = camera(p, blocks)
   const range = hookRange + len(sub(eye, focus))
@@ -88,7 +97,10 @@ export function hookTarget(p: Pilot, state: State, blocks: Block[]): Anchor | un
   for (const other of state.players) if (other.id !== p.id) test('pilot', other.id, 0.91)
   state.vehicles.forEach((v, index) => test('vehicle', index, rides[v.kind].radius * 0.8))
   state.pads.forEach((_, index) => test('pad', index, 0.75))
-  if (!target) return
+  state.drops?.forEach((item) => test('drop', item.id, 0.83))
+  state.ctf?.flags.forEach((_, index) => test('flag', index, 1.1))
+  state.supplies?.forEach((_, index) => test('supply', index, 0.68))
+  if (!target || (p.bot && !retrievable(target.kind))) return
   const distance = len(sub(target.at, focus))
   if (distance >= 2.2 && distance <= hookRange && clear(focus, target.at, blocks)) return target
   return undefined
@@ -108,7 +120,7 @@ export function grappleStep(
   motion: Point,
 ) {
   p.hookCooldown = Math.max(0, p.hookCooldown - dt)
-  if (p.bot || p.warp || state.escort) {
+  if (p.warp || state.escort || (p.bot && p.grapple && !retrievable(p.grapple.kind))) {
     p.grapple = undefined
     return
   }
@@ -116,7 +128,7 @@ export function grappleStep(
   if (!old) {
     if (!i.grapple || i.grenade) return
     const target = hookTarget({ ...p, first: i.first }, state, blocks)
-    if (!target) return
+    if (!target || (p.bot && !retrievable(target.kind))) return
     const flight = windup + len(sub(target.at, chest(p))) / 135
     p.grapple = { ...target, age: dt, flight, released: 0 }
     p.hookCooldown = hookCooldown
@@ -153,7 +165,7 @@ export function grappleStep(
     return
   }
   p.grapple = { ...old, at, age }
-  if (age < old.flight || old.kind === 'pad') return
+  if (age < old.flight || retrievable(old.kind)) return
 
   // The reticle hits the lip at eye level. Aim the winch above it so
   // the boots can clear the edge. Collision still resolves every axis.
@@ -173,5 +185,5 @@ export function grappleStep(
 
 export function gliding(p: Pilot) {
   const h = p.grapple
-  return h && h.kind !== 'pad' && h.age >= h.flight && (!h.released || h.released >= h.flight)
+  return h && !retrievable(h.kind) && h.age >= h.flight && (!h.released || h.released >= h.flight)
 }

@@ -9,7 +9,8 @@ export function inlet(x: number, z: number, radius: number) {
 
 export const tidebreak: ArenaDefinition = {
   ...square,
-  version: 4,
+  modes: [...square.modes, 7],
+  version: 5,
   id: 'tidebreak-cove',
   name: 'Tidebreak Cove',
   theme: 'cove',
@@ -17,6 +18,10 @@ export const tidebreak: ArenaDefinition = {
   preview: 'map3.webp',
   backdrop: 'tide-relay.webp',
   pickups(pad, radius) {
+    for (const sign of [-1, 1]) {
+      pad('arc', -18 * sign, 5 * sign)
+      pad('thorn', 6 * sign, -2 * sign)
+    }
     supplies('meteor', 15, -0.7, true)(pad, radius)
     for (const sign of [-1, 1]) pad('striker', 4 * sign, 16 * sign)
   },

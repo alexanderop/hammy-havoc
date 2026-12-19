@@ -98,6 +98,24 @@ export const gear = {
     reload: 2.2,
     zoom: 1.2,
   },
+  arc: {
+    name: 'Arc Rifle',
+    color: '#94adff',
+    size: 12,
+    reserve: 36,
+    delay: 0.91,
+    reload: 1.88,
+    zoom: 2.6,
+  },
+  thorn: {
+    name: 'Thorn Pistol',
+    color: '#ff916a',
+    size: 7,
+    reserve: 28,
+    delay: 0.51,
+    reload: 1.6,
+    zoom: 1.55,
+  },
   striker: {
     name: 'Striker Burst Rifle',
     color: '#ffc45c',
@@ -121,6 +139,7 @@ export const dualDelay = 1.35
 export const readyHand = () => ({ cool: 0, reload: 0, triggerDown: false, bufferedFire: 0 })
 
 export const directDamage = {
+  arc: { pilot: 26, hull: 21, saucer: 21 },
   striker: { pilot: 18, shield: 12, hull: 13, saucer: 16 },
   pulse: { pilot: 14, shield: 9, hull: 12, saucer: 14 },
   pistol: { pilot: 23, shield: 15, hull: 19, saucer: 20 },
@@ -149,6 +168,9 @@ export const actions = [
   'fireTap',
   'altTap',
   'dual',
+  'repulse',
+  'wall',
+  'drop',
   'grapple',
   'jump',
   'swap',
@@ -170,6 +192,9 @@ export const commands = () => ({
   fireTap: false,
   altTap: false,
   dual: false,
+  repulse: false,
+  wall: false,
+  drop: false,
   grapple: false,
   jump: false,
   swap: false,
@@ -180,6 +205,7 @@ export const commands = () => ({
   changeBomb: false,
   rocket: false,
 })
+export const thorn = { speed: 45, flight: 1.65, gravity: 14, impact: 54 }
 export const flux = {
   tapShieldDamage: 24,
   chargeTime: 0.85,

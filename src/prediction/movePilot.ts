@@ -6,6 +6,7 @@ import { jetCeiling, jetThrust, jump, ledgeGrace, refuel } from '../jetpack.ts'
 import { floorHeight } from '../basinLayout.ts'
 import {
   add,
+  duck,
   aim,
   clamp,
   len,
@@ -25,7 +26,32 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   const motion = add(add(pt(), aim(i.yaw, 0), i.forward), aim(i.yaw + Math.PI / 2, 0), i.right)
   const floor = floorHeight(blocks, p.p.x, p.p.z)
   const player = !p.bot
-  const clearance = rangerFit.height
+  const trapped =
+    p.crouched &&
+    around(blocks, p.p, 0.52).some(
+      (b) =>
+        b.bottom &&
+        p.p.y < b.bottom &&
+        p.p.y + rangerFit.height > b.bottom &&
+        Math.abs(p.p.x - b.x) < b.w / 2 + 0.52 &&
+        Math.abs(p.p.z - b.z) < b.d / 2 + 0.52,
+    )
+  if (
+    i.crouch &&
+    !p.crouched &&
+    (p.sprint || rushing(p)) &&
+    !p.v.y &&
+    Math.hypot(p.v.x, p.v.z) > 10 &&
+    !p.kit
+  ) {
+    p.slideTime = 0.56
+    const boost = Math.max(1, 16 / Math.hypot(p.v.x, p.v.z))
+    p.v.x *= boost
+    p.v.z *= boost
+  }
+  p.crouched = i.crouch || trapped
+  p.slideTime = p.crouched && !i.jump ? Math.max(0, p.slideTime - dt) : 0
+  const clearance = rangerFit.height - (p.crouched ? duck : 0)
   const magnitude = len(motion)
   let support = floor
   if (player && i.jump) {
@@ -50,6 +76,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   }
   p.dashHeld = i.dash
   p.sprint =
+    !p.crouched &&
     player &&
     !p.kit &&
     i.dash &&
@@ -62,14 +89,16 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   const roleSpeed =
     p.kit?.role === 'Tank' ? (p.kit.active ? 0.62 : 0.8) : p.kit?.role === 'Support' ? 1.15 : 1
   const speed =
-    (roleSpeed *
+    ((p.crouched ? 0.5 : 1) *
+      roleSpeed *
       (p.kit?.boost ? (p.kit.amplified ? 1.52 : 1.22) : 1) *
       ((p.kit ? 6.8 : p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) * ((state.rules?.speed ?? 100) / 100))) /
     Math.max(1, magnitude)
   jetThrust(p, !p.kit && thrust, dt, state.rules?.lowGravity || state.valley?.event === 'gravity')
   const { radius, depth } = state
   const pos = p.p
-  const stepHeight = !p.jet && p.v.y <= 0 ? 0.245 : 0
+  const stepHeight =
+    !p.jet && p.v.y <= 0 ? (p.crouched && airborne && p.v.y > -6 ? duck : 0.245) : 0
   let accel = 13
   if (player) {
     // Ground reversals bite quickly. Coasting in air carries the takeoff
@@ -80,6 +109,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     else if (rushing(p)) accel = reverse ? 26 : 9
     else accel = reverse ? 32 : neutral ? 30 : 22
   }
+  if (p.slideTime) accel = 1.8
   grappleStep(p, i, dt, state, blocks, motion)
   if (gliding(p)) {
     const braking = p.v.x * motion.x + p.v.z * motion.z < -1
@@ -119,6 +149,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   if (floor > 0 && pos.y === floor && !p.jet && ground < floor) pos.y = ground
   // Preserve the fall when a pilot ejects above jetpack height.
   let ceiling = Math.max(jetCeiling, pos.y)
+  p.liftBypass = Math.max(0, p.liftBypass - dt)
   let board: Block | undefined
   for (const b of around(blocks, pos, 0.519)) {
     if (Math.abs(pos.x - b.x) >= b.w / 2 + 0.519 || Math.abs(pos.z - b.z) >= b.d / 2 + 0.519)
@@ -132,7 +163,26 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   }
   pos.y = clamp(pos.y + p.v.y * dt, ground, ceiling)
   if (pos.y === ground || pos.y === ceiling) p.v.y = 0
-  if (board?.launch && pos.y === ground && ground === board.h && !p.warp) {
+  const lift = board?.gravityLift
+  if (
+    lift &&
+    board &&
+    pos.y > ground &&
+    pos.y < board.h + 5.5 &&
+    p.grapple &&
+    !p.grapple.released &&
+    p.grapple.at.y < pos.y
+  ) {
+    p.liftBypass = 0.8
+    p.v.y = Math.min(-10, p.v.y)
+  }
+  if (
+    board?.launch &&
+    !p.liftBypass &&
+    !p.warp &&
+    ((pos.y === ground && ground === board.h) ||
+      (lift && pos.y > board.h && pos.y < board.h + 5.5 && p.v.y <= 0))
+  ) {
     const launch = board.launch
     // Keep a controllable part of the approach velocity on open jump pads.
     const carry = launch.y >= 10 ? 0.42 : 0

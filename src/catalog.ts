@@ -41,6 +41,7 @@ export const difficulty = ['Easy', 'Normal', 'Hard']
 export {
   isTeamMode,
   escortMode,
+  oddballMode,
   deathmatchMode,
   fiestaMode,
   ctfMode,

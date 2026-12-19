@@ -12,6 +12,8 @@ import type { Slot, Weapon } from './equipment'
 const drawRoll: Record<Weapon, number> = {
   pistol: 0,
   pulse: 0.54,
+  arc: 0.73,
+  thorn: -0.42,
   striker: 0.39,
   sniper: -0.68,
   shotgun: 0.91,

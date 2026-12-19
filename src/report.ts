@@ -103,7 +103,7 @@ export class CombatLog {
     if (!attacker || attacker === victim || !shot) return
     const p = attacker
     this.previous.set(victim, p)
-    if (s.teamScores) s.teamScores[p.team]++
+    if (s.teamScores && !s.ball) s.teamScores[p.team]++
     if (this.first) award(p, 'first')
     this.first = false
     if (shot.chain === 2) award(p, 'double')

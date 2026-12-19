@@ -377,6 +377,39 @@ function comet(s: Prop) {
 // The rig owns the animated parts and the fallback. The Blender shell
 // replaces only its static casing when the appropriate pack is ready.
 const art = {
+  arc: [
+    (s: Prop) => {
+      pulse(s)
+      pulseCell(s)
+      for (const side of both) {
+        s.box(side * 0.15, 0.12, -0.79, 0.075, 0.21, 1.04, graphite, 0.025)
+        for (let j = 0; j < 6; j++) {
+          const z = -0.52 - j * 0.14
+          s.box(side * 0.18, 0.12, z, 0.09, 0.25, 0.084, steel, 0.015)
+          s.light.box(side * 0.222, 0.12, z, 0.014, 0.19, 0.054, '#8bdfff', 0.005)
+        }
+        s.box(side * 0.143, 0.1, -1.34, 0.06, 0.135, 0.32, alloy, 0.016)
+        s.light.box(side * 0.143, 0.1, -1.51, 0.048, 0.109, 0.024, '#b4dfff', 0.005)
+      }
+    },
+    undefined,
+  ],
+  thorn: [
+    (s: Prop) => {
+      pip(s)
+      s.box(0, 0.081, -0.69, 0.265, 0.28, 0.32, graphite, 0.035)
+      for (const side of both) {
+        s.box(side * 0.128, 0.092, -0.67, 0.044, 0.21, 0.29, copper, 0.018)
+        s.light.box(side * 0.152, 0.098, -0.7, 0.011, 0.047, 0.185, '#ff994a', 0.004)
+      }
+      s.shell(alloy, [
+        [-1.08, 0.009, -0.26, -0.25],
+        [-0.74, 0.055, -0.28, -0.065],
+        [-0.48, 0.05, -0.19, -0.069],
+      ])
+    },
+    undefined,
+  ],
   striker: [
     (s: Prop) => {
       pulse(s)
@@ -424,7 +457,13 @@ export function equipmentModel(kind: Weapon, hero = false) {
   }
   const [rig, shell] = art[kind]
   rig(prop)
-  if (kind === 'striker' || kind === 'pulse' || kind === 'sniper' || kind === 'shotgun')
+  if (
+    kind === 'arc' ||
+    kind === 'striker' ||
+    kind === 'pulse' ||
+    kind === 'sniper' ||
+    kind === 'shotgun'
+  )
     cradle(prop)
   return prop.build(shell)
 }

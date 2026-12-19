@@ -1,12 +1,21 @@
+import { fieldActions, fieldSupplies } from './sim/field.ts'
 import { abilities, choose, createEscort, updateEscort, spawnEscort } from './escort.ts'
-import { escortMode } from './matchRules.ts'
+import { oddballMode, escortMode } from './matchRules.ts'
 import { Destruction } from './sim/destruction.ts'
 import { garageDoors } from './maps/overdrive/shutters.ts'
 import { movePilot } from './prediction/movePilot.ts'
 import { newValley, tickValley } from './valley.ts'
 import { majorChomp } from './chomp.ts'
 import { ArenaBots } from './arenaBots.ts'
-import { settleFlags, teamRosterSize, placeTeammate, updateFlags, allied } from './flags.ts'
+import {
+  createBall,
+  updateBall,
+  settleFlags,
+  teamRosterSize,
+  placeTeammate,
+  updateFlags,
+  allied,
+} from './flags.ts'
 import { botLooks } from './botLooks.ts'
 import { tickSystems, crossSystems } from './basinSystems.ts'
 import { crossGate, type RidgeGate } from './basinLayout.ts'
@@ -143,7 +152,8 @@ export class Game {
       ...(systems && { systems }),
       ...(flags && { ctf: flags }),
       ...(mode === escortMode && { escort: createEscort() }),
-      ...(mode === deathmatchMode && { teamScores: [0, 0] }),
+      ...(mode === oddballMode && { ball: createBall() }),
+      ...((mode === deathmatchMode || mode === oddballMode) && { teamScores: [0, 0] }),
       ...(mode === fiestaMode && { fiesta: true }),
       radius,
       depth,
@@ -155,6 +165,7 @@ export class Game {
       feed: '',
       feedTime: 0,
       vehicles,
+      ...(mode !== escortMode && !draft && { supplies: fieldSupplies(blocks, pads) }),
       orbs: [],
       integrity: this.layout.cover.map(() => 100),
       pads,
@@ -170,7 +181,7 @@ export class Game {
     this.combat = new Combat(
       this.state,
       this.shots,
-      mode === 1 || ctf || mode === invasionMode || mode === escortMode,
+      mode === oddballMode || mode === 1 || ctf || mode === invasionMode || mode === escortMode,
       this.destruction,
       options.online,
     )
@@ -218,6 +229,8 @@ export class Game {
       const remaining = this.pingCooldown.get(p)
       if (remaining) this.pingCooldown.set(p, Math.max(0, remaining - dt))
       advanceVitals(p, dt)
+      for (const field of ['pushTime', 'wallTime', 'spread', 'pushedTime'] as const)
+        p[field] = Math.max(0, p[field] - dt)
       // A disconnected pilot can leave a pair drawn. The bot uses one slot.
       if (p.bot && p.dual) stowOffhand(p)
       if (!p.bot || p.dead) this.arenaBots.forget(p)
@@ -231,6 +244,7 @@ export class Game {
     }
     if (s.escort) abilities(s, this.inputs, dt, this.blocks)
     moveFleet(s, this.inputs, this.blocks, dt, this.destruction)
+    for (const p of s.players) fieldActions(s, p, this.inputs[p.id], this.blocks)
     s.time -= dt
     s.feedTime -= dt
     for (const p of s.players) {
@@ -273,6 +287,8 @@ export class Game {
       p.offhand.cool = Math.max(0, p.offhand.cool - dt)
       const i = this.inputs[p.id]
       if (p.ride >= 0) {
+        p.crouched = false
+        p.slideTime = 0
         p.hookCooldown = Math.max(0, p.hookCooldown - dt)
         this.combat.mounted(p, i, this.blocks)
       } else {
@@ -282,7 +298,9 @@ export class Game {
         if (this.gates.length > 0) crossGate(p, this.gates, s.players)
         if (p.warp) p.grapple = undefined
         if (this.layout.blocks.suspended && p.p.y < -8) this.combat.fall(p)
-        else this.combat.act(p, i, dt, this.blocks)
+        else {
+          this.combat.act(p, i, dt, this.blocks)
+        }
       }
       if (i.ping && p.team >= 0 && !p.dead && !p.bot && !this.pingCooldown.get(p)) {
         const mark = spot(p, s, this.blocks)
@@ -302,8 +320,9 @@ export class Game {
     }
     if (s.ctf) return updateFlags(s, this.blocks, dt)
     if (s.teamScores) {
+      if (s.ball) updateBall(s, s.ball, this.blocks, dt)
       const [red, blue] = s.teamScores
-      if (Math.max(red, blue) >= (s.rules?.target ?? targets[deathmatchMode]) || s.time <= 0)
+      if (Math.max(red, blue) >= (s.rules?.target ?? targets[this.options.mode]) || s.time <= 0)
         s.winner = red === blue ? -2 : red > blue ? 0 : 1
       return
     }

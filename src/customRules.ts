@@ -1,7 +1,14 @@
 import * as v from 'valibot'
-import { escortMode, ctfMode, deathmatchMode, invasionMode, fiestaMode } from './matchRules.ts'
+import {
+  oddballMode,
+  escortMode,
+  ctfMode,
+  deathmatchMode,
+  invasionMode,
+  fiestaMode,
+} from './matchRules.ts'
 
-export const targets = [10, 30, 3, 6, 25, 10, 3]
+export const targets = [10, 30, 3, 6, 25, 10, 3, 60]
 export const durations = [60, 120, 180, 300, 360, 600] as const
 export const respawns = [1, 2.7, 5, 10] as const
 export const speeds = [75, 100, 125, 150] as const
@@ -16,6 +23,7 @@ export function scoreChoices(mode: number) {
     case invasionMode: {
       return [3, 6, 10, 15, 20]
     }
+    case oddballMode:
     case 1: {
       return [10, 20, 30, 60, 90]
     }
@@ -72,6 +80,9 @@ export function goal(mode: number, target = targets[mode]) {
     }
     case invasionMode: {
       return 'Look up! First to down ' + target + ' saucers wins.'
+    }
+    case oddballMode: {
+      return 'Hold the ball for ' + target + ' team seconds. Throw it to pass or reset.'
     }
     case 1: {
       return 'Hold the center alone for ' + target + ' seconds.'

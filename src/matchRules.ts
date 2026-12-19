@@ -3,8 +3,9 @@ export const invasionMode = 3
 export const deathmatchMode = 4
 export const fiestaMode = 5
 export const escortMode = 6
+export const oddballMode = 7
 export const isTeamMode = (mode: number) =>
-  mode === ctfMode || mode === deathmatchMode || mode === escortMode
+  mode === oddballMode || mode === ctfMode || mode === deathmatchMode || mode === escortMode
 export const modes = [
   'Free for All',
   'Zone Control',
@@ -13,6 +14,7 @@ export const modes = [
   'Team Deathmatch',
   'Fiesta',
   'Escort',
+  'Oddball',
 ]
 // The host fixes the roster for the entire round. Humans replace bots in those
 // slots, so a connection change never moves cover or changes the play area.

@@ -25,6 +25,7 @@ function duel(kind: Weapon = 'pulse', distance = 4) {
   const [a, b] = game.state.players
   a.p = pt()
   b.p = pt(0, 0, -distance)
+  if (distance <= 2.55) game.inputs[1].yaw = Math.PI
   a.immune = b.immune = 0
   a.slots[0] = equip(kind)
   const i = game.inputs[0]
@@ -36,6 +37,23 @@ function duel(kind: Weapon = 'pulse', distance = 4) {
   return { game, a, b, i, tick }
 }
 describe('equipment', () => {
+  it('knocks out a fully shielded opponent from behind', () => {
+    const { game, i, b, tick } = duel('pulse', 2)
+    game.inputs[1].yaw = 0
+    i.melee = true
+    tick(11)
+    expect(b.dead).toBeGreaterThan(0)
+  })
+  it('widens rapid Pip fire and recenters after a pause', () => {
+    const { game, i, tick } = duel('pistol', 25)
+    i.fireTap = true
+    tick(18)
+    i.fireTap = true
+    tick(60)
+    i.fireTap = true
+    tick()
+    expect(game.shots.map((s) => Math.abs(s.end.x) > 0.01)).toEqual([false, true, false])
+  })
   it('credits a quick reversal against the rival who broke the shield in free for all', () => {
     const { game, a, b, i, tick } = duel()
     game.combat.damage(b, a, 93, {
@@ -400,7 +418,8 @@ describe('equipment', () => {
     expect(a.slot).toBe(0)
     expect(b.shield).toBe(90)
     tick()
-    expect(b.shield).toBe(12)
+    expect(b.shield).toBe(kind === 'thorn' ? 0 : 12)
+    expect(b.life).toBe(kind === 'thorn' ? 50 : 60)
     tick(16)
     expect(game.shots.map((s) => s.kind)).toEqual(['melee'])
     expect(a.slots[0].ammo).toBe(0)
@@ -939,5 +958,136 @@ describe('Flux Pistol', () => {
     expect(v.disabled).toBe(0)
     expect(v.p.z).toBeLessThan(pos.z)
     expect(v.heat).toBeGreaterThan(0)
+  })
+})
+
+describe('field equipment', () => {
+  it('pushes enemies back, then needs time to recharge', () => {
+    const { a, b, i, tick } = duel('pulse', 5)
+    i.repulse = true
+    tick(6)
+    expect(b.p.z).toBeLessThan(-7)
+    expect(a.pushTime).toBeGreaterThan(7)
+  })
+  it('boosts a downward repulsor jump', () => {
+    const { a, i, tick } = duel()
+    i.jump = i.repulse = true
+    i.pitch = -1.3
+    tick(17)
+    expect(a.p.y).toBeGreaterThan(4)
+  })
+  it('stops incoming rounds until the emitter is shot', () => {
+    const { game, a, b, i, tick } = duel('pulse', 7)
+    game.inputs[1].yaw = Math.PI
+    game.inputs[1].wall = true
+    i.fire = true
+    tick(12)
+    expect(b.shield).toBe(90)
+    expect(game.state.walls?.[0].life).toBeLessThan(175)
+    a.pitch = -0.34
+    game.fire(a)
+    expect(game.state.walls?.[0].life).toBe(0)
+    a.pitch = 0
+    game.fire(a)
+    expect(b.shield).toBe(81)
+  })
+  it('collects a decaying overshield and strips it with one charged shot', () => {
+    const { game, a, b, tick } = duel('flux', 6)
+    game.state.supplies = [{ kind: 'shield', p: pt(0, 1, -6), wait: 0 }]
+    tick(2)
+    expect(b.shield).toBeGreaterThan(160)
+    expect(b.shield).toBeLessThan(165)
+    game.combat.fire(a, game.blocks, true)
+    tick(22)
+    expect(b.shield).toBe(0)
+  })
+  it('detonates a grenade on its stand before pickup', () => {
+    const { game, b, i, tick } = duel('pulse', 8)
+    game.state.supplies = [{ kind: 'grenade', p: pt(0, 0.85, -6), wait: 0 }]
+    i.pitch = -0.2
+    i.fire = true
+    tick()
+    expect(game.state.supplies[0].wait).toBeGreaterThan(0)
+    expect(b.shield).toBeLessThan(90)
+  })
+})
+
+describe('specialist weapons', () => {
+  it('requires all three Arc pulses for a full-shield headshot finish', () => {
+    const { b, i, tick } = duel('arc', 12)
+    i.pitch = 0.05
+    i.fireTap = true
+    tick(5)
+    expect(b.dead).toBe(0)
+    tick(3)
+    expect(b.dead).toBeGreaterThan(0)
+  })
+  it('conducts from a rack to a nearby player without consuming the gun', () => {
+    const { game, b, i, tick } = duel('arc', 9)
+    game.state.pads = [{ p: pt(0, 0, -8), kind: 'pistol', wait: 0 }]
+    b.p.x = 3
+    i.pitch = -0.13
+    i.fireTap = true
+    tick(8)
+    expect(b.shield).toBe(54)
+    expect(game.state.pads[0].wait).toBe(0)
+  })
+  it('lands a flying Thorn slug and a frontal heavy strike', () => {
+    const { b, i, tick } = duel('thorn', 2)
+    i.fireTap = true
+    tick()
+    expect(b.shield).toBe(90)
+    tick(4)
+    expect(b.shield).toBe(36)
+    i.melee = true
+    tick(11)
+    expect(b.dead).toBeGreaterThan(0)
+  })
+  it('drops the current magazine, draws quickly and restores it without duplication', () => {
+    const { game, a, i, tick } = duel('sniper')
+    game.state.pads = []
+    a.slots[0].ammo = 2
+    i.drop = true
+    tick(7)
+    expect(a.slot).toBe(1)
+    expect(a.swapTime).toBe(0)
+    i.swap = true
+    tick()
+    expect(a.slot).toBe(1)
+    i.take = true
+    tick()
+    expect(a.slots[a.slot]).toMatchObject({ kind: 'sniper', ammo: 2 })
+    expect(game.state.drops).toHaveLength(0)
+    expect(a.vacant).toBe(-1)
+  })
+  it('keeps the surviving Aurora hot when dropping its twin and filling the slot', () => {
+    const { game, a, i, tick } = duel('aurora')
+    a.slots[1] = equip('aurora')
+    a.dual = true
+    a.twinCell.heat = 0.8
+    i.drop = true
+    tick(7)
+    expect(a.aurora.heat).toBeGreaterThan(0.7)
+    game.state.pads = [{ p: pt(), kind: 'sniper', wait: 0 }]
+    i.take = true
+    tick()
+    expect(a.slots[a.slot].kind).toBe('sniper')
+    expect(a.aurora.heat).toBeGreaterThan(0.7)
+  })
+  it('blasts a gun off its stand into a recoverable drop', () => {
+    const { game, tick } = duel()
+    game.state.pads = [{ kind: 'sword', p: pt(0, 0, -6), wait: 0 }]
+    game.state.orbs.push({
+      id: 9,
+      owner: 0,
+      kind: 'pop',
+      p: pt(0, 0.2, -7),
+      v: pt(),
+      time: 0.01,
+      attached: -1,
+    })
+    tick(6)
+    expect(game.state.pads[0].wait).toBeGreaterThan(0)
+    expect(game.state.drops?.[0].p.z).toBeGreaterThan(-6)
   })
 })

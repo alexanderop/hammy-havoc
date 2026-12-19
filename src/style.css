@@ -1351,3 +1351,16 @@ input {
     padding: 0 12rem;
   }
 }
+.setup .modes:has(> :last-child:nth-child(7)) {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.setup .modes:has(> :last-child:nth-child(7)) button {
+  grid-column: span 4;
+}
+.setup .modes:has(> :last-child:nth-child(7)) button:is(:first-child, :nth-child(n + 5)) {
+  grid-column: span 3;
+  font-size: 17rem;
+}
+.setup .modes:has(> :last-child:nth-child(7)) button:is(:first-child, :nth-child(n + 5)) svg {
+  display: none;
+}

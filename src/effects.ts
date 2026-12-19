@@ -423,7 +423,7 @@ export class Effects {
       }
     } else if (s.kind !== 'pop' && s.kind !== 'jelly' && s.kind !== 'melee' && s.kind !== 'sword') {
       const fp = local && hand.visible
-      if (fp) hand.localToWorld(from.copy(emitters[s.kind]))
+      if (fp && !(s.extra && s.kind === 'arc')) hand.localToWorld(from.copy(emitters[s.kind]))
       const width = s.kind === 'sniper' ? 0.054 : s.kind === 'shotgun' ? 0.011 : 0.022
       if (!s.extra) {
         if (s.kind === 'rocket' && fp) {
@@ -465,7 +465,14 @@ export class Effects {
           this.light.intensity = s.kind === 'sniper' || s.kind === 'shotgun' ? 1.12 : 0.58
         }
       }
-      if (s.kind === 'rocket' || s.kind === 'bloom' || s.kind === 'flux' || heatsUp(s.kind)) return
+      if (
+        s.kind === 'thorn' ||
+        s.kind === 'rocket' ||
+        s.kind === 'bloom' ||
+        s.kind === 'flux' ||
+        heatsUp(s.kind)
+      )
+        return
       const length = from.distanceTo(to)
       if (length > 0.1) {
         const mid = from.clone().lerp(to, 0.5)

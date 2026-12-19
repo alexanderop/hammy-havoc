@@ -467,7 +467,13 @@ export class View {
       pitchLag: this.pitchLag,
       sway,
       deck,
-      visible: !dance && !ride && me.first && (sight.open || zoom < 1) && !me.dead,
+      visible:
+        state.ball?.carrier !== me.id &&
+        !dance &&
+        !ride &&
+        me.first &&
+        (sight.open || zoom < 1) &&
+        !me.dead,
     }
     this.right.draw(frame)
     this.left.draw(frame)
@@ -475,10 +481,8 @@ export class View {
     const fp = this.right.group
     const left = this.left.group
     this.lens.updateMatrixWorld()
-    if (state.systems || state.ctf || state.escort) {
-      this.markers ??= objectives(this.scene, state)
-      this.objectives = this.markers(state, this.id, this.lens, time)
-    }
+    this.markers ??= objectives(this.scene, state)
+    this.objectives = this.markers(state, this.id, this.lens, time)
     if (state.valley && state.chomp) {
       this.parade ??= parade(this.scene)
       this.parade(state)

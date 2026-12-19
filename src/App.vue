@@ -49,6 +49,7 @@ import {
 import {
   ctfMode,
   escortMode,
+  oddballMode,
   deathmatchMode,
   fiestaMode,
   isTeamMode,
@@ -110,6 +111,7 @@ const editing = ref(params.has('editor'))
 const initialMode = params.get('mode')
 const linkedModes = new Map([
   ['escort', escortMode],
+  ['oddball', oddballMode],
   ['tdm', deathmatchMode],
   ['ctf', ctfMode],
   ['fiesta', fiestaMode],
@@ -543,7 +545,7 @@ async function fullscreen() {
         </div>
         <div v-else class="modes">
           <button
-            v-if="selected.modes.length < 6"
+            v-if="!selected.modes.includes(invasionMode)"
             class="sunseed-choice"
             title="Play Escort on Bloomworks"
             @click="config.map = arenaSlot('bloomworks')!"
@@ -559,7 +561,7 @@ async function fullscreen() {
             :title="config.mode === i ? goal(i, rules.target) : goals[i]"
           >
             <Crosshair v-if="!i" /><Scan v-else-if="i === 1" /><Orbit
-              v-else-if="i === invasionMode"
+              v-else-if="i === invasionMode || i === oddballMode"
             /><Swords v-else-if="i === deathmatchMode" /><Shuffle
               v-else-if="i === fiestaMode"
             /><Flag v-else fill="currentColor" />{{ modes[i]
@@ -578,7 +580,13 @@ async function fullscreen() {
                     config.players / 2 +
                     ' · First to ' +
                     rules.target +
-                    (config.mode === ctfMode ? (rules.target === 1 ? ' flag' : ' flags') : ' KOs')
+                    (config.mode === oddballMode
+                      ? ' seconds'
+                      : config.mode === ctfMode
+                        ? rules.target === 1
+                          ? ' flag'
+                          : ' flags'
+                        : ' KOs')
                   : config.mode === fiestaMode
                     ? 'New gear every life · First to ' + rules.target
                     : config.online

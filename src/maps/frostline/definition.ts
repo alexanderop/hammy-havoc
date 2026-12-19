@@ -9,12 +9,12 @@ const roof = deck - 0.56
 export const frostline: ArenaDefinition = {
   id: 'frostline',
   name: 'Frostline',
-  version: 2,
+  version: 3,
   theme: 'frostline',
   preview: 'frostline.webp',
   backdrop: 'frostline.webp',
   accent: '#6beaff',
-  modes: [0, 1, 5, 4, 2],
+  modes: [0, 1, 5, 4, 2, 7],
   features: { onFoot: true },
   radius: () => 24,
   depth: () => 28,
@@ -78,7 +78,9 @@ export const frostline: ArenaDefinition = {
       add('screen', 2, 21, 0.85, 5.4, roof)
       add('walkway', 0, 20, 14.4, 4, deck, roof)
       add('station', 5.9, 19, 2.6, 2, 10.6)
-      add('board', -5.35, 25.5, 2.7, 1.9, 0.2).launch = { x: 0, y: 18, z: -5.9 * s }
+      const lift = add('board', -5.35, 25.5, 2.7, 1.9, 0.2)
+      lift.gravityLift = true
+      lift.launch = { x: 0, y: 18, z: -5.9 * s }
       add('screen', -3.35, 18.55, 2.7, 1.1, deck + 3.45, deck)
       add('bridge', 0, 12, 2.9, 12, deck, roof)
 
@@ -119,6 +121,8 @@ export const frostline: ArenaDefinition = {
   pickups(place) {
     place('sword', 0, 0, 0)
     for (const s of [-1, 1]) {
+      place('arc', -5.1 * s, 15 * s, 0)
+      place('thorn', 3 * s, 4 * s, deck)
       place('sniper', 16.4 * s, -18 * s, perch)
       place('shotgun', -5.1 * s, 10 * s, 0)
       place('flux', 17 * s, 1 * s, deck)

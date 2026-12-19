@@ -144,6 +144,8 @@ export class FootPrediction {
       p: add(pos, this.offset),
       v: { ...p.v },
       sprint: p.sprint,
+      crouched: p.crouched,
+      slideTime: p.slideTime,
       grapple: p.grapple,
       hookCooldown: p.hookCooldown,
       dash: p.dash,

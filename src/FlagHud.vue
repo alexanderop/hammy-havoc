@@ -5,6 +5,7 @@ import { teamColors, teams, type FlagMatch } from './flags'
 import type { Pilot } from './arena'
 
 const props = defineProps<{
+  ball?: number | undefined
   ctf?: FlagMatch | undefined
   scores: number[]
   me: Pilot
@@ -13,6 +14,20 @@ const props = defineProps<{
 }>()
 const objective = computed(() => {
   const { ctf, me } = props
+  if (props.ball !== undefined)
+    return (
+      'Oddball · ' +
+      (props.ball < 0
+        ? 'Grab the ball'
+        : props.ball === me.id
+          ? 'You hold it · Melee or pass'
+          : props.ball % 2 === me.team
+            ? 'Protect carrier'
+            : 'Stop carrier') +
+      ' · ' +
+      props.target +
+      's'
+    )
   if (!ctf) return 'Team Deathmatch · First to ' + props.target
   const home = ctf.flags[me.team],
     enemy = ctf.flags[1 - me.team]
@@ -29,7 +44,10 @@ const objective = computed(() => {
 })
 </script>
 <template>
-  <div class="flag-hud" :aria-label="ctf ? 'Capture the Flag' : 'Team Deathmatch'">
+  <div
+    class="flag-hud"
+    :aria-label="ball !== undefined ? 'Oddball' : ctf ? 'Capture the Flag' : 'Team Deathmatch'"
+  >
     <div class="scoreline">
       <div
         v-for="(team, n) in teams"

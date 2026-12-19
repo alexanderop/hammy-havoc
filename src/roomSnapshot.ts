@@ -53,8 +53,8 @@ const escort = v.strictObject({
 const energy = v.pipe(number, v.minValue(0), v.maxValue(100))
 const grapple = v.optional(
   v.strictObject({
-    kind: v.picklist(['surface', 'ledge', 'pilot', 'vehicle', 'pad']),
-    index: count,
+    kind: v.picklist(['surface', 'ledge', 'pilot', 'vehicle', 'pad', 'flag', 'drop', 'supply']),
+    index: integer(0, 10_000_000),
     at: point,
     age: timer,
     flight: timer,
@@ -127,6 +127,14 @@ const player = v.object({
   dash: number,
   dance: v.optional(v.pipe(number, v.minValue(0)), 0),
   dashHeld: bool,
+  crouched: bool,
+  slideTime: timer,
+  spread: timer,
+  pushedBy: integer(-1, maxPlayers - 1),
+  pushedTime: timer,
+  pushTime: timer,
+  wallTime: timer,
+  liftBypass: timer,
   sprint: bool,
   jumpGrace: number,
   jumpBuffer: number,
@@ -138,6 +146,7 @@ const player = v.object({
   zoom: bool,
   slots: v.strictTuple([slot, slot]),
   slot: integer(0, 1),
+  vacant: integer(-1, 1),
   swapTime: number,
   burstLeft: integer(0, 2),
   queuedReload: timer,
@@ -199,7 +208,17 @@ const vehicle = v.pipe(
 const orb = v.object({
   id: number,
   owner: playerId,
-  kind: v.picklist(['pop', 'jelly', 'rocket', 'bloom', 'flux', 'aurora', 'meteor', 'dragon']),
+  kind: v.picklist([
+    'pop',
+    'jelly',
+    'thorn',
+    'rocket',
+    'bloom',
+    'flux',
+    'aurora',
+    'meteor',
+    'dragon',
+  ]),
   charged: v.exactOptional(bool),
   offhand: v.exactOptional(bool),
   seek: v.exactOptional(number),
@@ -233,7 +252,10 @@ const flag = v.object({
   home: point,
   p: point,
   carrier: integer(-1, maxPlayers - 1),
-  dropped: number,
+  dropped: timer,
+  lock: timer,
+  thrower: integer(-1, maxPlayers - 1),
+  v: point,
 })
 const capture = v.object({
   flags: v.strictTuple([flag, flag]),
@@ -313,6 +335,13 @@ const drops = v.pipe(
   v.check((items) => new Set(items.map((item) => item.id)).size === items.length),
 )
 const integrity = v.pipe(v.array(integer(0, 100)), v.maxLength(maxCover))
+const wall = v.strictObject({ p: point, yaw: number, owner: playerId, time: timer, life: timer })
+const walls = v.exactOptional(v.pipe(v.array(wall), v.maxLength(maxPlayers)))
+const supply = v.strictObject({ p: point, kind: v.picklist(['shield', 'grenade']), wait: timer })
+const supplies = v.exactOptional(v.pipe(v.array(supply), v.maxLength(3)))
+const ball = v.exactOptional(
+  v.strictObject({ ...flag.entries, progress: v.strictTuple([timer, timer]) }),
+)
 export const snapshot = v.pipe(
   v.strictObject({
     radius: number,
@@ -321,6 +350,8 @@ export const snapshot = v.pipe(
     players: v.pipe(v.array(player), v.minLength(minPlayers), v.maxLength(maxPlayers)),
     vehicles: v.array(vehicle),
     pads: v.array(number),
+    walls,
+    supplies,
     drops: v.exactOptional(drops),
     integrity,
     orbs: v.array(orb),
@@ -330,6 +361,7 @@ export const snapshot = v.pipe(
     feedTime: number,
     escort: v.exactOptional(escort),
     ctf: v.exactOptional(capture),
+    ball,
     teamScores: v.exactOptional(v.strictTuple([teamScore, teamScore])),
     fiesta: v.exactOptional(v.literal(true)),
     valley: v.exactOptional(valley),
@@ -340,10 +372,21 @@ export const snapshot = v.pipe(
     const count = state.players.length
     return (
       state.winner < count &&
+      (!state.ball ||
+        (state.ball.carrier < count &&
+          state.ball.thrower < count &&
+          state.ball.progress.every((value) => value < 1))) &&
+      (!state.walls || state.walls.every((w) => w.owner < count && w.life <= 175 && w.time <= 7)) &&
       state.owner < count &&
       state.players.every(
         (pilot, index) =>
           pilot.id === index &&
+          pilot.pushedBy < count &&
+          (pilot.vacant < 0 ||
+            (!pilot.dual &&
+              pilot.vacant !== pilot.slot &&
+              !pilot.slots[pilot.vacant].ammo &&
+              !pilot.slots[pilot.vacant].reserve)) &&
           (!pilot.grapple ||
             (!state.escort &&
               pilot.grapple.released <= pilot.grapple.age &&
@@ -354,6 +397,9 @@ export const snapshot = v.pipe(
                   pilot: count,
                   vehicle: state.vehicles.length,
                   pad: state.pads.length,
+                  flag: state.ctf?.flags.length ?? 0,
+                  drop: 10_000_001,
+                  supply: state.supplies?.length ?? 0,
                 }[pilot.grapple.kind])) &&
           (!pilot.dual || (pilot.ride < 0 && canPair(pilot.slots[0].kind, pilot.slots[1].kind))) &&
           pilot.ride < state.vehicles.length &&
@@ -362,7 +408,8 @@ export const snapshot = v.pipe(
           pilot.team === (state.escort || state.ctf || state.teamScores ? index % 2 : -1),
       ) &&
       state.orbs.every((item) => item.owner < count) &&
-      (!state.ctf || state.ctf.flags.every((item) => item.carrier < count)) &&
+      (!state.ctf ||
+        state.ctf.flags.every((item) => item.carrier < count && item.thrower < count)) &&
       (!state.valley || state.valley.passports.length === count)
     )
   }),

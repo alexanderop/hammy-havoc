@@ -52,7 +52,7 @@ test('dual input reaches the live room server', async ({ page }) => {
   await expect(left).toContainText('Pip Pistol')
   await page.keyboard.press('t')
   await expect(left).toContainText('9/ 50')
-  await page.keyboard.press('q')
+  await page.keyboard.press('n')
   await expect(left).toHaveCount(0)
   await expect(page.getByLabel('Equipment')).toContainText('Pip Pistol')
 })

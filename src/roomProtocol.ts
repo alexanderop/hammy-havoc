@@ -2,7 +2,7 @@ import { resumeTicket } from './lobby.ts'
 import { ruleSchema, scoreChoices } from './customRules.ts'
 import * as v from 'valibot'
 import { clamp, type Input, type Shot, type State } from './arena.ts'
-import { rostersFor, escortMode, deathmatchMode, fiestaMode } from './matchRules.ts'
+import { rostersFor, oddballMode, escortMode, deathmatchMode, fiestaMode } from './matchRules.ts'
 import type { Options } from './catalog.ts'
 import { actions } from './equipment.ts'
 import { defaultPlayers, maxPlayers } from './roster.ts'
@@ -13,7 +13,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 14
+export const roomVersion = 15
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -70,7 +70,7 @@ const controls = v.pipe(
     yaw: axis(1e6),
     pitch: axis(1.35),
     ...v.entriesFromList(
-      ['first', 'zoom', 'fire', 'altFire', 'fly', 'descend', 'dash', ...actions],
+      ['first', 'zoom', 'fire', 'altFire', 'fly', 'descend', 'dash', 'crouch', ...actions],
       button,
     ),
   }),
@@ -172,7 +172,9 @@ function restore(frame: v.InferOutput<typeof snapshot>, session: Session): State
     frame.depth !== layout.depth ||
     !!frame.escort !== (session.options.mode === escortMode) ||
     !!frame.ctf !== !!layout.flags ||
-    !!frame.teamScores !== (session.options.mode === deathmatchMode) ||
+    !!frame.ball !== (session.options.mode === oddballMode) ||
+    !!frame.teamScores !==
+      (session.options.mode === deathmatchMode || session.options.mode === oddballMode) ||
     !!frame.fiesta !== (session.options.mode === fiestaMode) ||
     !!frame.valley !== !!layout.features.valley ||
     !!frame.chomp !== !!layout.features.chomp ||

@@ -127,3 +127,58 @@ test('a team victory shows per-player reports and banks achievements after reloa
   await page.getByRole('button', { name: /Achievements/ }).click()
   await expect(page.getByRole('dialog')).toContainText('4 of 25 earned')
 })
+
+test('Oddball shares a live room with keyboard and touch field actions', async ({
+  page,
+  browser,
+}) => {
+  const friend = await browser.newPage({
+    viewport: { width: 375, height: 667 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  let disconnect: (() => Promise<void>) | undefined
+  await friend.routeWebSocket('**/arena', (socket) => {
+    const server = socket.connectToServer()
+    disconnect = async () => {
+      await server.close()
+      await socket.close()
+    }
+  })
+  try {
+    await page.goto('/?mode=oddball')
+    await button(page, 'Create room').click()
+    const code = await roomCode(page)
+    await friend.goto(new URL('/?room=' + code, page.url()).href)
+    await button(friend, 'Join match').click()
+    await button(friend, 'Ready up').tap()
+    await button(page, 'Ready up').click()
+    for (const client of [page, friend]) {
+      await expect(client.getByLabel('Oddball', { exact: true })).toContainText('60s', {
+        timeout: 15_000,
+      })
+    }
+    const push = button(friend, 'Repulsor')
+    const score = await friend.getByLabel('Oddball', { exact: true }).boundingBox()
+    expect((await push.boundingBox())!.y).toBeGreaterThan(score!.y + score!.height)
+    await push.tap()
+    await expect(push).toBeDisabled()
+    await button(friend, 'Drop wall').tap()
+    await expect(button(friend, 'Drop wall')).toBeDisabled()
+    await page.keyboard.press('l')
+    await expect(page.getByText(/L · [0-9]+\.[0-9]s/)).toBeVisible()
+    await button(friend, 'Drop').tap()
+    await expect(button(friend, 'Drop')).toBeDisabled()
+    if (!disconnect) throw new Error('Missing arena connection')
+    const first = disconnect
+    await first()
+    await expect.poll(() => disconnect !== first).toBe(true)
+    await expect(friend.getByText(/Reconnecting/)).toHaveCount(0)
+    expect(await roomCode(friend)).toBe(code)
+    await expect(friend.getByLabel('Oddball', { exact: true })).toContainText('60s', {
+      timeout: 15_000,
+    })
+  } finally {
+    await friend.close()
+  }
+})

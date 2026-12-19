@@ -134,3 +134,45 @@ describe('on foot', () => {
     expect(motion.sample(match.state, 0.5).players[0].p.z).toBe(16)
   })
 })
+
+it('slides from a sprint, stays under low cover, then stands after clearing it', () => {
+  const { match, p, i, step } = session()
+  i.dash = true
+  i.forward = 1
+  step(40)
+  i.dash = false
+  i.crouch = true
+  step()
+  expect(p.slideTime).toBeGreaterThan(0)
+  expect(-p.v.z).toBeGreaterThan(11)
+  match.blocks = [{ x: 0, z: p.p.z, w: 5, d: 2, bottom: 2.1, h: 3 }]
+  i.crouch = false
+  step()
+  expect(p.crouched).toBe(true)
+  step(45)
+  expect(p.crouched).toBe(false)
+})
+it('can tuck legs over a lip higher than a normal jump', () => {
+  const { match, p, i, step, tap } = session()
+  match.blocks = [{ x: 0, z: -4, w: 5, d: 2, h: 2.4 }]
+  i.forward = 1
+  tap()
+  step(15)
+  i.crouch = true
+  step(25)
+  expect(p.p.y).toBe(2.4)
+})
+it('sends a descending pilot back up a gravity lift unless tethered below', () => {
+  for (const hooked of [false, true]) {
+    const { match, p, step } = session()
+    match.blocks = [
+      { kind: 'board', gravityLift: true, launch: pt(0, 18), x: 0, z: 0, w: 4, d: 4, h: 0.2 },
+    ]
+    p.p.y = 4
+    p.v.y = -3
+    if (hooked)
+      p.grapple = { kind: 'surface', index: 0, at: pt(0, 0.2), age: 0.2, flight: 0.1, released: 0 }
+    step(2)
+    expect(p.v.y > 0).toBe(!hooked)
+  }
+})

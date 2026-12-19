@@ -42,6 +42,8 @@ const sectors = computed(() => {
 })
 const status = computed(() => {
   if (p.value.dead) return ''
+  if (p.value.shield > shieldLimit(p.value))
+    return 'Overshield +' + Math.ceil(p.value.shield - shieldLimit(p.value))
   if (charge.value) return 'Recharging'
   if (danger.value) return 'Health critical'
   if (p.value.broken) return 'Shield broken'
@@ -98,7 +100,7 @@ const status = computed(() => {
         class="armor"
         role="meter"
         aria-label="Shield"
-        :aria-valuemax="shieldLimit(pilot)"
+        :aria-valuemax="Math.max(shieldLimit(pilot), Math.ceil(pilot.shield))"
         :aria-valuenow="Math.ceil(pilot.shield)"
       >
         <span class="reserve" :style="{ width: shieldPercent(pilot) + '%' }"></span>

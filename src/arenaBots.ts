@@ -5,6 +5,7 @@ import type { Options } from './catalog.ts'
 import { boarding, crew } from './vehicles.ts'
 import { huntSaucers } from './saucers.ts'
 import { escort } from './sim/bots/escort.ts'
+import { playObjective } from './sim/bots/objectives.ts'
 import { flagGoal, runFlagRoute } from './sim/bots/flags.ts'
 import { BotMind } from './sim/bots/foot.ts'
 import { observe, type Situation } from './sim/bots/perception.ts'
@@ -59,6 +60,12 @@ export class ArenaBots {
       zone: options.mode === 1,
     }
     const i = this.controls(situation, mind, drive, order)
+    if ((state.ctf || state.ball) && p.ride < 0) playObjective(situation, i)
+    if (target && !state.escort && p.ride < 0 && !i.drop && !i.grapple) {
+      i.repulse = target.distance < 5 && !p.pushTime && target.distance > 2.2 && !p.nova
+      i.wall = target.distance > 9 && p.shield < 30 && !p.wallTime && !p.v.y
+      i.crouch = p.shield < 45 && target.distance > 8 && !p.v.y && !state.ball && !state.ctf
+    }
     // Online stock never runs out, so bots need to switch explicitly to use both types.
     if (options.online && i.grenade) i.changeBomb = true
     if (state.valley?.wave.length) huntSaucers(state, p, i)
@@ -72,15 +79,31 @@ export class ArenaBots {
     const enemy = visible?.pilot
     const rally =
       order && !flags?.some((f) => f.carrier === p.id) && !(flags && flags[p.team].carrier >= 0)
-    const goal = rally
-      ? order
-      : flags
-        ? flagGoal(s, p, enemy)
-        : zone || s.escort
-          ? pt()
-          : mind.searchGoal(p, this.arena.spawns, s.players.length, dt)
+    const ball = s.ball
+    const goal = ball
+      ? ball.carrier === p.id
+        ? this.arena.spawns[p.team]
+        : ball.p
+      : rally
+        ? order
+        : flags
+          ? flagGoal(s, p, enemy, this.arena.blocks.suspended)
+          : zone || s.escort
+            ? pt()
+            : mind.searchGoal(p, this.arena.spawns, s.players.length, dt)
     if (p.ride >= 0) return driveVehicle(context, i, m, goal, this.routes)
     mind.onFoot(context, i, goal)
+    if (ball) {
+      if (this.arena.blocks.suspended && p.p.y > 1)
+        return crossFrostline(p, i, goal, this.routes, dt)
+      const waypoint = this.routes.waypoint(p, goal, dt) ?? goal
+      const heading = toward(p.p, waypoint) - i.yaw
+      const speed = Math.min(1, gap(p.p, waypoint))
+      i.forward = Math.cos(heading) * speed
+      i.right = Math.sin(heading) * speed
+      i.take = i.fly = false
+      return i
+    }
     if (this.arena.blocks.suspended)
       return crossFrostline(
         p,

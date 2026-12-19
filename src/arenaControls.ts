@@ -31,6 +31,7 @@ export const sections = [
       action('back', 'Move back', 'KeyS'),
       action('left', 'Strafe left', 'KeyA'),
       action('right', 'Strafe right', 'KeyD'),
+      action('crouch', 'Crouch / slide', 'ControlLeft', 'ControlRight', foot),
       action('jump', 'Jump / jetpack', 'Space'),
       action('dash', 'Dash / sprint / boost', 'ShiftLeft', 'ShiftRight'),
     ],
@@ -42,9 +43,12 @@ export const sections = [
       action('aim', 'Hold to aim', 'Mouse2', '', ['solo', 'damage'], 'Aim'),
       action('toggleZoom', 'Toggle zoom', 'KeyZ', '', ['solo', 'damage', 'ability']),
       action('altFire', 'Fire second weapon', 'Mouse2', 'KeyT', ['paired', 'escortPair'], 'KeyT'),
-      action('swap', 'Switch weapon', 'KeyQ', 'Wheel', arena),
+      action('swap', 'Switch weapon', 'KeyN', 'Wheel', arena, 'KeyQ'),
       action('reload', 'Reload', 'KeyR', '', foot),
       action('pair', 'Dual wield / stow', 'KeyX', '', foot),
+      action('repulse', 'Repulsor', 'KeyL', '', arena),
+      action('wall', 'Drop wall', 'KeyQ', '', arena, 'KeyN'),
+      action('drop', 'Throw objective / drop weapon', 'KeyU', '', arena),
       action('grapple', 'Grapple / release', 'KeyF', 'Mouse4', arena),
       action('grenade', 'Throw grenade', 'KeyG', 'Mouse3', arena),
       action('changeBomb', 'Switch grenade', 'KeyH', '', arena),
@@ -100,7 +104,7 @@ export type ActionId = Action['id']
 export type Preset = 'Gaming' | 'Standard'
 export type Pair = [string, string]
 export type Bindings = Record<ActionId, Pair>
-export const storageKey = 'arenaControls.v1'
+export const storageKey = 'arenaControls.v2'
 export function defaults(preset: Preset): Bindings {
   // SAFETY: ActionId is derived from this list, so every ID gets a pair.
   const result = Object.fromEntries(
@@ -203,12 +207,25 @@ export function readControls(storage: Pick<Storage, 'getItem'>) {
     preset: 'Gaming',
     bindings: defaults('Gaming'),
   }
-  const parsed = v.safeParse(schema, storage.getItem(storageKey))
+  const current = storage.getItem(storageKey)
+  const parsed = v.safeParse(schema, current ?? storage.getItem('arenaControls.v1'))
   if (!parsed.success) return base
   const { bindings, ...options } = parsed.output
   const restored = defaults(options.preset)
+  // Move only the old defaults. A later custom binding must survive a reload.
+  if (current === null && bindings['swap']?.[0] === 'KeyQ') {
+    const wall = bindings['wall']
+    if (
+      wall?.[0] === 'KeyN' ||
+      (!wall && !Object.values(bindings).some((pair) => pair.includes('KeyN')))
+    ) {
+      bindings['swap'][0] = 'KeyN'
+      if (wall) wall[0] = 'KeyQ'
+    }
+  }
   for (const action of actions) {
     const row = bindings[action.id]
+    if (!row && ['crouch', 'repulse', 'wall', 'drop'].includes(action.id)) continue
     if (!row || (row[0] && row[0] === row[1])) return base
     if (action.id === 'pause' && row[0] !== 'Escape') return base
     for (const [index, code] of row.entries()) {
@@ -216,6 +233,12 @@ export function readControls(storage: Pick<Storage, 'getItem'>) {
       if (!validCode(code)) return base
     }
     restored[action.id] = row
+  }
+  for (const action of actions) {
+    if (bindings[action.id]) continue
+    for (const [index, code] of restored[action.id].entries()) {
+      if (code && conflicts(restored, action, code).length > 0) restored[action.id][index] = ''
+    }
   }
   if (
     actions.some((a) =>

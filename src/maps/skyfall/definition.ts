@@ -3,7 +3,8 @@ import { type ArenaDefinition } from '../definition.ts'
 const stock = supplies('aurora', 6, 3)
 export const skyfall: ArenaDefinition = {
   ...square,
-  version: 4,
+  modes: [...square.modes, 7],
+  version: 5,
   pickups(pad, radius) {
     stock(pad, radius)
     for (const sign of [-1, 1]) pad('pistol', 6 * sign, -2 * sign)

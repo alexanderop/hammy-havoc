@@ -44,6 +44,8 @@ const icons = {
 const earned = new Set(props.missions.filter((m) => localStorage.getItem(earnedKey(m)) === 'yes'))
 const next = computed(() => props.missions.find((m) => !earned.has(m)))
 const gearTips: Record<Weapon, string> = {
+  arc: 'Track all three pulses. Shock enemies through nearby gear.',
+  thorn: 'Lead your target and aim high at range. Follow a hit with a heavy melee.',
   striker: 'Tap once per three-round burst. Follow the helmet through the last round.',
   pulse: 'Hold fire for a steady stream. The blue bar on your rival is their shield.',
   pistol: 'One shot per tap. Give it a moment between taps.',

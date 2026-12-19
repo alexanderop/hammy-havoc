@@ -262,7 +262,8 @@ function attractions(s: State, v: Valley, blocks: Block[], inputs: Input[], dt: 
       if (key === 'gas') v.vending = v.clock + 14
       if (key === 'sky') v.sky[i] = v.clock + 14
       if (key === 'supply') v.supplies.splice(i, 1)
-      for (const slot of p.slots) slot.reserve = gear[slot.kind].reserve
+      for (const [index, slot] of p.slots.entries())
+        if (index !== p.vacant) slot.reserve = gear[slot.kind].reserve
       p.bombs = { pop: 2, jelly: 1 }
       card.toast = 'Supplies replenished'
     }

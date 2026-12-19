@@ -2,6 +2,8 @@ import { gear, type Weapon } from './equipment'
 
 // Travel times in seconds. Open sights keep the first-person rig in view.
 export const sights = {
+  arc: { enter: 0.155, exit: 0.11, pitch: 1040, open: true },
+  thorn: { enter: 0.13, exit: 0.1, pitch: 570, open: true },
   striker: { enter: 0.13, exit: 0.1, pitch: 790, open: true },
   pulse: { enter: 0.145, exit: 0.105, pitch: 640, open: true },
   pistol: { enter: 0.125, exit: 0.095, pitch: 910, open: true },

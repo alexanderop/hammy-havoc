@@ -1,6 +1,8 @@
 import { award } from './report.ts'
 import { around } from './spatial.ts'
-import { pt, type Block, type Pilot, type Point, type State } from './arena.ts'
+import { moveLoose } from './sim/drops.ts'
+import { openPath } from './sim/field.ts'
+import { add, aim, len, sub, pt, type Block, type Pilot, type Point, type State } from './arena.ts'
 import { floorHeight } from './basinLayout.ts'
 
 export const teams = ['Red', 'Blue']
@@ -16,7 +18,7 @@ export const won = (s: State, id: number) =>
 export function createFlags(depth: number, inset: number) {
   const flags = [1, -1].map((sign) => {
     const home = pt(0, 0, (depth - inset) * sign)
-    return { home, p: { ...home }, carrier: -1, dropped: 0 }
+    return { home, p: { ...home }, carrier: -1, dropped: 0, ...loose() }
   })
   return { flags, scores: [0, 0], message: '', notice: 0, overtime: false, event: 0 }
 }
@@ -36,15 +38,23 @@ function notice(c: FlagMatch, message: string) {
   c.event++
 }
 function reset(flag: Flag) {
+  Object.assign(flag, loose())
   flag.p = { ...flag.home }
   flag.carrier = -1
   flag.dropped = 0
 }
 export function dropFlag(s: State, p: Pilot, blocks: Block[]) {
   const c = s.ctf
+  if (s.ball?.carrier === p.id) {
+    s.ball.carrier = -1
+    s.ball.p = add(p.p, pt(0, 1))
+    s.ball.dropped = flagReturnTime
+    Object.assign(s.ball, loose())
+  }
   if (!c) return
   const flag = c.flags[1 - p.team]
   if (flag.carrier !== p.id) return
+  Object.assign(flag, loose())
   flag.p = restingPoint(p.p, blocks)
   if (flag.p.y < 0) {
     reset(flag)
@@ -57,7 +67,8 @@ export function dropFlag(s: State, p: Pilot, blocks: Block[]) {
 }
 
 export function settleFlags(state: State, blocks: Block[]) {
-  for (const flag of state.ctf?.flags ?? []) if (flag.dropped) flag.p = restingPoint(flag.p, blocks)
+  for (const flag of state.ctf?.flags ?? [])
+    if (flag.dropped && !len(flag.v)) flag.p = restingPoint(flag.p, blocks)
 }
 
 function restingPoint(position: Point, blocks: Block[]) {
@@ -88,7 +99,16 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
       else flag.p = { ...rider.p }
       continue
     }
-    const here = ready.filter((p) => touching(p.p, flag.p))
+    if (flag.dropped && advanceLoose(s, flag, blocks, dt)) {
+      reset(flag)
+      continue
+    }
+    const here = ready.filter(
+      (p) =>
+        touching(p.p, flag.p) &&
+        (!flag.lock || flag.thrower !== p.id) &&
+        openPath(add(p.p, pt(0, 1)), add(flag.p, pt(0, 0.5)), blocks),
+    )
     if (flag.dropped && ((flag.dropped -= dt) <= 0 || here.some((p) => p.team === team))) {
       reset(flag)
       notice(c, teams[team] + ' flag returned')
@@ -96,6 +116,7 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
     }
     const thief = here.find((p) => p.team !== team)
     if (thief) {
+      Object.assign(flag, loose())
       flag.carrier = thief.id
       flag.p = { ...thief.p }
       flag.dropped = thief.immune = 0
@@ -121,5 +142,80 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
     c.overtime = true
     s.time = 60
     notice(c, 'Overtime · Next capture wins')
+  }
+}
+
+function loose() {
+  return { v: pt(), lock: 0, thrower: -1 }
+}
+export function createBall() {
+  return {
+    home: pt(0, 0.65),
+    p: pt(0, 0.65),
+    carrier: -1,
+    dropped: 0,
+    progress: [0, 0],
+    ...loose(),
+  }
+}
+export type Ball = ReturnType<typeof createBall>
+
+export function carried(s: State, p: Pilot) {
+  if (s.ball?.carrier === p.id) return s.ball
+  return s.ctf?.flags.find((flag) => flag.carrier === p.id)
+}
+export function pass(s: State, p: Pilot) {
+  const item = carried(s, p)
+  if (!item) return false
+  item.p = add(p.p, pt(0, p.crouched ? 1 : 1.55))
+  item.carrier = -1
+  item.dropped = flagReturnTime
+  item.thrower = p.id
+  item.lock = 0.36
+  item.v = add(add(pt(0, 3.8), p.v, 0.76), aim(p.yaw, p.pitch), 12)
+  if (s.ctf) notice(s.ctf, p.name + ' threw the flag')
+  return true
+}
+function advanceLoose(s: State, item: Flag, blocks: Block[], dt: number) {
+  item.lock = Math.max(0, item.lock - dt)
+  if (len(item.v) || item === s.ball) moveLoose(s, blocks, item.p, item.v, dt)
+  return item.p.y < -5
+}
+export function updateBall(s: State, ball: Ball, blocks: Block[], dt: number) {
+  const owner = s.players[ball.carrier]
+  if (owner) {
+    if (owner.dead || owner.ride >= 0) dropFlag(s, owner, blocks)
+    else {
+      ball.p = add(owner.p, pt(0, 1.5))
+      const team = owner.team
+      ball.progress[team] += dt
+      if (ball.progress[team] >= 1 - 1e-8) {
+        ball.progress[team] = Math.max(0, ball.progress[team] - 1)
+        s.teamScores![team]++
+        owner.score++
+      }
+      return
+    }
+  }
+  if (ball.dropped && (advanceLoose(s, ball, blocks, dt) || (ball.dropped -= dt) <= 0)) {
+    reset(ball)
+    s.feed = 'Oddball reset · Center'
+    s.feedTime = 1.5
+    return
+  }
+  const next = s.players.find(
+    (q) =>
+      !q.dead &&
+      q.ride < 0 &&
+      (!ball.lock || ball.thrower !== q.id) &&
+      len(sub(add(q.p, pt(0, 1)), ball.p)) < 1.9 &&
+      openPath(add(q.p, pt(0, 1)), ball.p, blocks),
+  )
+  if (next) {
+    Object.assign(ball, loose())
+    ball.carrier = next.id
+    ball.dropped = next.immune = 0
+    s.feed = next.name + ' has the Oddball'
+    s.feedTime = 1.5
   }
 }

@@ -1,3 +1,4 @@
+import type { Screen, Supply } from './sim/field.ts'
 import type { Grapple } from './sim/grapple.ts'
 import type { Material } from './maps/cover.ts'
 import { spawnEscort, type Kit, type Escort } from './escort.ts'
@@ -11,7 +12,7 @@ import type { Chomp } from './chomp.ts'
 import type { BasinSystem } from './basinSystems.ts'
 import { rangerFit } from './rangerFit.ts'
 import { passport } from './valleySites.ts'
-import { placeTeammate, teamSpawn, type FlagMatch } from './flags.ts'
+import { placeTeammate, teamSpawn, type Ball, type FlagMatch } from './flags.ts'
 import { basinHeight, type Terrain } from './basinLayout.ts'
 import { fullVitals } from './vitals.ts'
 import { arenaRadius, defaultPlayers } from './roster.ts'
@@ -34,6 +35,7 @@ import {
 export type Point = { x: number; y: number; z: number }
 export type Block = {
   breakable?: Material
+  gravityLift?: boolean
   launch?: Point
   id?: string
   x: number
@@ -93,6 +95,7 @@ export const input = () => ({
   fly: false,
   descend: false,
   dash: false,
+  crouch: false,
   fire: false,
   altFire: false,
   first: false,
@@ -104,7 +107,7 @@ export type Pad = { kind: Weapon | 'refill'; p: Point; wait: number }
 export type Orb = {
   id: number
   owner: number
-  kind: Bomb | 'rocket' | 'bloom' | 'flux' | Heated
+  kind: Bomb | 'thorn' | 'rocket' | 'bloom' | 'flux' | Heated
   offhand?: boolean
   charged?: boolean
   seek?: number
@@ -287,6 +290,14 @@ export function pilot(
     dash: 0,
     dance: 0,
     dashHeld: false,
+    crouched: false,
+    slideTime: 0,
+    spread: 0,
+    pushedBy: -1,
+    pushedTime: 0,
+    pushTime: 0,
+    wallTime: 0,
+    liftBypass: 0,
     sprint: false,
     jumpGrace: 0,
     jumpBuffer: 0,
@@ -298,6 +309,7 @@ export function pilot(
     zoom: false,
     slots,
     slot: 0,
+    vacant: -1,
     swapTime: 0,
     burstLeft: 0,
     queuedReload: 0,
@@ -321,7 +333,28 @@ export function stowOffhand(p: Pilot) {
   if (p.slots[1 - p.slot].kind === 'flux') handCell(p, 'flux', true).charge = 0
 }
 
+export function swapSlots(p: Pilot) {
+  stowOffhand(p)
+  const kind = p.slots[p.slot].kind
+  if ((kind === 'flux' || kind === 'aurora') && kind === p.slots[1 - p.slot].kind) {
+    const main = p[kind]
+    p[kind] = p.twinCell
+    p.twinCell = main
+  }
+  // Both timers tick while holstered. The recovery follows the weapon.
+  const remaining = p.cool
+  p.cool = p.offhand.cool
+  p.offhand.cool = remaining
+  p.burstLeft = p.queuedReload = 0
+  p.slot = 1 - p.slot
+  p.reload = 0
+}
+
 export function replaceMain(p: Pilot, kind: Weapon) {
+  if (p.vacant >= 0) {
+    swapSlots(p)
+    p.vacant = -1
+  }
   const old = p.slots[p.slot].kind
   const other = p.slots[1 - p.slot].kind
   if (old === other && old !== kind && (old === 'flux' || old === 'aurora')) {
@@ -341,18 +374,22 @@ export function standingRanger(p: Pilot) {
   return p.ride < 0
 }
 
+export const duck = 0.78
 export function pilotCenterHeight(p: Pilot) {
-  if (standingRanger(p)) return rangerFit.height / 2
+  if (standingRanger(p)) return (rangerFit.height - (p.crouched ? duck : 0)) / 2
   return 1.18
 }
 
 export type Drop = { id: number; slot: Slot; p: Point; v: Point; age: number }
 export type State = {
+  walls?: Screen[]
+  supplies?: Supply[]
   drops?: Drop[]
   valley?: Valley
   chomp?: Chomp
   systems?: BasinSystem[]
   escort?: Escort
+  ball?: Ball
   ctf?: FlagMatch
   rules?: Rules
   teamScores?: [number, number]
@@ -372,7 +409,10 @@ export type State = {
 }
 export function camera(p: Pilot, blocks: Block[], chassis?: Point, boom = 7.3) {
   const dir = aim(p.yaw, p.pitch)
-  const focus = add(p.p, pt(0, standingRanger(p) ? rangerFit.camera : 1.45, 0))
+  const focus = add(
+    p.p,
+    pt(0, standingRanger(p) ? rangerFit.camera - (p.crouched ? duck : 0) : 1.45, 0),
+  )
   if (p.ride >= 0) {
     let pivot = chassis
       ? add(chassis, pt(0, 3.48))

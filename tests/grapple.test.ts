@@ -163,3 +163,14 @@ it('keeps the existing Escort ability and rejects grappling there', () => {
   })
   expect(hookTarget(pilot, escort.state, game.blocks)).toBeUndefined()
 })
+
+it('retrieves a loose gun by stable id with its actual magazine', () => {
+  const { pilot, step, state, control } = setup()
+  state.drops = [
+    { id: 523, slot: { kind: 'rocket', ammo: 1, reserve: 2 }, p: pt(0, 0.2, -12), v: pt(), age: 0 },
+  ]
+  control.pitch = -0.15
+  step(15)
+  expect(state.drops).toHaveLength(0)
+  expect(pilot.slots[pilot.slot]).toEqual({ kind: 'rocket', ammo: 1, reserve: 2 })
+})

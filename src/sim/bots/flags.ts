@@ -7,7 +7,7 @@ import { gap, toward, type Routes } from './routes.ts'
 import type { Situation } from './perception.ts'
 import type { DriveMemory } from './vehicles.ts'
 
-export function flagGoal(s: State, p: Pilot, enemy: Pilot | undefined) {
+export function flagGoal(s: State, p: Pilot, enemy: Pilot | undefined, suspended = false) {
   const c = s.ctf!
   const home = c.flags[p.team],
     away = c.flags[1 - p.team]
@@ -27,6 +27,8 @@ export function flagGoal(s: State, p: Pilot, enemy: Pilot | undefined) {
   const finalPush = behind && s.time < (s.rules?.seconds ?? 360) / 2
   if (p.id >= 6 && !finalPush) {
     if (enemy && gap(enemy.p, home.home) < 36) return enemy.p
+    // The usual midfield guard point is in the ravine on Frostline.
+    if (suspended) return pt(-5.1 * Math.sign(home.home.z), 0, home.home.z * 0.65)
     return pt(0, 0, home.home.z * 0.76)
   }
   return away.p

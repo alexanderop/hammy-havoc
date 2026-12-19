@@ -281,7 +281,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
       const pad = s.pads.find((d) => d.kind === 'sword')!
       place(p, pt(0, 0, 6))
       p.slots[0].ammo = 12
-      // Keep the Carbine available until the pilot has finished a reload.
+      // Keep the lesson grenade from blasting the sword off its stand.
       for (const pickup of s.pads) pickup.wait = Infinity
       return [
         task(
@@ -624,6 +624,7 @@ export class Course {
     private readonly state: State,
   ) {
     // Keep only the practice ride so stepping out never selects a neighbor.
+    delete state.supplies
     state.vehicles = state.vehicles.filter((v) => v.kind === mission.id).slice(0, 1)
     if (mission.id !== 'duel' && mission.id !== 'final') state.players.splice(1)
     this.tasks = lessonTasks(state, mission)
@@ -655,12 +656,12 @@ export class Course {
     if (p.dead || this.complete) return
     // Keep retries available even after experimenting before the prompt.
     if (this.mission.id === 'kit' && !p.throwTime) p.bombs.jelly = 1
-    for (const slot of p.slots) slot.reserve = gear[slot.kind].reserve
+    if (this.mission.id === 'kit' && this.index === 5 && s.orbs.length === 0)
+      for (const pickup of s.pads) if (pickup.wait === Infinity) pickup.wait = 0
+    for (const [index, slot] of p.slots.entries())
+      if (index !== p.vacant) slot.reserve = gear[slot.kind].reserve
     const current = this.current
     if (!current || current !== this.tasks[this.index] || !current.passed()) return
     this.index++
-    if (this.mission.id === 'kit' && this.index === 1) {
-      for (const pickup of s.pads) pickup.wait = 0
-    }
   }
 }

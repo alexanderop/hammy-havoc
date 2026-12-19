@@ -101,5 +101,5 @@ test('a mouse binding and its keyboard alternative stay held independently', asy
   await page.keyboard.up('Tab')
   await expect(standings).toBeHidden()
   await page.mouse.wheel(0, -100)
-  await expect(page.getByLabel('Equipment')).toContainText('Q · Pulse Carbine')
+  await expect(page.getByLabel('Equipment')).toContainText('N · Pulse Carbine')
 })

@@ -1,6 +1,6 @@
 import { arenaSlot } from '../src/maps/registry'
 import { leg, rail } from '../src/maps/bloomworks/definition'
-import { escortMode } from '../src/matchRules'
+import { oddballMode, escortMode } from '../src/matchRules'
 import { describe, it, expect } from 'vitest'
 import { Game, input, pt } from '../src/game'
 import { basin, ctfMode, deathmatchMode, modes } from '../src/catalog'
@@ -26,7 +26,7 @@ function custom(mode: number, changes: Partial<Rules> = {}) {
     mode,
     rules,
     players: 4,
-    map: mode === escortMode ? arenaSlot('bloomworks')! : basin,
+    map: mode === oddballMode ? 0 : mode === escortMode ? arenaSlot('bloomworks')! : basin,
     name: 'Test',
     skin: 0,
     level: 1,

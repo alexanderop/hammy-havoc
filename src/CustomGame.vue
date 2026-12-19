@@ -11,7 +11,7 @@ import {
   RotateCcw,
   Check,
 } from '@lucide/vue'
-import { modes, difficulty, escortMode, ctfMode, invasionMode } from './catalog'
+import { modes, difficulty, oddballMode, escortMode, ctfMode, invasionMode } from './catalog'
 import {
   standardRules,
   sameRules,
@@ -42,7 +42,7 @@ const unit = computed(() =>
     ? 'districts'
     : props.mode === ctfMode
       ? 'flags'
-      : props.mode === 1
+      : props.mode === 1 || props.mode === oddballMode
         ? 'seconds'
         : props.mode === invasionMode
           ? 'saucers'

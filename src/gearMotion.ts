@@ -28,6 +28,8 @@ export function pipMotion(reload: number, age: number, empty: boolean, swapTime 
 // long rigs turn across the screen and the heavy pod takes longer to settle.
 const arcs = {
   pistol: { yaw: 0.42, pitch: 0.86, roll: -0.32, settle: 0.38 },
+  arc: { yaw: 1.03, pitch: 0.25, roll: -0.35, settle: 0.43 },
+  thorn: { yaw: 0.59, pitch: 0.95, roll: -0.27, settle: 0.4 },
   striker: { yaw: 0.94, pitch: 0.24, roll: -0.52, settle: 0.41 },
   pulse: { yaw: 1.04, pitch: 0.18, roll: -0.46, settle: 0.42 },
   shotgun: { yaw: 0.86, pitch: 0.31, roll: -0.57, settle: 0.45 },

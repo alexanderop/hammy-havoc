@@ -25,7 +25,7 @@ export const fullVitals = () => ({
 export const charging = (p: Pilot) =>
   !p.dead && p.shield < shieldLimit(p) && p.sinceHit >= p.recoverAfter
 export const healing = (p: Pilot) => !p.dead && p.life < maxHealth && p.sinceHit >= healthDelay
-export const shieldPercent = (p: Pilot) => (100 * p.shield) / shieldLimit(p)
+export const shieldPercent = (p: Pilot) => Math.min(100, (100 * p.shield) / shieldLimit(p))
 export const healthPercent = (p: Pilot) => (100 * p.life) / maxHealth
 
 export function applyHit(p: Pilot, amount: number) {
@@ -47,6 +47,7 @@ export function applyHit(p: Pilot, amount: number) {
 // so a hit on the first recharge tick cancels it regardless of player order.
 export function advanceVitals(p: Pilot, dt: number) {
   if (p.dead) return
+  if (p.shield > shieldLimit(p)) p.shield = Math.max(shieldLimit(p), p.shield - 4 * dt)
   p.broken = Math.max(0, p.broken - dt)
   const elapsed = Math.min(ready, p.sinceHit + dt)
   // Snap at exact second boundaries despite accumulated 60 Hz rounding.

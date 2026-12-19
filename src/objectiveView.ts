@@ -1,3 +1,4 @@
+import { fieldView } from './fieldView'
 import { cartMarker, cartSignal } from './escortDisplay'
 import { rail } from './maps/bloomworks/definition'
 import { detail } from './detail'
@@ -234,6 +235,7 @@ function infrastructure(scene: T.Scene, system: BasinSystem) {
 }
 
 export function objectives(scene: T.Scene, initial: State) {
+  const field = fieldView(scene, initial)
   const flags = initial.ctf?.flags.map((f, i) => standard(scene, i, f.home))
   const gates = initial.systems?.map((g) => infrastructure(scene, g))
   return (s: State, id: number, camera: T.PerspectiveCamera, time: number) => {
@@ -270,6 +272,31 @@ export function objectives(scene: T.Scene, initial: State) {
       }
       marks.push({ key, color, edge, text: text + ' · ' + Math.round(d) + 'm', x, y })
     }
+    field(s, id, time, camera)
+    if (s.ball && s.ball.carrier !== id) {
+      const owner = s.players[s.ball.carrier]
+      marker(
+        'ball',
+        owner?.p ?? s.ball.p,
+        owner ? 4.8 : 1.75,
+        owner ? (owner.team === me.team ? 'Protect' : 'Intercept') : 'Oddball',
+        gold,
+        true,
+      )
+    }
+    s.supplies?.forEach((item, index) => {
+      if (
+        !item.wait &&
+        (item.kind === 'shield' || Math.hypot(me.p.x - item.p.x, me.p.z - item.p.z) < 11)
+      )
+        marker(
+          'supply' + index,
+          item.p,
+          1.05,
+          item.kind === 'shield' ? 'Overshield' : 'Grenades',
+          item.kind === 'shield' ? aqua : '#ffb86c',
+        )
+    })
     if (s.escort) {
       const label = cartMarker(s.escort, me)
       if (label) marker('sunseed', rail(s.escort.distance), 4.4, label, cartSignal(s.escort), true)

@@ -1,6 +1,6 @@
 import { coverPlan } from './cover.ts'
 import { rail, leg } from './bloomworks/definition.ts'
-import { escortMode } from '../matchRules.ts'
+import { oddballMode, escortMode } from '../matchRules.ts'
 import { type Pad, type Point, pt } from '../arena.ts'
 import { floorHeight } from '../basinLayout.ts'
 import { basinSystems } from '../basinSystems.ts'
@@ -60,6 +60,7 @@ export function compileArena(
   const pads: Pad[] = []
   definition.pickups(
     (kind, x, z, height) => {
+      if (mode === oddballMode && Math.hypot(x, z) < 2) return
       const floor = around(blocks, { x, z }, 0).find(
         (b) => !b.bottom && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2,
       )

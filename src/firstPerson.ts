@@ -93,6 +93,24 @@ const poses: Record<Weapon, Pose> = {
     roll: 0.052,
     palm: [-0.135, -0.174, -0.433],
   },
+  arc: {
+    x: 0.19,
+    y: -0.158,
+    z: -0.46,
+    tilt: 0.08,
+    turn: 0.2,
+    roll: 0.04,
+    palm: [-0.17, -0.18, -0.55],
+  },
+  thorn: {
+    x: 0.118,
+    y: -0.12,
+    z: -0.38,
+    tilt: 0.085,
+    turn: 0.21,
+    roll: 0.075,
+    palm: [-0.11, -0.24, 0.04],
+  },
   striker: {
     x: 0.181,
     y: -0.15,
@@ -227,6 +245,8 @@ export class FirstPersonRig {
       meteor: 1.06,
       dragon: 0.13,
       rocket: 1.75,
+      arc: 0.53,
+      thorn: 1.31,
       sniper: 1.55,
       shotgun: 1.35,
       pistol: 0.89,
@@ -404,7 +424,7 @@ export class FirstPersonRig {
       cell,
       reserve,
     )
-    const pistol = active === 'pistol' || active === 'flux',
+    const pistol = active === 'thorn' || active === 'pistol' || active === 'flux',
       sword = active === 'sword'
     const pose = poses[active],
       portrait = Math.max(0, 1 - aspect)
