@@ -126,6 +126,7 @@ export function compileArena(
     hash: fingerprint({
       ...selection,
       ...content,
+      ...(blocks.basin && { basin: blocks.basin }),
       basinRadius: blocks.basinRadius,
       suspended: blocks.suspended,
     }),

@@ -5,6 +5,7 @@ import { basinBases } from './basinBases'
 import { basinFloor } from './basinFloor'
 import { basinCliffs } from './basinCliffs'
 import { ring, Shapes } from './shapes'
+import { Kit, kitPalette } from './propKit'
 import { paint, texture } from './surface'
 import { airstrips, type RidgeGate } from './basinLayout'
 import type { Block } from './arena'
@@ -86,6 +87,13 @@ function basinSky(scene: T.Scene, r: number) {
   return { dome: sky, texture: clouds, ground: '#916444' }
 }
 
+const gatePalette = {
+  ...kitPalette,
+  '#1c2733': 'graphite',
+  '#273543': 'paint',
+  '#184254': 'graphite',
+  '#657d86': 'brushed',
+} as const
 export function gateScenery(scene: T.Scene, links: RidgeGate[]) {
   const rotors: T.Group[] = []
   for (const gate of links) {
@@ -94,12 +102,15 @@ export function gateScenery(scene: T.Scene, links: RidgeGate[]) {
       const source = point === gate.entry
       const root = new T.Group()
       root.position.set(point.x, point.y + 0.024, point.z)
-      const base = new Shapes()
-      base.cylinder(0, 0.044, 0, 1.77, 0.088, '#273543', 1.94, 16)
-      base.cylinder(0, 0.093, 0, 1.44, 0.048, '#184254', 1.57, 16)
+      // A chamfered plinth with a bolted deck, lugged rim and painted arrows
+      // that point into the source and out of the exit.
+      const base = new Kit()
+      base.cylinder(0, 0.025, 0, 1.9, 0.05, '#1c2733', 1.96, 32)
+      base.cylinder(0, 0.075, 0, 1.77, 0.07, '#273543', 1.9, 32)
+      base.cylinder(0, 0.11, 0, 1.44, 0.02, '#184254', 1.57, 32)
       for (let i = 0; i < 16; i++) {
         const a = (i * Math.PI) / 8
-        base.box(
+        base.bevel(
           1.67 * Math.sin(a),
           0.128,
           1.67 * Math.cos(a),
@@ -110,7 +121,13 @@ export function gateScenery(scene: T.Scene, links: RidgeGate[]) {
           0.026,
         ).rotation.y = a
       }
-      base.finish(root, true)
+      base.bolts(0, 0.12, 0, 1.36, 24, 0.028)
+      if (!source)
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2 + Math.PI / 4
+          base.chevron(0.8 * Math.sin(a), 0.126, 0.8 * Math.cos(a), 0.3, a + Math.PI, hue)
+        }
+      base.kit(root, gatePalette, { reach: 0.12, depth: 0.6 })
       ring(root, 1.51, 0.074, 0.142, hue)
       ring(root, 1.22, 0.034, 0.14, '#5fffee')
       if (source) {
@@ -180,15 +197,16 @@ export function landingPads(scene: T.Scene, depth: number) {
   const wayfinder = new T.MeshBasicMaterial({ map: texture(sign) })
   for (const pad of airstrips(depth)) {
     const root = new T.Group(),
-      metal = new Shapes(),
+      metal = new Kit(),
       lights = new Shapes()
     root.position.set(pad.x, 0, pad.z)
     root.rotation.y = pad.yaw
     const arrow = new T.Mesh(new T.PlaneGeometry(2.36, 0.59), wayfinder)
     arrow.position.set(-15.27, 3.42, -1.69)
     root.add(arrow)
-    metal.cylinder(0, -0.076, 0, 5.46, 0.21, '#24364a', 5.46, 12)
-    metal.cylinder(0, 0.026, 0, 5.19, 0.032, '#516579', 5.19, 12)
+    metal.cylinder(0, -0.076, 0, 5.36, 0.21, '#24364a', 5.46, 48)
+    metal.cylinder(0, 0.026, 0, 5.19, 0.032, '#516579', 5.19, 48)
+    metal.bolts(0, 0.042, 0, 5.29, 40, 0.045)
     ring(root, 4.12, 0.13, 0.055, '#fff2c3')
     ring(root, 4.89, 0.044, 0.055, '#54e6fc')
     for (let i = 0; i < 24; i++) {
@@ -207,7 +225,11 @@ export function landingPads(scene: T.Scene, depth: number) {
         lights.box(k * 3.71, 0.033, -6 - j * 1.35, 0.14, 0.058, 0.4, '#a4faff')
       }
     }
-    metal.finish(root)
+    metal.kit(
+      root,
+      { ...kitPalette, '#24364a': 'graphite', '#516579': 'fabric' },
+      { floor: -0.06, reach: 0.12, depth: 0.7 },
+    )
     lights.lights(root)
     scene.add(root)
   }

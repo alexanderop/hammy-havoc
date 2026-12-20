@@ -1,6 +1,11 @@
-import type * as T from 'three'
+import type { graphics } from '../../graphics'
+import { resort } from './resort'
+import { localLight } from '../../rendering/daylight'
+import { compressedNormal } from '../../rendering/finishes'
+import * as T from 'three'
 import { Shapes } from '../../shapes'
-import type { Block } from '../../arena'
+import { wetTracks } from '../../rendering/traces'
+import type { Block, Pilot } from '../../arena'
 import { deck, both, ivory, gold, marine, team, tileMaterial } from './deck'
 import { holiday, clubSign, lifesaver, lounger } from './decor'
 import { pool } from './definition'
@@ -121,8 +126,9 @@ function perimeter(s: Shapes, tiles: Shapes, b: Block) {
 export function splashClub(scene: T.Scene, blocks: Block[], r: number, d: number) {
   const s = new Shapes(),
     tiles = new Shapes()
+  const first = scene.children.length
   const floor = deck(scene, blocks, r, d)
-  const update = swimmingPool(scene)
+
   for (const b of blocks) {
     if (b.kind === 'rim') perimeter(s, tiles, b)
     if (b.kind === 'locker') locker(s, tiles, b)
@@ -137,7 +143,8 @@ export function splashClub(scene: T.Scene, blocks: Block[], r: number, d: number
       clubSign(scene, 0, b.h - 1.5, b.z - side * (b.d / 2 + 0.02), side > 0 ? Math.PI : 0, side)
     }
   }
-  holiday(scene, s, r, d)
+  const wind = holiday(scene, s, r, d)
+  const { toy, ring, ambience, details } = resort(scene, r, d)
   const walls = tiles.finish(scene, true).material
   tileMaterial(walls)
   const clock = { value: 0 }
@@ -167,8 +174,71 @@ export function splashClub(scene: T.Scene, blocks: Block[], r: number, d: number
         )
     }
   }
-  return (time: number) => {
-    clock.value = time
-    update(time)
+  for (const node of scene.children) if (node instanceof T.Light) node.layers.enable(1)
+  for (const node of scene.children.slice(first)) node.traverse((o) => o.layers.enable(1))
+  toy.layers.disable(1)
+  ring.layers.disable(1)
+  const bounce = localLight(scene, r * 2, d * 2, (proxy) => {
+    const plates = new Shapes()
+    plates.box(0, -0.6, 0, r * 2, 0.1, d * 2, '#48382e')
+    plates.box(0, -0.12, 0, pool.x * 2, 0.1, pool.z * 2, '#08728d')
+    for (const b of blocks)
+      if (!b.bottom && !b.breakable)
+        plates.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.kind === 'tower' ? team(b.z) : '#454344')
+    plates.lights(proxy)
+  })
+  let density = 0,
+    loaded = false
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const water = swimmingPool(scene)
+  const tracks = wetTracks(scene, (x, z) => Math.min(pool.x - Math.abs(x), pool.z - Math.abs(z)))
+  function disturb(x: number, z: number, strength: number) {
+    water.disturb(x, z, strength)
+    if (density && motion) tracks.splash(x, z, strength)
+  }
+  return {
+    disturb,
+    dispose: () => {
+      water.dispose()
+      bounce.dispose()
+    },
+    configure: (settings: ReturnType<typeof graphics>) => {
+      water.resize(settings.reflectionWidth, settings.planarWater)
+      density = settings.probeDensity
+      details(settings.decoration)
+    },
+    update(
+      time: number,
+      camera: T.PerspectiveCamera,
+      renderer: T.WebGLRenderer,
+      reflect: boolean,
+      players: Pilot[],
+    ) {
+      tracks.update(time, players, density > 0 && motion, disturb)
+      if (!loaded && density) {
+        loaded = true
+        compressedNormal(floor, renderer, 'art/glaze.ktx2', new T.Vector2(r / 2, d / 2))
+      }
+      bounce.update(renderer, density)
+      const t = motion ? time : 0
+      wind(t)
+      ambience(t, density > 0 && motion)
+      toy.position.set(
+        7.23 + 0.25 * Math.sin(t * 0.77),
+        0.2 + 0.056 * Math.sin(2.6 * t),
+        -6 + 0.76 * Math.sin(0.51 * t),
+      )
+      toy.rotation.set(0.9 + 0.16 * Math.cos(t), t * 0.28, 0.34)
+      ring.position.set(
+        -7.23 + 0.22 * Math.sin(t),
+        0.1 + 0.05 * Math.sin(t * 2.7),
+        7 + 0.56 * Math.sin(t * 0.57),
+      )
+      toy.position.y += water.heave(toy.position.x, toy.position.z, time)
+      ring.position.y += water.heave(ring.position.x, ring.position.z, time)
+      ring.rotation.set(0.08 * Math.sin(t * 1.9), t * 0.17, 0.054 * Math.cos(t))
+      clock.value = time
+      water.update(time, camera, renderer, reflect)
+    },
   }
 }

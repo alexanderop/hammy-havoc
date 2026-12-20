@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { frameBudget, minimumFps, targetFps } from '../src/performance'
+import { minimumFps, targetFps } from '../src/performance'
 import { maps } from '../src/catalog'
 import { frameReport } from './frameReport'
 
@@ -18,9 +18,19 @@ test.use({
   },
 })
 
-for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
-  const title = `${targetFps} FPS during combat in ${scene}`
+const scenes = [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']
+for (const { scene, profile } of [
+  ...scenes.map((scene) => ({ scene, profile: 'Competitive' })),
+  ...['Balanced', 'Ultra', 'Mobile'].map((profile) => ({
+    scene: 'Splash Club 8 players',
+    profile,
+  })),
+]) {
+  const goal = profile === 'Competitive' ? targetFps : minimumFps
+  const frameBudget = 1000 / goal
+  const title = `${goal} FPS during combat in ${scene} (${profile})`
   test(title, { tag: '@fps' }, async ({ page, browser }) => {
+    await page.addInitScript((name) => localStorage.setItem('arenaGraphics', name), profile)
     const ctf = scene === 'Sunspire 4v4 CTF'
     const pool = scene === 'Splash Club 8 players'
     const canvas = page.getByLabel('Arena', { exact: true })
@@ -127,12 +137,18 @@ for (const scene of [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']) {
       },
       { display, frameBudget },
     )
-    const report = frameReport(result.times)
-    console.log(scene, browser.version(), info, result.pixels, report, result.slow.slice(0, 5))
+    const report = frameReport(result.times, goal)
+    console.log(
+      scene,
+      profile,
+      browser.version(),
+      info,
+      result.pixels,
+      report,
+      result.slow.slice(0, 5),
+    )
     if (!display) {
-      expect(report.minimumFps, `Slowest ${targetFps}-frame window`).toBeGreaterThanOrEqual(
-        targetFps,
-      )
+      expect(report.minimumFps, `Slowest ${goal}-frame window`).toBeGreaterThanOrEqual(goal)
       expect(report.p99Ms, '99th percentile frame time').toBeLessThanOrEqual(frameBudget)
       // Keep the original hard 60 FPS floor for individual frames as well.
       expect(report.worstMs, 'Slowest frame').toBeLessThanOrEqual(1000 / minimumFps)

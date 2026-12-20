@@ -1,12 +1,12 @@
+import { planarReflection } from './rendering/planarReflection'
 import * as T from 'three'
 import { randomSequence } from './surface'
 
 // A mirrored view of just the headlands, vegetation and sky. Ripples refract its
 // projected coordinates and the wet edge follows the same contour as the sand.
 export function surf(scene: T.Scene, radius: number) {
-  const mirror = new T.PerspectiveCamera()
-  mirror.layers.set(1)
-  const target = new T.WebGLRenderTarget(640, 360)
+  const mirror = planarReflection(scene)
+  const { target, transform } = mirror
   // Filter short ripples in the distance to keep sun glints from flickering.
   // One repeating channel replaces sixteen hash evaluations per water pixel.
   const rand = randomSequence(3901)
@@ -17,9 +17,9 @@ export function surf(scene: T.Scene, radius: number) {
   waves.minFilter = T.LinearMipmapLinearFilter
   waves.generateMipmaps = true
   waves.needsUpdate = true
-  const transform = new T.Matrix4()
+
   const clock = { value: 0 }
-  let cached = false
+
   const geometry = new T.PlaneGeometry(336, 336)
   geometry.rotateX(-Math.PI / 2)
   const material = new T.ShaderMaterial({
@@ -94,61 +94,16 @@ export function surf(scene: T.Scene, radius: number) {
   water.position.y = 0.018
   water.renderOrder = -2
   scene.add(water)
-  const direction = new T.Vector3()
-  const lastView = new T.Matrix4(),
-    lastProjection = new T.Matrix4()
-  function update(
-    time: number,
-    camera: T.PerspectiveCamera,
-    renderer: T.WebGLRenderer,
-    reflect: boolean,
-  ) {
-    clock.value = time
-    if (cached && !reflect) return
-    // Only the static coast is reflected. Reuse its view while the waves move.
-    if (
-      cached &&
-      lastView.equals(camera.matrixWorld) &&
-      lastProjection.equals(camera.projectionMatrix)
-    )
-      return
-    lastView.copy(camera.matrixWorld)
-    lastProjection.copy(camera.projectionMatrix)
-    cached = true
-    mirror.position.copy(camera.position)
-    mirror.position.y *= -1
-    camera.getWorldDirection(direction)
-    direction.y *= -1
-    mirror.up.copy(camera.up)
-    mirror.up.y *= -1
-    mirror.lookAt(direction.add(mirror.position))
-    mirror.projectionMatrix.copy(camera.projectionMatrix)
-    mirror.updateMatrixWorld()
-    transform.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-    const previous = renderer.getRenderTarget()
-    const shadows = renderer.shadowMap.autoUpdate
-    try {
-      renderer.shadowMap.autoUpdate = false
-      renderer.setRenderTarget(target)
-      renderer.render(scene, mirror)
-    } finally {
-      renderer.setRenderTarget(previous)
-      renderer.shadowMap.autoUpdate = shadows
-    }
-  }
   return {
-    update,
-    resize(width: number) {
-      if (target.width === width) return
-      target.setSize(width, Math.round((width * 9) / 16))
-      cached = false
-    },
+    resize: mirror.resize,
+    invalidate: mirror.invalidate,
     dispose: () => {
       waves.dispose()
-      target.dispose()
+      mirror.dispose()
     },
-    invalidate: () => {
-      cached = false
+    update(time: number, ...args: Parameters<typeof mirror.update>) {
+      clock.value = time
+      mirror.update(...args)
     },
   }
 }

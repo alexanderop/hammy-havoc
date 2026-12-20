@@ -7,44 +7,48 @@ import { rangerPart } from './rangerAssets'
 import { hardSurface } from './finish'
 import * as T from 'three'
 import { ring } from './shapes'
+import { Kit, kitPalette, supplyCrate } from './propKit'
 import { gear, type FluxState, type Weapon } from './equipment'
 import type { Pad } from './arena'
 
 const navy = '#182637',
-  white = '#cad6d8'
+  white = '#cad6d8',
+  deck = '#32445b',
+  footing = '#1c2733'
+const padPalette = {
+  ...kitPalette,
+  [navy]: 'paint',
+  [deck]: 'graphite',
+  [footing]: 'graphite',
+} as const
 function item(kind: Pad['kind']) {
   if (kind !== 'refill') return equipmentModel(kind).model
   const group = new T.Group(),
-    s = new Plating(1)
-  s.box(0, 0, 0, 1.38, 1.22, 1.32, navy, 0.1)
-  s.box(0, 0, 0, 1.45, 0.53, 1.43, '#35e1ab', 0.05)
-  for (const k of [-1, 1]) s.box(k * 0.45, 0, 0, 0.17, 1.28, 1.51, white, 0.035)
-  detail(group, 'Supply', s.armor(group)).scale.set(0.78, 0.53, 0.49)
+    s = new Kit()
+  supplyCrate(s, 1.38, 1.22, 1.32, navy, '#35e1ab', white)
+  detail(group, 'Supply', s.kit(group, kitPalette, false)).scale.set(0.78, 0.53, 0.49)
   return group
 }
 
+// A machined plinth: rubber bumpers, bolted deck, a recessed emitter well and
+// painted arrows that lead the eye to the floating pickup.
 export function padModel(pad: Pad) {
   const base = new T.Group(),
     model = item(pad.kind)
-  const s = new Plating(1),
+  const s = new Kit(),
     c = pad.kind === 'refill' ? '#65ffbe' : gear[pad.kind].color
-  s.cylinder(0, 0.08, 0, 0.79, 0.15, navy, 0.9, 12)
-  s.cylinder(0, 0.149, 0, 0.68, 0.019, '#32445b', 0.75, 12)
-  s.cylinder(0, 0.163, 0, 0.47, 0.02, '#152633', 0.54, 12)
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6
-    s.box(
-      0.79 * Math.sin(a),
-      0.143,
-      0.79 * Math.cos(a),
-      0.34,
-      0.069,
-      0.151,
-      '#697883',
-      0.021,
-    ).rotation.y = a
+  s.cylinder(0, 0.03, 0, 0.8, 0.06, footing, 0.83, 24)
+  s.cylinder(0, 0.105, 0, 0.74, 0.09, navy, 0.79, 24)
+  s.cylinder(0, 0.155, 0, 0.7, 0.012, deck, 0.74, 24)
+  s.cylinder(0, 0.159, 0, 0.47, 0.012, '#152633', 0.49, 24)
+  s.glow(s.cylinder(0, 0.157, 0, 0.5, 0.01, c, 0.5, 24), 0.5)
+  s.bumpers(0.09, 0.775, 12, 0.07, '#22282e', '#677788')
+  s.bolts(0, 0.161, 0, 0.6, 8, 0.02)
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 8
+    s.chevron(0.57 * Math.sin(a), 0.163, 0.57 * Math.cos(a), 0.1, a, white)
   }
-  s.finish(base)
+  s.kit(base, padPalette, { reach: 0.14, depth: 0.6 })
   ring(base, 0.51, 0.032, 0.18, c)
   const halo = ring(base, 0.69, 0.041, 0.174, c)
   base.position.set(pad.p.x, pad.p.y, pad.p.z)

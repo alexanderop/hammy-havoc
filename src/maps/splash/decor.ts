@@ -146,7 +146,9 @@ function palm(s: Shapes, x: number, z: number, h: number) {
 }
 
 export function holiday(scene: T.Scene, s: Shapes, r: number, d: number) {
-  const leaves = new Shapes()
+  const leaves = new Shapes(),
+    flags = new Shapes(),
+    ropes = new Shapes()
   for (const sign of both) {
     for (const [x, z, height] of [
       [r + 3, 6, 14],
@@ -176,20 +178,26 @@ export function holiday(scene: T.Scene, s: Shapes, r: number, d: number) {
       ).rotation.z = Math.atan2(dy, next - x)
       const g = new T.CylinderGeometry(0.55, 0.01, 0.99, 3, 1, false, Math.PI / 2)
       g.scale(1, 1, 0.08)
-      s.piece(g, (x + next) / 2, y + dy / 2 - 0.48, z, [gold, ivory, coral, skyBlue, blue][i % 5])
+      flags.piece(
+        g,
+        (x + next) / 2,
+        y + dy / 2 - 0.48,
+        z,
+        [gold, ivory, coral, skyBlue, blue][i % 5],
+      )
     }
     for (const x of both) s.cylinder(x * r, 8.5, z, 0.084, 6.1, marine)
     // Two ladders and the paired lane ropes use low-profile deck fittings.
     for (const offset of both) {
-      const x = sign * (pool.x + 0.25),
+      const x = sign * (pool.x - 0.25),
         z = sign * 2 + offset * 0.57
-      const arc = new T.TorusGeometry(0.53, 0.073, 7, 14, Math.PI)
+      const arc = new T.TorusGeometry(0.78, 0.073, 7, 14, Math.PI)
       s.piece(arc, x, 0.79, z, '#d7f0ff')
-      for (const k of both) s.cylinder(x + k * 0.53, 0.395, z, 0.073, 0.79, '#bed1de')
+      for (const k of both) s.cylinder(x + k * 0.78, 0.395, z, 0.073, 0.79, '#bed1de')
     }
     for (let i = 0; i < 48; i++) {
       const z = pool.z * (i / 24 - 1) + pool.z / 48
-      s.cylinder(
+      ropes.cylinder(
         sign * 6,
         0.075,
         z,
@@ -204,4 +212,37 @@ export function holiday(scene: T.Scene, s: Shapes, r: number, d: number) {
   const palms = leaves.finish(scene)
   palms.material.side = T.DoubleSide
   palms.castShadow = false
+  const pennants = flags.finish(scene)
+  pennants.material.side = T.DoubleSide
+  const breeze = { value: 0 }
+  const buoys = ropes.finish(scene, true)
+  buoys.material.onBeforeCompile = (shader) => {
+    shader.uniforms['poolWind'] = breeze
+    shader.vertexShader =
+      'uniform float poolWind;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+ #include <begin_vertex>
+ transformed.y+=.038*sin(position.z*1.5+poolWind*2.7)+.018*cos(position.z*4.-poolWind);
+ `,
+      )
+  }
+  for (const mesh of [palms, pennants]) {
+    mesh.material.onBeforeCompile = (shader) => {
+      shader.uniforms['windTime'] = breeze
+      shader.vertexShader =
+        'uniform float windTime;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+ #include <begin_vertex>
+ transformed.z+=.25*sin(position.x*.54+windTime*1.65+position.z)*smoothstep(6.,11.,position.y);
+ `,
+        )
+    }
+  }
+  return (time: number) => {
+    breeze.value = time
+  }
 }

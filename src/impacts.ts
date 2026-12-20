@@ -4,9 +4,15 @@ import { floorHeight, type Terrain } from './basinLayout'
 import type { Block, Point } from './arena'
 import type { Theme } from './maps/definition'
 import { paint, randomSequence, texture } from './surface'
+import type { SurfaceKind } from './impactProfiles'
 
 // Classify only the delivered endpoint. Never cast another hit ray from a displayed pose.
-export function impactSurface(blocks: Terrain, theme: Theme, p: Point, marks?: ImpactMarks) {
+export function impactSurface(
+  blocks: Terrain,
+  theme: Theme,
+  p: Point,
+  marks?: ImpactMarks,
+): { kind: SurfaceKind; ground: boolean } | undefined {
   for (const b of around(blocks, p, 0.2)) {
     const x = Math.abs(p.x - b.x) - b.w / 2,
       z = Math.abs(p.z - b.z) - b.d / 2
@@ -80,7 +86,9 @@ function scarBatch(scene: T.Scene) {
 }
 
 export class ImpactMarks {
-  private scars?: ReturnType<typeof scarBatch>
+  // Created before the first render so the optics warm-up links the scar
+  // program instead of the first wall hit.
+  private scars: ReturnType<typeof scarBatch>
   private pose = new T.Object3D()
   private owners: Block[] = []
   private slot = 0
@@ -117,7 +125,7 @@ export class ImpactMarks {
     )
     pose.scale.setScalar(1)
     pose.updateMatrix()
-    const batch = (this.scars ??= scarBatch(this.scene))
+    const batch = this.scars
     batch.setMatrixAt(this.slot, pose.matrix)
     this.owners[this.slot] = b
     this.slot = (this.slot + 1) % scarLimit
@@ -131,7 +139,9 @@ export class ImpactMarks {
   constructor(
     private scene: T.Scene,
     private blocks: Terrain,
-  ) {}
+  ) {
+    this.scars = scarBatch(scene)
+  }
   burn(p: Point) {
     let mark = this.marks[this.next]
     if (!mark) {
@@ -161,7 +171,7 @@ export class ImpactMarks {
     mark.age = 0
   }
   advance(dt: number) {
-    if (this.scars && this.revision !== terrainRevision(this.blocks)) {
+    if (this.owners.length > 0 && this.revision !== terrainRevision(this.blocks)) {
       this.revision = terrainRevision(this.blocks)
       this.pose.scale.setScalar(0)
       this.pose.updateMatrix()
@@ -179,6 +189,11 @@ export class ImpactMarks {
       }
   }
   dispose() {
+    this.scene.remove(this.scars)
+    this.scars.material.map?.dispose()
+    this.scars.material.dispose()
+    this.scars.geometry.dispose()
+    this.scars.dispose()
     this.map.dispose()
     this.plane.dispose()
     for (const { mesh } of this.marks) {

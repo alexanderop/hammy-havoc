@@ -2,23 +2,8 @@ import { skyRays } from './maps/frostline/rays'
 import * as T from 'three'
 import type { Block } from './arena'
 import type { ArenaDefinition } from './maps/definition'
+import { looks, type Look } from './rendering/grade'
 import { randomSequence } from './surface'
-
-// Light the world before the shared highlight rolloff. Keep team colours legible in shade.
-const looks = {
-  0: [0xfff0cf, 0xcbeaff, 0xa6a0d4, 1.03, 1.05, 0.99],
-  1: [0xffd294, 0xffe6db, 0xae809d, 1.09, 1.01, 0.95],
-  2: [0xbbe8ff, 0xc9d9ff, 0xac85f2, 0.99, 1, 1.08],
-  cove: [0xffe6bc, 0xbfe9ff, 0xcdd6bc, 1.02, 1.06, 1.04],
-  basin: [0xffe3b6, 0xc7e9ff, 0xf3b682, 1.06, 1.02, 0.98],
-  pool: [0xfff3d9, 0xe6faff, 0x94d8ed, 1.01, 1.04, 1.06],
-  heaven: [0xffe4bd, 0xf4deff, 0xd7b7ef, 1.07, 1, 1.04],
-  frostline: [0xffcfab, 0xb6d5ff, 0x7f7cb8, 1.02, 1, 1.04],
-  canopy: [0xffdf98, 0xcbf7ff, 0x8cbe9b, 1.08, 1.06, 0.96],
-  overdrive: [0xf3d7ff, 0xdee7ff, 0xbf7eef, 1.06, 0.99, 1.08],
-  bloomworks: [0xffe2ab, 0xfff9ec, 0xe6b4a1, 1.07, 1.04, 0.97],
-  freight: [0xffcf98, 0xbadeff, 0x9588bd, 1.03, 1, 1.06],
-} satisfies Record<ArenaDefinition['theme'] | 'freight', number[]>
 
 // Taper two shafts towards openings in Canopy's crown. Fade the grazing
 // edges and the near plane so a launch through the light never washes out aim.
@@ -62,15 +47,20 @@ function sunbeams(scene: T.Scene, blocks: Block[]) {
 
 export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: Block[]) {
   const theme = definition.architecture === 'freight' ? 'freight' : definition.theme
-  const [sun, sky, ground, r, g, b] = looks[theme]
+  // Light the world before the shared highlight rolloff. Keep team colours legible in shade.
+  const look: Look = looks[theme]
   for (const light of scene.children) {
-    if (light instanceof T.DirectionalLight) light.color.setHex(sun)
+    if (light instanceof T.DirectionalLight) {
+      light.color.setHex(look.sun)
+      light.intensity *= look.light[0]
+    }
     if (light instanceof T.HemisphereLight) {
-      light.color.setHex(sky)
-      light.groundColor.setHex(ground)
+      light.color.setHex(look.sky)
+      light.groundColor.setHex(look.ground)
+      light.intensity *= look.light[1]
     }
   }
-  const grade = new T.Vector3(r, g, b)
+  const grade = new T.Vector3(...look.balance)
   const beams = theme === 'canopy' || theme === 'cove' ? sunbeams(scene, blocks) : undefined
   const dry = theme === 1 || theme === 'basin'
   const garden = theme === 'canopy' || theme === 'bloomworks'
@@ -133,6 +123,7 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
   scene.add(dust)
   return {
     grade,
+    look,
     update(time: number, enabled: boolean, motion: boolean) {
       if (beams) beams.visible = enabled
       dust.visible = enabled && motion

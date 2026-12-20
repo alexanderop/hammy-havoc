@@ -13,7 +13,7 @@ import type { BasinSystem } from './basinSystems.ts'
 import { rangerFit } from './rangerFit.ts'
 import { passport } from './valleySites.ts'
 import { placeTeammate, teamSpawn, type Ball, type FlagMatch } from './flags.ts'
-import { basinHeight, type Terrain } from './basinLayout.ts'
+import { floorHeight, type Terrain } from './basinLayout.ts'
 import { fullVitals } from './vitals.ts'
 import { arenaRadius, defaultPlayers } from './roster.ts'
 import { arenaDefinition } from './maps/registry.ts'
@@ -202,17 +202,21 @@ export function trace(
       if (contact) contact.block = b
     }
   }
-  if (!blocks.suspended && v.y < 0 && -o.y / v.y < nearest) {
+  if (!blocks.basin && !blocks.suspended && v.y < 0 && -o.y / v.y < nearest) {
     nearest = -o.y / v.y
     if (contact) contact.block = undefined
   }
-  // Test the same grass banks as the ground shader. Refine the first
+  // Sample the same height field as the terrain mesh. Refine the first
   // intersection for short camera checks and fast projectile sweeps.
   const radius = blocks.basinRadius
-  if (radius && nearest > 0 && Math.min(o.y, o.y + v.y * nearest) <= 3.8 + pad) {
+  if (
+    (radius || blocks.basin) &&
+    nearest > 0 &&
+    Math.min(o.y, o.y + v.y * nearest) <= (radius ? 3.8 : 0) + pad
+  ) {
     const below = (t: number) =>
-      o.y + t * v.y - pad < basinHeight(o.x + t * v.x, o.z + t * v.z, radius)
-    const steps = Math.ceil(nearest / 1.2)
+      o.y + t * v.y - pad < floorHeight(blocks, o.x + t * v.x, o.z + t * v.z)
+    const steps = Math.ceil(nearest / (radius ? 1.2 : 0.22))
     for (let i = 1; i <= steps; i++) {
       let hi = (nearest * i) / steps
       if (!below(hi)) continue

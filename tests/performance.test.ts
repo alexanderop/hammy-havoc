@@ -24,6 +24,11 @@ describe('frame timing', () => {
     expect(3 * fast.shadowHz).toBeLessThanOrEqual(targetFps)
     expect(standard.shadowHz).toBe(60)
   })
+  it('checks one-second windows independently for 60 and 120 FPS profiles', () => {
+    const times = Array.from({ length: 121 }, (_, i) => (i <= 60 ? i * 18 : 1080 + (i - 60) * 7))
+    expect(frameReport(times, 60).minimumFps).toBeCloseTo(1000 / 18)
+    expect(frameReport(times).minimumFps).toBe(80)
+  })
   it('avoids switching the distant body repeatedly while strafing at the boundary', () => {
     expect(distant(47 ** 2, 46, false)).toBe(true)
     expect(distant(44 ** 2, 46, true)).toBe(true)

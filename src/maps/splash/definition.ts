@@ -1,13 +1,14 @@
+import type { Terrain } from '../../basinLayout.ts'
 import type { Block } from '../../arena.ts'
 import type { ArenaDefinition } from '../definition.ts'
 
-export const pool = { x: 8.5, z: 13 }
+export const pool = { x: 8.5, z: 13, laneDepth: 1.04, wellDepth: 1.46, boardZ: 5.6 }
 const depth = (radius: number) => radius + 6
 
 // A compact, pedestrian-only court. Preserve the lane lengths and the
 // springboard approaches while growing the perimeter locker galleries.
 export const splash: ArenaDefinition = {
-  version: 3,
+  version: 4,
   modes: [0, 1, 5, 4, 2],
   id: 'splash-club',
   name: 'Splash Club',
@@ -35,7 +36,8 @@ export const splash: ArenaDefinition = {
     ].map(([x, z]) => ({ x, y: 0, z }))
   },
   terrain(r) {
-    const blocks: Block[] = []
+    const blocks: Terrain = []
+    blocks.basin = pool
     const d = depth(r)
     for (const sign of [-1, 1]) {
       function place(

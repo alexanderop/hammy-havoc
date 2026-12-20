@@ -4,7 +4,7 @@ import { novaTravel } from '../novaMotion.ts'
 import { around } from '../spatial.ts'
 import { rangerFit } from '../rangerFit.ts'
 import { jetCeiling, jetThrust, jump, ledgeGrace, refuel } from '../jetpack.ts'
-import { floorHeight } from '../basinLayout.ts'
+import { floorHeight, type Terrain } from '../basinLayout.ts'
 import {
   add,
   duck,
@@ -21,7 +21,7 @@ import {
 
 // Both the authoritative tick and the local replay use the same movement rules.
 // Only the supplied pilot changes. Other actors and terrain are read-only here.
-export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: Block[]) {
+export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: Terrain) {
   p.yaw = i.yaw
   p.pitch = i.pitch
   const motion = add(add(pt(), aim(i.yaw, 0), i.forward), aim(i.yaw + Math.PI / 2, 0), i.right)
@@ -147,7 +147,8 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     }
   }
   let ground = floorHeight(blocks, pos.x, pos.z)
-  if (floor > 0 && pos.y === floor && !p.jet && ground < floor) pos.y = ground
+  if ((floor > 0 || blocks.basin) && pos.y === floor && p.v.y <= 0 && !p.jet && ground < floor)
+    pos.y = ground
   // Preserve the fall when a pilot ejects above jetpack height.
   let ceiling = Math.max(jetCeiling, pos.y)
   p.liftBypass = countdown(p.liftBypass, dt)

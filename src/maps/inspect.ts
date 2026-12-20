@@ -13,6 +13,7 @@ export function inspectLayout(layout: Layout) {
   let breached = { blocks: layout.blocks, routes: intact.routes }
   if (layout.cover.length > 0) {
     const blocks: Layout['blocks'] = layout.blocks.slice()
+    if (layout.blocks.basin) blocks.basin = layout.blocks.basin
     if (layout.blocks.basinRadius) blocks.basinRadius = layout.blocks.basinRadius
     if (layout.blocks.suspended) blocks.suspended = true
     coverSync(blocks, layout.cover)(layout.cover.map(() => 0))
@@ -70,7 +71,7 @@ function inspectGeometry(layout: Layout, baseline?: Set<string>) {
     return (
       Math.abs(
         trace(top, pt(0, -1), blocks, 1, r) -
-          (0.65 - (p.y === 0 && !blocks.basinRadius && !blocks.suspended ? 0 : r)),
+          (0.65 - (p.y === 0 && !blocks.basin && !blocks.basinRadius && !blocks.suspended ? 0 : r)),
       ) < 0.055
     )
   }

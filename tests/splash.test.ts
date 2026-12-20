@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { coast } from '../src/catalog'
+import { coast, ctfMode } from '../src/catalog'
+import { floorHeight } from '../src/basinLayout'
+import { trace } from '../src/arena'
+import { dropFlag } from '../src/flags'
 import { Game, pt } from '../src/game'
 import { compileArena } from '../src/maps/compiler'
 import { inspectLayout } from '../src/maps/inspect'
@@ -12,7 +15,7 @@ function run(x: number, z: number, map = selection.map) {
   const g = new Game({ ...selection, map, skin: 0, level: 1, online: false, room: '', name: 'Pip' })
   g.state.players.length = 1
   const p = g.state.players[0]
-  p.p = pt(x, 0, z)
+  p.p = pt(x, floorHeight(g.layout.blocks, x, z), z)
   const controls = g.inputs[0]
   controls.yaw = 0
   return { p, controls, tick: () => g.step(1 / 60) }
@@ -55,8 +58,9 @@ describe.each([-1, 1])('Splash Club springboard at side %i', (side) => {
     for (let t = 0; t < 30 && p.v.y === 0; t++) tick()
     expect(p.v.y).toBeGreaterThan(0)
     controls.right = 0
-    for (let t = 0; t < 110 && p.p.y > 0; t++) tick()
-    expect(p.p.y).toBe(0)
+    for (let t = 0; t < 110 && p.v.y !== 0; t++) tick()
+    expect(p.p.y).toBeLessThan(-0.2)
+    expect(p.p.y).toBeCloseTo(floorHeight(compileArena(selection).blocks, p.p.x, p.p.z))
     expect(p.p.x * side).toBeLessThan(0)
     expect(splash.water!(p.p.x, p.p.z, 22)).toBeGreaterThan(0)
     expect(p.fuel).toBe(100)
@@ -67,7 +71,7 @@ describe.each([-1, 1])('Splash Club springboard at side %i', (side) => {
     controls.forward = side
     for (let t = 0; t < 55; t++) {
       tick()
-      expect(p.p.y).toBe(0)
+      expect(p.p.y).toBeLessThan(-0.6)
       expect(p.v.y).toBe(0)
     }
     expect(p.p.z * side).toBeLessThan(3)
@@ -99,4 +103,37 @@ it('catches perimeter walls that leave a gap beside the deck', () => {
     },
   })
   expect(inspectLayout(layout).issues).toContain('Perimeter wall misses the court edge')
+})
+
+it('walks down the entrance steps and back out across the opposite lip', () => {
+  const { p, controls, tick } = run(0, 14)
+  controls.forward = 1
+  let deepest = 0
+  for (let i = 0; i < 240 && p.p.z > -14; i++) {
+    tick()
+    deepest = Math.min(p.p.y, deepest)
+  }
+  expect(deepest).toBeLessThan(-1)
+  expect(p.p.z).toBeLessThan(-13)
+  expect(p.p.y).toBe(0)
+})
+it('traces through the surface and keeps dropped flags in the basin', () => {
+  const game = new Game({
+    ...selection,
+    mode: ctfMode,
+    skin: 0,
+    level: 1,
+    online: false,
+    room: '',
+    name: 'Pip',
+  })
+  const blocks = game.layout.blocks
+  expect(trace(pt(0, 2, 0), pt(0, -1), blocks, 6)).toBeCloseTo(3.04, 2)
+  const p = game.state.players[0]
+  p.p = pt(0, -1.04, 0)
+  const flag = game.state.ctf!.flags[1 - p.team]
+  flag.carrier = p.id
+  dropFlag(game.state, p, blocks)
+  expect(flag.p.y).toBeCloseTo(-1.04)
+  expect(flag.dropped).toBeGreaterThan(0)
 })

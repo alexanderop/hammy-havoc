@@ -1,3 +1,5 @@
+import { pool as basinShape } from './maps/splash/definition.ts'
+import { basinFloor } from './wading.ts'
 import { basin, coast, ctfMode, invasionMode, type Options } from './catalog.ts'
 import { arenaSlot } from './maps/registry.ts'
 import { pt, add, len, sub, type Point, type State, type Pilot } from './arena.ts'
@@ -437,8 +439,9 @@ function lessonTasks(s: State, mission: Mission): Task[] {
       ]
     }
     case 'final': {
-      place(p, pt(0, 0, 9), 0, -0.03)
-      place(s.players[1], pt(0, 0, -9), Math.PI)
+      // Start along the outer swim lane, away from the central sword pickup.
+      place(p, pt(4, 0, 9), 0, -0.03)
+      place(s.players[1], pt(4, 0, -9), Math.PI)
       return [
         {
           ...task(
@@ -628,6 +631,8 @@ export class Course {
     state.vehicles = state.vehicles.filter((v) => v.kind === mission.id).slice(0, 1)
     if (mission.id !== 'duel' && mission.id !== 'final') state.players.splice(1)
     this.tasks = lessonTasks(state, mission)
+    if (mission.map === pool)
+      for (const { p } of state.players) p.y = basinFloor(basinShape, p.x, p.z)
   }
   get complete() {
     return this.index === this.tasks.length

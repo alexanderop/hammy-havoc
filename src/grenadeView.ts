@@ -128,6 +128,16 @@ function tracer(kind: Bomb, parent: T.Group) {
   }
 }
 
+// Both grenade kinds share the ribbon and halo programs. A hidden tracer that
+// lives as long as the scene lets the optics warm-up link them before combat,
+// and keeps them cached while live grenades come and go.
+export function grenadeTracerWarmup() {
+  const group = new T.Group()
+  tracer('pop', group)
+  group.visible = false
+  return group
+}
+
 export function grenadeView(kind: Bomb) {
   const group = new T.Group()
   const model = grenadeModel(kind)

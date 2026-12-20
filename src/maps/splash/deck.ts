@@ -1,3 +1,4 @@
+import { bakeGround } from '../../rendering/ground'
 import * as T from 'three'
 import type { Block } from '../../arena'
 import { paint, randomSequence, texture } from '../../surface'
@@ -55,20 +56,38 @@ export function deck(scene: T.Scene, blocks: Block[], r: number, d: number) {
     }
     c.restore()
   }
-  for (const b of blocks) {
-    if (b.bottom || b.kind === 'step') continue
-    for (let i = 1; i <= 9; i++) {
-      const gap = i * 0.11
-      c.fillStyle = 'rgba(19,38,64,' + 0.09 * (1 - i / 10) + ')'
-      c.beginPath()
-      c.roundRect(b.x - b.w / 2 - gap, b.z - b.d / 2 - gap, b.w + 2 * gap, b.d + 2 * gap, gap)
-      c.fill()
-    }
+  for (const sign of both) {
+    c.save()
+    c.rotate((sign * Math.PI) / 2)
+    c.textAlign = 'center'
+    c.fillStyle = marine
+    c.font = '900 .42px sans-serif'
+    for (const z of [-8, 0, 8]) c.fillText('1.0 m   •   NO DIVING', z, pool.x + 1.44)
+    c.restore()
   }
+  const geometry = new T.PlaneGeometry(r * 2, d * 2, 3, 3)
+  const xs = [-r, -pool.x, pool.x, r],
+    zs = [-d, -pool.z, pool.z, d]
+  for (let i = 0; i < 16; i++) {
+    const x = xs[i % 4],
+      z = zs[Math.floor(i / 4)]
+    geometry.attributes['position'].setXYZ(i, x, -z, 0)
+    geometry.attributes['uv'].setXY(i, 0.5 + x / (2 * r), 0.5 - z / (2 * d))
+  }
+  const indices = Array.from(geometry.getIndex()!.array)
+  // Omit both triangles of the centre cell of the 3 × 3 deck.
+  indices.splice(4 * 6, 6)
+  geometry.setIndex(indices)
   const floor = new T.Mesh(
-    new T.PlaneGeometry(r * 2, d * 2),
-    new T.MeshPhongMaterial({ map: texture(c), specular: 0x151d27, shininess: 26 }),
+    geometry,
+    new T.MeshPhysicalMaterial({
+      map: texture(c),
+      roughness: 0.71,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.29,
+    }),
   )
+  bakeGround(floor.material, blocks, r, d, { ...pool, color: 'rgba(0,120,160,.021)' })
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)

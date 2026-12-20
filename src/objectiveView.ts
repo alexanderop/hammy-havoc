@@ -7,6 +7,7 @@ import { add, pt, type Point, type State } from './arena'
 import { teamColors, teams } from './flags'
 import { barrierCooldown, type BasinSystem } from './basinSystems'
 import { Shapes, ring } from './shapes'
+import { Kit, kitPalette } from './propKit'
 import { paint, paw, texture } from './surface'
 
 const alloy = '#243244',
@@ -183,16 +184,24 @@ function infrastructure(scene: T.Scene, system: BasinSystem) {
   pad.position.copy(launch)
   pad.rotation.y = sign > 0 ? 0 : Math.PI
   scene.add(pad)
-  const plate = new Shapes(),
+  const plate = new Kit(),
     marks = new Shapes()
   plate.box(0, 0.04, 0, 5.3, 0.16, 4.1, alloy, 0.06)
   for (const k of [-1, 1]) {
     plate.box(k * 2.35, 0.17, 0, 0.55, 0.31, 4.2, rim, 0.095)
+    for (let n = 0; n < 4; n++) plate.bolts(k * 2.35, 0.318, -1.65 + n * 1.1, 0, 1, 0.04)
     marks.box(k * 2.35, 0.335, 0, 0.22, 0.02, 3.76, gold)
     for (let n = 0; n < 3; n++)
       marks.box(k * 0.89, 0.14, 1.58 - n * 1.2, 2.08, 0.04, 0.39, gold).rotation.y = -k * 0.48
   }
-  plate.finish(pad, true)
+  // Painted hazard ends and a rubber tread between the boost chevrons.
+  for (const end of [-1, 1]) plate.hazard(0, 0.126, end * 1.86, 3.9, 0.26)
+  plate.box(0, 0.121, 0, 3.6, 0.01, 3.2, '#22282e')
+  plate.kit(
+    pad,
+    { ...kitPalette, [alloy]: 'graphite', [rim]: 'brushed' },
+    { floor: -0.04, reach: 0.2 },
+  )
   const boost = marks.lights(pad)
   const loop = new T.Group()
   loop.position.copy(portal)

@@ -1459,6 +1459,10 @@
 .arena.preparing {
   visibility: hidden;
 }
+/* The victory shot shows the arena and its title alone. */
+.arena.finale > :not(canvas, .finale) {
+  visibility: hidden;
+}
 .elimination {
   position: absolute;
   inset: 0;

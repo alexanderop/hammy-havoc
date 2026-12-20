@@ -50,6 +50,9 @@ import { Vector3 } from 'three'
 import CombatBadge from './CombatBadge.vue'
 import { medals, medalIds, type Medal } from './report'
 import Podium from './Podium.vue'
+import MatchIntro from './MatchIntro.vue'
+import MatchFinale from './MatchFinale.vue'
+import { finaleCast, finaleHold, finaleLength, finaleState, introLength } from './cinematic'
 import { outfit, styles, type Progress } from './wardrobe'
 import RoundReport from './RoundReport.vue'
 import { pingDuration, type TeamPing, type Party, type Seat } from './party'
@@ -132,6 +135,9 @@ const state = shallowRef<State>(),
   labels = shallowRef<ReturnType<View['draw']>>([])
 const { enabled: showFps, reading, reset, toggle, record } = useFrameMeter()
 const preparing = ref(true)
+const intro = ref(false)
+// The results panel waits for the short victory shot unless the player skips it.
+const revealed = ref(true)
 const replayScreen = ref<HTMLCanvasElement>()
 const replaying = ref(false)
 const replay = new EliminationReplay()
@@ -454,6 +460,23 @@ const ribbon = ref('')
 let ribbonUntil = 0
 let lastAwards: number[] = []
 const done = computed(() => !!state.value && state.value.winner !== -1)
+const finale = computed(() => {
+  const s = state.value
+  if (!s || s.winner === -1) return undefined
+  const names = winners.value.map((p) => p.name)
+  return {
+    outcome: s.winner === -2 ? 'draw' : won(s, id.value) ? 'win' : 'loss',
+    title: s.winner === -2 ? 'Draw' : won(s, id.value) ? 'Victory!' : 'Defeat',
+    names:
+      s.ctf || s.teamScores || s.escort
+        ? s.winner >= 0
+          ? teams[s.winner] + ' wins'
+          : ''
+        : names.length > 2
+          ? names.slice(0, 2).join(' · ') + ' +' + (names.length - 2)
+          : names.join(' · '),
+  } as const
+})
 const winners = computed(() => {
   const s = state.value
   return s && s.winner >= 0 ? s.players.filter((p) => won(s, p.id)) : []
@@ -979,6 +1002,7 @@ function update(now: number) {
     })),
   }
   showTip.value = !snapshot.escort && !course && now - started < 4500
+  intro.value = !snapshot.escort && !course && now - started < introLength * 1000
   if (course?.complete) {
     localStorage.setItem(earnedKey(course.mission), 'yes')
     pause()
@@ -994,12 +1018,40 @@ function update(now: number) {
     view?.environment?.listen(false)
     if (!course) emit('record', player, won(snapshot, id.value), options.value.mode)
     tone(300, 0.8, won(snapshot, id.value) ? 1200 : 140, 0.1)
+    intro.value = false
+    present(snapshot)
     return
   }
   frame = requestAnimationFrame(update)
 }
+// Keep the arena alive behind the result for a short, input-free victory shot.
+// It renders a calmed copy of the final tick and never steps the simulation.
+function present(final: State) {
+  const stage = view
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!stage || course) return
+  const cast = finaleCast(final, id.value)
+  const scene = finaleState(cameraPose(final))
+  revealed.value = still
+  let opened = 0,
+    before = 0
+  const step = (now: number) => {
+    if (disposed || view !== stage || preparing.value || !done.value) return
+    opened ||= now
+    const age = (now - opened) / 1000
+    if (age >= finaleHold) revealed.value = true
+    stage.draw(scene, control, Math.min(0.1, before ? (now - before) / 1000 : 0), now / 1000, 0, {
+      finale: { cast, age, still },
+    })
+    before = now
+    if (!still && age < finaleLength) frame = requestAnimationFrame(step)
+  }
+  frame = requestAnimationFrame(step)
+}
 function begin(data: State, layout: Layout) {
   preparing.value = true
+  revealed.value = true
+  intro.value = false
   skipReplay()
   reset()
   snapshot = data
@@ -1198,6 +1250,7 @@ onUnmounted(() => {
       lowered: settings.lowered && !ride && !me?.dance && !me?.dead,
       preparing,
       replaying: replaying && !showScores,
+      finale: done && !revealed,
     }"
     :data-view="me?.dance ? 'dance' : ride ? 'vehicle' : first ? 'first-person' : 'third-person'"
   >
@@ -1960,7 +2013,7 @@ onUnmounted(() => {
         <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : bind('dance') + ' to stop' }}</span>
       </div>
       <div class="tip" v-else-if="!me.dead && !holdingBall && showTip && !pad && !nearby && !ride">
-        <strong
+        <strong v-if="!intro"
           >{{ draft?.name ?? maps[options.map] }} ·
           {{ goal(options.mode, options.rules?.target) }}</strong
         >
@@ -2215,7 +2268,17 @@ onUnmounted(() => {
         <PlayerName :name="me.name" @rename="rename" />
         <ControlSettings v-if="paused && !course.complete" />
       </AcademyHud>
-      <div v-if="!rematch && ((paused && !course) || (showScores && !paused) || done)" class="veil">
+      <MatchIntro
+        v-if="intro && !paused && !done"
+        :map="draft?.name ?? maps[options.map] ?? ''"
+        :mode="modes[options.mode] ?? ''"
+        :detail="goal(options.mode, options.rules?.target)"
+      />
+      <MatchFinale v-if="finale && !revealed && !rematch" v-bind="finale" @skip="revealed = true" />
+      <div
+        v-if="!rematch && ((paused && !course) || (showScores && !paused) || (done && revealed))"
+        class="veil"
+      >
         <section
           class="panel extra modal"
           :class="{ results: done, operation: state.escort, 'pause-menu': paused && !done }"

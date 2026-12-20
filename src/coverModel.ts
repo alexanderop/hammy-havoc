@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { Shapes } from './shapes'
+import { Kit, kitPalette } from './propKit'
+import type { Finish, Palette } from './materials'
 import type { Cover } from './maps/cover'
 
 // A shared amber corner code keeps damageable silhouettes readable across themes.
@@ -13,6 +15,30 @@ export const finishes = {
   conduit: ['#214769', '#1cc2b4', '#a1fff1'],
   reactor: ['#4c2332', '#df4325', '#ffc53e'],
 }
+// Base, paint and trim surfaces per material. Frames are graphite and the
+// amber code is enamel everywhere, so damage reads the same on every map.
+const surfaces: Record<keyof typeof finishes, [Finish, Finish, Finish]> = {
+  wood: ['fabric', 'fabric', 'paint'],
+  glass: ['graphite', 'glass', 'polished'],
+  masonry: ['fabric', 'fabric', 'paint'],
+  alloy: ['graphite', 'brushed', 'polished'],
+  conduit: ['graphite', 'paint', 'brushed'],
+  reactor: ['graphite', 'paint', 'paint'],
+}
+function palette(material: keyof typeof finishes): Palette {
+  const [base, paint, trim] = finishes[material]
+  const [a, b, c] = surfaces[material]
+  return {
+    ...kitPalette,
+    [frame]: 'graphite',
+    [amber]: 'paint',
+    '#cd7435': 'fabric',
+    '#c6a48a': 'fabric',
+    [base]: a,
+    [paint]: b,
+    [trim]: c,
+  }
+}
 
 export function coverModel(scene: T.Scene, { block, material, rubble }: Cover) {
   const { w, d, h, x, z } = block
@@ -20,9 +46,9 @@ export function coverModel(scene: T.Scene, { block, material, rubble }: Cover) {
   root.position.set(x, 0, z)
   scene.add(root)
   const [base, paint, trim] = finishes[material]
-  const shell = new Shapes(),
+  const shell = new Kit(),
     stages = Array.from({ length: 4 }, () => new Shapes()),
-    remains = new Shapes()
+    remains = new Kit()
   const timber = material === 'wood',
     window = material === 'glass',
     stone = material === 'masonry'
@@ -30,12 +56,14 @@ export function coverModel(scene: T.Scene, { block, material, rubble }: Cover) {
     pipe = material === 'conduit'
   shell.box(0, h / 2, 0, w - 0.13, h - 0.055, d - 0.13, base, 0.06)
   for (const side of [-1, 1]) {
-    shell.box(0, h / 2 + side * (h / 2 - 0.055), 0, w, 0.11, d, timber ? paint : frame)
+    shell.bevel(0, h / 2 + side * (h / 2 - 0.055), 0, w, 0.11, d, timber ? paint : frame, 0.025)
     for (const sign of [-1, 1]) {
       const a = sign * (w / 2 - 0.082),
         b = side * (d / 2 - 0.082)
-      shell.box(a, h / 2, b, 0.164, h - 0.14, 0.164, timber ? trim : frame)
-      for (const height of [0.16, h - 0.16]) shell.box(a, height, b, 0.18, 0.1, 0.18, amber)
+      shell.bevel(a, h / 2, b, 0.164, h - 0.14, 0.164, timber ? trim : frame, 0.03)
+      for (const height of [0.16, h - 0.16]) shell.bevel(a, height, b, 0.18, 0.1, 0.18, amber, 0.02)
+      // Bolted corner shoes read as machined fittings up close.
+      shell.cylinder(a, h + 0.008, b, 0.032, 0.016, '#9aa7ad', 0.032, 6)
     }
   }
   for (let i = 0; i < 4; i++) {
@@ -52,7 +80,7 @@ export function coverModel(scene: T.Scene, { block, material, rubble }: Cover) {
       color: string,
       angle = 0,
       offset = -0.042,
-      group = shell,
+      group: Shapes = shell,
     ) {
       const radius = edge + offset
       const part = group.box(
@@ -164,7 +192,8 @@ export function coverModel(scene: T.Scene, { block, material, rubble }: Cover) {
       )
     }
   }
-  const intact = shell.finish(root, window || pipe)
+  const surfacesFor = palette(material)
+  const intact = shell.kit(root, surfacesFor, { reach: Math.min(0.7, h * 0.35), depth: 0.5 })
   const fractures = new Shapes()
   for (const group of stages) fractures.pieces.push(...group.pieces)
   const cracks = fractures.finish(root)
@@ -208,7 +237,7 @@ export function coverModel(scene: T.Scene, { block, material, rubble }: Cover) {
     )
     chip.rotation.set(b * 0.18, j * 2.38, a * 0.16)
   }
-  const fallen = remains.finish(root)
+  const fallen = remains.kit(root, surfacesFor, { floor: 0, reach: 0.3, depth: 0.55 })
   function show(hp: number) {
     intact.visible = hp > 0
     fallen.visible = !hp

@@ -1,3 +1,4 @@
+import { cascades } from './rendering/daylight'
 import { polarSky } from './maps/frostline/sky'
 import { frostlineScenery } from './maps/frostline/scenery'
 import { atmosphere } from './atmosphere'
@@ -19,6 +20,8 @@ import { buildings } from './buildings'
 import { cove } from './cove'
 import type { ArenaDefinition } from './maps/definition'
 import { landscape } from './landscape'
+import { biome } from './ambient'
+import { breeze, livingWorld, type Breeze } from './ambientView'
 
 function sky(scene: T.Scene, map: number, scale: number, frost = false) {
   const night = map === 2,
@@ -152,13 +155,14 @@ export function world(scene: T.Scene, layout: Layout) {
   const { theme } = definition
   // Keep the live terrain array for animated shutters. All other scenery is baked once.
   const blocks = theme === 'overdrive' ? terrain : terrain.filter((b) => !b.breakable)
+  const wind = breeze()
   const environment =
     theme === 'cove'
       ? cove(scene, blocks, radius)
       : theme === 'basin'
         ? sunspire(scene, blocks, radius, depth)
         : typeof theme === 'number'
-          ? classic(scene, theme, blocks, radius, definition.architecture, layout.cover)
+          ? classic(scene, theme, blocks, radius, definition.architecture, layout.cover, wind)
           : court(scene, theme, blocks, radius, depth)
   if (layout.features.aircraft) landingPads(scene, depth)
   const rotors = gateScenery(scene, layout.gates)
@@ -180,17 +184,27 @@ export function world(scene: T.Scene, layout: Layout) {
   scene.environmentIntensity = theme === 2 || theme === 'overdrive' ? 1.1 : 0.8
   const sun = scene.children.find((o) => o instanceof T.DirectionalLight)
   const air = atmosphere(scene, definition, blocks)
+  const split =
+    theme === 'pool' && sun instanceof T.DirectionalLight ? cascades(scene, sun, 72) : undefined
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const climate = biome(definition)
+  // Added after the environment so it never joins the reflection proxy or static bakes.
+  const living = climate ? livingWorld(scene, climate, wind, blocks, radius, depth) : undefined
   let decorated = true
   let probe: T.WebGLCubeRenderTarget | undefined
   return {
     field,
     boundary,
     grade: air.grade,
+    look: air.look,
+    disturb: 'disturb' in environment ? environment.disturb : undefined,
     skyReady: () => !!environment.sky.texture.image,
     setQuality(settings: ReturnType<typeof graphics>) {
       decorated = settings.decoration
+      living?.setQuality(settings)
+      split?.enable(settings.ultra)
       if (sun instanceof T.DirectionalLight) sun.shadow.mapSize.setScalar(settings.shadowSize)
+      if ('configure' in environment) environment.configure(settings)
       if ('reflectionSize' in environment) environment.reflectionSize(settings.reflectionWidth)
     },
     update(
@@ -207,12 +221,15 @@ export function world(scene: T.Scene, layout: Layout) {
         else if (sky.texture.image) probe = skyLight(renderer, scene, sky.dome, sky.ground)
       }
       const rays = air.update?.(time, decorated, motion)
+      living?.update(time, motion)
       environment.update(time, camera, renderer, reflect, state)
       for (const rotor of rotors) rotor.rotation.y = time * 1.35
       return rays
     },
     dispose() {
       if ('dispose' in environment) environment.dispose()
+      living?.dispose()
+      split?.dispose()
       scene.environment = null
       probe?.dispose()
     },
@@ -225,6 +242,7 @@ function classic(
   radius: number,
   architecture: ArenaDefinition['architecture'],
   cover: Layout['cover'],
+  wind: Breeze,
 ) {
   const backdrop = sky(scene, map, radius / coreRadius)
   const s = new Shapes()
@@ -232,7 +250,7 @@ function classic(
   const cranes =
     architecture === 'freight' ? switchyardScenery(scene, s, blocks, radius, cover) : undefined
   if (!cranes) buildings(scene, s, map, blocks)
-  const updateScenery = landscape(scene, s, map, blocks, radius)
+  const updateScenery = landscape(scene, s, map, blocks, radius, wind)
   s.finish(scene)
   function update(
     time: number,
@@ -251,7 +269,6 @@ function classic(
 const courts = {
   frostline: frostlineScenery,
   bloomworks: bloomworksScenery,
-  pool: splashClub,
   heaven: heavenScenery,
   canopy: canopyScenery,
   overdrive: overdriveScenery,
@@ -259,7 +276,7 @@ const courts = {
 
 function court(
   scene: T.Scene,
-  theme: keyof typeof courts,
+  theme: keyof typeof courts | 'pool',
   blocks: Block[],
   radius: number,
   depth: number,
@@ -272,6 +289,26 @@ function court(
   )
   // The stadium stands extend beyond the default 106 m panorama at the far turn.
   if (theme === 'overdrive' || theme === 'bloomworks') backdrop.dome.scale.setScalar(2)
+  if (theme === 'pool') {
+    backdrop.dome.traverse((o) => o.layers.enable(1))
+    const pool = splashClub(scene, blocks, radius, depth)
+    return {
+      sky: backdrop,
+      configure: pool.configure,
+      dispose: pool.dispose,
+      disturb: pool.disturb,
+      update(
+        time: number,
+        camera: T.PerspectiveCamera,
+        renderer: T.WebGLRenderer,
+        reflect: boolean,
+        state: State,
+      ) {
+        backdrop.dome.position.copy(camera.position)
+        pool.update(time, camera, renderer, reflect, state.players)
+      },
+    }
+  }
   const animate: (time: number, state?: State) => void = courts[theme](scene, blocks, radius, depth)
   return {
     sky: backdrop,

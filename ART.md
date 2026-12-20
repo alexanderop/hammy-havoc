@@ -3,7 +3,7 @@ The built-in image generation tool used the supplied hamster as reference for th
 
 ## Splash Club
 
-The [map card](public/art/splash-club.webp) is a render of the [playable court](src/maps/splash/scenery.ts). The pool shader, deck, lockers, signs and decorations are procedural. The [Pool Day screenshots](https://cs16forge.com/maps/fy/fy_pool_day/) were a visual reference for the poolside theme. The layout and scenery are original.
+The [map card](public/art/splash-club.webp) is a render of the [playable court](src/maps/splash/scenery.ts). The [submerged floor](src/maps/splash/water.ts) follows [the same depths as movement](src/wading.ts). The deck uses a repeating four-tile ceramic normal texture in `public/art/glaze.ktx2` (linear UASTC with mipmaps), procedural roughness, contact shading and a painted light map. The [resort](src/maps/splash/resort.ts) is built as material batches. The [Pool Day screenshots](https://cs16forge.com/maps/fy/fy_pool_day/) were a visual reference for the poolside theme. The layout and scenery are original.
 
 ## Dusk Tracker
 

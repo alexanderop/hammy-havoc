@@ -193,7 +193,7 @@ The **bottom-left motion tracker** points the way you face. The white rim tick m
 
 **Overdrive** · `/?map=overdrive&mode=ctf` · 116 × 132 with four players. Drive a Riptide or Manta under the bridge, follow the colored curbs around the bend and cross back over the top. The yellow ramps send you flying across the track. Striped pit gates retract for approaching vehicles or pilots, and stay down over dropped flags. Look up to see the current leader or team scores on the stadium screens.
 
-**Splash Club** is a compact, vehicle-free pool arena. Open `/?map=splash-club` or `/?map=splash-club&mode=ctf` for Capture the Flag. Run through the shallow lanes for the shortest crossing or flank through the locker galleries. Climb the tiled stairs and step onto a gold springboard to launch across the pool. You can also run underneath either board. The court grows from 40 × 52 for a duel to 44 × 56 for four players and 52 × 64 for eight.
+**Splash Club** is a compact, vehicle-free pool arena. Open `/?map=splash-club` or `/?map=splash-club&mode=ctf` for Capture the Flag. Wade down the end steps and through the tiled lanes for the shortest crossing or flank through the locker galleries. Climb the tiled stairs and step onto a gold springboard to launch across the pool. You can also run underneath either board. The court grows from 40 × 52 for a duel to 44 × 56 for four players and 52 × 64 for eight.
 
 **Switchyard** is a freight terminal with paired container stacks, loading stairs and wide outer lanes. Open `/?map=switchyard` to play it. Choose **Map workshop** in the map picker or open `/?editor` to move cover, check ground routes and test a private draft with bots. See [Making maps](MAPS.md) to add a reviewed layout to the game.
 
@@ -328,7 +328,7 @@ The server advances each arena at 60 Hz. Protocol v5 uses JSON joins and control
 
 ## Arena graphics
 
-Open **Settings → Arena graphics** in the lobby or pause during a match. **Balanced** adapts to your display. **Competitive** trims decorative effects, shadow updates and reflection cost. **Ultra** increases the resolution budget, smooths edges and keeps detailed pilots and vehicles visible farther away. It prioritizes image quality down to a 60 FPS target. All profiles keep shield effects, objectives and pickup visibility consistent.
+Open **Settings → Arena graphics** in the lobby or pause during a match. **Balanced** targets 60 FPS with adaptive resolution. **Mobile** uses a smaller image and simpler reflections. **Competitive** trims decorative effects, shadow updates and reflection cost. **Ultra** increases the resolution budget, smooths edges and keeps detailed pilots and vehicles visible farther away. It prioritizes image quality down to a 60 FPS target. All profiles keep shield effects, objectives and pickup visibility consistent.
 
 Enable **Replay my elimination** to watch the last moments from your own camera during respawn. **Space** or **Skip replay** returns to the live view. Frames stay in memory on this device. Replay is off by default.
 
@@ -336,7 +336,7 @@ Enable **Replay my elimination** to watch the last moments from your own camera 
 
 Press **F3** during a match to show FPS and the slowest frame in the last sample. You can also [start with the counter enabled](https://alexanderop.github.io/hammy-havoc/?fps). The counter measures game frames about once a second. Pausing resets the sample. The renderer can reduce internal resolution under sustained load and gradually recover after five smooth seconds.
 
-When the browser delivers high-refresh frames, Balanced and Competitive automatically target **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
+When the browser delivers high-refresh frames, Competitive automatically targets **120 FPS**. Seeing 120 distinct frames per second requires a display running at 120 Hz or higher and a browser that allows that rate. Local matches interpolate movement between 60 Hz simulation steps, keeping combat timing unchanged.
 
 Online rooms broadcast 30 updates per second. The renderer buffers about 50 ms of movement for other pilots on foot to smooth out uneven delivery. Your own look input stays live. If updates stop, remote pilots hold their last known position. Teleports, respawns and seat changes appear immediately.
 
@@ -344,7 +344,7 @@ Online rooms broadcast 30 updates per second. The renderer buffers about 50 ms o
 
 [Compare Ranger footwork](Ranger-Footwork.mp4) in a 60 FPS replay of the same walk, jog, run, lateral cuts and squad stop. The close and distant models share the same poses. Each pilot has a consistent stride timing and lead foot.
 
-At high refresh, Balanced caps the internal image at 1.28 megapixels (1.08 in Tidebreak and Sunspire, or 0.82 in Sunspire with six or more players), staggers shadows and reflections, and reduces contact shading and multisampling. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
+At high refresh, Balanced keeps contact shading and multisampling and staggers shadows and reflections. See [graphics profiles](src/graphics.ts) for current pixel budgets. Distant vehicles and pilots use simplified models on high-refresh displays and regain their full detail when you approach or zoom in. At 60 Hz the usual 2.35 megapixel cap and effects remain available.
 
 ### Running the 120 FPS regression test
 
@@ -352,7 +352,7 @@ Run `pnpm test:fps` on an idle machine with a hardware GPU. It builds the produc
 
 - Chromium runs one scene at a time at 1440 × 900 CSS pixels with device scale factor 2. The report includes the GPU and actual render size.
 - After warm-up, each registered arena gets six seconds of scripted movement, firing, zooming and equipment swaps. Two additional cases run with seven bots. Splash Club exercises pickups and crossfire, and Sunspire 4v4 exercises driving.
-- The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Every rolling 120-frame window must finish in one second or less. At least 99% of frames must finish within 8.33 ms (1/120 s), and every measured frame must stay within the previous 16.67 ms budget (1/60 s). The test rejects software rendering. Other workloads and OS pauses can affect the result.
+- The strict run disables the browser frame cap and reads one pixel after each rendered frame to wait for GPU completion. Competitive runs at a 120 FPS target across all maps. The eight-player pool scenario also checks Balanced, Ultra and Mobile at 60 FPS. Every rolling window of the target frame count must finish in one second or less. At least 99% of frames must meet the profile budget, and no frame may exceed 16.67 ms. The test rejects software rendering. Other workloads and OS pauses can affect the result.
 - Run `FPS_DISPLAY=1 pnpm test:fps` to report normal browser pacing without forced GPU synchronization. Display mode is diagnostic and leaves the timing thresholds off.
 - The GitHub Pages workflow runs the timing logic and an eight-player simulation budget test with `pnpm test`. The rendering benchmark requires a GPU and runs separately from the hosted CPU checks.
 

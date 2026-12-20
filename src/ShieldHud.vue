@@ -4,6 +4,7 @@ import { Shield, ShieldAlert, HeartPulse } from '@lucide/vue'
 import { arcDuration, type DamageView } from './damageView'
 import type { Pilot } from './arena'
 import { critical } from './shieldFeedback'
+import { shieldVeil } from './shieldVeil'
 import {
   flashDuration,
   charging,
@@ -25,6 +26,7 @@ const charge = computed(() => charging(p.value))
 const heal = computed(() => healing(p.value))
 const empty = computed(() => p.value.shield === 0)
 const danger = computed(() => critical(p.value))
+const veil = computed(() => shieldVeil(props.impact, charge.value, shieldPercent(p.value)))
 const wait = computed(() => Math.max(0, p.value.recoverAfter - p.value.sinceHit))
 // Limit the bright lattice to the struck sectors. Reuse the reticle bearings
 // so turning the camera moves both indicators together, including crossfire.
@@ -73,8 +75,9 @@ const status = computed(() => {
         class="field"
         aria-hidden="true"
         :style="{
-          opacity: charge ? 0.48 : impact * 0.46,
-          '--front': charge ? 60 - 1.2 * shieldPercent(pilot) + '%' : undefined,
+          opacity: veil.opacity,
+          '--front': veil.front === undefined ? undefined : veil.front + '%',
+          '--clear': veil.clear * 100 + '%',
         }"
       >
         <div class="cells" :style="{ backgroundImage: sectors }"></div>
@@ -331,7 +334,12 @@ const status = computed(() => {
   color: var(--rim);
   transition: color 0.16s ease;
   background: radial-gradient(ellipse closest-side, transparent 81%, currentColor 151%);
-  mask: radial-gradient(ellipse closest-side, transparent 62%, #0004 86%, black 120%);
+  mask: radial-gradient(
+    ellipse closest-side,
+    transparent var(--clear, 62%),
+    #0004 calc(var(--clear, 62%) + 24%),
+    black calc(var(--clear, 62%) + 58%)
+  );
 }
 .cells {
   background-color: #b7eeff24;
@@ -357,7 +365,7 @@ const status = computed(() => {
   background: linear-gradient(transparent 25%, #50ffeda8 50%, transparent 82%);
 }
 .charge .cells:before {
-  background: linear-gradient(transparent 38%, white 50%, #81fff549 72%);
+  background: linear-gradient(transparent 38%, #e8fffdc0 50%, #81fff549 72%);
 }
 .charge .energy {
   box-shadow:

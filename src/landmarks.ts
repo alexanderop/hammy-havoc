@@ -5,6 +5,7 @@ import { type Point, type State, clamp } from './arena'
 import { Shapes, ring } from './shapes'
 import { paint, texture } from './surface'
 import { pivot } from './sculpt'
+import { Kit, kitPalette, supplyCrate } from './propKit'
 import { both, cyan, gold, ink, cream, orange, mint } from './parade'
 import { near, prizes } from './valley'
 
@@ -256,14 +257,10 @@ export function landmarks(scene: T.Scene, r: number) {
   parts.box(0, 1.03, 0.86, 0.24, 1.36, 0.86, cream)
   parts.finish(delivery)
   const crates = Array.from({ length: 3 }, () => {
-    const crate = pivot(scene)
-    parts.box(0, 0, 0, 1.38, 1.24, 1.36, ink, 0.18)
-    for (const k of both) {
-      parts.box(k * 0.49, 0, 0, 0.13, 1.26, 1.39, mint)
-      parts.box(0, 0, k * 0.68, 0.55, 0.13, 0.04, cream)
-      parts.box(0, 0, k * 0.68, 0.13, 0.55, 0.04, cream)
-    }
-    detail(crate, 'Supply', parts.finish(crate))
+    const crate = pivot(scene),
+      kit = new Kit()
+    supplyCrate(kit, 1.38, 1.24, 1.36, ink, mint, cream)
+    detail(crate, 'Supply', kit.kit(crate, kitPalette, false))
     ring(crate, 1.24, 0.13, -0.57, mint)
     return crate
   })

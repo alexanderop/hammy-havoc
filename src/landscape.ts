@@ -4,8 +4,17 @@ import { Shapes } from './shapes'
 import { randomSequence, paint, texture } from './surface'
 import { panel, tier } from './buildings'
 import { coreRadius, type Block } from './arena'
+import { curbPosts } from './ambient'
+import { sway, type Breeze } from './ambientView'
 
-export function landscape(scene: T.Scene, s: Shapes, map: number, blocks: Block[], radius: number) {
+export function landscape(
+  scene: T.Scene,
+  s: Shapes,
+  map: number,
+  blocks: Block[],
+  radius: number,
+  wind?: Breeze,
+) {
   const outskirts = new T.Group()
   outskirts.scale.setScalar(radius / coreRadius)
   scene.add(outskirts)
@@ -17,8 +26,7 @@ export function landscape(scene: T.Scene, s: Shapes, map: number, blocks: Block[
   const trim = ['#ffa01a', '#ffc850', '#38eeff'][map]
   const moving: ((time: number) => void)[] = []
   s.box(0, -1.34, 0, 2 * radius + 0.6, 2.6, 2 * radius + 0.6, steel)
-  const segments = Math.round(radius / 4.4)
-  const step = (radius * 2) / (2 * segments + 1)
+  const { segments, step } = curbPosts(radius)
   for (const sign of [-1, 1]) {
     for (let i = -segments; i <= segments; i++) {
       const p = i * step
@@ -512,7 +520,10 @@ export function landscape(scene: T.Scene, s: Shapes, map: number, blocks: Block[
         ).scale.y = 0.67
       }
     }
-    plants.finish(scene).castShadow = false
+    const bed = plants.finish(scene)
+    bed.castShadow = false
+    // Leaf tips sway with the shared gusts. Desert beds also hold rocks, so they stay still.
+    if (wind && !desert) sway(bed.material, wind, 'clamp(mvPosition.y*2.4,0.,1.)', 0.09)
   }
   // One batch of windblown leaves, sparks or petals drifts across the distant lanes.
   const flakes = new Shapes()

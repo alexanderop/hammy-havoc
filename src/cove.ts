@@ -109,6 +109,14 @@ function beach(scene: T.Scene, blocks: Block[], radius: number) {
   scene.add(sandBank)
 }
 
+// Tall rocks darken towards the wet sand line. Shingle lies on dry sand, so it
+// keeps most of its brightness instead of reading as holes in the beach.
+export function wetline(height: number, size: number) {
+  const dry = T.MathUtils.smoothstep(height, -0.22, 0.42)
+  const reach = T.MathUtils.smoothstep(size, 0.15, 1)
+  return 1 - 0.51 * (1 - dry) * (0.25 + 0.75 * reach)
+}
+
 // Irregular rock strata share a material and are baked into batches, so the
 // offshore stacks never enter the shadow pass for the playable beach.
 export function cove(scene: T.Scene, blocks: Block[], radius: number) {
@@ -235,8 +243,7 @@ export function cove(scene: T.Scene, blocks: Block[], radius: number) {
         vy = curve(b) * h * (boxy ? 0.946 + 0.054 * fracture : k),
         vz = curve(c) * d * k
       p.setXYZ(i, vx, vy, vz)
-      const dark = T.MathUtils.smoothstep(y + vy, -0.22, 0.42)
-      const l = shade * (0.65 + 0.32 * curve(b) + fracture * 0.11) * (0.49 + 0.51 * dark)
+      const l = shade * (0.65 + 0.32 * curve(b) + fracture * 0.11) * wetline(y + vy, h)
       const moss = b > 0.47 && h > 3 && sin(a * 8 + c * 5 + f) > -0.34
       colors.push(l * (moss ? 0.31 : 0.97), l * (moss ? 0.53 : 1), l * (moss ? 0.16 : 1.04))
     }

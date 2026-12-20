@@ -8,7 +8,8 @@ const profile = ref(saved('arenaGraphics'))
 const replay = ref(saved('arenaReplay') === 'on')
 const hints = {
   Competitive: 'Prioritize frame rate with lighter shadows and effects.',
-  Balanced: 'Adapt resolution and detail to your display.',
+  Balanced: 'Target 60 FPS with adaptive resolution and reflections.',
+  Mobile: 'Target 60 FPS with a smaller image and fewer effects.',
   Ultra: 'Sharper edges, longer detail range and richer reflections.',
 }
 function select(name: Profile) {

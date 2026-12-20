@@ -28,6 +28,7 @@ import { healthPercent, shieldPercent } from './vitals'
 import { compileArena } from './maps/compiler'
 import { novaMotion } from './novaMotion'
 import { danceCamera } from './dance'
+import { finaleFacing, finaleShot, victoryPose, type Finale } from './cinematic'
 import { footfall } from './footfall'
 import { prepareRanger } from './rangerAssets'
 import { dispose } from './sculpt'
@@ -39,7 +40,7 @@ import { spatialMix } from './soundscape'
 import { ArenaAcoustics } from './arenaAcoustics'
 import { GroundGear } from './groundGear'
 import { padModel } from './models'
-import { grenadeView } from './grenadeView'
+import { grenadeTracerWarmup, grenadeView } from './grenadeView'
 import { tether } from './grappleView'
 import { gliding, extended } from './sim/grapple'
 import { throwingGlove } from './throwingGlove'
@@ -141,6 +142,13 @@ export class View {
   private previousMelee = 0
   private lastNovaAge = Infinity
   private lastGear?: Weapon
+  private finaleEye: T.Vector3 | undefined
+  /** The yaw the finale subject turns to, chosen once so cover never shows their back. */
+  private finaleFacing: { subject: number; yaw: number } | undefined
+  /** Distance to the finale subject for a depth-of-field pass, or 0 during play. */
+  cinematicFocus = 0
+  /** How far the finale background blur has faded in, 0 to 1. */
+  private cinematicBlend = 0
   constructor(
     public canvas: HTMLCanvasElement,
     config: Options,
@@ -154,7 +162,7 @@ export class View {
     this.inWater = (x, z) => waterMargin(x, z) > 0
     this.effects = new Effects(this.scene, id, waterMargin, blocks, definition.theme)
     this.expansive = Math.max(radius, depth) > 80
-    this.crowded = this.expansive && config.players >= 6
+    this.crowded = (this.expansive || !!blocks.basin) && config.players >= 6
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: false,
@@ -175,7 +183,8 @@ export class View {
     this.syncTerrain = coverSync(blocks, layout.cover)
     this.syncDoors = garageDoors(blocks)
     this.arena = world(this.scene, layout)
-    this.optics = optics(this.renderer, this.arena.grade)
+    if (this.arena.disturb) this.effects.disturb = this.arena.disturb
+    this.optics = optics(this.renderer, this.arena.grade, this.arena.look)
     this.sceneryCount = this.scene.children.length
     this.structures = destructionView(this.scene, layout, this.effects)
     this.pads = pads.map((pad) => padModel(pad))
@@ -186,6 +195,7 @@ export class View {
     this.left = new FirstPersonRig(paint, true)
     this.glove = throwingGlove(paint)
     this.lens.add(this.right.group, this.left.group, this.glove.group)
+    this.scene.add(grenadeTracerWarmup())
     prepareRanger(() => {
       if (this.destroyed) return
       this.right.refresh()
@@ -261,11 +271,22 @@ export class View {
     dt: number,
     time: number,
     shieldImpact: number,
-    { preparing, deep, lowered }: { preparing?: boolean; deep?: boolean; lowered?: boolean } = {},
+    {
+      preparing,
+      deep,
+      lowered,
+      finale,
+    }: {
+      preparing?: boolean
+      deep?: boolean
+      lowered?: boolean
+      // Only after the match ends. Never pass it while input or scoring is live.
+      finale?: { cast: Finale; age: number; still: boolean }
+    } = {},
   ) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
     if (state.systems) syncWalls(this.blocks, state.systems)
-    if (this.scale.advance(dt, this.profile === 'Ultra')) this.resize()
+    if (this.scale.advance(dt, this.profile !== 'Competitive')) this.resize()
     const me = state.players[this.id]
     const ride = state.vehicles[me.ride]
     const active = me.slots[me.slot].kind
@@ -278,6 +299,29 @@ export class View {
       me.dance && !ride && !me.dead
         ? danceCamera(me, view.yaw, this.blocks, this.lens.aspect)
         : undefined
+    const star = finale && state.winner !== -1 ? state.players[finale.cast.subject] : undefined
+    const presented = star && (star.id === this.id ? { ...star, yaw: view.yaw } : star)
+    if (presented && this.finaleFacing?.subject !== presented.id)
+      this.finaleFacing = {
+        subject: presented.id,
+        yaw: finaleFacing(presented, this.blocks, this.lens.aspect),
+      }
+    const shot =
+      finale && presented && this.finaleFacing
+        ? finaleShot(
+            presented,
+            this.finaleFacing.yaw,
+            finale.age,
+            this.blocks,
+            this.lens.aspect,
+            finale.still,
+          )
+        : undefined
+    this.cinematicFocus = shot?.distance ?? 0
+    // Fade the blur in as the reveal settles. Reduced motion keeps every frame sharp.
+    this.cinematicBlend =
+      shot && finale && !finale.still ? Math.min(1, Math.max(0, (finale.age - 0.4) / 1.2)) : 0
+    if (!shot) this.finaleEye = this.finaleFacing = undefined
     const disabled = !!(dance || ride || me.dead || me.dual || state.winner >= 0)
     const throwing = me.throwTime > grenade.duration - grenade.recovery
     this.zoom.advance(
@@ -376,14 +420,16 @@ export class View {
         ? Math.min(8, Math.hypot(me.v.x, me.v.y, me.v.z) * 0.32)
         : 0
     const surge = me.nova && (me.nova.x || me.nova.z) ? (nova?.coil ?? 0) * 4 : 0
-    const targetFov = dance
-      ? Math.max(52, Math.min(96, (2 * Math.atan2(1.92, dance.distance) * 180) / Math.PI))
-      : reel + surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
+    const targetFov = shot
+      ? shot.fov
+      : dance
+        ? Math.max(52, Math.min(96, (2 * Math.atan2(1.92, dance.distance) * 180) / Math.PI))
+        : reel + surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
     this.lens.zoom = this.zoom.power
     this.lens.fov +=
       (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : 1 - Math.exp(-11 * dt))
     this.lens.updateProjectionMatrix()
-    if (lowered && !dance && !ride && !me.dead) {
+    if (lowered && !dance && !ride && !me.dead && !shot) {
       // A vertical frustum shift preserves the ray through the reticle at any zoom.
       this.lens.projectionMatrix.elements[9] = 0.2
       this.lens.projectionMatrixInverse.copy(this.lens.projectionMatrix).invert()
@@ -413,6 +459,14 @@ export class View {
     if (dance) {
       this.lens.position.copy(vec(dance.eye))
       this.lens.lookAt(vec(dance.focus))
+    }
+    if (shot) {
+      // Ease between collision-safe angles instead of cutting when cover moves into frame.
+      const target = vec(shot.eye)
+      if (!this.finaleEye || finale?.still) this.finaleEye = target
+      else this.finaleEye.lerp(target, 1 - Math.exp(-6 * dt))
+      this.lens.position.copy(this.finaleEye)
+      this.lens.lookAt(vec(shot.focus))
     }
     if (!ride && !me.dead && nova) {
       if (this.lastGear !== 'sword' && me.slots[me.slot].ammo) {
@@ -469,6 +523,7 @@ export class View {
       visible:
         state.ball?.carrier !== me.id &&
         !dance &&
+        !shot &&
         !ride &&
         me.first &&
         (sight.open || zoom < 1) &&
@@ -511,7 +566,7 @@ export class View {
     this.effects.illuminate(left, this.left.glow)
     this.effects.ceilingLight(this.lens.position)
     this.padLabels = []
-    if (!ride && !me.dead && !me.zoom)
+    if (!ride && !me.dead && !me.zoom && !shot)
       for (const { entry } of this.gates) {
         const here = vec(me.p).distanceTo(vec(entry))
         if (here > 26 || here < 2) continue
@@ -601,7 +656,7 @@ export class View {
         model.group.visible = false
         return
       }
-      if (v.wait || me.dead || ride || me.zoom) return
+      if (v.wait || me.dead || ride || me.zoom || shot) return
       const d = vec(v.p).distanceTo(vec(me.p))
       if (d < boardingRange || d > (v.kind === 'plane' || v.mech ? 50 : 22)) return
       const point = add(v.p, pt(0, v.mech ? 8.6 : v.kind === 'buggy' ? 3.06 : 2.56))
@@ -643,7 +698,13 @@ export class View {
       if (dist < 1.6 && me.first) model.visible = false
       if (state.vehicles.some((v) => !v.wait && vec(v.p).distanceToSquared(vec(pad.p)) < 4.2))
         model.visible = false
-      if (ride || dist > (this.coastal && pad.kind !== 'rocket' ? 5 : 15) || dist < 2.1 || me.zoom)
+      if (
+        ride ||
+        shot ||
+        dist > (this.coastal && pad.kind !== 'rocket' ? 5 : 15) ||
+        dist < 2.1 ||
+        me.zoom
+      )
         return
       const screen = vec(add(pad.p, pt(0, pad.kind === 'sword' ? 3.2 : 1.75))).project(this.lens)
       if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 0.93 || Math.abs(screen.y) > 0.83) return
@@ -727,16 +788,22 @@ export class View {
       const pos = vec(p.p)
       model.group.position.copy(pos)
       const mount = state.vehicles[p.ride]
-      const yaw = mount && p.seat !== 'gunner' ? mount.yaw : local ? view.yaw : p.yaw
+      const turned = !!shot && !mount && p.id === star?.id ? this.finaleFacing?.yaw : undefined
+      const yaw = mount && p.seat !== 'gunner' ? mount.yaw : (turned ?? (local ? view.yaw : p.yaw))
+      // Face the finale camera from the first frame instead of turning on screen.
+      if (turned !== undefined) model.motion.yaw = turned
       const previousPhase = model.motion.phase
+      const celebrating = !!shot && !mount && !!finale?.cast.celebrating.has(p.id)
+      model.motion.victory = celebrating ? victoryPose(p.skin) : -1
       animate(
         model,
         model.motion,
         mount ? { ...p, v: pt() } : p,
         dt,
-        time,
+        // Reduced motion holds the pose at its peak, as the podium does.
+        celebrating && finale?.still ? 2 - p.id * 1.71 : time,
         yaw,
-        false,
+        celebrating,
         p.kit?.wave || state.rules?.respawn,
       )
       model.impact.draw(model.body, model.head, yaw, dt)
@@ -757,7 +824,7 @@ export class View {
         !mount?.mech &&
         mount?.kind !== 'plane' &&
         (!p.dead || p.dead > (p.kit?.wave || state.rules?.respawn || 2.7) - 1.48) &&
-        (!local || !!dance || vec(focus).distanceTo(vec(eye)) > 2.65)
+        (!local || !!dance || !!shot || vec(focus).distanceTo(vec(eye)) > 2.65)
       if (
         !local &&
         !mount &&
@@ -817,7 +884,7 @@ export class View {
           pad.model.scale.copy(pad.restScale).multiplyScalar(1 - pickup.returning ** 2)
         }
       }
-      if (local || p.dead || (ride && me.ride === p.ride)) continue
+      if (local || p.dead || shot || (ride && me.ride === p.ride)) continue
       const line = vec(add(model.group.position, pt(0, 1.3))).sub(this.lens.position)
       const distance = line.length()
       if (
@@ -887,7 +954,8 @@ export class View {
     const interval = 1 / this.quality.shadowHz - 0.0002
     // The Basin sun and terrain never move. Bake the large static pass once
     // for big matches. Pilots and vehicles keep their animated contact shadows.
-    const bake = this.crowded && this.lastShadow === -Infinity
+    const staticSun = this.expansive && this.crowded
+    const bake = staticSun && this.lastShadow === -Infinity
     if (bake)
       for (const actor of this.scene.children.slice(this.sceneryCount))
         actor.traverse((o) => {
@@ -900,10 +968,12 @@ export class View {
     const due = interval * (focusing ? 2 : 1)
     const reflectionDue = time - this.lastReflection >= due
     const prioritizeWater =
-      this.highRefresh && this.coastal && reflectionDue && this.lastReflection < this.lastShadow
-    const shadows = this.crowded ? bake : !prioritizeWater && time - this.lastShadow >= due
+      ((this.highRefresh && this.coastal) || (this.blocks.basin && this.quality.planarWater)) &&
+      reflectionDue &&
+      this.lastReflection < this.lastShadow
+    const shadows = staticSun ? bake : !prioritizeWater && time - this.lastShadow >= due
     const reflect =
-      (!this.highRefresh && !this.quality.reduced) ||
+      (!this.highRefresh && !this.quality.reduced && !this.blocks.basin) ||
       (!shadows && reflectionDue) ||
       (!this.highRefresh && time - this.lastReflection >= 2 * interval)
     if (shadows) this.lastShadow = time
@@ -917,6 +987,8 @@ export class View {
       this.scale.value,
       this.quality.reduced,
       this.acoustics.shelter,
+      this.cinematicFocus,
+      this.cinematicBlend,
     )
     return labels
   }

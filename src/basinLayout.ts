@@ -1,3 +1,4 @@
+import { basinFloor, type WadingBasin } from './wading.ts'
 import type { Block, Pilot, Point } from './arena.ts'
 
 // Keep a long approach to each outpost, even on the smallest layout.
@@ -36,9 +37,10 @@ export function basinHeight(x: number, z: number, radius: number) {
   )
 }
 
-export type Terrain = Block[] & { basinRadius?: number; suspended?: boolean }
+export type Terrain = Block[] & { basinRadius?: number; basin?: WadingBasin; suspended?: boolean }
 export function floorHeight(blocks: Terrain, x: number, z: number) {
   // Suspended maps supply their own solid deck blocks at y = 0.
+  if (blocks.basin) return basinFloor(blocks.basin, x, z)
   if (blocks.suspended) return -30
   return blocks.basinRadius ? basinHeight(x, z, blocks.basinRadius) : 0
 }

@@ -4,7 +4,7 @@ import { around } from './spatial.ts'
 import { moveLoose } from './sim/drops.ts'
 import { openPath } from './sim/field.ts'
 import { add, aim, len, sub, pt, type Block, type Pilot, type Point, type State } from './arena.ts'
-import { floorHeight } from './basinLayout.ts'
+import { floorHeight, type Terrain } from './basinLayout.ts'
 
 export const teams = ['Red', 'Blue']
 export const teamColors = ['#ff625e', '#53bcff']
@@ -44,7 +44,7 @@ function reset(flag: Flag) {
   flag.carrier = -1
   flag.dropped = 0
 }
-export function dropFlag(s: State, p: Pilot, blocks: Block[]) {
+export function dropFlag(s: State, p: Pilot, blocks: Terrain) {
   const c = s.ctf
   if (s.ball?.carrier === p.id) {
     s.ball.carrier = -1
@@ -57,7 +57,7 @@ export function dropFlag(s: State, p: Pilot, blocks: Block[]) {
   if (flag.carrier !== p.id) return
   Object.assign(flag, loose())
   flag.p = restingPoint(p.p, blocks)
-  if (flag.p.y < 0) {
+  if (flag.p.y < 0 && !blocks.basin) {
     reset(flag)
     notice(c, teams[1 - p.team] + ' flag returned')
     return

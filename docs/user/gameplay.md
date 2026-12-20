@@ -6,9 +6,11 @@
 
 **Host the next round** · Use **Game mode** to switch the whole party between arena modes and Slipstream. The invite stays the same. In the arena lobby, set **Seats** to fit your group and use **Edit rules** for scoring, time, bots and movement. For five friends in a team mode, choose six seats and a bot will fill the last spot. **Pick map** pins a map for everyone. **Unpin** opens voting again. Everyone chooses **Ready up** after the host changes the setup.
 
+**Match intro and finale** · Each arena match opens with a short title card for the map and goal. When it ends, the camera frames the winner for a moment before the results open. Press any key, click or tap **Results** to skip it. With reduced motion turned on in your system settings, the results open at once over a still shot.
+
 **Stay together** · After a match, single race or final cup podium, the group returns to the party after 15 seconds. Choose **Back to party** to go straight there or **Keep results** to read at your own pace. If a friend joins later, they can use the original link while the lobby is unlocked and has space. A live race needs to finish first. If a player is reconnecting, wait for their seat to return or expire before switching between racing and arenas.
 
-**Arena graphics** · Open **Settings** in the lobby or pause an arena match. Start with **Balanced**. Choose **Competitive** for lighter effects or **Ultra** for sharper edges, longer detail range and higher resolution. The choice stays on this device. Press **F3** in a match to see frame timing.
+**Arena graphics** · Open **Settings** in the lobby or pause an arena match. Start with **Balanced** for a 60 FPS target. Choose **Mobile** for a smaller image and simpler reflections. Choose **Competitive** for lighter effects or **Ultra** for sharper edges, longer detail range and higher resolution. The choice stays on this device. Press **F3** in a match to see frame timing.
 
 **Throw a grenade** · Press **H** to switch and **G** to throw. On a phone, switch on the utility row and throw with the round grenade button. Bank an orange Bounce off a wall to reach behind cover. A violet Sticky clings to the surface or enemy it hits. Watch the fuse brighten and move away before the blast.
 
