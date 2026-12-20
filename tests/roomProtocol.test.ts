@@ -33,6 +33,28 @@ describe('room messages', () => {
   const joined = welcomeFrame(host, 0)
   const frame = updateFrame(state, [])
 
+  it('selects an absolute weapon slot once and sprints without spending a dash', () => {
+    const game = new Game(options)
+    const p = game.state.players[0]
+    const send = (packet: Partial<ReturnType<typeof input>>) => {
+      game.inputs[0] = parseInput(JSON.stringify(packet), game.inputs[0])
+    }
+    send({ slot1: true })
+    send({ slot2: true })
+    send({ forward: 1, sprint: true })
+    game.step(1 / 60)
+    expect(p.slot).toBe(1)
+    expect(p.sprint).toBe(true)
+    expect(p.dash).toBe(0)
+    for (let i = 0; i < 20; i++) game.step(1 / 60)
+    send({ slot2: true })
+    game.step(1 / 60)
+    expect(p.slot).toBe(1)
+    expect(p.swapTime).toBe(0)
+    send({ slot1: true })
+    game.step(1 / 60)
+    expect(p.slot).toBe(0)
+  })
   it('preserves partial magazines and burst order while rejecting invalid drops', () => {
     const game = new Game(options)
     const pilot = game.state.players[0]

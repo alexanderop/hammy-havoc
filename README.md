@@ -83,7 +83,7 @@ Choose either mode on any of the ten shared maps with bots, Quick Play or a priv
 - [Team Deathmatch](https://hammy-havoc-production.up.railway.app/?mode=tdm) pairs Red and Blue in 2v2, 3v3 or 4v4. First to 25 KOs wins. At three minutes the higher score wins, or the game ends in a draw. Friendly fire and self-KOs award no points. A new player taking over a bot slot starts with fresh personal stats and keeps the team's points.
 - [Fiesta](https://hammy-havoc-production.up.railway.app/?mode=fiesta) gives everyone two distinct random gear picks at spawn. Respawning changes your primary. Pickups still work. First to 10 KOs wins, or highest score after three minutes.
 
-In Team Deathmatch, Escort and Capture the Flag, press **P**, middle-click with the Gaming preset or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
+In Team Deathmatch, Escort and Capture the Flag, press **X** or tap the **pin**. Aim at a visible opponent to mark their last position or at terrain to call a rally. Only your team receives the latest mark. It lasts five seconds with a 1.5-second cooldown per player. Available bots investigate while flag carriers and defenders prioritize the objective.
 
 ## Match reports and achievements
 
@@ -100,11 +100,11 @@ Use Node 24 (as in CI) or Node 22.18+ with pnpm so Oxlint can load the TypeScrip
 - Cycle Ranger colors with the arrows or click the portrait to open the Locker. In the Locker, select Idle, Run or Fly, drag the model to rotate it, and tap it to hop. With the model focused you can also use Left and Right to turn and Space to hop. Settings changes your display name and sensitivity. Stats and preferences stay in your browser.
 - Open **Locker → Gear** to inspect all fourteen models. Use the chevrons to cycle through them. Drag or press Left and Right to rotate, or tap the model for a quarter turn. Select Idle to return to the pilot. Previewing gear leaves your match equipment unchanged.
 - Free for All awards a point per knockout. The first player to 10 wins. In Zone Control, stay in the center below three units of altitude without opponents to score one point per second. Reach 30 points to win. Free for All and Zone Control have a three-minute limit. At timeout the highest score wins, with knockouts breaking ties.
-- Open **Settings → Keyboard & Mouse** or pause an arena match to change bindings. **Gaming** is the default. Mouse 4 (rear thumb) throws a grenade, Mouse 5 (front thumb) fires or releases the grapple and middle click pings. **Standard** puts grenades on middle click. Both keep **G** for grenades, **F** for grapple and **P** for team pings. See [keyboard and mouse setup](docs/user/gameplay.md#keyboard-and-mouse).
+- Open **Settings → Keyboard & Mouse** or pause an arena match to change bindings. **Gaming** is the default. Mouse 4 (rear thumb) throws a grenade, Mouse 5 (front thumb) fires or releases the grapple and middle click cycles zoom. **Standard** puts grenades on middle click. Both keep **G** for grenades, **Q** for grapple and **X** for team pings. See [keyboard and mouse setup](docs/user/gameplay.md#keyboard-and-mouse).
 - Click the arena to capture the mouse. Move with WASD, aim with the mouse, fire with left click or J, tap **Space** to jump without using fuel, and tap **Shift** to dash. Keep holding **Shift + W** after the dash to sprint. Aiming or firing brings you back to running speed. Hold Tab for scores and use Escape for the menu. If mouse capture is unavailable, drag to aim or use the arrow keys.
-- Hold **Ctrl** to crouch or slide out of a sprint. On foot outside Escort, press **L** for the repulsor, **Q** for a drop wall or **U** to drop a weapon or throw an objective. See [field equipment](docs/user/gameplay.md#field-equipment).
+- Hold **Ctrl** to crouch or slide out of a sprint. On foot outside Escort, press **C** for the repulsor, **3** for a drop wall or **4** to drop a weapon or throw an objective. See [field equipment](docs/user/gameplay.md#field-equipment).
 - Press **B** while standing still or tap the music note on touchscreens to start [Heartbeat](Ranger-Heartbeat.mp4). Your camera turns to face you and other players see the dance. The beat plays locally. Press **B** again, move, or use equipment to stop and return to your previous view.
-- Press **F** or tap **Grapple** when the gold chevron appears. Steer sideways to swing and tap again to release. Aim at the upper edge of a wall to vault it, a vehicle or pilot to chase it, or a weapon to reel it in. See the [grapple guide](docs/user/gameplay.md#grappling-hook).
+- Press **Q** or tap **Grapple** when the gold chevron appears. Steer sideways to swing and tap again to release. Aim at the upper edge of a wall to vault it, a vehicle or pilot to chase it, or a weapon to reel it in. See the [grapple guide](docs/user/gameplay.md#grappling-hook).
 - Keep **Space** or the touch **Fly** button held after takeoff for up to 1.5 seconds of jetpack thrust. Tap just before landing to jump again or just after stepping off a ledge to catch yourself. Split the tank into short bursts to cross gaps or slow a fall. Fuel only returns on landing. A drained pack takes two seconds on the ground to refill. Release and press again to launch.
 - Touch players use the left stick to move, swipe to aim, and use the crosshair to fire. Tap the up arrow to jump or hold it to fly. Tap the chevrons to dash or keep them pressed while moving forward to sprint.
 
@@ -128,13 +128,13 @@ Use **Shift** for your class skill, **Q** at full charge for a six-second ultima
 
 ## Oddball
 
-Choose **Oddball** on Skyfall Isles, Tidebreak Cove or Frostline. Open `/?mode=oddball` for Tidebreak or `/?mode=oddball&map=frostline` for the suspended bridges. Teams score one point per second of possession. The default target is 60 seconds. Melee with **C** or throw with **U** to free your hands. A throw into the ravine resets the ball at center.
+Choose **Oddball** on Skyfall Isles, Tidebreak Cove or Frostline. Open `/?mode=oddball` for Tidebreak or `/?mode=oddball&map=frostline` for the suspended bridges. Teams score one point per second of possession. The default target is 60 seconds. Melee with **F** or throw with **4** to free your hands. A throw into the ravine resets the ball at center.
 
 ## Capture the Flag
 
 [Start a Sunspire flag match](https://alexanderop.github.io/hammy-havoc/?mode=ctf) or select **Capture the Flag** on any of the eleven shared arenas. Choose 2v2, 3v3 or 4v4. Red and Blue each have a home stand. The first team to three captures wins. The team ahead at six minutes also wins. A tie starts one minute of sudden death, then a draw if nobody scores.
 
-- On foot, press **U** or tap **Pass** to throw the flag with your momentum. Sprint to catch it again or aim for a teammate. Use **F** on a loose flag to pull it to you.
+- On foot, press **4** or tap **Pass** to throw the flag with your momentum. Sprint to catch it again or aim for a teammate. Use **Q** on a loose flag to pull it to you.
 - Touch the enemy flag to steal it. Follow the **Home** marker back to your stand. Your own flag must be home to score.
 - A knockout or disconnect drops the flag. A defender can touch it to return it, an attacker can pick it back up, and an unattended flag returns in 15 seconds.
 - Drive through a flag with a Riptide or Manta to collect it. Kestrel and Crownwing pilots must exit to carry a flag. Friendly fire is disabled for teammates and their occupied vehicles.
@@ -248,11 +248,11 @@ For a quick ride together, create an online room and take the Riptide driver sea
 | **Meteor Lobber** | The low rock shelves in Tidebreak Cove, the high bridges in Sunspire Basin, the tube entrances in Hamster Heaven and the jump approaches in Overdrive | Green orbs arc down and burst. An early contact with scenery can skip once. |
 | **Dragonfruit** | The inside corners of Ember Canyon and Switchyard, the side lockers at Splash Club, and the central rocks in Sunspire Basin | A short, widening flame leaves embers on the other pilot for 0.8 seconds. |
 
-Each pickup appears on both sides of the map. Press **E** or tap the pickup prompt. The arc around the reticle tracks heat. A full arc forces a cooling break. Press **N** to switch gear while it vents. The digits on the model track the remaining shots.
+Each pickup appears on both sides of the map. Press **E** or tap the pickup prompt. The arc around the reticle tracks heat. A full arc forces a cooling break. Press **V** to switch gear while it vents. The digits on the model track the remaining shots.
 
 The red and gold **Firefly Launcher** appears on two red-orange pads along the central approach. Its rockets travel through the scene and burst on impact. Nearby pilots and vehicles take splash damage, including the player who fired. Cover blocks the blast.
 
-Press **V** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
+Press **H** to switch between the shoulder camera and first-person view. Your preference stays on this device. Blue shields flare on impact. Orange sparks and a warning indicate a break. Getting hit interrupts zoom.
 
 Outside Escort, each pilot starts with **90 shield and 60 health**. The blue bar at the top center tracks your shield. A smaller health bar appears below it when you’re hurt, low on shield or recharging. Recharge starts after **three seconds** without damage if you still have full health and more than half your shield. Otherwise it takes **five seconds**. The thin line under the shield counts down the wait. Listen for the rising tone and the chime when it fills. An empty shield takes two seconds to refill. Health starts recovering ten seconds after the last hit. Even a hit absorbed entirely by your shield restarts both timers.
 
@@ -260,38 +260,39 @@ The visor edges glow briefly after a hit and stay steady during rapid hits. Watc
 
 Against a fully recovered pilot, the Pulse Carbine breaks the shield on hit ten and knocks them out on hit fifteen. The Pip Pistol breaks it on hit six. A precision hit can finish the duel on hit seven, or nine body hits will do it. For both starting weapons and mounted primary fire, the shield absorbs the entire hit that breaks it. Bots use the same damage and firing intervals at every difficulty. See the [combat balance notes](COMBAT-BALANCE.md) for measured duels and recovery tests.
 
-In online arenas outside Escort, **Bounce** and **Sticky** grenades are unlimited (∞). Press **H** to choose a type and **G** to throw. Your choice stays selected through throws and respawns. Both types share the cooldown shown under the grenade icon. In offline bot matches you start with two Bounce grenades and one Sticky.
+In online arenas outside Escort, **Bounce** and **Sticky** grenades are unlimited (∞). Press **N** to choose a type and **G** to throw. Your choice stays selected through throws and respawns. Both types share the cooldown shown under the grenade icon. In offline bot matches you start with two Bounce grenades and one Sticky.
 
 You normally spawn with the Pulse Carbine and Pip Pistol. You can carry two weapons. On desktop, small colored diamonds on the radar mark nearby equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. On Oddball maps, the ball takes the central Nova Sword’s place during that mode. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill weapon reserves and restock offline grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
 
 | Key | Action |
 | --- | --- |
-| X | Dual wield or stow the second weapon |
+| 5 | Dual wield or stow the second weapon |
 | Right click or T while paired | Fire the left hand |
-| N or scroll wheel | Switch slots and stow the second weapon |
+| 1 or 2 | Select a weapon slot directly outside Escort |
+| V or scroll wheel | Switch slots and stow the second weapon |
 | R | Reload each equipped weapon that needs it |
 | Right mouse or Z while solo | Hold or toggle zoom. The Comet steps through 4× and 8× |
 | G or Mouse 4 | Throw the current grenade |
-| H | Switch between bounce and sticky |
-| C | Strike with the equipped weapon, even when empty |
-| F or Mouse 5 | Grapple or release the cable |
+| N | Switch between bounce and sticky |
+| F | Strike with the equipped weapon, even when empty |
+| Q or Mouse 5 | Grapple or release the cable |
 | Left click or J | Fire, or lunge with the sword |
 
-Press **X** at spawn to pair the Pulse Carbine and Pip Pistol. Hold **J** or left click for the carbine and tap **T** or right click for each pistol shot. Each hand has its own ammo, recoil and reload. The two colored arcs show rounds left, energy or reload progress. On touch screens tap **Dual**, then use the two fire buttons. Tap **Solo** to stow the second weapon.
+Press **5** at spawn to pair the Pulse Carbine and Pip Pistol. Hold **J** or left click for the carbine and tap **T** or right click for each pistol shot. Each hand has its own ammo, recoil and reload. The two colored arcs show rounds left, energy or reload progress. On touch screens tap **Dual**, then use the two fire buttons. Tap **Solo** to stow the second weapon.
 
-Mix any two of **Pulse Carbine**, **Pip Pistol**, **Flux Pistol**, **Starbloom** and **Aurora Blaster**. To carry two copies of any of these five, equip one and press **X** on a matching pad. This replaces your backup. Each Flux Pistol or Aurora Blaster charges and vents independently. Press **E** to restock instead. Find extra Pip Pistols on Skyfall Isles, Pulse Carbines on Neon Heights and both on Sunspire Basin. Swap, melee, throw a grenade or board a vehicle to leave dual wielding. Zoom is available with one weapon drawn.
+Mix any two of **Pulse Carbine**, **Pip Pistol**, **Flux Pistol**, **Starbloom** and **Aurora Blaster**. To carry two copies of any of these five, equip one and press **5** on a matching pad. This replaces your backup. Each Flux Pistol or Aurora Blaster charges and vents independently. Press **E** to restock instead. Find extra Pip Pistols on Skyfall Isles, Pulse Carbines on Neon Heights and both on Sunspire Basin. Swap, melee, throw a grenade or board a vehicle to leave dual wielding. Zoom is available with one weapon drawn.
 
 Pick up the **Striker Burst Rifle** near the inlet at Tidebreak Cove or in front of either Sunspire outpost. Tap once and track through all three rounds. It has a 2× sight and holds nine bursts. On-foot rivals outside Escort drop their current weapon with its remaining ammunition. Press **E** or tap **Recover** by the glowing ring.
 
-The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **C** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All twelve weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
+The **Pip Pistol** fires once per tap, up to one shot every 0.30 seconds. Release and tap again for each shot. **F** interrupts a reload and lowers the scope. The strike lands 0.15 seconds into the swing, so an opponent can duck behind cover. All twelve weapons share the same melee reach and timing. A quick strike costs no ammo, including with the Nova Sword.
 
-Pick up the lime **Flux Pistol** with **E**. Four quick taps that land break a full shield. Hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **N** to follow up while the pistol cools. **R** refills the cell.
+Pick up the lime **Flux Pistol** with **E**. Four quick taps that land break a full shield. Hold for 0.85 seconds until the green ring fills. Release to send a tracking bolt that strips a shield or disables a vehicle for 1.8 seconds. The amber arc shows heat. A full charge costs four units and opens the cooling fins for 1.25 seconds. Switch with **V** to follow up while the pistol cools. **R** refills the cell.
 
 Look for the pink **Starbloom** pads on the flanks or near the bases in Sunspire Basin. Press **E** to pick one up. When the eight brackets turn orange, hold fire. Each crystal curves toward the opponent you aimed at. Pink diamonds show how many are stuck. Land eight within 1.15 seconds for a burst that can knock out a fully shielded Ranger. A late dash or a turn behind cover can break tracking. Each petal on the model holds three shots. Press **R** to grow them back.
 
-The **Nova Sword** starts with six charges. Its brackets turn orange and point inward when a lunge is available. Press fire to commit to a short dash and sweep. Opponents can sidestep or move behind cover before contact. Only a connected strike spends a charge. Two opposing swings can clash and bounce apart without draining either sword. When the light goes out, **C** still works.
+The **Nova Sword** starts with six charges. Its brackets turn orange and point inward when a lunge is available. Press fire to commit to a short dash and sweep. Opponents can sidestep or move behind cover before contact. Only a connected strike spends a charge. Two opposing swings can clash and bounce apart without draining either sword. When the light goes out, **F** still works.
 
-Each ranged weapon has its own sight. Try **N** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the Comet Sniper has a wide 4× / 8× scope. Tap right click, **Z** or the touch magnifier to cycle through 4×, 8× and back out. For momentary aim, hold right click and press **Z** to change power. Release right click to exit. The scope reads distance and elevation. The sword stays unzoomed.
+Each ranged weapon has its own sight. Try **V** to switch from the carbine’s open 1.5× sight to the pistol’s circular 1.9× scope. The shotgun keeps a wide 1.3× view, the launcher uses a 1.55× targeting frame, and the Comet Sniper has a wide 4× / 8× scope. Tap right click, **Z** or the touch magnifier to cycle through 4×, 8× and back out. For momentary aim, hold right click and press **Z** to change power. Release right click to exit. The scope reads distance and elevation. The sword stays unzoomed.
 
 Try a Comet shot followed by a switch to the Pip. Each weapon recovers independently while holstered. The last tenth of a second of a draw accepts a fire tap or reload. For more room above the sights, choose **Settings → Keyboard & Mouse → Lowered crosshair**. See the [play guide](docs/user/gameplay.md#weapons-and-movement) for launch routes and medal challenges.
 

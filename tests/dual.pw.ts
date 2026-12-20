@@ -11,11 +11,11 @@ async function start(page: Page, online = false, weapon = 'Pulse Carbine') {
   await expect(page.getByLabel('Equipment')).toContainText(weapon, { timeout: 15_000 })
 }
 
-test('X pairs the starting gear, each trigger fires separately and X stows', async ({ page }) => {
+test('5 pairs the starting gear, each trigger fires separately and 5 stows', async ({ page }) => {
   await start(page)
   const main = page.getByLabel('Main hand', { exact: true })
   const left = page.getByLabel('Offhand', { exact: true })
-  await page.keyboard.press('x')
+  await page.keyboard.press('5')
   await expect(left).toContainText('Pip Pistol')
   await expect(main).toContainText('Pulse Carbine')
   await page.mouse.click(480, 310, { button: 'right' })
@@ -24,7 +24,7 @@ test('X pairs the starting gear, each trigger fires separately and X stows', asy
   await page.keyboard.down('j')
   await expect(main).toContainText(/(?:1[0-9]|2[0-3])\/ 96/)
   await page.keyboard.up('j')
-  await page.keyboard.press('v')
+  await page.keyboard.press('h')
   await expect(page.getByRole('main').filter({ has: main })).toHaveAttribute(
     'data-view',
     'third-person',
@@ -40,19 +40,19 @@ test('X pairs the starting gear, each trigger fires separately and X stows', asy
   await expect(main).toContainText('Reloading')
   await expect(left).toContainText('Reloading')
   await expect(left).toContainText('10/ 48')
-  await page.keyboard.press('x')
+  await page.keyboard.press('5')
   await expect(left).toHaveCount(0)
-  await expect(page.getByLabel('Equipment')).toContainText('X · Dual wield')
+  await expect(page.getByLabel('Equipment')).toContainText('5 · Dual wield')
 })
 
 test('dual input reaches the live room server', async ({ page }) => {
   await start(page, true)
-  await page.keyboard.press('x')
+  await page.keyboard.press('5')
   const left = page.getByLabel('Offhand', { exact: true })
   await expect(left).toContainText('Pip Pistol')
   await page.keyboard.press('t')
   await expect(left).toContainText('9/ 50')
-  await page.keyboard.press('n')
+  await page.keyboard.press('v')
   await expect(left).toHaveCount(0)
   await expect(page.getByLabel('Equipment')).toContainText('Pip Pistol')
 })
@@ -90,8 +90,8 @@ async function pairAtPad(page: Page, kind: 'pulse' | 'flux' | 'aurora') {
   })
   const name = gear[kind].name
   await start(page, true, name)
-  await expect(button(page, 'X Pair ' + name + ' Replaces Pip Pistol')).toBeVisible()
-  await page.keyboard.press('x')
+  await expect(button(page, '5 Pair ' + name + ' Replaces Pip Pistol')).toBeVisible()
+  await page.keyboard.press('5')
   await expect(page.getByLabel('Offhand', { exact: true })).toContainText(name)
   expect(pad.wait).toBeGreaterThan(0)
   return pilot

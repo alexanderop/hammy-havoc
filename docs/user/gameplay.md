@@ -12,7 +12,7 @@
 
 **Arena graphics** · Open **Settings** in the lobby or pause an arena match. Start with **Balanced** for a 60 FPS target. Choose **Mobile** for a smaller image and simpler reflections. Choose **Competitive** for lighter effects or **Ultra** for sharper edges, longer detail range and higher resolution. The choice stays on this device. Press **F3** in a match to see frame timing.
 
-**Throw a grenade** · Press **H** to switch and **G** to throw. On a phone, switch on the utility row and throw with the round grenade button. Bank an orange Bounce off a wall to reach behind cover. A violet Sticky clings to the surface or enemy it hits. Watch the fuse brighten and move away before the blast.
+**Throw a grenade** · Press **N** to switch and **G** to throw. On a phone, switch on the utility row and throw with the round grenade button. Bank an orange Bounce off a wall to reach behind cover. A violet Sticky clings to the surface or enemy it hits. Watch the fuse brighten and move away before the blast.
 
 **Throw again** · In online arenas, ∞ means you have unlimited grenades of both types. Your choice stays selected until you switch. You can change types while the bar fills, but both use the same cooldown. Offline, you start with two Bounce grenades and one Sticky and can restock at green crates. Escort disables grenades.
 
@@ -24,37 +24,41 @@
 
 Open **Settings → Keyboard & Mouse** in the lobby or **Pause → Keyboard & Mouse** in an arena. The same setup works in training, bot matches and online rooms. Slipstream has its own controls.
 
-- **Gaming** is the default. Throw with the rear thumb button (Mouse 4), grapple or release with the front one (Mouse 5) and ping with middle click.
-- **Standard** puts throw on middle click for a three-button mouse. Both presets keep **G** for grenades, **F** for the hook and **P** for team pings.
-- Fire with left click or **J**. Right click aims, fires the second weapon when paired or uses a vehicle's secondary attack. Scroll either way or press **N** to swap gear. In Escort, **Q** activates your ultimate and **G** swaps gear.
+- **Gaming** is the default. Throw with the rear thumb button (Mouse 4), grapple or release with the front one (Mouse 5) and cycle zoom with middle click.
+- **Standard** puts throw on middle click for a three-button mouse. Both presets keep **G** for grenades, **Q** for the hook and **X** for team pings.
+- Fire with left click or **J**. Right click aims, fires the second weapon when paired or uses a vehicle's secondary attack. Scroll either way or press **V** to swap gear, or select a slot with **1** or **2**. In Escort, **Q** activates your ultimate and **G** swaps gear.
 - With the **Comet Sniper**, tap right click, **Z** or the touch magnifier once for **4×**, again for **8×** and once more to zoom out. For a quick look, hold right click, press **Z** to switch between powers and release right click to zoom out. Swapping weapons clears the selected power. The bottom of the scope shows the distance to the target or surface in metres and the angle of your aim in degrees.
 
-Select either slot beside an action, then press a key, click a mouse button or scroll. **Backspace** clears that slot and **Esc** cancels. If another action needs that input at the same time, choose **Move binding** to take it over. **Esc** always opens the match menu.
+**Mouse** · Enter your mouse DPI, then set the distance you want for a full turn in centimetres. The estimate assumes raw input, which the game requests by default when the browser supports it. To check it, pause a tutorial mission, open **Keyboard & Mouse** and choose **Measure a turn in training**. Move the mouse horizontally without zooming until the meter reaches 360°. Press **Esc** to finish. Adjust aiming, 4× and 8× multipliers separately or invert vertical aim.
 
-Adjust **Look sensitivity** for normal movement. **Aiming sensitivity** and **Sniper sensitivity** scale that speed while zoomed. Turn on **Lowered crosshair** to aim 60% of the way down the screen on foot. The camera and sights shift together. Choose **Invert vertical axis** to reverse mouse look up and down. **Raw mouse input** requests unaccelerated movement when the browser supports it. Changes save on this device. **Reset defaults** restores the Gaming preset and mouse response.
+**Gameplay** · Choose Hold or Toggle for aim, sprint and crouch. Automatic sprint runs forward without spending your dash. Press **Shift** to dash. Turn off tap-to-cycle for hold-only sniper aim. **Lowered crosshair** moves the camera and sights together to 60% of the screen height on foot.
+
+**Keybindings** · Select either slot beside an action, then press a key, click a mouse button or scroll up or down. **Backspace** clears that slot and **Esc** cancels. **Move binding** takes over a conflicting input. The arrow beside a row restores that action. **Reset defaults** restores the whole Gaming layout and mouse response. Changes save on this device. Existing custom layouts stay in place.
+
+Press **5** to dual wield compatible weapons or stow the second weapon. **H** changes camera. **X** pings your team.
 
 ## Oddball and flag passes
 
 Select **Oddball** on Tidebreak Cove, Skyfall Isles or Frostline with 4, 6 or 8 players. Run over the gold ball on foot. Each second your team holds it adds a point. The first team to 60 wins by default. After three minutes the higher score wins. Change the target or timer in **Custom game**.
 
-The carrier can melee with **C**. Throw the ball with **U** or **Pass** before firing or throwing a grenade. If you’re trapped on a Frostline bridge, toss it into the ravine to reset it at center. Loose balls and flags also return home after 15 seconds.
+The carrier can melee with **F**. Throw the ball with **4** or **Pass** before firing or throwing a grenade. If you’re trapped on a Frostline bridge, toss it into the ravine to reset it at center. Loose balls and flags also return home after 15 seconds.
 
-In **Capture the Flag**, jump and press **U** on foot to throw the flag ahead. Your momentum carries into the throw. Sprint to catch it, slide under fire or pass to a teammate. A defender can return a loose flag by touching it. Check the place name above the radar and ping with **P** to tell teammates where to meet you.
+In **Capture the Flag**, jump and press **4** on foot to throw the flag ahead. Your momentum carries into the throw. Sprint to catch it, slide under fire or pass to a teammate. A defender can return a loose flag by touching it. Check the place name above the radar and ping with **X** to tell teammates where to meet you.
 
 ## Field equipment
 
 These actions work on foot in standard arenas, in bot matches and online rooms. Escort uses its own class abilities.
 
-- **L / Push** sends nearby enemies flying and interrupts a sword lunge. For a higher jump, look down toward the floor and push during takeoff. The repulsor recharges in eight seconds.
-- **Q / Wall** places a seven-second barrier ahead while grounded. Shoot through it from behind. Facing one, hit the orange base to collapse it. The next wall is ready after 19 seconds.
+- **C / Push** sends nearby enemies flying and interrupts a sword lunge. For a higher jump, look down toward the floor and push during takeoff. The repulsor recharges in eight seconds.
+- **3 / Wall** places a seven-second barrier ahead while grounded. Shoot through it from behind. Facing one, hit the orange base to collapse it. The next wall is ready after 19 seconds.
 - Walk through the **cyan overshield** for a full shield plus 75 extra points. The bonus fades by four points a second. A fully charged Flux hit strips both layers.
 - Collect an **orange grenade** to refresh your throw and add two Bounce grenades offline. Shoot the grenade on its stand to detonate it. A nearby grenade blast can also knock a weapon off its rack or move a loose flag or ball.
-- Without an objective, **U / Drop** drops your active weapon and draws your backup faster than a normal swap. Take another weapon to fill the empty slot. Recover your dropped weapon with **E** to keep its remaining ammo.
+- Without an objective, **4 / Drop** drops your active weapon and draws your backup faster than a normal swap. Take another weapon to fill the empty slot. Recover your dropped weapon with **E** to keep its remaining ammo.
 
 ## Weapons and movement
 
 - Hold **Ctrl / Duck** to lower your profile. Crouch near the top of a jump to clear a higher ledge. Crouch while sprinting or dashing on the ground to slide. Release or jump to end the slide.
-- Land a quick melee with **C** from directly behind for an instant knockout. Face the attacker to avoid the bonus.
+- Land a quick melee with **F** from directly behind for an instant knockout. Face the attacker to avoid the bonus.
 - Rapid **Pip Pistol** shots widen the reticle. Pause between taps to restore precision.
 - On **Tidebreak Cove** and **Frostline**, track a helmet through all three **Arc Rifle** pulses for a single-burst knockout. Hit a rival or nearby gear to arc electricity into other enemies.
 - Find the **Thorn Pistol** on the same maps. Its slug drops over distance. Lead a moving target or follow a close body hit with a heavy melee to finish a fully shielded opponent.
@@ -68,7 +72,7 @@ Try a **Long shot** from at least 40 metres with the Comet, Striker or Pulse. **
 
 ## Grappling hook
 
-In a standard arena match, aim at a surface within 35 metres. A gold chevron under the crosshair means the hook can reach it. Press **F** or tap the arrow hook near the grenade button. The line tightens and pulls you forward. Steer sideways to swing, then press **F** or tap again to release while carrying your speed. Steer back to brake. You can fire, dash or use your jetpack during the pull.
+In a standard arena match, aim at a surface within 35 metres. A gold chevron under the crosshair means the hook can reach it. Press **Q** or tap the arrow hook near the grenade button. The line tightens and pulls you forward. Steer sideways to swing, then press **Q** or tap again to release while carrying your speed. Steer back to brake. You can fire, dash or use your jetpack during the pull.
 
 - Aim just below the top of a ledge to clear it. If somebody breaks your anchor or a wall cuts the line, you let go.
 - Hook a moving pilot or vehicle to follow it. The other player keeps control. You still need **E** or **Board** to take an open seat.

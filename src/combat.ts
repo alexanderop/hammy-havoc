@@ -459,6 +459,11 @@ export class Combat {
       }
       p.burstLeft = p.flux.charge = p.twinCell.charge = p.bufferedFire = p.offhand.bufferedFire = 0
     }
+    if (!p.kit && p.vacant < 0 && !p.swapTime && i.slot1 !== i.slot2) {
+      const swap = p.slot !== (i.slot1 ? 0 : 1)
+      if (!swap && p.dual) stowOffhand(p)
+      i = { ...i, swap }
+    }
     const previousMelee = p.meleeTime
     const interrupted = i.swap || i.take || i.reload || i.melee || i.grenade
     if (p.dual && !canPair(p.slots[0].kind, p.slots[1].kind)) stowOffhand(p)

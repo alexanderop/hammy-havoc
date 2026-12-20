@@ -195,14 +195,14 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         ),
         task(
           'Keep up the pace',
-          'Hold {forward} + {dash} to sprint. Aiming or firing slows you down.',
+          'Sprint forward with {forward} and {dash}. Aiming or firing slows you down.',
           'Push forward and hold the chevrons to sprint.',
           () => p.sprint,
           'ShiftLeft',
         ),
         task(
           'Hop like a hamster',
-          'Release {dash}. Tap {jump} for a jump that costs no fuel.',
+          'Tap {jump} for a jump that costs no fuel.',
           'Let go of the stick. Tap ↑ to jump without using fuel.',
           () => p.jumpTime > 0,
           'Space',
@@ -252,7 +252,7 @@ function lessonTasks(s: State, mission: Mission): Task[] {
         ),
         task(
           'Get a closer look',
-          'Hold {aim} or press {toggleZoom} to zoom. Getting hit breaks zoom.',
+          'Use {aim} or press {toggleZoom} to zoom. Getting hit breaks zoom.',
           'Tap the magnifier to zoom. Getting hit breaks zoom.',
           () => p.zoom,
           'KeyZ',

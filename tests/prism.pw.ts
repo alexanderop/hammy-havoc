@@ -52,7 +52,7 @@ for (const [kind, map] of [
       timeout: 15_000,
     })
     const arena = page.getByRole('main').filter({ has: page.getByLabel('Arena', { exact: true }) })
-    if ((await arena.getAttribute('data-view')) !== 'first-person') await page.keyboard.press('v')
+    if ((await arena.getAttribute('data-view')) !== 'first-person') await page.keyboard.press('h')
     await expect(arena).toHaveAttribute('data-view', 'first-person')
     await page.keyboard.press('e')
     await expect(page.getByLabel('Equipment')).toContainText(gear[kind].name)

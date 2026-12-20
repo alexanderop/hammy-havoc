@@ -33,7 +33,7 @@ test('B toggles the dance and restores the selected camera, even after moving', 
   await expect(arena).toHaveAttribute('data-view', 'dance')
   await page.keyboard.press('b')
   await expect(arena).toHaveAttribute('data-view', 'first-person')
-  await page.keyboard.press('v')
+  await page.keyboard.press('h')
   await page.keyboard.press('b')
   await expect(arena).toHaveAttribute('data-view', 'dance')
   await page.keyboard.down('w')

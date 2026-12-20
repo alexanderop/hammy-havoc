@@ -4,7 +4,7 @@ import { locationName } from './locationName'
 import { retrievable, extended, hookTarget } from './sim/grapple'
 import GrenadeIcon from './GrenadeIcon.vue'
 import ControlSettings from './ControlSettings.vue'
-import { lookup, lookScale, type Context } from './arenaControls'
+import { lookup, lookScale, mouseStep, type Context } from './arenaControls'
 import { useArenaControls } from './useArenaControls'
 import GraphicsSettings from './GraphicsSettings.vue'
 import { saved } from './savedSettings'
@@ -294,6 +294,16 @@ const context = computed<Context>(() => {
   return pilot?.dual ? 'paired' : 'solo'
 })
 const mapping = computed(() => lookup(settings.bindings, context.value))
+let sprinting = false
+let crouching = false
+const measuring = ref(false)
+const turnDegrees = ref(0)
+function calibrate() {
+  turnDegrees.value = 0
+  measuring.value = true
+  resume()
+}
+const touchLook = saved('sensitivity')
 // Remember what each input started even if the player changes seat or weapon
 // before releasing it. Both bindings can hold the same action simultaneously.
 const sources = new Map<string, string>()
@@ -312,9 +322,35 @@ function startInput(input: string, code: string) {
     skipReplay()
     return
   }
-  if (code === 'Aim' && !keys.has('Aim') && active.value?.kind === 'sniper')
-    aim.pressSniper(performance.now())
   sources.set(input, code)
+  if (code === 'Aim' && settings.toggleAim) {
+    tap('KeyZ')
+    return
+  }
+  if (
+    code === 'Aim' &&
+    !keys.has('Aim') &&
+    active.value?.kind === 'sniper' &&
+    settings.sniperHybrid
+  )
+    aim.pressSniper(performance.now())
+  if (code === 'ControlLeft' && settings.toggleCrouch) {
+    crouching = !crouching
+    return
+  }
+  if (
+    code === 'ShiftLeft' &&
+    settings.toggleSprint &&
+    !settings.autoSprint &&
+    !ride.value &&
+    !me.value?.kit
+  ) {
+    sprinting = !sprinting
+    if (!sprinting) return
+  }
+  if (code === 'Slot1' || code === 'Slot2' || code === 'KeyQ') {
+    for (const other of ['Slot1', 'Slot2', 'KeyQ']) pending.delete(other)
+  }
   if (code === 'KeyV' || code === 'KeyZ' || code === 'KeyX') tap(code)
   else press(code)
   showScores.value = keys.has('Tab')
@@ -324,18 +360,22 @@ function stopInput(input: string) {
   if (!code) return
   sources.delete(input)
   if (!Array.from(sources.values()).includes(code)) {
-    if (code === 'Aim') aim.release(performance.now())
+    if (code === 'Aim' && !settings.toggleAim) {
+      if (!settings.sniperHybrid && active.value?.kind === 'sniper') aim.reset()
+      else aim.release(performance.now())
+    }
     keys.delete(code)
   }
   showScores.value = keys.has('Tab')
 }
 function wheel(e: WheelEvent) {
   if (!live() || lobby.value || !e.deltaY || e.target !== canvas.value) return
-  const code = mapping.value.get('Wheel')
+  const direction = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'
+  const code = mapping.value.get(direction) ?? mapping.value.get('Wheel')
   if (!code) return
   e.preventDefault()
-  startInput('Wheel', code)
-  stopInput('Wheel')
+  startInput(direction, code)
+  stopInput(direction)
 }
 function buttons(e: MouseEvent) {
   const input = 'Mouse' + e.button
@@ -507,13 +547,23 @@ const live = () => !preparing.value && !paused.value && !done.value && !!view
 function mouseAim(x: number, y: number, finger = false) {
   const power = view?.zoom.power ?? 1
   const sensitivity = finger
-    ? settings.look / power
-    : lookScale(settings, view?.zoom.amount ?? 0, power, view?.zoom.weapon === 'sniper')
+    ? touchLook / power
+    : lookScale(
+        settings,
+        view?.zoom.amount ?? 0,
+        power,
+        view?.zoom.weapon === 'sniper',
+        view?.zoom.focus,
+      )
   if (!finger && settings.invert) y = -y
-  control.yaw += x * 0.000029 * sensitivity
-  control.pitch = clamp(control.pitch - y * 0.000029 * sensitivity, -1.23, 1.12)
+  const turn = x * mouseStep * sensitivity
+  if (measuring.value) turnDegrees.value += (turn * 180) / Math.PI
+  control.yaw += turn
+  control.pitch = clamp(control.pitch - y * mouseStep * sensitivity, -1.23, 1.12)
 }
 function release() {
+  measuring.value = false
+  sprinting = crouching = false
   keys.clear()
   aim.reset()
   pending.clear()
@@ -704,7 +754,11 @@ function update(now: number) {
   control.damage = pending.has('Digit2')
   control.support = pending.has('Digit3')
   control.ability = !!snapshot.escort && pending.has('KeyY')
-  control.crouch = !ride.value && held('ControlLeft')
+  if (ride.value || me.value?.dead) sprinting = crouching = false
+  control.crouch = !ride.value && (crouching || held('ControlLeft'))
+  control.sprint = !touch && !ride.value && !snapshot.escort && (sprinting || settings.autoSprint)
+  control.slot1 = pending.has('Slot1')
+  control.slot2 = pending.has('Slot2')
   control.repulse = !course && pending.has('KeyL')
   control.wall = !course && pending.has('KeyN')
   control.drop = !course && pending.has('KeyU')
@@ -2252,6 +2306,9 @@ onUnmounted(() => {
       <div v-if="me.dead > 0 && !state.escort" class="respawn">
         Respawning in {{ Math.ceil(me.dead) }}
       </div>
+      <output v-if="measuring" class="turn-meter"
+        >Mouse turn · {{ Math.round(Math.abs(turnDegrees)) }}° / 360° · Esc to finish</output
+      >
       <AcademyHud
         v-if="course"
         :course="course"
@@ -2266,7 +2323,11 @@ onUnmounted(() => {
         @exit="emit('exit')"
       >
         <PlayerName :name="me.name" @rename="rename" />
-        <ControlSettings v-if="paused && !course.complete" />
+        <ControlSettings
+          v-if="paused && !course.complete"
+          :training="!touch"
+          @calibrate="calibrate"
+        />
       </AcademyHud>
       <MatchIntro
         v-if="intro && !paused && !done"
@@ -2665,5 +2726,22 @@ onUnmounted(() => {
   outline: 3px solid #ffe458;
   outline-offset: 3px;
   box-shadow: 0 0 18px #ffbf26b8;
+}
+</style>
+
+<style scoped>
+.turn-meter {
+  position: absolute;
+  z-index: 12;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: #0b1c39e8;
+  border: 1px solid #75edff;
+  border-radius: 12px;
+  padding: 10px 16px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 </style>

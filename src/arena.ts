@@ -95,6 +95,7 @@ export const input = () => ({
   fly: false,
   descend: false,
   dash: false,
+  sprint: false,
   crouch: false,
   fire: false,
   altFire: false,

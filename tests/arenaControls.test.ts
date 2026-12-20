@@ -27,9 +27,14 @@ describe('arena controls', () => {
           if (code) expect(conflicts(bindings, action, code)).toEqual([])
         }
       const foot = lookup(bindings, 'solo')
-      expect(foot.get('KeyF')).toBe('KeyF')
+      expect(foot.get('KeyF')).toBe('KeyC')
+      expect(foot.get('KeyQ')).toBe('KeyF')
+      expect(foot.get('KeyV')).toBe('KeyQ')
+      expect(foot.get('KeyX')).toBe('KeyP')
+      expect(foot.get('Digit1')).toBe('Slot1')
+      expect(lookup(bindings, 'ability').get('Digit1')).toBe('Digit1')
       expect(foot.has('KeyY')).toBe(false)
-      expect(foot.get('Mouse1')).toBe(preset === 'Gaming' ? 'KeyP' : 'KeyG')
+      expect(foot.get('Mouse1')).toBe(preset === 'Gaming' ? 'KeyZ' : 'KeyG')
       expect(foot.get('Mouse3')).toBe(preset === 'Gaming' ? 'KeyG' : undefined)
       expect(foot.get('Mouse4')).toBe(preset === 'Gaming' ? 'KeyF' : undefined)
       expect(foot.get('Mouse2')).toBe('Aim')
@@ -55,40 +60,51 @@ describe('arena controls', () => {
     }
     expect(read({ bindings: {} })).toEqual(initial)
   })
-  it('adds field controls to an older profile without taking a custom key', () => {
+  it('upgrades untouched defaults but preserves a custom layout and occupied slot keys', () => {
     const profile = read()
-    profile.bindings.grapple[0] = 'KeyL'
-    profile.bindings.swap[0] = 'KeyQ'
-    const bindings = Object.fromEntries(
-      Object.entries(profile.bindings).filter(
+    const { slot1, slot2, ...bindings } = profile.bindings
+    expect([slot1[0], slot2[0]]).toEqual(['Digit1', 'Digit2'])
+    Object.assign(bindings, {
+      swap: ['KeyN', 'Wheel'],
+      wall: ['KeyQ', ''],
+      pair: ['KeyX', ''],
+      repulse: ['KeyL', ''],
+      drop: ['KeyU', ''],
+      camera: ['KeyV', ''],
+      grapple: ['KeyF', 'Mouse4'],
+      changeBomb: ['KeyH', ''],
+      melee: ['KeyC', ''],
+      ping: ['KeyP', 'Mouse1'],
+      toggleZoom: ['KeyZ', ''],
+    })
+    const legacy = { ...profile, bindings }
+    expect(read(legacy, 'arenaControls.v2')).toEqual(profile)
+    bindings.grapple[0] = 'Digit1'
+    const restored = read(legacy, 'arenaControls.v2')
+    expect(restored.bindings.grapple[0]).toBe('Digit1')
+    expect(restored.bindings.slot1[0]).toBe('')
+    expect(restored.bindings.slot2[0]).toBe('Digit2')
+    expect(restored.bindings.wall[0]).toBe('KeyQ')
+    expect(read(restored)).toEqual(restored)
+    const v1 = Object.fromEntries(
+      Object.entries(bindings).filter(
         ([id]) => !['crouch', 'repulse', 'wall', 'drop'].includes(id),
       ),
     )
-    const keys = lookup(read({ ...profile, bindings }, 'arenaControls.v1').bindings, 'solo')
+    v1['swap'] = ['KeyQ', 'Wheel']
+    v1['grapple'] = ['KeyL', 'Mouse4']
+    const keys = lookup(read({ ...profile, bindings: v1 }, 'arenaControls.v1').bindings, 'solo')
     expect(keys.get('KeyL')).toBe('KeyF')
     expect(keys.get('ControlLeft')).toBe('ControlLeft')
     expect(keys.get('KeyU')).toBe('KeyU')
-    expect(keys.get('KeyQ')).toBe('KeyN')
-    expect(keys.get('KeyN')).toBe('KeyQ')
-  })
-  it('migrates the old arena defaults once and preserves deliberate rebindings', () => {
-    const profile = read()
-    profile.bindings.swap[0] = 'KeyQ'
-    profile.bindings.wall[0] = 'KeyN'
-    profile.bindings.grapple[0] = 'KeyK'
-    const migrated = read(profile, 'arenaControls.v1').bindings
-    expect(migrated.wall).toEqual(['KeyQ', ''])
-    expect(migrated.swap).toEqual(['KeyN', 'Wheel'])
-    expect(migrated.grapple[0]).toBe('KeyK')
-    expect(read(profile)).toEqual(profile)
-    profile.bindings.wall[0] = 'KeyO'
-    expect(read(profile, 'arenaControls.v1')).toEqual(profile)
+    expect(keys.get('KeyQ')).toBe('KeyQ')
   })
   it('keeps look speed while unzoomed and blends the chosen multiplier through sight travel', () => {
     const settings = { ...read(), look: 80, aim: 75, sniper: 50 }
     expect(lookScale(settings, 0, 1, true)).toBe(80)
     expect(lookScale(settings, 0.5, 2, false)).toBe(35)
     expect(lookScale(settings, 1, 2, false)).toBe(30)
-    expect(lookScale(settings, 1, 8, true)).toBe(5)
+    expect(lookScale(settings, 1, 8, true, 1)).toBe(10)
+    expect(lookScale(settings, 1, 4, true, 0)).toBe(10)
   })
 })

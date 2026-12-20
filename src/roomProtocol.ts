@@ -13,7 +13,7 @@ import { arenaDefinition, arenaSlot } from './maps/registry.ts'
 import { compileArena, type Layout } from './maps/compiler.ts'
 import type { Game } from './game.ts'
 
-export const roomVersion = 15
+export const roomVersion = 16
 const mapSlot = v.pipe(
   v.string(),
   v.transform((id) => arenaSlot(id)),
@@ -70,7 +70,18 @@ const controls = v.pipe(
     yaw: axis(1e6),
     pitch: axis(1.35),
     ...v.entriesFromList(
-      ['first', 'zoom', 'fire', 'altFire', 'fly', 'descend', 'dash', 'crouch', ...actions],
+      [
+        'first',
+        'zoom',
+        'fire',
+        'altFire',
+        'fly',
+        'descend',
+        'dash',
+        'sprint',
+        'crouch',
+        ...actions,
+      ],
       button,
     ),
   }),
@@ -95,7 +106,11 @@ export function parseInput(text: string, previous: Input): Input {
 export function readControls(text: string, previous: Input) {
   const { seq, ...next } = v.parse(controls, text)
   // Latch taps across packets until the simulation consumes them.
-  for (const key of actions) next[key] ||= previous[key]
+  const selecting = next.slot1 || next.slot2 || next.swap
+  for (const key of actions) {
+    if (selecting && (key === 'slot1' || key === 'slot2' || key === 'swap')) continue
+    next[key] ||= previous[key]
+  }
   return { seq, next }
 }
 

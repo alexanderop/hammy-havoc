@@ -23,8 +23,7 @@ function createControls() {
       section.rows.map((row) => ({ id: row.id, name: row.name, keys: keys(row.id) })),
     ),
   )
-  watch(settings, ({ look, ...controls }) => {
-    localStorage.setItem('sensitivity', String(look))
+  watch(settings, (controls) => {
     localStorage.setItem(storageKey, JSON.stringify(controls))
   })
   return { settings, key, keys, guide, movement, hint }

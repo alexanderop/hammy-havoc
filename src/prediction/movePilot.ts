@@ -80,7 +80,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
     !p.crouched &&
     player &&
     !p.kit &&
-    i.dash &&
+    (i.dash || i.sprint) &&
     i.forward > 0.35 &&
     !rushing(p) &&
     !i.fire &&
