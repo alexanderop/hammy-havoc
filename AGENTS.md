@@ -16,6 +16,17 @@ Use pnpm, strict TypeScript and Vue `<script setup lang="ts">`. Keep the existin
 | Frame pacing or network cost          | [Performance](docs/internals/07_performance.md)                                             |
 | Publishing or troubleshooting a build | [Deployment](docs/operations/deployment.md)                                                 |
 
+## Reuse the Three.js renderer
+
+When building or revising an arena, start with the [shared rendering techniques](docs/internals/04_rendering.md). Keep art direction and placement in the map. Put reusable effects in the renderer and give them a [graphics profile](src/graphics.ts) fallback.
+
+- **Props and surfaces.** Use the [prop kit](src/propKit.ts) for chamfered cover, pads, crates and gates. Batch static parts, instance repeated details and bake contact shading. Use [physical finishes and KTX2 normals](src/rendering/finishes.ts) where players can see them up close.
+- **Lighting and colour.** Tune the [theme look](src/rendering/grade.ts) for light balance, haze, contact shadows and colour grading. Reuse [baked ground maps](src/rendering/ground.ts) and [light probes and cascades](src/rendering/daylight.ts) where appropriate. Check both team colours in sun and shade. Keep depth of field exclusive to the [finale](src/cinematic.ts).
+- **Motion and water.** Use [biomes](src/ambient.ts) and [shared wind](src/ambientView.ts) for drifting particles, shade, foliage and flags. Anchor props to actual scenery. Reuse [clear water](src/rendering/water.ts), [wet tracks](src/rendering/traces.ts) and [planar reflections](src/rendering/planarReflection.ts). Keep live actors out of the reflection layer.
+- **Combat.** Drive [impact profiles](src/impactProfiles.ts) from delivered hits. Pool particles, cap decals and prepare shader variants before combat. Check the first hit and grenade throw in a fresh match.
+
+Compare matching gameplay views on Balanced and Mobile. Check reduced motion and resource cleanup on re-entry. For rendering changes, follow the [frame pacing guide](docs/internals/07_performance.md) and report slow frames alongside average FPS. Distinguish desktop Mobile-profile results from tests on a phone.
+
 ## Check the affected paths
 
 - **Authority.** Local play steps the shared simulation. Online play sends intent and displays validated server state. Keep predictions and interpolation out of scoring and collision decisions.
