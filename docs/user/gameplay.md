@@ -2,6 +2,8 @@
 
 **First match** · Open [the game](https://hammy-havoc-production.up.railway.app/) and choose **Tutorial** to practise movement. For a solo match, choose **Bots**, pick a map and select **Start Match**. The [solo edition](https://alexanderop.github.io/hammy-havoc/) works without a room server.
 
+**Stationary targets** · Choose **Bots** and cycle **Bot Difficulty** past **Hard** to **No Move** on any arena map. Bots stay where they spawn and never fight back. You can still knock them out, and they respawn as stationary targets. Private room hosts can select **No Move** under **Custom game → Bot difficulty**.
+
 **Play with friends** · Choose **Create room** and **Copy invite link** once. Friends can open that link, choose a name and join. In the lobby, use **Change look** to try on a saved outfit or build a new one. Select **Apply look** to show the group. In Slipstream, use **Driver & car**.
 
 **Host the next round** · Use **Game mode** to switch the whole party between arena modes and Slipstream. The invite stays the same. In the arena lobby, set **Seats** to fit your group and use **Edit rules** for scoring, time, bots and movement. For five friends in a team mode, choose six seats and a bot will fill the last spot. **Pick map** pins a map for everyone. **Unpin** opens voting again. Everyone chooses **Ready up** after the host changes the setup.

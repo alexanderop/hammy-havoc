@@ -2,7 +2,7 @@ import type { Screen, Supply } from './sim/field.ts'
 import type { Grapple } from './sim/grapple.ts'
 import type { Material } from './maps/cover.ts'
 import { spawnEscort, type Kit, type Escort } from './escort.ts'
-import type { Rules } from './customRules.ts'
+import { noMove, type Rules } from './customRules.ts'
 import { newReport } from './report.ts'
 import type { Ride, Seat, Vehicle } from './vehicles.ts'
 import { nearby } from './spatial.ts'
@@ -386,6 +386,10 @@ export function pilotCenterHeight(p: Pilot) {
 }
 
 export type Drop = { id: number; slot: Slot; p: Point; v: Point; age: number }
+export function practiceTarget(state: State, pilot: Pilot) {
+  return pilot.bot && state.rules?.bots === noMove
+}
+
 export type State = {
   walls?: Screen[]
   supplies?: Supply[]

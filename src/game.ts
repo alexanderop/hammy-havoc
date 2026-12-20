@@ -1,3 +1,4 @@
+import { noMove, standardRules } from './customRules.ts'
 import { countdown, snapSecond } from './sim/time.ts'
 import { fieldActions, fieldSupplies } from './sim/field.ts'
 import { abilities, choose, createEscort, updateEscort, spawnEscort } from './escort.ts'
@@ -36,6 +37,7 @@ import {
 import {
   dealFiesta,
   stowOffhand,
+  practiceTarget,
   sub,
   len,
   input,
@@ -120,6 +122,8 @@ export class Game {
     const count = isTeamMode(mode)
       ? teamRosterSize(playerCount(options.players))
       : playerCount(options.players)
+    if (!options.rules && options.level === noMove)
+      options = { ...options, rules: { ...standardRules(mode), bots: noMove } }
     this.options = options = { ...options, players: count }
     this.layout = compileArena(options, draft)
     const { radius, depth, gates, starts, blocks, features, flags, systems, vehicles, pads } =
@@ -281,7 +285,8 @@ export class Game {
     }
     if (s.escort) abilities(s, this.inputs, dt, this.blocks)
     moveFleet(s, this.inputs, this.blocks, dt, this.destruction)
-    for (const p of s.players) fieldActions(s, p, this.inputs[p.id], this.blocks)
+    for (const p of s.players)
+      if (!practiceTarget(s, p)) fieldActions(s, p, this.inputs[p.id], this.blocks)
     s.time = snapSecond(s.time - dt)
     s.feedTime = countdown(s.feedTime, dt)
     for (const p of s.players) {
@@ -289,6 +294,13 @@ export class Game {
         p.dance = 0
         const blocked = this.inputs[p.id]
         if (blocked) for (const key of actions) blocked[key] = false
+        continue
+      }
+      // Keep practice targets fixed through knockback and launch pads. Damage and respawns still tick.
+      if (practiceTarget(s, p)) {
+        p.v.x = p.v.y = p.v.z = 0
+        p.sprint = p.jet = false
+        p.dance = 0
         continue
       }
       for (const k of ['cool', 'dash', 'warp', 'throwTime'] as const) p[k] = countdown(p[k], dt)
@@ -336,7 +348,7 @@ export class Game {
     }
     if (this.options.mode === 1) {
       const inZone = s.players.filter(
-        (p) => p.dead <= 0 && p.p.y < 3 && Math.hypot(p.p.x, p.p.z) < zone,
+        (p) => !practiceTarget(s, p) && p.dead <= 0 && p.p.y < 3 && Math.hypot(p.p.x, p.p.z) < zone,
       )
       s.owner = inZone.length === 1 ? inZone[0].id : inZone.length > 0 ? -2 : -1
       if (s.owner >= 0) {

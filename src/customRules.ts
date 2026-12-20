@@ -8,6 +8,9 @@ import {
   fiestaMode,
 } from './matchRules.ts'
 
+export const noMove = 3
+export const botLevels = [0, 1, 2, noMove] as const
+export const botDifficulty = ['Easy', 'Medium', 'Hard', 'No Move'] as const
 export const targets = [10, 30, 3, 6, 25, 10, 3, 60]
 export const durations = [60, 120, 180, 300, 360, 600] as const
 export const respawns = [1, 2.7, 5, 10] as const
@@ -42,7 +45,7 @@ export const ruleSchema = v.strictObject({
   respawn: v.picklist(respawns),
   speed: v.picklist(speeds),
   lowGravity: v.boolean(),
-  bots: v.picklist([0, 1, 2]),
+  bots: v.picklist(botLevels),
 })
 export type Rules = v.InferOutput<typeof ruleSchema>
 export function standardRules(mode: number): Rules {

@@ -1,6 +1,7 @@
 import { countdown } from './sim/time.ts'
 import {
   add,
+  practiceTarget,
   len,
   sub,
   trace,
@@ -92,7 +93,7 @@ function botRole(s: State, p: Pilot): Role {
 }
 export function choose(s: State, p: Pilot, i: Input) {
   const k = p.kit!
-  if (!p.dead && !k.choosing) return
+  if ((!p.dead && !k.choosing) || practiceTarget(s, p)) return
   const role = p.bot ? botRole(s, p) : roles[classKeys.findIndex((key) => i[key])]
   if (!role) return
   if (p.dead) k.next = role
@@ -147,7 +148,7 @@ export function abilities(s: State, inputs: Input[], dt: number, blocks: Block[]
     k.boost = k.healing = k.amplified = false
     k.cooldown = countdown(k.cooldown, dt)
     k.ultimate = countdown(k.ultimate, dt)
-    if (p.dead) {
+    if (p.dead || practiceTarget(s, p)) {
       k.active = false
       k.ultimate = 0
       continue
@@ -216,7 +217,7 @@ export function abilities(s: State, inputs: Input[], dt: number, blocks: Block[]
     }
   }
   for (const p of s.players) {
-    if (p.dead || p.kit?.role !== 'Support') continue
+    if (p.dead || p.kit?.role !== 'Support' || practiceTarget(s, p)) continue
     for (const q of s.players) {
       if (q.dead || q.team !== p.team || !nearby(p.p, q.p, auraRadius) || !clear(p.p, q.p, blocks))
         continue
@@ -292,7 +293,7 @@ export function updateEscort(s: State, dt: number) {
     e.elapsed += dt
     e.notice = countdown(e.notice, dt)
     const center = rail(e.distance)
-    const present = s.players.filter((p) => onPayload(p, center))
+    const present = s.players.filter((p) => !practiceTarget(s, p) && onPayload(p, center))
     const attackers = present.filter((p) => p.team === e.attack)
     e.pushing = attackers.length
     e.contested = e.pushing > 0 && present.length > e.pushing

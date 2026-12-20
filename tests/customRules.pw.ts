@@ -5,6 +5,22 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const settings = (page: Page) => button(page, 'Custom game settings')
 const select = (page: Page, name: string) => page.getByRole('combobox', { name })
 
+test('No Move follows Hard and shares its selection with custom rules', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Bots').click()
+  const higher = button(page, 'Higher difficulty')
+  for (const name of ['Medium', 'Hard', 'No Move', 'Easy']) {
+    await expect(page.getByText(name, { exact: true }).filter({ visible: true })).toBeVisible()
+    if (name !== 'Easy') await higher.click()
+  }
+  await button(page, 'Lower difficulty').click()
+  await settings(page).click()
+  await expect(select(page, 'Bot difficulty')).toHaveValue('3')
+  await button(page, 'Apply rules').click()
+  await button(page, 'Start Match').click()
+  await expect(button(page, 'Pause')).toBeVisible({ timeout: 15_000 })
+})
+
 test('custom game presets are per mode, cancellable and active against bots', async ({ page }) => {
   await page.goto('/?mode=tdm')
   await button(page, 'Bots').click()

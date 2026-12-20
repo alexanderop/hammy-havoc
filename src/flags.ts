@@ -3,7 +3,18 @@ import { award } from './report.ts'
 import { around } from './spatial.ts'
 import { moveLoose } from './sim/drops.ts'
 import { openPath } from './sim/field.ts'
-import { add, aim, len, sub, pt, type Block, type Pilot, type Point, type State } from './arena.ts'
+import {
+  practiceTarget,
+  add,
+  aim,
+  len,
+  sub,
+  pt,
+  type Block,
+  type Pilot,
+  type Point,
+  type State,
+} from './arena.ts'
 import { floorHeight, type Terrain } from './basinLayout.ts'
 
 export const teams = ['Red', 'Blue']
@@ -90,7 +101,11 @@ export function updateFlags(s: State, blocks: Block[], dt: number) {
   const c = s.ctf!
   c.notice = countdown(c.notice, dt)
   const ready = s.players.filter(
-    (p) => !p.dead && !s.vehicles[p.ride]?.mech && s.vehicles[p.ride]?.kind !== 'plane',
+    (p) =>
+      !practiceTarget(s, p) &&
+      !p.dead &&
+      !s.vehicles[p.ride]?.mech &&
+      s.vehicles[p.ride]?.kind !== 'plane',
   )
   // Resolve both returns before checking either team's capture.
   for (const [team, flag] of c.flags.entries()) {
@@ -210,6 +225,7 @@ export function updateBall(s: State, ball: Ball, blocks: Block[], dt: number) {
   }
   const next = s.players.find(
     (q) =>
+      !practiceTarget(s, q) &&
       !q.dead &&
       q.ride < 0 &&
       (!ball.lock || ball.thrower !== q.id) &&

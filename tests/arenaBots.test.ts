@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Game, pt } from '../src/game'
+import { Game, input, pt } from '../src/game'
+import { arenas } from '../src/maps/registry'
+import { noMove, standardRules } from '../src/customRules'
 import { contact } from '../src/tracker'
 
 const tick = 1 / 60
@@ -25,6 +27,66 @@ function duel() {
   player.p = pt(0, 0, -12)
   return { game, player, bot }
 }
+
+describe('No Move practice', () => {
+  it.each(arenas.map((arena, map) => ({ name: arena.name, map, modes: arena.modes })))(
+    'keeps targets idle on $name',
+    ({ map, modes }) => {
+      for (const mode of modes) {
+        const game = new Game({
+          map,
+          mode,
+          players: 6,
+          level: 1,
+          rules: { ...standardRules(mode), bots: noMove },
+          online: false,
+          room: '',
+          name: 'Practice',
+          skin: 0,
+        })
+        if (game.state.escort) game.state.escort.setup = 0
+        const bots = game.state.players.slice(1)
+        const before = bots.map((p) => ({ ...p.p }))
+        for (let n = 0; n < 120; n++) game.step(tick)
+        for (const [index, p] of bots.entries()) {
+          expect(p.p).toEqual(before[index])
+          expect(game.inputs[p.id]).toEqual({ ...input(), yaw: p.yaw, pitch: p.pitch })
+          expect(p.kit?.active).not.toBe(true)
+        }
+        expect(game.shots).toHaveLength(0)
+      }
+    },
+  )
+  it('lets the player shoot a target and keeps its replacement idle', () => {
+    const game = new Game({
+      map: 0,
+      mode: 0,
+      players: 2,
+      level: noMove,
+      skin: 0,
+      name: 'Practice',
+      room: '',
+      online: false,
+    })
+    const [player, bot] = game.state.players
+    game.blocks = []
+    player.p = pt(0, 0, 4)
+    bot.p = pt(0, 0, -4)
+    bot.life = 1
+    bot.shield = bot.immune = 0
+    Object.assign(game.inputs[0], { fire: true, first: true, pitch: -0.07, yaw: 0 })
+    game.step(tick)
+    expect(bot.dead).toBeGreaterThan(0)
+    game.inputs[0].fire = false
+    for (let n = 0; n < 180; n++) game.step(tick)
+    expect(bot.dead).toBe(0)
+    const position = { ...bot.p }
+    game.inputs[0].forward = 1
+    for (let n = 0; n < 60; n++) game.step(tick)
+    expect(bot.p).toEqual(position)
+    expect(player.p.z).toBeLessThan(4)
+  })
+})
 
 describe('arena bot awareness', () => {
   it('cannot distinguish two silent opponents behind the same wall', () => {

@@ -86,8 +86,22 @@ describe('custom game settings', () => {
     game.step(1 / 60)
     expect(game.state.winner).toBe(0)
   })
+  it('keeps No Move bots from picking up the ball or contesting the zone', () => {
+    for (const mode of [oddballMode, 1]) {
+      const game = custom(mode, { bots: 3 })
+      const { state } = game
+      const bot = state.players[1]
+      bot.bot = true
+      bot.p = pt()
+      bot.v = pt(15, 9, 0)
+      game.step(1 / 60)
+      expect(bot.p).toEqual(pt())
+      if (state.ball) expect(state.ball.carrier).toBe(-1)
+      else expect(state.owner).toBe(-1)
+    }
+  })
   it('restores custom movement in welcome and update frames without resending the rules every tick', () => {
-    const game = custom(0, { speed: 150, lowGravity: true })
+    const game = custom(0, { speed: 150, lowGravity: true, bots: 3 })
     const welcome = parseRoomMessage(welcomeFrame(game, 0))
     if (!welcome || !('options' in welcome)) throw new Error('Missing custom welcome')
     expect(welcome.state.rules).toEqual(game.options.rules)
@@ -119,7 +133,7 @@ describe('custom game settings', () => {
       { seconds: -1 },
       { respawn: 0 },
       { speed: 1000 },
-      { bots: 3 },
+      { bots: 4 },
       { lowGravity: 1 },
       { extra: true },
     ]) {

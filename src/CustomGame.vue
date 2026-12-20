@@ -11,8 +11,9 @@ import {
   RotateCcw,
   Check,
 } from '@lucide/vue'
-import { modes, difficulty, oddballMode, escortMode, ctfMode, invasionMode } from './catalog'
+import { modes, oddballMode, escortMode, ctfMode, invasionMode } from './catalog'
 import {
+  botDifficulty,
   standardRules,
   sameRules,
   durations,
@@ -142,7 +143,7 @@ function apply() {
           <label
             ><span><Bot />Bot difficulty</span
             ><select v-model="draft.bots">
-              <option v-for="(name, i) in difficulty" :key="name" :value="i">{{ name }}</option>
+              <option v-for="(name, i) in botDifficulty" :key="name" :value="i">{{ name }}</option>
             </select></label
           >
           <label

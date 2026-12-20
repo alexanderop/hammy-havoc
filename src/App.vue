@@ -7,7 +7,7 @@ import PlayerName from './PlayerName.vue'
 import CustomGame from './CustomGame.vue'
 import { leg } from './maps/bloomworks/definition'
 import { cleanName, nameLimit } from './names'
-import { standardRules, sameRules, goal, type Rules } from './customRules'
+import { botLevels, botDifficulty, standardRules, sameRules, goal, type Rules } from './customRules'
 import { achievements, unlocks } from './report'
 import type { Pilot } from './arena'
 import { ref, shallowRef, reactive, computed, watch, defineAsyncComponent, onUnmounted } from 'vue'
@@ -65,7 +65,6 @@ import {
   trackerLook,
   pilotName,
   lookName,
-  difficulty,
   modes,
   invasionMode,
   goals,
@@ -151,10 +150,9 @@ watch(
 const variants = reactive(new Map<number, Rules>())
 const rules = computed(() => variants.get(config.mode) ?? standardRules(config.mode))
 function cycleBots(step: number) {
-  const values = [0, 1, 2] as const
   applyRules({
     ...rules.value,
-    bots: values[(rules.value.bots + step + values.length) % values.length],
+    bots: botLevels[(rules.value.bots + step + botLevels.length) % botLevels.length],
   })
 }
 function applyRules(next: Rules) {
@@ -617,7 +615,7 @@ async function fullscreen() {
           <div>
             <button aria-label="Lower difficulty" @click="cycleBots(-1)">
               <ChevronLeft /></button
-            >{{ difficulty[rules.bots]
+            >{{ botDifficulty[rules.bots]
             }}<button aria-label="Higher difficulty" @click="cycleBots(1)">
               <ChevronRight />
             </button>

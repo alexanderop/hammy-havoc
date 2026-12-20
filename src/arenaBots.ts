@@ -1,3 +1,4 @@
+import { noMove } from './customRules.ts'
 import { crossFrostline } from './maps/frostline/route.ts'
 import type { Terrain } from './basinLayout.ts'
 import { input, pt, type Pilot, type Point, type State } from './arena.ts'
@@ -33,6 +34,8 @@ export class ArenaBots {
 
   drive(p: Pilot, dt: number, order?: Point) {
     const { state, blocks, options } = this.arena
+    const level = options.rules?.bots ?? options.level
+    if (level === noMove) return { ...input(), yaw: p.yaw, pitch: p.pitch }
     if (blocks !== this.routes.blocks) this.routes = new Routes(state, blocks)
     let memory = this.memory.get(p)
     if (!memory) {
@@ -46,7 +49,7 @@ export class ArenaBots {
     drive.onFoot = Math.max(0, drive.onFoot - dt)
     drive.nextTurn -= dt
     const visible = observe(state, blocks, p, mind.awareness, dt)
-    const skill = skills[options.rules?.bots ?? options.level]
+    const skill = skills[level]
     const target = mind.awareness.watching >= skill.reaction ? visible : undefined
     const situation = {
       state,
