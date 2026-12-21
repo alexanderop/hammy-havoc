@@ -72,8 +72,10 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   if (canDash && i.dash && p.dash <= 0 && (!player || !p.dashHeld)) {
     p.dash = 2.2
     const d = len(motion) > 0.05 ? motion : aim(p.yaw, 0)
-    p.v.x = (d.x * 32) / len(d)
-    p.v.z = (d.z * 32) / len(d)
+    // An alien throws its own weight sideways. Only a pilot has thrusters.
+    const burst = p.alien ? 15 : 32
+    p.v.x = (d.x * burst) / len(d)
+    p.v.z = (d.z * burst) / len(d)
   }
   p.dashHeld = i.dash
   p.sprint =
@@ -92,6 +94,7 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   const speed =
     ((p.crouched ? 0.5 : 1) *
       roleSpeed *
+      (p.alien?.pace ?? 1) *
       (p.kit?.boost ? (p.kit.amplified ? 1.52 : 1.22) : 1) *
       ((p.kit ? 6.8 : p.bot ? 5.8 : p.sprint ? 11.6 : 8.7) * ((state.rules?.speed ?? 100) / 100))) /
     Math.max(1, magnitude)
@@ -100,7 +103,8 @@ export function movePilot(p: Pilot, i: Input, dt: number, state: State, blocks: 
   const pos = p.p
   const stepHeight =
     !p.jet && p.v.y <= 0 ? (p.crouched && airborne && p.v.y > -6 ? duck : 0.245) : 0
-  let accel = 13
+  // Aliens build up and shed speed, so a body has weight before it is animated.
+  let accel = p.alien ? 7 : 13
   if (player) {
     // Ground reversals bite quickly. Coasting in air carries the takeoff
     // velocity, with enough steering to correct a jump before landing.

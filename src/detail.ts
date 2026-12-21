@@ -10,6 +10,7 @@ import gear from './assets/gear.glb?url'
 import prism from './assets/prism.glb?url'
 import ranger from './assets/ranger.glb?url'
 import outposts from './assets/outposts.glb?url'
+import aliens from './assets/aliens.glb?url'
 
 // Only request the packs used by the current scene. Distances are in world
 // units and Three's LOD divides them by the active camera zoom.
@@ -54,6 +55,31 @@ export const packs = {
     parts: ['Aurora', 'AuroraJaw', 'Meteor', 'MeteorWheel', 'Dragon', 'DragonDrum'],
   },
   ranger: { url: ranger, distance: 12, parts: ['Pulse'] },
+  aliens: {
+    url: aliens,
+    distance: 15,
+    parts: [
+      'SqueakerBody',
+      'SqueakerHead',
+      'SqueakerLids',
+      'SqueakerJaw',
+      'SqueakerArm',
+      'SqueakerForearm',
+      'SqueakerThigh',
+      'SqueakerShin',
+      'SqueakerFoot',
+      'SqueakerPistol',
+      'AlphaBody',
+      'AlphaHead',
+      'AlphaJaw',
+      'AlphaArm',
+      'AlphaForearm',
+      'AlphaThigh',
+      'AlphaShin',
+      'AlphaFoot',
+      'AlphaRifle',
+    ],
+  },
   outposts: { url: outposts, distance: 26, parts: ['Supply', 'Cargo', 'Terminal', 'Turbine'] },
 } as const
 type Pack = (typeof packs)[keyof typeof packs]

@@ -1,8 +1,13 @@
 import { Group, Vector3 } from 'three'
 import { Shapes, ring } from './shapes'
-import type { Course } from './academy'
 import type { View } from './view'
-import { len, sub, type Pilot } from './arena'
+import { len, sub, type Pilot, type Point } from './arena'
+
+// Anything with a place to go can use the marker. Training and campaign goals both fit.
+export type Waypoint = {
+  mission: { id: string }
+  current?: { target?: () => { at: Point; label: string; ring?: boolean } } | undefined
+}
 
 function prize(halo: Group) {
   const shape = new Shapes()
@@ -26,7 +31,7 @@ export function academyMarker(view: View) {
   const ripple = ring(halo, 1.8, 0.045, 0.19, '#fffac8')
   const coin = prize(halo)
   const screen = new Vector3()
-  return (course: Course, me: Pilot, now: number) => {
+  return (course: Waypoint, me: Pilot, now: number) => {
     const target = course.current?.target?.()
     halo.visible = !!target?.ring
     if (!target) return

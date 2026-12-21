@@ -1,3 +1,5 @@
+import type { Alien } from './campaign/alien.ts'
+import type { Campaign } from './campaign/mission.ts'
 import type { Screen, Supply } from './sim/field.ts'
 import type { Grapple } from './sim/grapple.ts'
 import type { Material } from './maps/cover.ts'
@@ -240,6 +242,7 @@ export function spawnPoints(radius: number, depth = radius) {
 type PilotDefaults = {
   grapple: Grapple | undefined
   kit?: Kit
+  alien?: Alien
   seat: Seat
   nova: NovaSwing | undefined
   bomb: Bomb
@@ -398,6 +401,7 @@ export type State = {
   chomp?: Chomp
   systems?: BasinSystem[]
   escort?: Escort
+  campaign?: Campaign
   ball?: Ball
   ctf?: FlagMatch
   rules?: Rules

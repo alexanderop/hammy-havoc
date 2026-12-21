@@ -15,6 +15,7 @@ import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp
 import { pass, allied } from './flags.ts'
 import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
+import { muzzleHeight } from './campaign/alien.ts'
 import { applyHit, maxHealth, shieldLimit, zoomLock } from './vitals.ts'
 import {
   aurora,
@@ -177,6 +178,7 @@ function cast(
 }
 function originFor(p: Pilot, eye: Point, focus: Point, dir: Point) {
   if (p.ride >= 0) return eye
+  if (p.alien) return add(p.p, pt(0, muzzleHeight(p)))
   if (p.bot) return center(p)
   return p.slots[p.slot].kind === 'shotgun' ? add(eye, dir, len(sub(eye, focus))) : eye
 }
@@ -329,6 +331,7 @@ export class Combat {
   damage(p: Pilot | undefined, q: Pilot, damage: number, shot: Shot) {
     if (q.dead || (p && p !== q && allied(p, q))) return
     if (this.state.escort && p && p !== q && absorb(this.state, q, shot.start, damage)) return
+    if (p?.alien) damage *= shot.kind === 'melee' ? p.alien.melee : p.alien.damage
     const before = q.life + q.shield
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
@@ -888,7 +891,12 @@ export class Combat {
       up = aim(p.yaw, p.pitch + Math.PI / 2)
     // Spread originates at the pilot even when the reticle is behind their shoulder.
     const source = originFor(p, eye, focus, dir)
-    const start = add(add(add(focus, side, offhand ? -0.53 : 0.53), up, -0.36), dir, 0.75)
+    let start = add(add(add(focus, side, offhand ? -0.53 : 0.53), up, -0.36), dir, 0.75)
+    if (p.alien) {
+      // The gun is an arm's length away. Pull the shot back if that arm is over cover.
+      const muzzle = add(add(source, side, 0.4), dir, p.alien.reach)
+      start = clear(source, muzzle, blocks) ? muzzle : source
+    }
     if (kind === 'thorn' || kind === 'bloom' || kind === 'flux' || heatsUp(kind)) {
       p.report.shots++
       const profile =
@@ -897,7 +905,13 @@ export class Combat {
       const tracking = kind === 'bloom' || charged
       const seek = tracking ? (lock.dinosaur ? -2 : lock.hit?.id) : undefined
       // Separate paired projectiles without letting either muzzle cross cover.
-      const origin = p.bot ? source : p.dual && clear(focus, start, blocks) ? start : focus
+      const origin = p.alien
+        ? start
+        : p.bot
+          ? source
+          : p.dual && clear(focus, start, blocks)
+            ? start
+            : focus
       // The lobber follows the reticle, preserving intentional high arcs.
       // Straight shots converge once at launch and can be dodged in flight.
       const goal =

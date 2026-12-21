@@ -28,6 +28,17 @@ Use `lead` to investigate a position, `visible` to respond immediately to danger
 2. Change one decision or tuning value. Run `pnpm test tests/arenaBots.test.ts tests/combat.test.ts tests/navigation.test.ts` and the affected mode suite.
 3. Repeat the same seed, then try another. The [scrimmage](../../tools/botScrimmage.ts) reports the first player damage, longest gap between damage events (including the opening and end), KOs and objective progress. A quiet interval can indicate a stuck pilot. A contested flag can take longer than the sample. Play a solo rematch to judge how the change feels.
 
+## Campaign aliens
+
+Open `/?campaign` for the First Contact prototype. Aliens are pilots with an `alien` record, so every weapon, blast and melee works on them unchanged. That keeps a mission within the eight-pilot roster. The campaign runs locally and never enters the room protocol.
+
+- [brain.ts](../../src/campaign/brain.ts) picks one action from what an alien knows. Keep it pure and give each new decision a [pose](../../src/campaign/alienView.ts) and a shout.
+- [minds.ts](../../src/campaign/minds.ts) owns sight, hearing, memory and spot selection. An alien never reads the live player position without a current sighting or sound.
+- [alienView.ts](../../src/campaign/alienView.ts) turns an action into motion. Springs move between poses, planted feet track the ground and the legs trail the torso. Bodies move, stop, drop and fire. Keep the pause, because it makes the movement readable.
+- [firstContact.ts](../../src/campaign/firstContact.ts) holds the map, squads and objectives. A squad fights from its `attack` spots and falls back to `defend` after `retreatAfter` losses.
+
+Run `pnpm test tests/campaign.test.ts` after changing a rule or a spot. A fall returns the player to the checkpoint, resets the survivors and leaves the dead down.
+
 ## Slipstream racing lines
 
 The [simulation](../../src/race/simulation.ts) resolves charge jumps, ride entry, exits and divider contact through [lines.ts](../../src/race/lines.ts). Local and hosted races use the same positions and race clock. Keep airborne pickup checks on the host. The renderer samples the same [current and ride profiles](../../src/race/tracks/definition.ts). The [finish replay](../../src/race/replay.ts) keeps a short client-side history on the last lap. Playback never rewinds the room or writes results.

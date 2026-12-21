@@ -7,6 +7,7 @@ import { fluxBolt } from './fluxPistol'
 import { CrystalField } from './starbloom'
 import { details } from './valleyDetails'
 import { skyEvents } from './skyEvents'
+import { AlienView } from './campaign/alienView'
 import { wildlifeView } from './wildlifeView'
 import { landmarks } from './landmarks'
 import { sandBlocks } from './valley'
@@ -97,6 +98,7 @@ export class View {
   private details?: ReturnType<typeof details>
   private skyEvents?: ReturnType<typeof skyEvents>
   private wildlife?: ReturnType<typeof wildlifeView>
+  private aliens?: AlienView
   private landmarks?: ReturnType<typeof landmarks>
   private parade?: ReturnType<typeof parade>
   private chomp?: ReturnType<typeof chompView>
@@ -854,6 +856,12 @@ export class View {
             blocked,
           )
         }
+      }
+      if (p.alien) {
+        this.aliens ??= new AlienView(this.scene)
+        this.aliens.draw(p, p.alien, dt, time, this.quality.reduced)
+        model.group.visible = false
+        if (p.dead) model.contact.mesh.visible = false
       }
       if (model.distant) {
         const useDistant =

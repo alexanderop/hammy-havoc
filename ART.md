@@ -73,6 +73,7 @@ The editable files keep each moving part under a named empty at its game pivot. 
 | [Suit](art/Suit.blend) | [suit.glb](src/assets/suit.glb) | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack |
 | [Fleet](art/Fleet.blend) | [fleet.glb](src/assets/fleet.glb) | Riptide chassis, wheel and pod, plus the Manta |
 | [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor |
+| [Aliens](art/Aliens.blend) | [aliens.glb](src/assets/aliens.glb) | Squeaker and Alpha bodies, heads, jaws and limbs, plus their pistol and rifle |
 
 ### Editing and exporting
 
@@ -83,6 +84,8 @@ blender -b art/Fleet.blend --python-exit-code 1 -P art/export.py
 ```
 
 [The exporter](art/export.py) applies modifiers, recenters each part and bakes contact shadows into vertex colors in a temporary session. It generates reduced meshes for distant views. A second root with the suffix `Far` supplies a hand-built version where small details need to stay readable, such as the supply cross and terminal arrows. The gloves stay close to the camera and only need one mesh each. Include the updated GLB with the source. Normal builds use the exported assets directly.
+
+Campaign aliens use the same loader and finishes as the Ranger. [alienView.ts](src/campaign/alienView.ts) lists each joint, and those values have to match the root positions in the scene. Model only the right limbs, because the rig mirrors them. Skin volumes keep a live remesh, so edit the ellipsoids underneath.
 
 The game switches levels using camera distance and zoom. A 12% overlap prevents flickering near the threshold. In wide outdoor matches, distant pilots and vehicles can switch again to a single silhouette. [The asset tests](tests/detail.test.ts) check both levels, their pivots, geometry and shading attributes.
 

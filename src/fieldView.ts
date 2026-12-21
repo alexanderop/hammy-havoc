@@ -141,7 +141,7 @@ export function fieldView(scene: T.Scene, initial: State) {
     }
     for (const p of s.players) {
       const halo = halos[p.id]
-      halo.visible = !p.dead && !p.kit && p.shield > 90 && p.id !== id
+      halo.visible = !p.dead && !p.kit && !p.alien && p.shield > 90 && p.id !== id
       if (halo.visible) {
         halo.position.copy(p.p)
         halo.position.y += 1.2 + Math.sin(time * 4) * 0.82

@@ -90,6 +90,7 @@ const TrackStudio =
 const Slipstream = defineAsyncComponent(() => import('./race/Slipstream.vue'))
 const MapWorkshop = defineAsyncComponent(() => import('./MapWorkshop.vue'))
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
+const Campaign = defineAsyncComponent(() => import('./campaign/Campaign.vue'))
 const Match = defineAsyncComponent(() => import('./Match.vue'))
 const roomsAvailable = import.meta.env.MODE !== 'pages'
 // The sky URL is consumed in a separate stylesheet, so resolve it against the page.
@@ -107,6 +108,7 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   preview = ref(''),
   playing = ref(false)
 const editing = ref(params.has('editor'))
+const campaigning = ref(params.has('campaign'))
 const initialMode = params.get('mode')
 const linkedModes = new Map([
   ['escort', escortMode],
@@ -341,6 +343,10 @@ function exit(error = '') {
     overlay.value = 'Connection'
   }
 }
+function leaveCampaign(error = '') {
+  campaigning.value = false
+  exit(error)
+}
 function sound() {
   muted.value = !muted.value
   localStorage.setItem('silent', String(muted.value))
@@ -390,6 +396,13 @@ async function fullscreen() {
     :destination="destination"
     @switch="changeGame"
     @exit="racing = false"
+  />
+  <Campaign
+    v-else-if="campaigning"
+    :name="config.name"
+    :skin="config.skin"
+    @rename="rename"
+    @exit="leaveCampaign"
   />
   <MapWorkshop
     v-else-if="editing"

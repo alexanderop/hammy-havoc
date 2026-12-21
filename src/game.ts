@@ -1,3 +1,5 @@
+import { AlienMinds } from './campaign/minds.ts'
+import { advanceMission, currentObjective, deploy, type Mission } from './campaign/mission.ts'
 import { noMove, standardRules } from './customRules.ts'
 import { countdown, snapSecond } from './sim/time.ts'
 import { fieldActions, fieldSupplies } from './sim/field.ts'
@@ -56,6 +58,8 @@ import { pingDuration, type TeamPing } from './party.ts'
 import { Combat, spot } from './combat.ts'
 import { actions } from './equipment.ts'
 export * from './arena.ts'
+const campaignClock = 3600
+const alienGrave = 0.5
 // Cosmetic only. Never hold a gameplay input to finish a step.
 function updateDance(p: Pilot, i: Input, dt: number) {
   if (
@@ -91,6 +95,7 @@ export class Game {
   readonly destruction: Destruction
   private readonly syncDoors: ReturnType<typeof garageDoors>
   private arenaBots: ArenaBots
+  private aliens: AlienMinds | undefined
   blocks: Block[]
   state: State
   inputs: Input[]
@@ -107,14 +112,16 @@ export class Game {
   readonly layout: Layout
   readonly botSkins: readonly number[]
   // Live matches vary tactics. Headless scenarios can replay a fixed bot seed.
-  static start(options: Options, draft?: ArenaDefinition) {
-    return new Game(options, draft, Math.floor(Math.random() * 4_294_967_296))
+  static start(options: Options, draft?: ArenaDefinition, mission?: Mission) {
+    const seed = Math.floor(Math.random() * 4_294_967_296)
+    return new Game(options, draft, seed, Math.random, mission)
   }
   constructor(
     public options: Options,
     draft?: ArenaDefinition,
     readonly botSeed = 1,
     private readonly random = Math.random,
+    mission?: Mission,
   ) {
     if (draft && options.online) throw new Error('Custom layouts are local only')
     const { mode } = options
@@ -182,6 +189,13 @@ export class Game {
         this.inputs[p.id].yaw = p.yaw
         choose(this.state, p, this.inputs[p.id])
       }
+    if (mission) {
+      const campaign = deploy(mission, players)
+      this.state.campaign = campaign
+      this.state.time = campaignClock
+      this.aliens = new AlienMinds(this.state, campaign, blocks, botSeed)
+      for (const p of players) this.inputs[p.id].yaw = p.yaw
+    }
     this.arenaBots = new ArenaBots(this, botSeed)
     this.destruction = new Destruction(blocks, this.layout.cover, this.state.integrity)
     this.combat = new Combat(
@@ -193,6 +207,7 @@ export class Game {
     )
   }
   bot(p: Pilot, dt: number) {
+    if (this.aliens && p.alien) return this.aliens.drive(p, dt)
     return this.arenaBots.drive(p, dt, this.orders.get(p.team)?.at)
   }
   move(p: Pilot, i: Input, dt: number) {
@@ -230,7 +245,8 @@ export class Game {
           .filter((q) => q !== p && !allied(p, q) && q.dead <= 0)
           .map((q) => len(sub(q.p, pos))),
       )
-    const spawn = positions.sort((a, b) => safety(b) - safety(a))[0]
+    const checkpoint = s.campaign && currentObjective(s.campaign)?.checkpoint
+    const spawn = checkpoint ?? positions.sort((a, b) => safety(b) - safety(a))[0]
     Object.assign(p, pilot(p.id, p.skin, p.name, p.bot, s.radius, s.depth), {
       ...(this.options.online && { bomb: p.bomb }),
       team: p.team,
@@ -240,6 +256,11 @@ export class Game {
       report: p.report,
       score: p.score,
     })
+    if (s.campaign) {
+      s.campaign.falls++
+      this.aliens?.regroup()
+      p.yaw = 0
+    }
     if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
     if (s.fiesta) dealFiesta(p, previous, this.random)
   }
@@ -266,7 +287,8 @@ export class Game {
       // spend a tick of a new knockout or extend an opponent's immunity.
       if (p.dead) {
         for (const key of actions) this.inputs[p.id][key] = false
-        p.dead = countdown(p.dead, dt)
+        // A fallen alien stays down for the rest of the mission.
+        p.dead = p.alien ? Math.max(alienGrave, p.dead - dt) : countdown(p.dead, dt)
         if (!p.dead) this.respawn(p)
       } else p.immune = countdown(p.immune, dt)
       advanceVitals(p, dt)
@@ -280,6 +302,7 @@ export class Game {
     tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
     tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
+    this.aliens?.observe(dt)
     for (const p of s.players) {
       if (p.bot && !p.dead) this.inputs[p.id] = this.bot(p, dt)
     }
@@ -336,6 +359,12 @@ export class Game {
     for (const p of s.players) recover(p, dt)
     if (s.escort) {
       this.escortStep(s, dt)
+      return
+    }
+    if (s.campaign) {
+      // The mission has no time limit. The clock only spaces out KO chains.
+      if (s.time < 1) s.time = campaignClock
+      advanceMission(s, dt)
       return
     }
     if (s.ctf) return updateFlags(s, this.blocks, dt)

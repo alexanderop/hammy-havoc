@@ -37,7 +37,10 @@ import { attraction, crossing } from './valley'
 import { valleySites } from './valleySites'
 import AcademyHud from './AcademyHud.vue'
 import { Course, earnedKey, type Mission, type TrainingControl } from './academy'
-import { academyMarker } from './academyMarker'
+import { academyMarker, type Waypoint } from './academyMarker'
+import CampaignHud from './campaign/CampaignHud.vue'
+import { currentObjective, type Mission as CampaignMission } from './campaign/mission'
+import { voice } from './campaign/voice'
 import RangerBadge from './RangerBadge.vue'
 import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
@@ -116,6 +119,7 @@ const props = defineProps<{
   draft?: ArenaDefinition
   unlocked?: string[]
   mission?: Mission
+  campaign?: CampaignMission
 }>()
 const emit = defineEmits<{
   exit: [error?: string]
@@ -123,10 +127,18 @@ const emit = defineEmits<{
   equip: [skin: number]
   rename: [name: string]
   train: [mission: Mission]
+  retry: []
   record: [player: Pilot, won: boolean, mode: number]
 }>()
 let course: Course | undefined
+function campaignGoal(mission: CampaignMission, current: State): Waypoint {
+  const goal = current.campaign && currentObjective(current.campaign)
+  if (goal?.kind !== 'reach') return { mission }
+  const target = () => ({ at: goal.at, label: goal.label, ring: true })
+  return { mission, current: { target } }
+}
 let beacon: ReturnType<typeof academyMarker> | undefined
+const barksHeard = new Map<number, number>()
 const mark = shallowRef<ReturnType<ReturnType<typeof academyMarker>>>()
 const canvas = ref<HTMLCanvasElement>(),
   options = shallowRef(props.config),
@@ -517,6 +529,10 @@ const finale = computed(() => {
           : names.join(' · '),
   } as const
 })
+function barking(seat: number) {
+  const alien = state.value?.players[seat]?.alien
+  return alien && alien.barkAge < 2.2 ? alien.bark : ''
+}
 const winners = computed(() => {
   const s = state.value
   return s && s.winner >= 0 ? s.players.filter((p) => won(s, p.id)) : []
@@ -916,8 +932,15 @@ function update(now: number) {
     tone(380, 0.52, 1490, 0.072)
     aim.reset()
   }
+  if (snapshot.campaign)
+    for (const { id: seat, alien, p, dead } of snapshot.players) {
+      if (!alien || dead || alien.barks === (barksHeard.get(seat) ?? 0)) continue
+      barksHeard.set(seat, alien.barks)
+      voice(alien, Math.hypot(p.x - player.p.x, p.z - player.p.z))
+    }
   if (me.value?.dead && !player.dead) {
-    control.yaw = snapshot.escort ? player.yaw : Math.atan2(-player.p.x, player.p.z)
+    control.yaw =
+      snapshot.escort || snapshot.campaign ? player.yaw : Math.atan2(-player.p.x, player.p.z)
     control.pitch = coastal.value && first.value ? -0.095 : -0.15
   }
   if (me.value) {
@@ -980,7 +1003,11 @@ function update(now: number) {
     } else replay.capture(view.canvas, now)
   }
   if (player.team >= 0) projectPing(now, view, snapshot, player)
-  if (course && beacon) mark.value = beacon(course, player, now)
+  if (beacon) {
+    if (course) mark.value = beacon(course, player, now)
+    else if (props.campaign)
+      mark.value = beacon(campaignGoal(props.campaign, snapshot), player, now)
+  }
   record(now)
   zoomAmount.value = view.zoom.amount
   scopeKind.value = view.zoom.weapon
@@ -1037,6 +1064,7 @@ function update(now: number) {
   state.value = {
     ...snapshot,
     ...(snapshot.escort && { escort: { ...snapshot.escort } }),
+    ...(snapshot.campaign && { campaign: { ...snapshot.campaign } }),
     ...(snapshot.valley && {
       valley: {
         ...snapshot.valley,
@@ -1056,7 +1084,7 @@ function update(now: number) {
     })),
   }
   showTip.value = !snapshot.escort && !course && now - started < 4500
-  intro.value = !snapshot.escort && !course && now - started < introLength * 1000
+  intro.value = !snapshot.escort && !course && !props.campaign && now - started < introLength * 1000
   if (course?.complete) {
     localStorage.setItem(earnedKey(course.mission), 'yes')
     pause()
@@ -1083,7 +1111,7 @@ function update(now: number) {
 function present(final: State) {
   const stage = view
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (!stage || course) return
+  if (!stage || course || props.campaign) return
   const cast = finaleCast(final, id.value)
   const scene = finaleState(cameraPose(final))
   revealed.value = still
@@ -1135,6 +1163,10 @@ function begin(data: State, layout: Layout) {
     beacon = academyMarker(view)
     first.value = true
     control.pitch = data.players[0].pitch
+  } else if (props.campaign) {
+    beacon = academyMarker(view)
+    view.arena.boundary.visible = false
+    first.value = true
   }
   preparePilot()
   prepareAnnouncer()
@@ -1195,7 +1227,7 @@ onMounted(() => {
   window.addEventListener('mousemove', mouse)
   window.addEventListener('pointerup', up)
   if (!props.config.online) {
-    game = Game.start(options.value, props.draft)
+    game = Game.start(options.value, props.draft, props.campaign)
     game.onPing = receivePing
     if (props.mission) course = new Course(props.mission, game.state)
     begin(game.state, compileArena(game.options, props.draft))
@@ -1424,6 +1456,7 @@ onUnmounted(() => {
         :class="{ friendly: me.team >= 0 && state.players[l.id]?.team === me.team }"
         :style="{ left: l.x + '%', top: l.y + '%' }"
       >
+        <q v-if="barking(l.id)" class="bark">{{ barking(l.id) }}</q>
         {{ l.name }}
         <small v-if="outfit(state.players[l.id].skin).title" class="player-title">{{
           styles.title[outfit(state.players[l.id].skin).title]
@@ -1465,7 +1498,7 @@ onUnmounted(() => {
         :me="me"
         :clock="course ? '∞' : clock"
       />
-      <div v-else-if="!course && !state.escort" class="match-info">
+      <div v-else-if="!course && !campaign && !state.escort" class="match-info">
         <span>{{ modes[options.mode] }}</span><strong>{{ clock }}</strong
         ><span
           >{{ Math.floor(me.score) }} / {{ options.rules?.target ?? targets[options.mode] }}</span
@@ -2332,6 +2365,19 @@ onUnmounted(() => {
           @calibrate="calibrate"
         />
       </AcademyHud>
+      <CampaignHud
+        v-if="state.campaign"
+        :state="state"
+        :mark="mark"
+        :paused="paused"
+        :done="done"
+        @resume="resume"
+        @retry="emit('retry')"
+        @exit="emit('exit')"
+      >
+        <ControlSettings />
+        <GraphicsSettings @change="changeGraphics" />
+      </CampaignHud>
       <MatchIntro
         v-if="intro && !paused && !done"
         :map="draft?.name ?? maps[options.map] ?? ''"
@@ -2340,7 +2386,11 @@ onUnmounted(() => {
       />
       <MatchFinale v-if="finale && !revealed && !rematch" v-bind="finale" @skip="revealed = true" />
       <div
-        v-if="!rematch && ((paused && !course) || (showScores && !paused) || (done && revealed))"
+        v-if="
+          !rematch &&
+          !campaign &&
+          ((paused && !course) || (showScores && !paused) || (done && revealed))
+        "
         class="veil"
       >
         <section
@@ -2516,6 +2566,18 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.bark {
+  display: block;
+  width: max-content;
+  margin: 0 auto 0.3em;
+  padding: 0.25em 0.6em;
+  border-radius: 0.7em;
+  background: #fff8e6;
+  color: #351c4d;
+  font: normal 1.15em/1.1 var(--round);
+  text-shadow: none;
+  quotes: none;
+}
 .visor .map-marker.sunseed {
   --clearance: calc(2% + clamp(112px, 10.5vw, 160px));
   display: flex;

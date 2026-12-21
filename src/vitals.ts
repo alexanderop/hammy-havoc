@@ -3,8 +3,9 @@ import type { Pilot } from './arena.ts'
 
 export const maxShield = 90
 export const shieldLimit = (p: Pilot) =>
-  p.kit?.role === 'Tank' ? 190 : p.kit?.role === 'Support' ? 65 : maxShield
+  p.alien?.shield ?? (p.kit?.role === 'Tank' ? 190 : p.kit?.role === 'Support' ? 65 : maxShield)
 export const maxHealth = 60
+export const healthLimit = (p: Pilot) => p.alien?.life ?? maxHealth
 export const shieldDelay = 5
 export const lightHitDelay = 3
 export const healthDelay = 10
@@ -25,9 +26,10 @@ export const fullVitals = () => ({
 
 export const charging = (p: Pilot) =>
   !p.dead && p.shield < shieldLimit(p) && p.sinceHit >= p.recoverAfter
-export const healing = (p: Pilot) => !p.dead && p.life < maxHealth && p.sinceHit >= healthDelay
-export const shieldPercent = (p: Pilot) => Math.min(100, (100 * p.shield) / shieldLimit(p))
-export const healthPercent = (p: Pilot) => (100 * p.life) / maxHealth
+export const healing = (p: Pilot) => !p.dead && p.life < healthLimit(p) && p.sinceHit >= healthDelay
+export const shieldPercent = (p: Pilot) =>
+  shieldLimit(p) ? Math.min(100, (100 * p.shield) / shieldLimit(p)) : 0
+export const healthPercent = (p: Pilot) => (100 * p.life) / healthLimit(p)
 
 export function applyHit(p: Pilot, amount: number) {
   const absorbed = Math.min(amount, p.shield)
@@ -73,5 +75,5 @@ export function recover(p: Pilot, dt: number) {
       Math.min(dt, p.sinceHit - p.recoverAfter),
     )
   if (healing(p))
-    p.life = refill(p.life, maxHealth, healthRate, Math.min(dt, p.sinceHit - healthDelay))
+    p.life = refill(p.life, healthLimit(p), healthRate, Math.min(dt, p.sinceHit - healthDelay))
 }
