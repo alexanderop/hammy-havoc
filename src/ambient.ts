@@ -243,6 +243,22 @@ export const biomes: Record<AmbientTheme, Biome> = {
       },
     ],
   },
+  // Stormhold: sea spray blown over the parapet.
+  stormhold: {
+    heading: 0.5,
+    speed: 4.6,
+    motes: [
+      {
+        kind: 'fluff',
+        count: 60,
+        colors: ['#b8cbe0', '#8fa9c6'],
+        size: 0.05,
+        band: [0.3, 6],
+        lift: 0.2,
+        carry: 1.2,
+      },
+    ],
+  },
 }
 
 export function biome(definition: Pick<ArenaDefinition, 'theme' | 'architecture'>) {

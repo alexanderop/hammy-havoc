@@ -15,6 +15,12 @@ For a new model, check near and far detail, zoom, silhouettes against the sky an
 - [Local light](../../src/rendering/daylight.ts) bakes a small, static proxy scene of colored bounce surfaces. Keep actors and destructible objects out of it. [Ground maps](../../src/rendering/ground.ts) use deck UVs for baked contact shading, light and wet patches. [Finishes](../../src/rendering/finishes.ts) batch decorative pieces by physical material.
 - Each theme has one [look](../../src/rendering/grade.ts): light colours and scale, colour balance, a tone table, depth haze and tinted contact shading. [Atmosphere](../../src/atmosphere.ts) applies the lights, and the existing final pass in [optics](../../src/optics.ts) applies the rest without extra passes. The grade tests compare both team colours in sun and shade against an ungraded render. Keep haze starting beyond close combat range. The final pass leaves HUD graphics untouched.
 
+## Weathered surfaces
+
+[Weathered](../../src/rendering/weathered.ts) turns merged [shapes](../../src/shapes.ts) into stone or metal without UVs. It projects a tiling scan in world space, reads relief from the same scan and adds stains, footing dirt and wet highlights. Pass a [cover map](../../src/maps/stormhold/cover.ts) baked from the collision blocks. It darkens skylight under roofs, keeps rain and puddles outside and culls [raindrops](../../src/maps/stormhold/weather.ts). [Stormhold](../../src/maps/stormhold/scenery.ts) is the working example. Lean profiles drop relief and the planar reflection.
+
+Stormhold keeps the single shadow map on Ultra. Shadow cascades cost it about a third of its frame rate. On this dark map [effects](../../src/effects.ts) also lets each shot light nearby walls and armor through the shared flash light.
+
 ## Combat feedback
 
 [Effects](../../src/effects.ts) uses the delivered shot endpoint for [surface classification](../../src/impacts.ts) and [floor marks](../../src/groundMarks.ts). Keep the flash offset separate from the hit position. Tune materials and weapon flares in [impact profiles](../../src/impactProfiles.ts). Reuse the bounded [spark pool](../../src/sparkPool.ts) for bursts.

@@ -14,6 +14,7 @@ const centers: Record<Theme, string> = {
   overdrive: 'Crossover',
   bloomworks: 'Wheelworks',
   frostline: 'Sword room',
+  stormhold: 'Beam hall',
 }
 
 export function locationName(s: State, at: Point, theme: Theme) {

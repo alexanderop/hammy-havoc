@@ -13,6 +13,7 @@ export type Theme =
   | 'overdrive'
   | 'bloomworks'
   | 'frostline'
+  | 'stormhold'
 export type Placement = (kind: Pad['kind'], x: number, z: number, height?: number) => void
 export interface ArenaDefinition {
   id: string

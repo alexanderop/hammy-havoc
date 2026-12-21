@@ -123,6 +123,18 @@ export const looks = {
     haze: { color: 0xa59cc3, amount: 0.12, start: 20, end: 95 },
     contact: { strength: 0.16, tint: [1, 0.95, 0.86] },
   },
+  stormhold: {
+    sun: 0xffa562,
+    sky: 0xa9c4e6,
+    ground: 0x5b5a63,
+    light: [1, 1],
+    balance: [0.96, 1, 1.05],
+    split: [0.16, 0.04],
+    contrast: 0.18,
+    vibrance: 0.1,
+    haze: { color: 0x46556a, amount: 0.12, start: 30, end: 160 },
+    contact: { strength: 0.17, tint: [1, 0.95, 0.88] },
+  },
   canopy: {
     sun: 0xffdf98,
     sky: 0xcbf7ff,

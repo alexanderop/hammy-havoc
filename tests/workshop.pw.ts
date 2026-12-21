@@ -88,6 +88,7 @@ test('edit mirrored cover, validate, save, export and play a private layout', as
 for (const [name, query, size] of [
   ['Hamster Heaven', 'hamster-heaven&mode=ctf', '48 × 64'],
   ['Frostline', 'frostline', '48 × 56'],
+  ['Stormhold', 'stormhold', '52 × 72'],
   ['Canopy', 'canopy', '52 × 62'],
   ['Overdrive', 'overdrive&mode=ctf', '116 × 132'],
   ['Switchyard', 'switchyard', '84 × 84'],

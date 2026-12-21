@@ -41,7 +41,7 @@ Press **5** to dual wield compatible weapons or stow the second weapon. **H** ch
 
 ## Oddball and flag passes
 
-Select **Oddball** on Tidebreak Cove, Skyfall Isles or Frostline with 4, 6 or 8 players. Run over the gold ball on foot. Each second your team holds it adds a point. The first team to 60 wins by default. After three minutes the higher score wins. Change the target or timer in **Custom game**.
+Select **Oddball** on Tidebreak Cove, Skyfall Isles, Frostline or Stormhold with 4, 6 or 8 players. Run over the gold ball on foot. Each second your team holds it adds a point. The first team to 60 wins by default. After three minutes the higher score wins. Change the target or timer in **Custom game**.
 
 The carrier can melee with **F**. Throw the ball with **4** or **Pass** before firing or throwing a grenade. If you’re trapped on a Frostline bridge, toss it into the ravine to reset it at center. Loose balls and flags also return home after 15 seconds.
 

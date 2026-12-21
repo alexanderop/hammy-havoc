@@ -1,4 +1,5 @@
 import type { ArenaDefinition } from './maps/definition'
+import { stormAudio } from './maps/stormhold/audio'
 import { frostlineAudio } from './maps/frostline/audio'
 import { heartbeatTrack, phrase } from './heartbeat'
 import { cues, renderCue, type Cue } from './soundscape'
@@ -108,6 +109,7 @@ export function ambience(theme: ArenaDefinition['theme']) {
     }
   }
   if (theme === 'frostline') return frostlineAudio(ctx, output)
+  if (theme === 'stormhold') return stormAudio(ctx, output)
   const coastal = theme === 'cove'
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 8, ctx.sampleRate)
   for (let ear = 0; ear < 2; ear++) {

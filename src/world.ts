@@ -7,6 +7,7 @@ import { bloomworksScenery } from './maps/bloomworks/scenery'
 import { heavenScenery } from './maps/heaven/scenery'
 import { canopyScenery } from './maps/canopy/scenery'
 import { overdriveScenery } from './maps/overdrive/scenery'
+import { stormholdScenery } from './maps/stormhold/scenery'
 import { splashClub } from './maps/splash/scenery'
 import { switchyardScenery } from './maps/switchyard/scenery'
 import { roomLight, skyLight, supportsHDR } from './lighting'
@@ -159,11 +160,13 @@ export function world(scene: T.Scene, layout: Layout) {
   const environment =
     theme === 'cove'
       ? cove(scene, blocks, radius)
-      : theme === 'basin'
-        ? sunspire(scene, blocks, radius, depth)
-        : typeof theme === 'number'
-          ? classic(scene, theme, blocks, radius, definition.architecture, layout.cover, wind)
-          : court(scene, theme, blocks, radius, depth)
+      : theme === 'stormhold'
+        ? stormholdScenery(scene, blocks, radius, depth)
+        : theme === 'basin'
+          ? sunspire(scene, blocks, radius, depth)
+          : typeof theme === 'number'
+            ? classic(scene, theme, blocks, radius, definition.architecture, layout.cover, wind)
+            : court(scene, theme, blocks, radius, depth)
   if (layout.features.aircraft) landingPads(scene, depth)
   const rotors = gateScenery(scene, layout.gates)
   const boundary = ring(scene, zone, 0.19, 0.075, mode ? '#ffcb13' : definition.accent)
@@ -222,9 +225,9 @@ export function world(scene: T.Scene, layout: Layout) {
       }
       const rays = air.update?.(time, decorated, motion)
       living?.update(time, motion)
-      environment.update(time, camera, renderer, reflect, state)
+      const signals = environment.update(time, camera, renderer, reflect, state)
       for (const rotor of rotors) rotor.rotation.y = time * 1.35
-      return rays
+      return rays ?? signals ?? undefined
     },
     dispose() {
       if ('dispose' in environment) environment.dispose()

@@ -173,7 +173,9 @@ export class View {
     this.lens.far = Math.max(
       definition.theme === 'basin'
         ? 520
-        : definition.theme === 'overdrive' || definition.theme === 'bloomworks'
+        : definition.theme === 'overdrive' ||
+            definition.theme === 'bloomworks' ||
+            definition.theme === 'stormhold'
           ? 360
           : 190,
       Math.ceil(Math.hypot(radius, depth) * 2 + 20),

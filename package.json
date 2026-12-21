@@ -19,7 +19,7 @@
     "e2e": "playwright test",
     "e2e:functional": "playwright test --grep-invert @fps",
     "tracks:check": "vitest run --project node tests/tracks.test.ts tests/slipstream.test.ts && tsx tools/trackReport.ts",
-    "maps:check": "vitest run --project node tests/layout.test.ts tests/game.test.ts tests/navigation.test.ts tests/roomProtocol.test.ts tests/spatial.test.ts tests/terrainTiles.test.ts tests/splash.test.ts tests/heaven.test.ts tests/canopy.test.ts tests/frostline.test.ts tests/overdrive.test.ts",
+    "maps:check": "vitest run --project node tests/layout.test.ts tests/game.test.ts tests/navigation.test.ts tests/roomProtocol.test.ts tests/spatial.test.ts tests/terrainTiles.test.ts tests/splash.test.ts tests/heaven.test.ts tests/canopy.test.ts tests/frostline.test.ts tests/stormhold.test.ts tests/overdrive.test.ts",
     "bots:bench": "tsx tools/botScrimmage.ts",
     "maps:bench": "tsx tools/mapBenchmark.ts",
     "test:fps": "pnpm build && playwright test tests/performance.pw.ts",

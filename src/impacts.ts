@@ -25,7 +25,11 @@ export function impactSurface(
           ? b.breakable === 'masonry'
             ? 'stone'
             : 'metal'
-          : b.kind === 'rock' || b.kind === 'arch' || theme === 'pool' || theme === 'canopy'
+          : b.kind === 'rock' ||
+              b.kind === 'arch' ||
+              theme === 'pool' ||
+              theme === 'canopy' ||
+              (theme === 'stormhold' && b.kind !== 'cargo' && b.kind !== 'relay')
             ? 'stone'
             : 'metal'
     return { kind, ground: false }

@@ -2078,6 +2078,9 @@ onUnmounted(() => {
         <span v-else-if="theme === 'frostline'"
           >Blue lifts reach the upper bridges · Amber tunnels lead to the sword</span
         >
+        <span v-else-if="theme === 'stormhold'"
+          >Outer stairs reach the ramparts · The gallery overlooks the sword</span
+        >
         <span v-else-if="theme === 'canopy'">Bounce on a mushroom to reach the high bridge</span>
         <span v-else-if="theme === 'overdrive'"
           >Drive the figure eight · Hit the striped ramps to jump</span

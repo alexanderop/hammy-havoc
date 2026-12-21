@@ -29,14 +29,17 @@ export class ArenaAcoustics {
         ? 'sand'
         : theme === 'canopy' || theme === 'basin' || theme === 0 || theme === 'bloomworks'
           ? 'grass'
-          : theme === 'pool'
+          : theme === 'pool' || theme === 'stormhold'
             ? 'stone'
             : 'metal'
     for (const b of around(blocks, feet, 0)) {
       if (Math.abs(feet.x - b.x) > b.w / 2 || Math.abs(feet.z - b.z) > b.d / 2) continue
       if (b.bottom && b.bottom > feet.y + 2 && b.bottom < feet.y + 11) covered = true
       if (Math.abs(feet.y - b.h) < 0.25)
-        surface = b.kind === 'rock' || b.kind === 'arch' || b.kind === 'island' ? 'stone' : 'metal'
+        surface =
+          b.kind === 'rock' || b.kind === 'arch' || b.kind === 'island' || theme === 'stormhold'
+            ? 'stone'
+            : 'metal'
     }
     return { surface, covered }
   }

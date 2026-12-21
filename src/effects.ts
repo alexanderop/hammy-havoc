@@ -96,6 +96,7 @@ export class Effects {
     private blocks: Terrain,
     private theme: Theme,
   ) {
+    this.nightfall = theme === 'stormhold'
     this.blasts = new GrenadeBlast(scene)
     this.marks = new ImpactMarks(scene, blocks)
     this.scuffs = new GroundMarks(scene, blocks)
@@ -464,7 +465,17 @@ export class Effects {
         // The view model draws its own flash. Only add drifting smoke at the port.
         if (muzzle.smoke && this.decorated)
           this.field.puff(from, 0xc9d1dc, muzzle.smoke * (fp ? viewSmoke : 1), fp ? 0.24 : 0.42)
-        if (fp && this.light.intensity < 0.2) {
+        if (this.nightfall && this.decorated && this.light.intensity < 1) {
+          // On dark maps every nearby shot throws its colour on walls and armour.
+          // Keep it ahead of the muzzle, so the weapon itself never blows out.
+          const heavy = s.kind === 'sniper' || s.kind === 'shotgun'
+          this.light.distance = heavy ? 13 : 10
+          this.light.position
+            .copy(from)
+            .addScaledVector(this.away.copy(to).sub(from).normalize(), 1.6)
+          this.light.color.set(color)
+          this.light.intensity = heavy ? 17 : 9
+        } else if (fp && this.light.intensity < 0.2) {
           this.light.distance = 3
           this.light.position
             .copy(from)
@@ -554,7 +565,7 @@ export class Effects {
       if (intensity > this.light.intensity) {
         this.light.position.copy(to)
         this.light.position.y += 0.46
-        this.light.distance = explosion ? 7 : 3.5
+        this.light.distance = (explosion ? 7 : 3.5) * (this.nightfall ? 2 : 1)
         this.light.intensity = intensity
         this.light.color.set(color)
       }
@@ -721,7 +732,8 @@ export class Effects {
     }
   }
   ceilingLight(eye: T.Vector3) {
-    if (this.shelter < 0.05 || !this.decorated || this.light.intensity > 0.045) return
+    if (this.nightfall || this.shelter < 0.05 || !this.decorated || this.light.intensity > 0.045)
+      return
     // Reuse the flash light so there is no extra light pass in a corridor.
     this.light.color.set(0x9beaff)
     this.light.position.set(eye.x, eye.y + 1.65, eye.z)
@@ -729,6 +741,7 @@ export class Effects {
     this.light.intensity = this.shelter * 1.9
     this.ceiling = true
   }
+  private readonly nightfall: boolean
   private ceiling = false
   // Reuse the flash light so cooling a weapon does not add a scene-wide light pass.
   illuminate(hand: T.Group, glow: { position: T.Vector3; color: T.Color; intensity: number }) {

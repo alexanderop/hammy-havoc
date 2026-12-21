@@ -801,6 +801,7 @@ async function fullscreen() {
                 v-else-if="
                   arena.theme === 'heaven' ||
                   arena.theme === 'frostline' ||
+                  arena.theme === 'stormhold' ||
                   arena.theme === 'canopy' ||
                   arena.theme === 'overdrive'
                 "

@@ -130,7 +130,7 @@ Use **Shift** for your class skill, **Q** at full charge for a six-second ultima
 
 ## Oddball
 
-Choose **Oddball** on Skyfall Isles, Tidebreak Cove or Frostline. Open `/?mode=oddball` for Tidebreak or `/?mode=oddball&map=frostline` for the suspended bridges. Teams score one point per second of possession. The default target is 60 seconds. Melee with **F** or throw with **4** to free your hands. A throw into the ravine resets the ball at center.
+Choose **Oddball** on Skyfall Isles, Tidebreak Cove, Frostline or Stormhold. Open `/?mode=oddball` for Tidebreak or `/?mode=oddball&map=frostline` for the suspended bridges. Teams score one point per second of possession. The default target is 60 seconds. Melee with **F** or throw with **4** to free your hands. A throw into the ravine resets the ball at center.
 
 ## Capture the Flag
 
@@ -190,6 +190,8 @@ The **bottom-left motion tracker** points the way you face. The white rim tick m
 **Hamster Heaven** · `/?map=hamster-heaven` · 48 × 64 with four players. Follow the paw prints to the stairs on your right. The transparent tube carries you across midfield without burning fuel. Rivals can see you coming and cut underneath to meet you at the other end. Try the curved floor inside the spinning wheel or head for the food bowl to score in Zone Control.
 
 **Frostline** · `/?map=frostline` · 48 × 56 for two to eight pilots. Take the blue lift to the exposed bridge or follow the amber tunnel past the shotgun. Drop through the slot beside the central screen to reach the sword and capture zone. The outside stairs lead to a sniper perch. Save some jet fuel for a missed crossing. A fall returns a carried flag home.
+
+**Stormhold** · `/?map=stormhold` · 52 × 72 for two to eight pilots. Take the main gate straight to the sword under the beam, or climb the outer stairs to the ramparts. The gallery crosses the hall above the sword and carries a rocket launcher. A covered colonnade runs below each rampart along the sea. The gale, lightning and beam are cosmetic. Reduced motion stops the rain and lightning.
 
 **Canopy** · `/?map=canopy` · 52 × 62 with four players. The red mushrooms launch you onto the suspended bridge. Release forward as you bounce to land near the edge. Stairs through the treehouses offer another way up. The capture zone is on the ground below the bridge. Slip behind a waterfall to approach from the side.
 

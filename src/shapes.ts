@@ -58,6 +58,13 @@ export class Shapes {
     parent.add(mesh)
     return mesh
   }
+  /** Merge into one draw with a material the caller owns. */
+  textured(parent: T.Object3D, material: T.Material) {
+    const mesh = new T.Mesh(this.mergePieces(), material)
+    mesh.receiveShadow = mesh.castShadow = true
+    parent.add(mesh)
+    return mesh
+  }
   finish(parent: T.Object3D, shiny = false) {
     const mesh = new T.Mesh(
       this.mergePieces(),
