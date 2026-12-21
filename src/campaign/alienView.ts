@@ -131,7 +131,7 @@ const pose = (
   leftUp,
   leftOn,
 })
-type Stance = Action | 'low' | 'coil' | 'dive'
+type Stance = Action | 'low' | 'coil' | 'dive' | 'release'
 // A silhouette per decision. Columns: lean, crouch, head tilt, jaw, gun pitch
 // and how far the gun shoulder leads.
 const poses: Record<AlienKind, Record<Stance, Pose>> = {
@@ -146,6 +146,10 @@ const poses: Record<AlienKind, Record<Stance, Pose>> = {
     charge: pose([0.5, 0.2, 0, 0.5, 0, 0], [0.3, 0, 1.6]),
     flee: pose([0.12, 0.08, 0.25, 0.75, 1.6, 0], [0.55, 1.75, 0.1]),
     cower: pose([0.8, 1, -0.35, 0.3, 1.3, 0], [-0.4, 1.35, 0.7]),
+    suppress: pose([0.5, 0.8, 0, 0.3, 0, 0.5], [-0.05, 0.1, 1.9], [0.8, -1.3, 0.2]),
+    taunt: pose([-0.2, 0.1, 0.2, 0.7, 1, 0], [0.9, 1, 0.4]),
+    throw: pose([-0.18, 0.3, 0.05, 0.3, -0.8, -0.7], [0.4, -1.1, 0.8], [0.7, 1.35, -1]),
+    release: pose([0.62, 0.35, 0, 0.6, -0.8, 0.7], [0.5, -1.2, -0.5], [0.1, 0.2, 1.85]),
     coil: pose([0.5, 0.8, 0, 0.1, 0, 0], [0.4, -1, 0.5]),
     dive: pose([0.6, 0.9, 0, 0.5, 0, 0], [0.8, 0, 1]),
   },
@@ -160,6 +164,10 @@ const poses: Record<AlienKind, Record<Stance, Pose>> = {
     charge: pose([0.95, 0.42, 0.12, 0.7, -0.3, -0.35], [0.7, -0.5, -0.9], [0.55, 0.1, 1.55]),
     flee: pose([0.5, 0.2, 0.1, 0.4, 0, 0], [0.4, -0.8, 1]),
     cower: pose([0.9, 1, -0.2, 0.2, 0, 0], [0, 0, 1]),
+    suppress: pose([0.7, 0.8, 0, 0.35, 0, 0.45], [-0.1, 0.05, 1.9], [0.6, -1.2, 0.5]),
+    taunt: pose([-0.34, 0.1, 0.45, 0.9, 0.7, 0], [1.4, 0.4, 0.7], [1.45, 0.5, 0.7]),
+    throw: pose([-0.1, 0.4, 0, 0.3, -0.6, -0.75], [0.3, -1, 0.9], [0.8, 1.2, -1.1]),
+    release: pose([0.85, 0.5, 0, 0.8, -0.6, 0.75], [0.6, -1, -0.5], [0.1, 0.1, 1.85]),
     coil: pose([0.95, 0.95, -0.15, 0.1, -0.4, 0], [0.5, -1.1, -0.4], [0.5, -1.1, -0.4]),
     dive: pose([0.8, 1, 0, 0.35, 0.2, 0.3], [0.1, -0.2, 1.6], [0.9, -0.5, 0.8]),
   },
@@ -177,7 +185,7 @@ type Rig = {
   arms: Limb[]
   legs: Leg[]
   gun: T.Group
-  shield: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial> | undefined
+  shield: ReturnType<typeof shieldGlow> | undefined
   pose: Record<Channel, Sprung>
   pitch: Sprung
   roll: Sprung
@@ -211,6 +219,36 @@ function settle(s: Sprung, target: number, [hertz, damping]: [number, number], d
     s.at += s.rate * step
   }
   return s.at
+}
+
+// Light only the silhouette, so a hit flares around the body instead of hiding it.
+function shieldGlow() {
+  const uniforms = { strength: { value: 0 } }
+  const material = Object.assign(
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `
+        varying vec3 n, eye;
+        void main() {
+          vec4 p = modelViewMatrix * vec4(position, 1.);
+          n = normalMatrix * normal;
+          eye = -p.xyz;
+          gl_Position = projectionMatrix * p;
+        }`,
+      fragmentShader: `
+        varying vec3 n, eye;
+        uniform float strength;
+        void main() {
+          float rim = pow(1. - abs(dot(normalize(n), normalize(eye))), 3.);
+          gl_FragColor = vec4(vec3(.3, .82, 1.) * rim * strength, rim * strength);
+          #include <colorspace_fragment>
+        }`,
+    }),
+    { uniforms },
+  )
+  return new T.Mesh(new T.SphereGeometry(1, 32, 20), material)
 }
 
 function mount(parent: T.Object3D, name: ModelName, color: string, size: number, mirror = false) {
@@ -250,17 +288,8 @@ function build(kind: AlienKind, yaw: number): Rig {
   mount(gun, plan.gun, '#2b2547', 0.1)
   let shield: Rig['shield']
   if (kind === 'alpha') {
-    shield = new T.Mesh(
-      new T.SphereGeometry(1, 24, 16),
-      new T.MeshBasicMaterial({
-        color: '#7fe9ff',
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-      }),
-    )
-    shield.scale.set(1.25, 1.75, 1.35)
+    shield = shieldGlow()
+    shield.scale.set(1.15, 1.6, 1.25)
     group.add(shield)
   }
   const { guard } = poses[kind]
@@ -382,7 +411,7 @@ export class AlienView {
           : p.broken * (0.3 + 0.2 * Math.sin(time * 70))
       rig.shield.position.y = rig.body.position.y + 0.25
       rig.shield.visible = flash > 0.01
-      rig.shield.material.opacity = flash
+      rig.shield.material.uniforms.strength.value = flash * 2.4
     }
   }
 
@@ -419,11 +448,13 @@ export class AlienView {
     const speed = Math.hypot(p.v.x, p.v.z)
     const travel = speed > 0.3 ? wrap(Math.atan2(p.v.x, -p.v.z) - p.yaw) : 0
     const diving = p.dash > 1.75
-    const roaring = !small && (action === 'startle' || (action === 'charge' && held < 0.55))
+    const roaring =
+      !small && (action === 'startle' || action === 'taunt' || (action === 'charge' && held < 0.55))
     let stance: Stance = action
     if (diving) stance = 'dive'
     // Sink first, then explode upwards. The wind-up is what sells the roar.
     else if (roaring) stance = held < 0.17 ? 'coil' : 'startle'
+    else if (action === 'throw' && held > 0.4) stance = 'release'
     else if (action === 'fight' && (small ? speed < 0.8 : p.crouched)) stance = 'low'
     this.react(rig, p, small)
 
@@ -433,7 +464,9 @@ export class AlienView {
     const target = poses[alien.kind][stance]
     for (const key of channels) {
       const quick: [number, number] =
-        key === 'jaw' || roaring || diving ? [plan.spring[0] * 1.9, 0.62] : plan.spring
+        key === 'jaw' || roaring || diving || action === 'throw'
+          ? [plan.spring[0] * 1.9, 0.62]
+          : plan.spring
       settle(rig.pose[key], target[key], quick, dt)
     }
     const at = (key: Channel) => rig.pose[key].at
@@ -500,7 +533,7 @@ export class AlienView {
     const idle = action === 'guard' || action === 'search'
     const glance = Math.sin(Math.floor(time * 0.7 + p.id * 0.37) * 78.2 + p.id * 9.1)
     const look = settle(rig.look, idle ? glance * 0.95 : 0, [3.4, 0.7], dt)
-    const aiming = action === 'fight' || action === 'charge' ? p.pitch : 0
+    const aiming = action === 'fight' || action === 'suppress' || action === 'charge' ? p.pitch : 0
     const chatter = alien.barkAge < 0.9 ? Math.abs(Math.sin(alien.barkAge * 17)) * 0.35 : 0
     const gape = T.MathUtils.clamp(at('jaw') + chatter + breath * panic * 0.06, 0, 0.95)
     headLevel(
@@ -516,7 +549,9 @@ export class AlienView {
 
     for (const index of [0, 1]) {
       const side = index ? 1 : -1
-      const armed = side > 0 && (stance === 'fight' || stance === 'low' || stance === 'search')
+      const armed =
+        side > 0 &&
+        (stance === 'fight' || stance === 'low' || stance === 'suppress' || stance === 'search')
       const loose = armed ? 0.12 : 0.55
       const flail = panic * Math.sin(time * 17 + index * 2.4 + p.id)
       const hand: Hand =

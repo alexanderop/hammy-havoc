@@ -210,6 +210,10 @@ export class Game {
     if (this.aliens && p.alien) return this.aliens.drive(p, dt)
     return this.arenaBots.drive(p, dt, this.orders.get(p.team)?.at)
   }
+  /** For authoring checks. The grid is derived from the map, so a new crate can empty it. */
+  firingPositions() {
+    return this.aliens?.ground ?? []
+  }
   move(p: Pilot, i: Input, dt: number) {
     movePilot(p, i, dt, this.state, this.blocks)
   }

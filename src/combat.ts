@@ -15,7 +15,7 @@ import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp
 import { pass, allied } from './flags.ts'
 import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
-import { muzzleHeight } from './campaign/alien.ts'
+import { boltPace, muzzleHeight } from './campaign/alien.ts'
 import { applyHit, maxHealth, shieldLimit, zoomLock } from './vitals.ts'
 import {
   aurora,
@@ -921,6 +921,7 @@ export class Combat {
       const fan = kind === 'bloom' && seek !== undefined ? (s.ammo % 2 ? 0.19 : -0.19) : 0
       const direction = unit(sub(goal, origin))
       const flight = unit(add(add(direction, side, fan), up, Math.abs(fan) * 0.45))
+      const pace = p.alien ? boltPace : 1
       this.state.orbs.push({
         id: this.nextId++,
         kind,
@@ -929,8 +930,8 @@ export class Combat {
         ...(seek !== undefined && { seek }),
         p: origin,
         ...(charged && { charged }),
-        v: add(pt(), flight, charged ? flux.chargedSpeed : profile.speed),
-        time: profile.flight,
+        v: add(pt(), flight, (charged ? flux.chargedSpeed : profile.speed) * pace),
+        time: profile.flight / pace,
         attached: -1,
       })
       this.shots.push({

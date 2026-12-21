@@ -4,41 +4,30 @@ import { missionStarts, type Mission, type Squad } from './mission.ts'
 
 const south = Math.PI
 const landing: Squad = {
-  attack: [pt(-12, 0, 17.4), pt(8, 0, 18.6), pt(2, 0, 16)],
-  defend: [pt(-21, 0, 16), pt(15, 0, 16), pt(25, 0, 17)],
-  retreatAfter: 1,
+  ground: {
+    forward: [{ x: 1, z: 18.5, w: 40, d: 7 }],
+    fallback: [{ x: 0, z: 16.8, w: 50, d: 4 }],
+    laststand: [{ x: 0, z: 16, w: 54, d: 2 }],
+  },
   members: [
     // One looks away and one naps, so the first meeting is on the player's terms.
-    { kind: 'squeaker', at: pt(-9, 0, 17), yaw: -0.5 },
+    { kind: 'squeaker', at: pt(-6, 0, 18), yaw: -0.5 },
     { kind: 'squeaker', at: pt(9, 0, 18.4), yaw: 0.4, asleep: true },
   ],
 }
+// Forward, fallback and last stand. Each loss buys the player some ground.
 const yard: Squad = {
-  attack: [
-    pt(-9, 0, -8),
-    pt(2, 0, -9),
-    pt(-14.8, 0, -8),
-    pt(8, 0, -5),
-    pt(-5, 0, -2.5),
-    pt(13, 0, 1),
-    pt(-14, 0, 0),
-  ],
-  defend: [
-    pt(-4, 0, -16.4),
-    pt(10, 0, -14.6),
-    pt(15, 0, -16),
-    pt(-14, 0, -15.5),
-    pt(-22, 0, -14),
-    pt(3, 0, -16),
-    pt(25, 0, -13),
-  ],
-  retreatAfter: 2,
+  ground: {
+    forward: [{ x: 0, z: -1.5, w: 30, d: 11 }],
+    fallback: [{ x: 0, z: -9, w: 34, d: 8 }],
+    laststand: [{ x: 0, z: -14.8, w: 48, d: 5 }],
+  },
   members: [
-    { kind: 'alpha', at: pt(-3, 0, -9), yaw: south },
-    { kind: 'squeaker', at: pt(-9, 0, -3.5), yaw: south },
-    { kind: 'squeaker', at: pt(3, 0, -4), yaw: south },
-    { kind: 'squeaker', at: pt(-14.8, 0, -8), yaw: 2.3 },
-    { kind: 'squeaker', at: pt(10, 0, -8.5), yaw: -2.3 },
+    { kind: 'alpha', at: pt(-2, 0, -4.5), yaw: south },
+    { kind: 'squeaker', at: pt(-8, 0, -1.4), yaw: south },
+    { kind: 'squeaker', at: pt(4.5, 0, -1), yaw: south },
+    { kind: 'squeaker', at: pt(-13.5, 0, -4), yaw: 2.3 },
+    { kind: 'squeaker', at: pt(11, 0, -4), yaw: -2.3 },
   ],
 }
 const squads = [landing, yard]
@@ -59,15 +48,19 @@ function terrain() {
   box(-12, 20, 4, 3, 1.6)
   box(8, 21, 5, 2.4, 1.6)
   // The player's side of the killing zone.
-  box(-3, 7, 5, 2, 1.6)
-  box(-13, 4, 3, 3, 2.4)
-  box(7, 4.5, 4, 3, 1.6)
-  // The squad's side.
-  box(-9, -6, 6, 2, 1.6)
-  box(2, -7, 5, 2, 1.6)
-  box(-18.5, -9, 4, 4, 2.8)
-  box(10, -12, 4, 2.4, 1.6)
-  box(-4, -14, 6, 2, 1.6)
+  box(-3, 7.6, 5, 1.8, 1.4)
+  box(-14, 5, 3, 3, 2.4)
+  box(8, 5.5, 4, 2.4, 1.4)
+  // The squad's side stays low. Cover that hides a short alien also hides the fight.
+  box(-9, -3.4, 5, 1.4, 1)
+  box(3.5, -3.2, 5, 1.4, 1)
+  box(-15.5, -8.5, 4, 3, 1.1)
+  box(9.5, -9, 4, 1.6, 1)
+  box(-4, -11.6, 6, 1.4, 1)
+  // Tall pillars break lines of sight and give both sides something to circle.
+  box(-3.2, 0.6, 1.8, 1.8, 4.5, 'rock')
+  box(9.4, 0.4, 1.8, 1.8, 4.5, 'rock')
+  box(1.6, -8.2, 2, 2, 4.5, 'rock')
   // The flanking lane, with a reward for finding it.
   box(17, -0.5, 1.6, 17, 3.6)
   box(24, -7.5, 4, 3, 2)

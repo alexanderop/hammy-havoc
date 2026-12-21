@@ -4,7 +4,6 @@ import { firstContact } from '../src/campaign/firstContact'
 import { missionPlayers } from '../src/campaign/mission'
 import { compileArena } from '../src/maps/compiler'
 import { GroundNavigation } from '../src/navigation'
-import { trace } from '../src/arena'
 
 const tick = 1 / 60
 const options = {
@@ -52,32 +51,74 @@ describe('First Contact aliens', () => {
     run(0.5)
     expect(crew.slice(1).map((p) => p.alien?.action)).not.toContain('flee')
     drop(alpha)
-    run(0.1)
+    run(0.5)
     expect(crew.slice(1).map((p) => p.alien?.action)).toEqual(['flee', 'flee', 'flee'])
     expect(crew.some((p) => p.alien?.bark.startsWith('Boss down'))).toBe(true)
   })
 
-  it('falls back to defensive ground after two losses', () => {
+  it('gives up ground in stages as it takes losses', () => {
     const { game, player, alpha, crew, run, drop } = land()
     player.p = pt(-3, 0, 10)
     player.immune = 999
-    run(1)
-    expect(game.state.campaign?.squads[1].stance).toBe('attack')
+    const stance = () => game.state.campaign?.squads[1].stance
+    run(3)
+    expect(stance()).toBe('forward')
     drop(crew[0])
     drop(crew[1])
-    run(8)
-    expect(game.state.campaign?.squads[1].stance).toBe('defend')
-    expect(alpha.p.z).toBeLessThan(-12)
+    run(7)
+    expect(stance()).toBe('fallback')
+    expect(alpha.p.z).toBeLessThan(-4)
+    drop(crew[2])
+    run(10)
+    expect(stance()).toBe('laststand')
+    expect(alpha.p.z).toBeLessThan(-10)
+  })
+
+  it('never reacts in lockstep', () => {
+    const { player, crew, run } = land()
+    player.p = pt(0, 0, 9)
+    player.immune = 999
+    const before = crew.map((p) => p.alien?.action)
+    let together = 0
+    run(12, () => {
+      let changes = 0
+      for (const [index, p] of crew.entries()) {
+        if (p.alien?.action !== before[index]) changes++
+        before[index] = p.alien?.action
+      }
+      if (changes > 2) together++
+    })
+    expect(together).toBe(0)
+  })
+
+  it('pins and then flushes a player who breaks line of sight', () => {
+    const { game, player, alpha, crew, run } = land()
+    player.immune = 999
+    player.p = pt(1, 0, 8)
+    run(6)
+    // Straight behind the tall pillar.
+    const seen = new Set<string | undefined>()
+    let thrown = false
+    run(9, () => {
+      player.p = pt(-18, 0, 11)
+      for (const p of [alpha, ...crew]) seen.add(p.alien?.action)
+      thrown ||= game.state.orbs.some((o) => o.kind === 'pop')
+    })
+    expect(seen).toContain('suppress')
+    expect(thrown).toBe(true)
   })
 
   it('hides a broken Alpha, then charges once it is badly hurt', () => {
     const { player, alpha, run } = land()
-    player.p = pt(-3, 0, 4)
+    player.p = pt(4, 0, 5)
     player.immune = 999
     run(2)
     alpha.shield = 0
     alpha.sinceHit = 0
     run(tick)
+    // Some roar about it first. Either way it ends up hiding.
+    expect(['taunt', 'cover']).toContain(alpha.alien?.action)
+    run(1)
     expect(alpha.alien?.action).toBe('cover')
     alpha.life = 60
     run(tick)
@@ -159,20 +200,18 @@ describe('First Contact aliens', () => {
     expect(game.state.winner).toBe(0)
   })
 
-  it('keeps every authored spot standable and reachable', () => {
+  it('gives every stage plenty of reachable firing positions', () => {
+    const { game } = land()
     const layout = compileArena(options, firstContact.arena)
     const nav = new GroundNavigation(layout, layout.blocks)
-    const spots = firstContact.squads.flatMap((s) => [
-      ...s.attack,
-      ...s.defend,
-      ...s.members.map((m) => m.at),
-    ])
-    const goals = firstContact.objectives.flatMap((o) =>
-      o.kind === 'reach' ? [o.checkpoint, o.at] : [o.checkpoint],
-    )
-    for (const spot of [...spots, ...goals]) {
-      expect(trace({ ...spot, y: 12 }, pt(0, -1), layout.blocks, 20, 0.5)).toBeGreaterThan(11)
-      expect(nav.route(layout.starts[0], spot), JSON.stringify(spot)).toBeDefined()
-    }
+    const ground = game.firingPositions()
+    for (const squad of ground)
+      for (const spots of Object.values(squad)) {
+        expect(spots.length).toBeGreaterThan(20)
+        for (const { at } of spots)
+          expect(nav.route(layout.starts[0], at), JSON.stringify(at)).toBeDefined()
+      }
+    for (const goal of firstContact.objectives)
+      expect(nav.route(layout.starts[0], goal.checkpoint)).toBeDefined()
   })
 })

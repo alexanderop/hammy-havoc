@@ -3,7 +3,18 @@ import { equip, type Weapon } from '../equipment.ts'
 
 export type AlienKind = 'squeaker' | 'alpha'
 export type Action =
-  'sleep' | 'guard' | 'startle' | 'fight' | 'cover' | 'search' | 'charge' | 'flee' | 'cower'
+  | 'sleep'
+  | 'guard'
+  | 'startle'
+  | 'fight'
+  | 'suppress'
+  | 'throw'
+  | 'taunt'
+  | 'cover'
+  | 'search'
+  | 'charge'
+  | 'flee'
+  | 'cower'
 
 type Breed = {
   name: string
@@ -29,7 +40,7 @@ export const breeds: Record<AlienKind, Breed> = {
     damage: 0.5,
     melee: 0.3,
     reach: 1.15,
-    range: 13,
+    range: 9.5,
     short: true,
   },
   alpha: {
@@ -40,7 +51,7 @@ export const breeds: Record<AlienKind, Breed> = {
     damage: 0.62,
     melee: 0.7,
     reach: 1.75,
-    range: 14,
+    range: 10,
     short: false,
   },
 }
@@ -54,6 +65,9 @@ export const paceFor = (kind: AlienKind, action: Action) => paces[kind][action] 
 
 /** Shots leave the outstretched gun arm, well above the middle of the body. */
 export const muzzleHeight = (p: Pilot) => pilotCenterHeight(p) * 1.35
+
+/** Plasma from an alien is slow enough to see coming and step around. */
+export const boltPace = 0.6
 
 export type Alien = {
   kind: AlienKind

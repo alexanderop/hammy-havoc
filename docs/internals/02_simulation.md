@@ -35,7 +35,9 @@ Open `/?campaign` for the First Contact prototype. Aliens are pilots with an `al
 - [brain.ts](../../src/campaign/brain.ts) picks one action from what an alien knows. Keep it pure and give each new decision a [pose](../../src/campaign/alienView.ts) and a shout.
 - [minds.ts](../../src/campaign/minds.ts) owns sight, hearing, memory and spot selection. An alien never reads the live player position without a current sighting or sound.
 - [alienView.ts](../../src/campaign/alienView.ts) turns an action into motion. Springs move between poses, planted feet track the ground and the legs trail the torso. Bodies move, stop, drop and fire. Keep the pause, because it makes the movement readable.
-- [firstContact.ts](../../src/campaign/firstContact.ts) holds the map, squads and objectives. A squad fights from its `attack` spots and falls back to `defend` after `retreatAfter` losses.
+- [firstContact.ts](../../src/campaign/firstContact.ts) holds the map, squads and objectives. Each squad owns forward, fallback and last-stand ground, and losses move it back a stage. The minds fill that ground with a grid of firing positions, so check the result after moving a crate.
+- Keep fights between 7 and 13 units. Beyond that the aliens are too small to read. Cover on their side stays low for the same reason. The campaign camera is narrower than the arena camera.
+- Losing sight of the player runs a fixed sequence of pinning fire, a grenade and a new angle. Every alien has its own `nerve`, which spreads out reactions so a squad never moves as one.
 
 Run `pnpm test tests/campaign.test.ts` after changing a rule or a spot. A fall returns the player to the checkpoint, resets the survivors and leaves the dead down.
 

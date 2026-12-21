@@ -2,12 +2,13 @@ import type { Pilot, Point, State } from '../arena.ts'
 import type { ArenaDefinition } from '../maps/definition.ts'
 import { enlist, type AlienKind } from './alien.ts'
 
+/** Ground on the X/Z plane, given by its centre and full size. */
+export type Zone = { x: number; z: number; w: number; d: number }
+export const stances = ['forward', 'fallback', 'laststand'] as const
+export type Stance = (typeof stances)[number]
 export type Squad = {
-  /** Forward ground it wants to hold. */
-  attack: Point[]
-  /** Where it collapses to after losses. */
-  defend: Point[]
-  retreatAfter: number
+  /** Territory per stage of the fight. The minds fill it with firing positions. */
+  ground: Record<Stance, Zone[]>
   members: { kind: AlienKind; at: Point; yaw: number; asleep?: boolean }[]
 }
 export type Objective = {
@@ -28,7 +29,7 @@ export type Campaign = {
   objective: number
   elapsed: number
   falls: number
-  squads: { stance: 'attack' | 'defend'; losses: number }[]
+  squads: { stance: Stance; losses: number }[]
 }
 
 export const missionPlayers = (mission: Mission) =>
@@ -49,7 +50,7 @@ export function deploy(mission: Mission, players: Pilot[]): Campaign {
     objective: 0,
     elapsed: 0,
     falls: 0,
-    squads: mission.squads.map(() => ({ stance: 'attack', losses: 0 })),
+    squads: mission.squads.map(() => ({ stance: 'forward', losses: 0 })),
   }
 }
 
@@ -73,8 +74,10 @@ export function advanceMission(s: State, dt: number) {
   if (!c || s.winner !== -1) return
   c.elapsed += dt
   for (const [index, squad] of c.squads.entries()) {
-    squad.losses = squadOf(s.players, index).filter((p) => p.dead).length
-    if (squad.losses >= c.mission.squads[index].retreatAfter) squad.stance = 'defend'
+    const members = squadOf(s.players, index)
+    squad.losses = members.filter((p) => p.dead).length
+    const alive = 1 - squad.losses / members.length
+    squad.stance = alive > 0.75 ? 'forward' : alive >= 0.5 ? 'fallback' : 'laststand'
   }
   const goal = currentObjective(c)
   if (goal && complete(goal, s.players)) c.objective++

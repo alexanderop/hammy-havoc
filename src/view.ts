@@ -428,7 +428,16 @@ export class View {
       ? shot.fov
       : dance
         ? Math.max(52, Math.min(96, (2 * Math.atan2(1.92, dance.distance) * 180) / Math.PI))
-        : reel + surge + (this.lens.aspect < 1 ? 86 : this.coastal && me.first ? 59 : 72) + boost
+        : reel +
+          surge +
+          (this.lens.aspect < 1
+            ? 86
+            : state.campaign && me.first
+              ? 56
+              : this.coastal && me.first
+                ? 59
+                : 72) +
+          boost
     this.lens.zoom = this.zoom.power
     this.lens.fov +=
       (targetFov - this.lens.fov) * (airframe ? 1 - Math.exp(-6 * dt) : 1 - Math.exp(-11 * dt))
