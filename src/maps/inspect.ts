@@ -78,7 +78,7 @@ function inspectGeometry(layout: Layout, baseline?: Set<string>) {
   for (const [i, pad] of pads.entries()) {
     if (!supported(pad.p, 0.42)) issues.add('Obstructed pickup ' + (i + 1))
     if (
-      layout.definition.architecture === 'freight' &&
+      layout.definition.look === 'switchyard' &&
       [pt(0.9), pt(-0.9), pt(0, 0, 0.9), pt(0, 0, -0.9)].some((d) => !supported(add(pad.p, d), 0))
     )
       issues.add('Unstable pickup ' + (i + 1))
@@ -104,7 +104,6 @@ function inspectGeometry(layout: Layout, baseline?: Set<string>) {
   // Some flag and valley starts have intentional long sightlines. Keep those
   // layouts playable while still rejecting any new exposure after a breach.
   for (const line of exposed)
-    if (baseline ? !baseline.has(line) : !flags && layout.definition.theme !== 'basin')
-      issues.add(line)
+    if (baseline ? !baseline.has(line) : !flags && !layout.features.valley) issues.add(line)
   return { issues: [...issues], routes, exposed }
 }

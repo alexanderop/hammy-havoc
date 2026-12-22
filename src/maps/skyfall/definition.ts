@@ -11,7 +11,7 @@ export const skyfall: ArenaDefinition = {
   },
   id: 'skyfall-isles',
   name: 'Skyfall Isles',
-  theme: 0,
+  look: 'skyfall',
   accent: '#ffa331',
   preview: 'map0.webp',
   backdrop: 'isles.webp',

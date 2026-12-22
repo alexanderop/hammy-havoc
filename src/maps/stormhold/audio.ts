@@ -27,7 +27,7 @@ function noise(
 }
 
 // Rain, surf and thunder. A roof takes the hiss away and leaves the rumble.
-export function stormAudio(ctx: BaseAudioContext, output: AudioNode) {
+export function stormAudio(ctx: BaseAudioContext, output: AudioNode, shelter = sheltered) {
   let low = 0
   const rain = noise(ctx, 5, (white) => {
     low += 0.02 * (white - low)
@@ -91,7 +91,7 @@ export function stormAudio(ctx: BaseAudioContext, output: AudioNode) {
       const now = ctx.currentTime
       if (now - lastMix < 0.08) return
       lastMix = now
-      const roof = sheltered(player.p)
+      const roof = shelter(player.p)
       filter.frequency.setTargetAtTime(7000 - 6100 * roof, now, 0.16)
       bed.gain.setTargetAtTime(0.12 - 0.035 * roof, now, 0.16)
     },

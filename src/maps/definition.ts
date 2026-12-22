@@ -2,19 +2,6 @@ import type { Block, Pad, Point } from '../arena.ts'
 import type { RidgeGate, Terrain } from '../basinLayout.ts'
 import type { Ride } from '../vehicles.ts'
 
-export type Theme =
-  | 0
-  | 1
-  | 2
-  | 'cove'
-  | 'basin'
-  | 'pool'
-  | 'heaven'
-  | 'canopy'
-  | 'overdrive'
-  | 'bloomworks'
-  | 'frostline'
-  | 'stormhold'
 export type Placement = (kind: Pad['kind'], x: number, z: number, height?: number) => void
 export interface ArenaDefinition {
   id: string
@@ -22,8 +9,10 @@ export interface ArenaDefinition {
   version: number
   preview: string
   backdrop: string
-  theme: Theme
-  architecture?: 'freight' | 'shore'
+  /** Folder of the look.ts that dresses it. The server never loads that file. */
+  look: string
+  /** A short tag on the lobby card. */
+  badge?: string
   accent: string
   modes: readonly number[]
   /** Exact head count of a local mission. It replaces the usual roster limits. */

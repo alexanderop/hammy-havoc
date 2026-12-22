@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { afterEach, expect, it } from 'vitest'
-import { biome } from '../src/ambient'
+import { mapLook } from '../src/mapLook'
 import { Game } from '../src/game'
 import { graphics } from '../src/graphics'
 import { compileArena } from '../src/maps/compiler'
@@ -33,7 +33,7 @@ function open(map: number) {
   return { scene, arena, camera, state: game.state }
 }
 
-const living = arenas.flatMap((a, map) => (biome(a) ? [[a.name, map] as const] : []))
+const living = arenas.flatMap((a, map) => (mapLook(a).climate ? [[a.name, map] as const] : []))
 
 it.each(living)('%s compiles and draws the living layer across profiles', (_, map) => {
   const { scene, arena, camera, state } = open(map)
@@ -53,7 +53,7 @@ it.each(living)('%s compiles and draws the living layer across profiles', (_, ma
 })
 
 it('shades the Skyfall floor softly without blacking out a pilot', () => {
-  const map = arenas.findIndex((a) => a.theme === 0)
+  const map = arenas.findIndex((a) => a.look === 'skyfall')
   const { scene, arena, camera, state } = open(map)
   camera.position.set(0, 26, 0.01)
   camera.lookAt(0, 0, 0)

@@ -6,7 +6,7 @@ export const ember: ArenaDefinition = {
   pickups: supplies('dragon', 5, 6),
   id: 'ember-canyon',
   name: 'Ember Canyon',
-  theme: 1,
+  look: 'ember',
   accent: '#ff8e31',
   preview: 'map1.webp',
   backdrop: 'map1.webp',

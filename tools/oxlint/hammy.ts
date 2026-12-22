@@ -1,4 +1,4 @@
-import { defineRule, eslintCompatPlugin } from '@oxlint/plugins'
+import { defineRule, eslintCompatPlugin, type ESTree } from '@oxlint/plugins'
 
 const requireSuppressionReason = defineRule({
   meta: {
@@ -37,10 +37,37 @@ const noLowValueComments = defineRule({
   },
 })
 
+const namesMap = (node: ESTree.Expression | ESTree.PrivateIdentifier) =>
+  node.type === 'MemberExpression' &&
+  node.property.type === 'Identifier' &&
+  (node.property.name === 'look' || node.property.name === 'theme')
+const text = (node: ESTree.Expression | ESTree.PrivateIdentifier) =>
+  node.type === 'Literal' && typeof node.value === 'string'
+const noMapChecks = defineRule({
+  meta: {
+    type: 'problem',
+    messages: {
+      branch:
+        'Add a field to MapLook and set it in the look.ts of this map. Shared code stays generic.',
+    },
+  },
+  createOnce(context) {
+    return {
+      BinaryExpression(node) {
+        if (!/^[!=]==?$/.test(node.operator)) return
+        const { left, right } = node
+        if ((namesMap(left) && text(right)) || (namesMap(right) && text(left)))
+          context.report({ node, messageId: 'branch' })
+      },
+    }
+  },
+})
+
 export default eslintCompatPlugin({
   meta: { name: 'hammy' },
   rules: {
     'require-suppression-reason': requireSuppressionReason,
     'no-low-value-comments': noLowValueComments,
+    'no-map-checks': noMapChecks,
   },
 })

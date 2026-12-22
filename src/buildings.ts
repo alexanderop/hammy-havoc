@@ -151,7 +151,13 @@ function roof(night: boolean, desert: boolean, hue: string, id: number) {
   return c
 }
 
-export function buildings(scene: T.Scene, s: Shapes, map: number, blocks: Block[]) {
+export function buildings(
+  scene: T.Scene,
+  s: Shapes,
+  map: number,
+  blocks: Block[],
+  roofTint = '#ffffff',
+) {
   // Share repeated artwork within this arena, including the outer lanes.
   const signs = new Map<string, T.CanvasTexture>()
   function sign(hue: string, id: number) {
@@ -291,6 +297,7 @@ export function buildings(scene: T.Scene, s: Shapes, map: number, blocks: Block[
         0,
       )
       plate.rotation.x = -Math.PI / 2
+      plate.material.color.set(roofTint)
     }
     for (let i = 0; i < 4; i++) {
       const angle = (Math.PI * i) / 2,

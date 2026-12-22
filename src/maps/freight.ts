@@ -46,8 +46,7 @@ export function freightYard(
     version,
     preview: 'switchyard.svg',
     backdrop: 'switchyard.svg',
-    theme: 2,
-    architecture: 'freight',
+    look: 'switchyard',
     accent: '#ffb445',
     terrain(radius) {
       const { pair, stairs, finish } = squareKit(radius)

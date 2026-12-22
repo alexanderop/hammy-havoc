@@ -2,10 +2,15 @@
 import { carried } from './flags'
 import { locationName } from './locationName'
 import { retrievable, extended, hookTarget } from './sim/grapple'
-import GrenadeIcon from './GrenadeIcon.vue'
 import ControlSettings from './ControlSettings.vue'
 import { lookup, lookScale, mouseStep, type Context } from './arenaControls'
 import { useArenaControls } from './useArenaControls'
+import { useInvite } from './useInvite'
+import MatchLoadout from './MatchLoadout.vue'
+import MatchMenu from './MatchMenu.vue'
+import MatchReticle from './MatchReticle.vue'
+import RideDashboard from './RideDashboard.vue'
+import TouchControls from './TouchControls.vue'
 import GraphicsSettings from './GraphicsSettings.vue'
 import { saved } from './savedSettings'
 import type { Profile } from './graphics'
@@ -18,20 +23,10 @@ import {
   MapPin,
   TriangleAlert,
   Pause,
-  Swords,
-  RefreshCw,
-  Repeat2,
-  ScanEye,
-  ZoomIn,
   Rocket,
   ChevronsRight,
-  Crosshair,
-  Flashlight,
-  ArrowUp,
-  ArrowDown,
   Copy,
   Check,
-  Trophy,
 } from '@lucide/vue'
 import { chompHealth, inSplash } from './chomp'
 import { attraction, crossing } from './valley'
@@ -49,56 +44,40 @@ import {
 import { lightOf } from './campaign/roomView'
 import { spatialMix } from './soundscape'
 import { babble, deathCry, eerie, shieldRing, voice } from './campaign/voice'
-import RangerBadge from './RangerBadge.vue'
 import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
-import { teams, teamColors, won } from './flags'
+import { teams, won } from './flags'
 import { nearbyTerminal } from './basinSystems'
-import { simulationHz } from './performance'
 import type { Play } from './roomProtocol'
-import { ArenaConnection } from './arenaConnection'
+import { LocalMatch, RoomMatch, type MatchSession } from './matchSession'
 import { Vector3 } from 'three'
 import CombatBadge from './CombatBadge.vue'
 import { medals, medalIds, type Medal } from './report'
-import Podium from './Podium.vue'
 import MatchIntro from './MatchIntro.vue'
 import MatchFinale from './MatchFinale.vue'
 import { finaleCast, finaleHold, finaleLength, finaleState, introLength } from './cinematic'
 import { outfit, styles, type Progress } from './wardrobe'
-import RoundReport from './RoundReport.vue'
 import { pingDuration, type TeamPing, type Party, type Seat } from './party'
 import type { Destination } from './lobby'
-import PartyReturn from './PartyReturn.vue'
 import PartyLobby from './PartyLobby.vue'
-import { FootPrediction } from './prediction'
-import { RenderMotion } from './renderMotion'
 import { useFrameMeter } from './useFrameMeter'
-import DualHud from './DualHud.vue'
 import ZoomSight from './ZoomSight.vue'
-import { AimControl, sights } from './zoom'
+import { AimControl } from './zoom'
 import type { Weapon } from './equipment'
 import type { ArenaDefinition } from './maps/definition'
 import { compileArena, type Layout } from './maps/compiler'
 import { arenaDefinition } from './maps/registry'
+import { mapLook } from './mapLook'
 import { goal } from './customRules'
 import { type Options, modes, maps } from './catalog'
-import { handCell, type Pilot, type Point } from './arena'
-import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
+import type { Pilot, Point } from './arena'
+import { Game, clamp, input, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
-import { bloom, bombNames, canPair, gear, flux, grenade, heatsUp, otherBomb } from './equipment'
+import { canPair, gear, heatsUp } from './equipment'
 import { nearbyDrop } from './sim/drops'
 import { scopeReading, nearestPad, pairPad, sightTarget, underSight } from './combat'
 import { View } from './view'
-import {
-  boarding,
-  rides,
-  crew,
-  canShoot,
-  seats,
-  seatNames,
-  openSeat,
-  flightCeiling,
-} from './vehicles'
+import { boarding, rides, canShoot, openSeat } from './vehicles'
 import {
   heartbeat,
   motor,
@@ -112,7 +91,7 @@ import {
 } from './audio'
 import { DamageView } from './damageView'
 import { leg } from './maps/bloomworks/definition'
-import { winningMargin, specials, ultimates } from './escort'
+import { ultimates } from './escort'
 import EscortHud from './EscortHud.vue'
 import ShieldHud from './ShieldHud.vue'
 import MotionTracker from './MotionTracker.vue'
@@ -260,8 +239,7 @@ const paused = ref(false),
   showScores = ref(false),
   hit = ref(false),
   showTip = ref(true),
-  locked = ref(false),
-  copied = ref(false)
+  locked = ref(false)
 const touch = matchMedia('(pointer:coarse)').matches
 const keys = new Set<string>(),
   control = input(),
@@ -272,25 +250,18 @@ function stopEngine() {
   engine = undefined
 }
 let game: Game | undefined,
-  view: View | undefined,
-  socket: ArenaConnection | undefined,
-  snapshot: State | undefined
+  hosted: RoomMatch | undefined,
+  session: MatchSession | undefined,
+  view: View | undefined
 let frame = 0,
   last = 0,
-  acc = 0,
-  lastSend = 0,
   hitUntil = 0,
   started = 0,
   disposed = false,
   drag = false
-const shots: Shot[] = []
-let renderMotion = new RenderMotion()
-const prediction = new FootPrediction()
 const lobby = shallowRef<{ seat: Seat; party: Party }>()
 const rematch = ref(false)
 const connectionStatus = ref('')
-const inviteCopied = ref(false)
-const tick = 1 / simulationHz
 const markers = shallowRef<View['objectives']>([])
 const site = computed(() => state.value && me.value && attraction(state.value, me.value))
 const terminal = computed(() => state.value && me.value && nearbyTerminal(me.value, state.value))
@@ -308,16 +279,6 @@ const rollLabel = computed(() => {
 const nextSeat = computed(() =>
   ride.value?.kind === 'buggy' ? openSeat(state.value!, me.value!.ride) : undefined,
 )
-const crewmates = computed(() => {
-  const pilot = me.value
-  if (!pilot || ride.value?.kind !== 'buggy') return []
-  return seats
-    .filter((seat) => seat !== pilot.seat)
-    .map((seat) => ({
-      seat,
-      name: crew(state.value!, pilot.ride, seat)?.name,
-    }))
-})
 const nearby = computed(() =>
   state.value && me.value && view ? boarding(me.value, state.value, view.blocks) : undefined,
 )
@@ -335,9 +296,7 @@ const compatible = computed(() => {
   const p = me.value
   return p && p.vacant < 0 && canPair(p.slots[0].kind, p.slots[1].kind)
 })
-const theme = computed(() => arenaDefinition(options.value.map).theme)
-const coastal = computed(() => theme.value === 'cove')
-const canyon = computed(() => theme.value === 'basin')
+const look = computed(() => mapLook(props.draft ?? arenaDefinition(options.value.map)))
 const destination = ref('')
 const valleyRadius = computed(() => (state.value?.valley ? state.value.radius : 0))
 const stops = computed(() => {
@@ -383,17 +342,7 @@ function tap(code: string) {
   } else if (code === 'KeyZ') aim.cycle(active.value?.kind === 'sniper', keys.has('Aim'))
   else pending.add(code)
 }
-function handLevel(p: Pilot, left: boolean) {
-  const { kind, ammo } = p.slots[left ? 1 - p.slot : p.slot]
-  const remaining = left ? p.offhand.reload : p.reload
-  if (remaining) return 1 - remaining / gear[kind].reload
-  if (kind === 'flux' || heatsUp(kind)) {
-    const cell = handCell(p, kind, left)
-    return kind === 'flux' && cell.charge ? cell.charge : 1 - cell.heat
-  }
-  return ammo / gear[kind].size
-}
-const { settings, key: bind, keys: bindings, guide, movement } = useArenaControls()
+const { settings, key: bind, keys: bindings } = useArenaControls()
 const context = computed<Context>(() => {
   const vehicle = ride.value
   if (vehicle) return vehicle.kind === 'plane' ? 'plane' : vehicle.mech ? 'mech' : 'ground'
@@ -584,7 +533,7 @@ function projectPing(now: number, world: View, s: State, player: Pilot) {
     ' · ' +
     (enemy ? 'Enemy' : 'Rally') +
     ' · ' +
-    locationName(s, at, theme.value) +
+    locationName(s, at, look.value) +
     ' · ' +
     distance +
     'm'
@@ -634,7 +583,6 @@ const winners = computed(() => {
   const s = state.value
   return s && s.winner >= 0 ? s.players.filter((p) => won(s, p.id)) : []
 })
-const ranks = computed(() => (state.value ? standings(state.value) : []))
 const clock = computed(() => {
   const e = state.value?.escort
   const remaining = state.value?.time ?? 180
@@ -656,6 +604,7 @@ const zoneText = computed(() => {
         : s.players[s.owner].name + ' holds zone'
 })
 const room = computed(() => options.value.room)
+const { copied, copyCode } = useInvite(room)
 const live = () => !preparing.value && !paused.value && !done.value && !!view
 function mouseAim(x: number, y: number, finger = false) {
   const power = view?.zoom.power ?? 1
@@ -704,11 +653,7 @@ function pause() {
     paused.value = true
     release()
     unlock()
-    if (socket?.active) {
-      prediction.reset()
-      const neutral = { ...input(), yaw: control.yaw, pitch: control.pitch }
-      socket.send(prediction.send(neutral, performance.now()))
-    }
+    session?.hold(control)
   }
 }
 async function lock() {
@@ -737,10 +682,8 @@ function resume() {
   if (!state.value?.escort?.setup) void lock()
 }
 function rename(name: string) {
-  if (game) {
-    game.state.players[id.value].name = name
-    state.value = { ...game.state }
-  } else socket?.lobbyAction({ rename: name })
+  session?.rename(name)
+  if (game) state.value = { ...game.state }
   emit('rename', name)
 }
 function keydown(e: KeyboardEvent) {
@@ -807,17 +750,6 @@ function down(e: PointerEvent) {
     drag = true
   }
 }
-function moveStick(e: PointerEvent) {
-  const target = e.currentTarget
-  if (!(target instanceof HTMLElement)) return
-  if (e.type === 'pointerdown') target.setPointerCapture(e.pointerId)
-  if (!target.hasPointerCapture(e.pointerId)) return
-  const b = target.getBoundingClientRect()
-  stick.value = {
-    x: clamp(((e.clientX - b.left - b.width / 2) * 2) / b.width, -1, 1),
-    y: clamp(((e.clientY - b.top - b.height / 2) * 2) / b.height, -1, 1),
-  }
-}
 function guided(control: TrainingControl) {
   return touch && course?.current?.control === control
 }
@@ -844,20 +776,21 @@ function cameraPose(current: State) {
   return { ...current, players }
 }
 function update(now: number) {
-  if (!view || !snapshot || disposed) return
+  if (!view || !session?.state || disposed) return
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.1))
   last = now
-  if (paused.value && snapshot.winner === -1) {
+  if (paused.value && session.state.winner === -1) {
     // Rooms keep ticking while the menu is up. Refresh scores without
     // drawing a full arena behind the menu or replaying old effects on resume.
-    if (!game) {
-      state.value = snapshot
-      view.syncCover(snapshot.integrity)
-      shots.length = 0
+    if (session.live) {
+      state.value = session.state
+      view.syncCover(session.state.integrity)
+      session.takeShots()
     }
     frame = requestAnimationFrame(update)
     return
   }
+  const snapshot = session.state
   const axis = (a: string, b: string) => Number(held(a)) - Number(held(b))
   control.forward = axis('KeyW', 'KeyS') - stick.value.y
   control.right = axis('KeyD', 'KeyA') + stick.value.x
@@ -898,30 +831,9 @@ function update(now: number) {
   const aimStep = dt / view.zoom.power
   control.yaw += axis('ArrowRight', 'ArrowLeft') * aimStep * 2.7
   control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * aimStep * 1.7, -1.23, 1.12)
-  const interpolateLocal =
-    game && (view.highRefresh || snapshot.players[0].ride < 0 || snapshot.players[0].cockpit)
   const pace = snapshot.campaign?.orders.pace ?? 1
-  if (game) {
-    acc += dt * pace
-    game.inputs[0] = control
-    while (acc >= tick) {
-      if (interpolateLocal && acc < 2 * tick) renderMotion.capture(snapshot)
-      game.step(tick)
-      if (course) {
-        const previous = course.index
-        course.advance()
-        if (previous !== course.index) tone(560, 0.2, 930, 0.07, 'triangle')
-      }
-      pending.clear()
-      acc -= tick
-      if (course?.complete) break
-    }
-    shots.push(...game.shots.splice(0))
-  } else if (socket?.active && now - lastSend > 33) {
-    socket.send(prediction.send(control, now))
-    lastSend = now
-    pending.clear()
-  }
+  if (session.step(control, { now, dt, highRefresh: view.highRefresh })) pending.clear()
+  const shots = session.takeShots()
   view.syncCover(snapshot.integrity, control.yaw)
   view.syncDoors?.(snapshot)
   let best: Shot | undefined
@@ -975,7 +887,6 @@ function update(now: number) {
     knockoutUntil = now + 1450
     void announce(special && chain.value === 1 ? special : call.value)
   }
-  shots.length = 0
   if (now > noticeUntil) notice.value = ''
   if (now > knockoutUntil) knockout.value = ''
   hit.value = now < hitUntil
@@ -1041,7 +952,7 @@ function update(now: number) {
   if (me.value?.dead && !player.dead) {
     control.yaw =
       snapshot.escort || snapshot.campaign ? player.yaw : Math.atan2(-player.p.x, player.p.z)
-    control.pitch = coastal.value && first.value ? -0.095 : -0.15
+    control.pitch = look.value.coastal && first.value ? -0.095 : -0.15
   }
   if (me.value) {
     if (snapshot.winner === -1) suit.update(me.value, player, now, !!knockout.value)
@@ -1085,12 +996,7 @@ function update(now: number) {
       !vehicle?.mech && underSight(aiming, snapshot.players, view.blocks, snapshot.chomp)
   // Render between simulation ticks. Keep live look input and hit detection
   // on the authoritative state, including during camera and weapon changes.
-  const scene = interpolateLocal
-    ? renderMotion.sample(snapshot, acc / tick)
-    : game
-      ? snapshot
-      : renderMotion.sampleRoom(snapshot, now)
-  if (!game) prediction.apply(scene, snapshot, id.value, control, view.blocks, now)
+  const scene = session.pose(control, view.blocks, now) ?? snapshot
   labels.value = view.draw(cameraPose(scene), control, dt * pace, now / 1000, damage.impact, {
     deep: aim.level === 2,
     lowered: settings.lowered,
@@ -1234,7 +1140,6 @@ function begin(data: State, layout: Layout) {
   intro.value = false
   skipReplay()
   reset()
-  snapshot = data
   lastAwards = data.players[id.value].report.awards.slice()
   ribbon.value = ''
   signal.value = ping = undefined
@@ -1254,9 +1159,9 @@ function begin(data: State, layout: Layout) {
   control.yaw = data.players[id.value].yaw
   first.value =
     localStorage.getItem('firstPerson') === null
-      ? typeof theme.value === 'string'
+      ? !look.value.openCourt
       : localStorage.getItem('firstPerson') === 'true'
-  control.pitch = coastal.value && first.value ? -0.095 : -0.1
+  control.pitch = look.value.coastal && first.value ? -0.095 : -0.1
   if (course) {
     beacon = academyMarker(view)
     first.value = true
@@ -1281,8 +1186,8 @@ function begin(data: State, layout: Layout) {
       frame = requestAnimationFrame(warm)
       return
     }
-    loading.syncCover((snapshot ?? data).integrity)
-    loading.draw(cameraPose(snapshot ?? data), control, 0, now / 1000, 0)
+    loading.syncCover((session?.state ?? data).integrity)
+    loading.draw(cameraPose(session?.state ?? data), control, 0, now / 1000, 0)
     frame = requestAnimationFrame((time) => {
       if (disposed || loading !== view) return
       preparing.value = false
@@ -1291,26 +1196,6 @@ function begin(data: State, layout: Layout) {
     })
   }
   frame = requestAnimationFrame(warm)
-}
-async function copyInvite() {
-  const url = new URL(location.pathname, location.origin)
-  url.searchParams.set('room', room.value)
-  try {
-    await navigator.clipboard.writeText(url.href)
-    inviteCopied.value = true
-    setTimeout(() => (inviteCopied.value = false), 1600)
-  } catch {
-    window.prompt('Invite link', url.href)
-  }
-}
-async function copyCode() {
-  try {
-    await navigator.clipboard.writeText(room.value)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 1600)
-  } catch {
-    window.prompt('Room code', room.value)
-  }
 }
 const timeout = setTimeout(() => {
   if (!view) emit('exit', 'Connection timed out. Check that the arena server is running.')
@@ -1330,24 +1215,27 @@ onMounted(() => {
     game.onPing = receivePing
     if (props.act) game.startAct(props.act)
     if (props.mission) course = new Course(props.mission, game.state)
+    session = new LocalMatch(game, () => {
+      if (!course) return false
+      const previous = course.index
+      course.advance()
+      if (previous !== course.index) tone(560, 0.2, 930, 0.07, 'triangle')
+      return course.complete
+    })
     begin(game.state, compileArena(game.options, props.draft))
     return
   }
-  socket = new ArenaConnection(
+  session = hosted = new RoomMatch(
     props.config,
     props.play,
     {
       switch: (next) => emit('switch', next),
-      welcome(session, data, resuming) {
+      welcome({ options: agreed, id: seat, layout }, data, resuming) {
         clearTimeout(timeout)
-        prediction.reset()
-        renderMotion = new RenderMotion()
-        options.value = session.options
-        id.value = session.id
-        shots.length = 0
+        options.value = agreed
+        id.value = seat
         if (resuming && view) {
           view.syncCover(data.integrity)
-          snapshot = data
           return
         }
         lobby.value = undefined
@@ -1361,15 +1249,9 @@ onMounted(() => {
           Object.assign(control, input())
           lastEvent = 0
         }
-        begin(data, session.layout)
+        begin(data, layout)
       },
       ping: receivePing,
-      frame(data, events, ack) {
-        if (snapshot) renderMotion.captureRoom(snapshot, data, id.value)
-        prediction.reconcile(data, id.value, ack, performance.now())
-        snapshot = data
-        if (!document.hidden) shots.push(...events)
-      },
       lobby(seat, party) {
         clearTimeout(timeout)
         lobby.value = { seat, party }
@@ -1379,10 +1261,7 @@ onMounted(() => {
       status(message) {
         skipReplay()
         connectionStatus.value = message
-        if (message) {
-          prediction.reset()
-          release()
-        }
+        if (message) release()
       },
       exit(reason) {
         if (!disposed) emit('exit', reason)
@@ -1390,7 +1269,7 @@ onMounted(() => {
     },
     props.ticket,
   )
-  socket.connect()
+  hosted.connect()
 })
 onUnmounted(() => {
   disposed = true
@@ -1398,7 +1277,7 @@ onUnmounted(() => {
   clearTimeout(timeout)
   cancelAnimationFrame(frame)
   unlock()
-  socket?.close()
+  session?.close()
   stopEngine()
   suit.reset()
   silenceBeat()
@@ -1424,7 +1303,7 @@ onUnmounted(() => {
     @exit="emit('exit')"
     :offline="!!connectionStatus"
     @rename="rename"
-    @action="socket?.lobbyAction($event)"
+    @action="hosted?.act($event)"
   />
   <div v-if="connectionStatus" role="status" class="reconnecting">{{ connectionStatus }}</div>
   <main
@@ -1652,422 +1531,48 @@ onUnmounted(() => {
       </section>
       <div v-if="eggDanger" class="egg-alert" role="alert">Egg incoming · Dodge!</div>
       <div class="feed" v-if="state.feedTime > 0">{{ state.feed }}</div>
-      <div
-        class="reticle"
+      <MatchReticle
         v-if="!me.dance && !me.dead && (!ride || canShoot(me, ride))"
-        :class="[me.dual ? 'paired' : ride ? 'pulse' : active.kind, { zoomed: me.zoom, onTarget }]"
-      >
-        <svg
-          v-for="[attacker, arc] in damage.incoming"
-          :key="attacker"
-          class="incoming"
-          viewBox="0 0 100 100"
-          :style="{
-            transform: 'rotate(' + (arc.bearing - control.yaw) + 'rad)',
-            opacity: Math.min(1, arc.remaining * 3),
-          }"
-          aria-hidden="true"
-        >
-          <path d="M29 12 Q50 -1 71 12 L50 7 Z" fill="currentColor" />
-          <path d="M42 13 50 9 58 13" fill="none" stroke="currentColor" />
-        </svg>
-        <span
-          v-if="hookAim && !scopedSniper"
-          class="hook-lock"
-          aria-label="Grapple in range"
-        ></span>
-        <svg class="sight" viewBox="0 0 80 80" aria-hidden="true">
-          <g v-if="me.dual">
-            <g
-              v-for="left in [true, false]"
-              :key="String(left)"
-              :transform="left ? 'translate(80 0) scale(-1 1)' : undefined"
-            >
-              <g
-                class="brackets"
-                :style="{ transform: 'scale(' + (1 + (left ? leftKick : kick) * 0.28) + ')' }"
-              >
-                <path d="M47 24 Q61 40 47 56 M54 40 H60" />
-                <path
-                  d="M55 20 Q73 40 55 60"
-                  stroke-width="3.5"
-                  :stroke="gear[me.slots[left ? 1 - me.slot : me.slot].kind].color"
-                  pathLength="1"
-                  :stroke-dasharray="handLevel(me, left) + ' 1'"
-                />
-              </g>
-            </g>
-          </g>
-          <g
-            v-else-if="!ride?.mech"
-            :opacity="
-              active.kind === 'bloom' || active.kind === 'flux' || heatsUp(active.kind)
-                ? 1
-                : 1 - zoomAmount
-            "
-            :style="{
-              transform:
-                'scale(' + (1 + kick * 0.27 + (active.kind === 'pistol' ? me.spread : 0)) + ')',
-            }"
-            class="brackets"
-          >
-            <g v-if="!ride && active.kind === 'flux'">
-              <g v-for="i in 3" :key="i" :transform="'rotate(' + i * 120 + ' 40 40)'">
-                <path d="M28 26 Q40 17 52 26 M40 17 V22" />
-              </g>
-            </g>
-            <g v-else-if="!ride && (active.kind === 'striker' || active.kind === 'arc')">
-              <path d="M32 22H26L20 30V46L26 52 M48 22H54L60 30V46L54 52 M16 40H27 M53 40H64" />
-              <path
-                v-for="i in 3"
-                :key="i"
-                :d="'M' + (26 + i * 7) + ' 56h4'"
-                :opacity="active.ammo >= i ? 1 : 0.22"
-                stroke-width="3"
-              />
-            </g>
-            <g v-else-if="!ride && active.kind === 'aurora'">
-              <path
-                v-for="i in 4"
-                :key="i"
-                :transform="
-                  'rotate(' +
-                  i * 90 +
-                  ' 40 40) translate(' +
-                  me.aurora.charge * 3 +
-                  ' ' +
-                  me.aurora.charge * 3 +
-                  ')'
-                "
-                d="M23 27 L24 24 27 23 M25 25 L32 32"
-              />
-            </g>
-            <g v-else-if="!ride && active.kind === 'meteor'">
-              <path d="M26 20 Q9 40 26 60 M54 20 Q71 40 54 60 M30 40 H34 M46 40 H50" />
-              <path d="M35 48 H45 M32 55 H48 M29 63 H51" />
-            </g>
-            <g v-else-if="!ride && active.kind === 'dragon'">
-              <path
-                v-for="i in 3"
-                :key="i"
-                :transform="'rotate(' + i * 120 + ' 40 40)'"
-                d="M22 24 Q40 9 58 24 M33 20 L40 27 47 20"
-              />
-            </g>
-            <g v-else-if="!ride && active.kind === 'bloom'">
-              <path
-                v-for="i in bloom.threshold"
-                :key="i"
-                :transform="'rotate(' + ((i - 1) * 360) / bloom.threshold + ' 40 40)'"
-                :d="onTarget ? 'M34 19L40 25 46 19' : 'M34 18L40 15 46 18'"
-              />
-            </g>
-            <g v-for="i in 4" v-else :key="i" :transform="'rotate(' + i * 90 + ' 40 40)'">
-              <path
-                v-if="!ride && active.kind === 'sword'"
-                :d="onTarget ? 'M31 21L40 30L49 21 M40 13V20' : 'M29 22L40 15L51 22'"
-              />
-              <template v-else>
-                <path d="M31 19 A23 23 0 0 1 49 19" />
-                <path d="M40 11 V17" />
-              </template>
-            </g>
-          </g>
-          <g v-if="!me.dual && !ride && heatsUp(active.kind) && me[active.kind].heat">
-            <path d="M16 16 A34 34 0 1 0 64 16" stroke="#14283b" stroke-width="3.5" opacity=".58" />
-            <path
-              d="M16 16 A34 34 0 1 0 64 16"
-              pathLength="1"
-              :stroke-dasharray="me[active.kind].heat + ' 1'"
-              :stroke="me[active.kind].vent || me[active.kind].heat >= 0.8 ? '#ff633d' : '#ffc76f'"
-              stroke-width="3.2"
-              stroke-linecap="round"
-            />
-          </g>
-          <g
-            v-if="
-              !ride &&
-              (active.kind === 'bloom' || (me.dual && me.slots[1 - me.slot].kind === 'bloom'))
-            "
-            fill="#ff66cc"
-            stroke="#fff1fd"
-            stroke-width="1"
-          >
-            <path
-              v-for="i in crystalCount"
-              :key="i"
-              :transform="'rotate(' + ((i - 1) * 360) / bloom.threshold + ' 40 40)'"
-              d="M40 5L44 11 40 16 36 11Z"
-            />
-          </g>
-          <g v-if="!me.dual && !ride && active.kind === 'flux'" transform="rotate(-90 40 40)">
-            <circle
-              v-if="me.flux.heat && !me.flux.vent"
-              cx="40"
-              cy="40"
-              r="34"
-              pathLength="1"
-              :stroke-dasharray="me.flux.heat + ' 1'"
-              stroke="#ffb45c"
-              style="fill: none"
-              stroke-width="2.5"
-            />
-            <circle
-              v-if="me.flux.charge || me.flux.vent"
-              cx="40"
-              cy="40"
-              r="28"
-              pathLength="1"
-              :stroke-dasharray="(me.flux.charge || me.flux.heat) + ' 1'"
-              :stroke="me.flux.vent ? '#ff8b47' : gear.flux.color"
-              style="fill: none"
-              stroke-width="4"
-            />
-          </g>
-          <circle :opacity="1 - zoomAmount" cx="40" cy="40" r="1.9" fill="white" stroke="none" />
-          <path
-            v-if="hit"
-            :key="hitIndex"
-            class="hit-mark"
-            :class="{ finish: knockout }"
-            d="M32 32 25 25M48 32 55 25M32 48 25 55M48 48 55 55"
-          />
-        </svg>
-      </div>
+        :me="me"
+        :active="active"
+        :ride="ride"
+        :yaw="control.yaw"
+        :incoming="damage.incoming"
+        :on-target="onTarget"
+        :hooked="!!hookAim && !scopedSniper"
+        :kick="kick"
+        :left-kick="leftKick"
+        :zoom-amount="zoomAmount"
+        :crystal-count="crystalCount"
+        :hit="hit ? hitIndex : undefined"
+        :finish="!!knockout"
+      />
       <MotionTracker
         :state="state"
         :me="me"
         :yaw="control.yaw"
         :zone="options.mode === 1"
-        :location="locationName(state, me.p, theme)"
+        :location="locationName(state, me.p, look)"
       />
-      <section v-if="ride" class="dashboard" aria-label="Vehicle">
-        <div class="ride-heading">
-          <b
-            >{{ rides[ride.kind].name }} ·
-            {{ ride.kind === 'buggy' ? seatNames[me.seat] : 'Pilot' }}</b
-          >
-          <strong
-            ><span v-if="ride.braking" class="braking">Brake · </span
-            >{{
-              Math.round(
-                Math.hypot(ride.v.x, ride.airframe || ride.mech ? ride.v.y : 0, ride.v.z) * 3.6,
-              )
-            }}
-            km/h</strong
-          >
-        </div>
-        <div class="ride-gauge" :style="{ '--tint': rides[ride.kind].color }">
-          Hull <i><b :style="{ width: (100 * ride.hull) / rides[ride.kind].hull + '%' }"></b></i>
-          {{ ride.disabled ? 'EMP' : ride.locked ? 'Cooling' : 'Heat' }}
-          <i
-            ><b
-              :style="{
-                width: (ride.disabled ? ride.disabled / flux.disableTime : ride.heat) * 100 + '%',
-                background: ride.locked ? '#ff5362' : '#ffaf58',
-              }"
-            ></b
-          ></i>
-        </div>
-        <div v-if="crewmates.length" class="crew-list">
-          <div v-for="mate in crewmates" :key="mate.seat" :class="{ vacant: !mate.name }">
-            {{ seatNames[mate.seat] }} · {{ mate.name || 'Seat open' }}
-            <b v-if="!touch && nextSeat === mate.seat">{{ bind('seat') }}</b>
-          </div>
-        </div>
-        <template v-if="ride.mech">
-          <div class="rocket-status" :class="{ ready: !ride.mech.diving }">
-            <Swords />
-            {{
-              ride.mech.diving
-                ? 'Skyfall'
-                : ride.mech.windup
-                  ? 'Launching'
-                  : ride.mech.clearance > 2
-                    ? 'Wings open'
-                    : ride.boost
-                      ? 'Overdrive'
-                      : 'Grounded'
-            }}
-            <strong v-if="ride.mech.chain">{{
-              ['', 'Sweep I', 'Sweep II', 'Cyclone'][ride.mech.combo]
-            }}</strong>
-            <strong v-else>{{ Math.round(ride.mech.clearance) }} m</strong>
-          </div>
-          <div v-if="!touch">
-            Hold fire · Dawnstar combo / {{ bind('dash') }} · Boost / {{ bind('use') }} · Exit
-          </div>
-          <div v-if="!touch">{{ bind('jump') }} · Leap & glide / {{ bindings('dive') }} · Dive</div>
-          <div v-else>Dawnstar · Hold ↑ to glide · ↓ to dive</div>
-        </template>
-        <template v-else-if="ride.kind === 'plane'">
-          <div
-            class="rocket-status"
-            :class="{ ready: !ride.disabled && !ride.rocketCooldown && !ride.boost }"
-          >
-            <Rocket /> {{ touch ? 'Rocket' : bind('rocket') + ' · Rocket' }}
-            <strong>{{
-              ride.disabled
-                ? 'Disabled'
-                : ride.rocketCooldown
-                  ? (Math.ceil(ride.rocketCooldown * 10) / 10).toFixed(1) + 's'
-                  : ride.boost
-                    ? 'Release boost'
-                    : 'Ready'
-            }}</strong>
-          </div>
-          <div class="ride-heading">
-            <span>Altitude {{ Math.floor(ride.p.y) }} / {{ flightCeiling }} m</span>
-            <strong v-if="!touch"
-              >{{ ride.airframe?.canRoll ? bind('roll') + ' · ' : '' }}{{ rollLabel }}</strong
-            >
-          </div>
-          <div>
-            {{
-              ride.boost
-                ? 'Boost · Look up to climb or down to dive'
-                : touch
-                  ? '↑ climb · ↓ land'
-                  : `${bind('jump')} climb · ${bind('descend')} descend · ${bind('dash')} boost · ${bind('use')} exit`
-            }}
-          </div>
-        </template>
-        <div v-else-if="!touch">
-          {{
-            me.seat === 'passenger'
-              ? 'Mouse · Look around'
-              : me.seat === 'gunner'
-                ? 'Rear turret · Aim + fire'
-                : ride.kind === 'skimmer'
-                  ? `${movement} · Fire or ${bind('dash')} boost`
-                  : `${movement} · Mouse steer · ${bind('jump')} brake · ${bind('dash')} boost`
-          }}
-          · {{ bind('use') }} exit
-        </div>
-        <div v-else-if="ride.kind === 'skimmer'">Release boost to fire</div>
-      </section>
-      <section
+      <RideDashboard
+        v-if="ride"
+        :ride="ride"
+        :me="me"
+        :state="state"
+        :next-seat="nextSeat"
+        :roll-label="rollLabel"
+        :touch="touch"
+      />
+      <MatchLoadout
         v-else-if="!me.dance"
-        class="kit"
-        aria-label="Equipment"
-        :style="{ '--accent': gear[active.kind].color }"
-      >
-        <template v-if="holdingBall">
-          <div class="equipped">
-            <span>Oddball</span><strong>{{ me.score }}s</strong>
-          </div>
-          <div class="backup">
-            {{ touch ? 'Melee or pass' : bind('melee') + ' · Melee   ' + bind('drop') + ' · Pass' }}
-          </div>
-        </template>
-        <DualHud v-else-if="me.dual" :pilot="me" :touch="touch" />
-        <template v-else>
-          <div class="equipped" :class="{ low: active.ammo <= gear[active.kind].size * 0.24 }">
-            <svg class="silhouette" viewBox="0 0 96 32" aria-hidden="true" fill="currentColor">
-              <path
-                v-if="active.kind === 'striker' || active.kind === 'arc'"
-                fill-rule="evenodd"
-                d="M1 12H20L26 7H49V2H68L71 7H82L95 11V23H79L72 18H64L62 30H52L51 19H42L36 27H30L33 18H20L17 16H1ZM27 10V14H31V10ZM34 10V14H38V10ZM41 10V14H45V10ZM53 4V7H65V4Z"
-              />
-              <path
-                v-else-if="active.kind === 'pulse'"
-                fill-rule="evenodd"
-                d="M2 12h11l6-6h24l4-4h14l4 4h11l6 3h12v17H77l-10-6H53l-5 10H37l3-11H20l-5-3H2zM24 10v2h11v-2zM49 10v2h23v-2z"
-              />
-              <path
-                v-else-if="active.kind === 'aurora'"
-                fill-rule="evenodd"
-                d="M5 8Q28 -2 57 4L73 11Q82 16 70 21L59 22 63 31H49L42 22Q20 24 6 18L34 16 36 11Z M44 9L46 14H49L47 9Z M51 9L53 14H56L54 9Z"
-              />
-              <path
-                v-else-if="active.kind === 'meteor'"
-                fill-rule="evenodd"
-                d="M4 6H14L21 2H49L57 6H78L91 12V23H75L68 19H60L63 30H49L44 20H19L14 24H4Z M22 11A6 6 0 1 0 34 11A6 6 0 1 0 22 11 M38 8V14H52V8Z"
-              />
-              <path
-                v-else-if="active.kind === 'dragon'"
-                fill-rule="evenodd"
-                d="M1 7L17 10H34L42 6H58L60 2H80L87 9V23L80 28H60L53 19H46L48 30H37L34 19H17L1 21Z M62 6V23H66V6Z M76 6V23H80V6Z M7 12V16H12V12Z"
-              />
-              <path
-                v-else-if="active.kind === 'flux'"
-                d="M15 10Q38 -5 60 6L74 17 64 21 68 31H52L46 20 24 19 18 15 43 14 38 10Z"
-              />
-              <path
-                v-else-if="active.kind === 'pistol' || active.kind === 'thorn'"
-                d="M22 4h49l3 9-9 3 6 14H55l-5-14H27z"
-              />
-              <path
-                v-else-if="active.kind === 'sniper'"
-                d="M0 13h39l5-4h8V6h-6V2h25v4h-8v3h15l4 4h14v11H81l-8-5h-9l-5 9H49l4-10H39l-2-2H0z"
-              />
-              <path
-                v-else-if="active.kind === 'shotgun'"
-                d="M3 9h52l4-4h11l5 4h17l3 15H81l-11-6H54l-3 10H41l2-10H17v-5H3z"
-              />
-              <path
-                v-else-if="active.kind === 'bloom'"
-                d="M7 16 24 11 19 3 33 10 34 1 43 10 51 1 54 11 70 4 64 13 83 12 70 22 59 23 62 30 49 30 43 23 24 21Z"
-              />
-              <path
-                v-else-if="active.kind === 'rocket'"
-                fill-rule="evenodd"
-                d="M1 7h8v1h23V5h13l4-5h22l4 5h7v3h9v14h-5v4H75v-3H62l2 8H53l-2-8H32v-3H9v1H1v-6h27v-2H1ZM51 5h17l-2-2H53Z"
-              />
-              <path v-else d="M0 15 26 7l45 4 6-9v11h18v6H77v11l-6-9-45 3z" />
-            </svg>
-            <span>{{ gear[active.kind].name }}</span>
-            <strong
-              >{{ me.kit?.role === 'Tank' && active.kind === 'sword' ? '∞' : active.ammo
-              }}<small v-if="active.kind !== 'sword'"> / {{ active.reserve }}</small></strong
-            >
-          </div>
-          <div class="charge" :style="{ '--cells': gear[active.kind].size }">
-            <i
-              :style="{
-                width:
-                  (me.reload
-                    ? 1 - me.reload / gear[active.kind].reload
-                    : active.ammo / gear[active.kind].size) *
-                    100 +
-                  '%',
-              }"
-            ></i>
-          </div>
-          <div v-if="me.vacant < 0" class="backup">
-            <span v-if="compatible && !matchingPad && !touch" class="pair-hint"
-              >{{ bind('pair') }} · Dual wield</span
-            >
-            <span
-              v-else-if="
-                active.kind === 'sniper' && !touch && settings.bindings['toggleZoom'].some(Boolean)
-              "
-              class="pair-hint"
-            >
-              {{ bind('toggleZoom') }} · {{ gear.sniper.zoom }}× / {{ sights.sniper.high }}×
-            </span>
-            {{ touch ? 'Swap' : bind(state.escort ? 'escortSwap' : 'swap') }} ·
-            {{ gear[me.slots[1 - me.slot].kind].name }}
-          </div>
-        </template>
-        <div v-if="!state.escort && !holdingBall" class="bomb">
-          <GrenadeIcon :kind="me.bomb" />
-          <span>
-            {{ touch ? '' : bind('grenade') + ' · ' }}{{ bombNames[me.bomb] }}
-            {{ options.online ? '∞' : '× ' + me.bombs[me.bomb] }}
-          </span>
-          <small v-if="!touch" :class="{ 'next-bomb': options.online }">
-            {{ bind('changeBomb') }} ·
-            {{ options.online ? bombNames[otherBomb(me.bomb)] : 'Switch' }}
-          </small>
-          <progress
-            v-if="me.throwTime"
-            aria-label="Grenade cooldown"
-            :value="grenade.duration - me.throwTime"
-            :max="grenade.duration"
-          />
-        </div>
-      </section>
+        :me="me"
+        :active="active"
+        :escort="!!state.escort"
+        :online="options.online"
+        :holding-ball="holdingBall"
+        :pairable="!!compatible && !matchingPad"
+        :touch="touch"
+      />
       <div
         v-if="
           !ride &&
@@ -2204,24 +1709,9 @@ onUnmounted(() => {
           >{{ draft?.name ?? maps[options.map] }} ·
           {{ goal(options.mode, options.rules?.target) }}</strong
         >
-        <span v-if="theme === 'pool'">Run onto the gold springboards to cross the pool</span>
-        <span v-else-if="theme === 'heaven'"
-          >Take the stairs to the express tube or cut underneath</span
-        >
-        <span v-else-if="theme === 'frostline'"
-          >Blue lifts reach the upper bridges · Amber tunnels lead to the sword</span
-        >
-        <span v-else-if="theme === 'stormhold'"
-          >Outer stairs reach the ramparts · The gallery overlooks the sword</span
-        >
-        <span v-else-if="theme === 'canopy'">Bounce on a mushroom to reach the high bridge</span>
-        <span v-else-if="theme === 'overdrive'"
-          >Drive the figure eight · Hit the striped ramps to jump</span
-        >
-        <span v-else-if="canyon"
-          >← Crownwing mech · Left of base ·
-          {{ touch ? 'Tap Pilot' : bind('use') + ' to pilot' }}</span
-        >
+        <span v-if="look.hint">{{
+          look.hint.replace('{pilot}', touch ? 'Tap Pilot' : bind('use') + ' to pilot')
+        }}</span>
         <span v-else-if="!touch"
           >{{ bind('fire') }} to fire · {{ bind('jump') }} jump / hold to fly ·
           {{ bind('use') }} board / pick up · {{ bind('melee') }} melee ·
@@ -2229,213 +1719,26 @@ onUnmounted(() => {
         >
         <span v-else>Drag to aim · Tap ↑ to jump · Hold to fly</span>
       </div>
-      <template v-if="touch">
-        <button
-          v-if="!course && !ride && !state.escort"
-          class="action grapple"
-          :aria-label="extended(me.grapple) ? 'Release grapple' : 'Grapple'"
-          :class="{ anchored: extended(me.grapple) || hookAim }"
-          :disabled="!!me.hookCooldown && !extended(me.grapple)"
-          @click="tap('KeyF')"
-        >
-          <span v-if="me.hookCooldown && !extended(me.grapple)">{{
-            me.hookCooldown.toFixed(1)
-          }}</span>
-          <svg
-            v-else
-            viewBox="0 0 24 24"
-            width="26"
-            height="26"
-            stroke="currentColor"
-            stroke-width="2"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 19 18 6m-9 0 10-1-1 10M5 11l-2 2 8 8 2-2" />
-          </svg>
-        </button>
-        <div v-if="ride" class="touchkit seats">
-          <button
-            :class="{ guided: guided('KeyQ') }"
-            v-if="ride.airframe"
-            aria-label="Barrel roll"
-            :disabled="!ride.airframe.canRoll"
-            @click="tap('KeyQ')"
-          >
-            {{ ride.airframe.rollCooldown ? rollLabel : 'Roll' }}
-          </button>
-          <button :class="{ guided: guided('KeyQ') }" v-if="nextSeat" @click="tap('KeyQ')">
-            Switch to {{ seatNames[nextSeat] }}
-          </button>
-          <button :class="{ guided: guided('KeyE') }" @click="tap('KeyE')">Exit vehicle</button>
-        </div>
-        <div v-else class="touchkit">
-          <button
-            aria-label="Dance"
-            :aria-pressed="!!me.dance"
-            :class="{ guided: guided('KeyB'), on: me.dance }"
-            @click="tap('KeyB')"
-          >
-            <Music2 />
-          </button>
-          <button
-            :class="{ guided: guided('KeyQ') }"
-            aria-label="Swap"
-            :disabled="me.vacant >= 0"
-            @click="tap(state.escort ? 'KeyG' : 'KeyQ')"
-          >
-            <Repeat2 />
-          </button>
-          <button :class="{ guided: guided('KeyR') }" aria-label="Reload" @click="tap('KeyR')">
-            <RefreshCw />
-          </button>
-          <button
-            aria-label="Dual wield"
-            :aria-pressed="me.dual"
-            :class="{ on: me.dual }"
-            @click="tap('KeyX')"
-          >
-            {{ me.dual ? 'Solo' : 'Dual' }}
-          </button>
-          <button
-            v-if="!me.dual && !holdingBall"
-            aria-label="Zoom"
-            :class="{ guided: guided('KeyZ'), on: aim.level > 0 }"
-            @click="tap('KeyZ')"
-          >
-            <span v-if="active.kind === 'sniper' && aim.level">{{
-              aim.level === 1 ? sights.sniper.high + '×' : '1×'
-            }}</span>
-            <ZoomIn v-else />
-          </button>
-          <button
-            v-if="hasTorch"
-            aria-label="Torch"
-            :aria-pressed="torch"
-            :class="{ on: torch }"
-            @click="tap('Torch')"
-          >
-            <Flashlight />
-          </button>
-          <button :class="{ guided: guided('KeyV') }" aria-label="Camera" @click="tap('KeyV')">
-            <ScanEye />
-          </button>
-          <button
-            :class="{ guided: guided('KeyH') }"
-            v-if="!state.escort && !holdingBall"
-            aria-label="Change grenade"
-            :title="'Switch to ' + bombNames[otherBomb(me.bomb)]"
-            @click="tap('KeyH')"
-          >
-            <GrenadeIcon v-if="options.online" :kind="otherBomb(me.bomb)" />
-            <template v-else>{{ me.bomb === 'pop' ? 'B' : 'S' }}</template>
-          </button>
-        </div>
-        <button
-          :class="{ guided: guided('KeyG') }"
-          v-if="!ride && !state.escort && !holdingBall"
-          class="action toss"
-          aria-label="Throw grenade"
-          @click="tap('KeyG')"
-        >
-          <GrenadeIcon :kind="me.bomb" />
-        </button>
-        <button
-          :class="{ guided: guided('KeyC') }"
-          v-if="!ride"
-          class="action strike"
-          aria-label="Melee"
-          @click="tap('KeyC')"
-        >
-          <Swords />
-        </button>
-        <button
-          :class="{ guided: guided('Rocket') }"
-          v-if="ride?.kind === 'plane'"
-          class="action strike launch"
-          aria-label="Launch rocket"
-          :disabled="!!ride.disabled || !!ride.rocketCooldown || ride.boost"
-          @click="tap('Rocket')"
-        >
-          <Rocket />
-        </button>
-        <div
-          class="stick"
-          role="group"
-          aria-label="Movement stick"
-          :class="{ guided: guided('move') }"
-          @pointerdown="moveStick"
-          @pointermove="moveStick"
-          @lostpointercapture="stick = { x: 0, y: 0 }"
-        >
-          <i :style="{ translate: stick.x * 65 + '% ' + stick.y * 65 + '%' }"></i>
-        </div>
-        <button v-if="holdingBall" class="action blast" @click="tap('KeyU')">
-          <span>Pass</span>
-        </button>
-        <button
-          :class="{ guided: guided('KeyJ') }"
-          v-else-if="!ride || canShoot(me, ride)"
-          class="action blast"
-          :style="me.dual ? { backgroundColor: gear[active.kind].color + 'a8' } : undefined"
-          aria-label="Fire"
-          @pointerdown="touchKey($event, 'KeyJ')"
-        >
-          <Crosshair /><span v-if="me.dual">R</span>
-        </button>
-        <button
-          v-if="me.dual && !holdingBall"
-          class="action blast off-blast"
-          :style="{ backgroundColor: gear[me.slots[1 - me.slot].kind].color + 'a8' }"
-          aria-label="Fire offhand"
-          @pointerdown="touchKey($event, 'KeyT')"
-        >
-          <Crosshair /><span>L</span>
-        </button>
-        <button
-          :class="{ guided: guided('KeyC') }"
-          v-if="ride?.kind === 'plane' || ride?.mech"
-          class="action toss"
-          :aria-label="ride?.mech ? 'Dive' : 'Descend'"
-          @pointerdown="touchKey($event, 'KeyC')"
-        >
-          <ArrowDown />
-        </button>
-        <button
-          v-if="!ride || ride.kind === 'plane' || ride.mech"
-          class="action fly"
-          :class="{ guided: guided('Space'), depleted: !ride && me.jetLocked && me.fuel < 100 }"
-          :aria-label="state.escort ? 'Jump' : 'Fly'"
-          @pointerdown="touchKey($event, 'Space')"
-        >
-          <ArrowUp />
-        </button>
-        <button
-          :class="{ guided: guided('Space') }"
-          v-if="ride?.kind === 'buggy' && me.seat === 'driver'"
-          class="action fly handbrake"
-          aria-label="Handbrake"
-          @pointerdown="touchKey($event, 'Space')"
-        >
-          Brake
-        </button>
-        <button
-          :class="{ guided: guided('ShiftLeft') }"
-          v-if="!ride || me.seat === 'driver'"
-          class="action dash"
-          :aria-label="ride ? 'Boost' : me.kit ? specials[me.kit.role] : 'Dash'"
-          @pointerdown="touchKey($event, 'ShiftLeft')"
-        >
-          <template v-if="me.kit && (me.kit.cooldown || (me.kit.role === 'Damage' && me.dash))">{{
-            Math.ceil(me.kit.cooldown || me.dash)
-          }}</template>
-          <Music2 v-else-if="me.kit?.role === 'Support'" />
-          <Sun v-else-if="me.kit?.role === 'Tank'" />
-          <ChevronsRight v-else />
-        </button>
-      </template>
+      <TouchControls
+        v-if="touch"
+        v-model:stick="stick"
+        :me="me"
+        :active="active"
+        :ride="ride"
+        :escort="!!state.escort"
+        :online="options.online"
+        :holding-ball="holdingBall"
+        :training="!!course"
+        :cue="course?.current?.control"
+        :hook-ready="!!hookAim"
+        :zoom-level="aim.level"
+        :next-seat="nextSeat"
+        :roll-label="rollLabel"
+        :torch="hasTorch ? torch : undefined"
+        @tap="tap"
+        @press="press"
+        @lift="keys.delete($event)"
+      />
       <div
         v-if="knockout"
         :key="me.kos"
@@ -2497,182 +1800,30 @@ onUnmounted(() => {
         :detail="goal(options.mode, options.rules?.target)"
       />
       <MatchFinale v-if="finale && !revealed && !rematch" v-bind="finale" @skip="revealed = true" />
-      <div
+      <MatchMenu
         v-if="
           !rematch &&
           !campaign &&
           ((paused && !course) || (showScores && !paused) || (done && revealed))
         "
-        class="veil"
-      >
-        <section
-          class="panel extra modal"
-          :class="{ results: done, operation: state.escort, 'pause-menu': paused && !done }"
-        >
-          <h2>
-            {{
-              done
-                ? state.winner === -2
-                  ? 'Draw'
-                  : won(state, id)
-                    ? 'Victory!'
-                    : 'Match over'
-                : paused
-                  ? room
-                    ? 'Match menu'
-                    : 'Paused'
-                  : 'Standings'
-            }}
-          </h2>
-          <p v-if="done && !state.escort">
-            {{ modes[options.mode] }} · {{ draft?.name ?? maps[options.map] }} ·
-            {{ state.players.length }} players
-          </p>
-          <template v-else-if="!state.escort">
-            <p>{{ modes[options.mode] }} · {{ goal(options.mode, options.rules?.target) }}</p>
-            <p>
-              {{ draft?.name ?? maps[options.map] }} · {{ state.players.length }} players ·
-              {{ state.radius * 2 }} × {{ state.depth * 2 }}
-            </p>
-          </template>
-          <div v-if="state.escort" class="team-result runs">
-            <strong v-if="state.winner >= 0"
-              ><Trophy /> {{ teams[state.winner] }} wins by
-              {{ winningMargin(state.escort) }}</strong
-            >
-            <strong v-else
-              >Bloomworks ·
-              {{ done ? 'Equal distance' : 'Round ' + (state.escort.attack + 1) + ' of 2' }}</strong
-            >
-            <div class="splits">
-              <div v-for="(team, i) in teams" :key="team" :style="{ '--side': teamColors[i] }">
-                <b>{{ team }}</b>
-                <template v-if="i <= state.escort.attack">
-                  <span
-                    >{{
-                      (i === state.escort.attack ? state.escort.best : state.escort.first).toFixed(
-                        2,
-                      )
-                    }}
-                    m</span
-                  >
-                  <small
-                    >{{
-                      (i === state.escort.attack
-                        ? state.escort.elapsed
-                        : state.escort.firstTime
-                      ).toFixed(2)
-                    }}s</small
-                  >
-                </template>
-                <span v-else>Defending</span>
-              </div>
-            </div>
-          </div>
-          <p v-if="scores" class="team-result">
-            Red {{ scores[0] }} &nbsp; / &nbsp; {{ scores[1] }} Blue
-          </p>
-          <Podium v-if="done && winners.length" :winners="winners" />
-          <RoundReport
-            v-if="done"
-            :players="ranks"
-            :id="id"
-            :unlocked="unlocked ?? []"
-            :objective="
-              state.ctf
-                ? 'Flags'
-                : state.escort
-                  ? 'Cart (s)'
-                  : state.ball || options.mode === 1
-                    ? 'Sec'
-                    : state.valley?.wave.length
-                      ? 'UFOs'
-                      : 'Medals'
-            "
-          />
-          <div v-else class="rankings">
-            <div class="rank">
-              <strong>Player</strong><span>KOs</span
-              ><span>{{ state.escort ? 'On cart (s)' : state.ctf ? 'Flags' : 'Score' }}</span>
-            </div>
-            <div
-              class="rank"
-              v-for="(player, i) in ranks"
-              :key="player.id"
-              :class="{ mine: player.id === id }"
-            >
-              <b v-if="scores || state.escort" :style="{ color: teamColors[player.team] }"
-                >{{ player.kit?.role ?? teams[player.team] }}&nbsp;</b
-              >
-              <Trophy v-else-if="i === 0" />
-              <RangerBadge :skin="player.skin" labeled /><strong
-                >{{ player.name }} {{ player.id === id ? '(You)' : player.bot ? '· Bot' : ''
-                }}<small v-if="outfit(player.skin).title" class="player-title">{{
-                  styles.title[outfit(player.skin).title]
-                }}</small></strong
-              ><PlayerName
-                v-if="paused && player.id === id"
-                :name="player.name"
-                compact
-                :online="!!room"
-                :disabled="!!connectionStatus"
-                @rename="rename"
-              /><span>{{ player.kos }}</span
-              ><span>{{ Math.floor(player.score) }}</span>
-            </div>
-          </div>
-          <template v-if="paused">
-            <ControlSettings />
-            <GraphicsSettings @change="changeGraphics" />
-            <label v-if="state.valley" class="waypoint-picker"
-              >Waypoint
-              <select v-model="destination">
-                <option value="">Off</option>
-                <option v-for="stop in stops" :key="stop.name">{{ stop.name }}</option>
-              </select>
-            </label>
-            <p v-if="room">Online play continues while this menu is open.</p>
-            <button v-if="room" class="join" @click="copyCode">
-              {{ copied ? 'Copied!' : 'Room ' + room }}<Copy />
-            </button>
-            <button v-if="room" class="join" @click="copyInvite">
-              {{ inviteCopied ? 'Link copied' : 'Copy invite link' }}<Copy />
-            </button>
-            <p v-if="state.escort">
-              {{
-                me.team === state.escort.attack
-                  ? 'Stay in the ring to move the cart.'
-                  : 'Enter the ring to stop the cart.'
-              }}
-              {{
-                touch
-                  ? 'Tap your ultimate at 100%.'
-                  : `${bind('dash')} for skill · ${bind('ultimate')} for ultimate · ${bind('escortSwap')} to swap · ${bind('tank')} / ${bind('damage')} / ${bind('support')} on respawn.`
-              }}
-            </p>
-            <p v-else-if="!touch">
-              {{
-                guide
-                  .slice(0, 17)
-                  .map((row) => row.keys + ' ' + row.name)
-                  .join(' • ')
-              }}
-            </p>
-          </template>
-          <footer v-if="done" class="report-actions">
-            <PartyReturn v-if="lobby" @back="rematch = true" />
-            <button v-else-if="!room" class="cta" @click="emit('exit')">
-              {{ draft ? 'Back to workshop' : 'Back to lobby' }}
-            </button>
-          </footer>
-          <footer v-else-if="paused" class="report-actions">
-            <button class="cta" @click="resume">Resume</button>
-            <button class="join" @click="emit('exit')">
-              {{ draft ? 'Back to workshop' : 'Leave match' }}
-            </button>
-          </footer>
-        </section>
-      </div>
+        v-model:destination="destination"
+        :state="state"
+        :me="me"
+        :options="options"
+        :draft="draft"
+        :paused="paused"
+        :winners="winners"
+        :unlocked="unlocked ?? []"
+        :stops="stops"
+        :in-party="!!lobby"
+        :offline="!!connectionStatus"
+        :touch="touch"
+        @rename="rename"
+        @graphics="changeGraphics"
+        @resume="resume"
+        @rematch="rematch = true"
+        @exit="emit('exit')"
+      />
     </template>
   </main>
 </template>
@@ -2759,146 +1910,6 @@ onUnmounted(() => {
   white-space: nowrap;
   text-transform: uppercase;
 }
-.operation {
-  text-shadow: none;
-  background: linear-gradient(128deg, #143457, #071b32 56%);
-  width: min(94vw, 560px);
-  padding: clamp(12px, 2.1dvh, 22px);
-  font-size: clamp(13px, 1.52vw, 16px);
-}
-.operation h2 {
-  font-size: clamp(26px, 4.2vw, 48px);
-  margin: 0;
-}
-.rankings {
-  display: contents;
-}
-.operation .rankings {
-  display: block;
-  min-height: 0;
-  overflow: auto;
-  touch-action: pan-y;
-  scrollbar-width: thin;
-}
-.operation .rank:first-child {
-  position: sticky;
-  top: 0;
-  background: #102945;
-  z-index: 1;
-}
-.operation .rank {
-  padding: 0.25em 0;
-  gap: 0.45em;
-}
-.operation .rank b {
-  width: 4.65em;
-  flex: none;
-}
-.operation .rank span {
-  width: 5.8em;
-  text-align: center;
-  white-space: nowrap;
-}
-.operation .rank span:first-of-type {
-  width: 3em;
-}
-.operation:not(.results) {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto auto minmax(0, 1fr);
-  column-gap: 0.7em;
-  align-content: start;
-}
-.operation:not(.results) > :not(button) {
-  grid-column: 1 / -1;
-}
-.operation:not(.results) > button {
-  height: clamp(38px, 6dvh, 58px);
-  margin: 0.35em 0;
-  font-size: 1.15em;
-}
-.operation:not(.results) > .cta {
-  font-size: 1.55em;
-}
-.operation p {
-  font-size: 0.9em;
-  margin: 0.6em 0;
-}
-@media (max-width: 500px) {
-  .operation .rank {
-    font-size: 12px;
-    gap: 0.22em;
-  }
-  .operation .rank .ranger-badge {
-    display: none;
-  }
-}
-
-.runs {
-  margin: 0 0 0.28em;
-}
-.runs strong {
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-  color: #ffdf62;
-  text-transform: uppercase;
-  font-size: clamp(13px, 2vw, 22px);
-  letter-spacing: 0.04em;
-}
-.splits {
-  display: flex;
-  gap: 0.7em;
-  margin-top: 0.58em;
-}
-.splits div {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.45em 0.7em;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--side) 20%, #07192e), #041628);
-  border-left: 4px solid var(--side);
-  font-size: clamp(14px, 1.9vw, 22px);
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.splits b {
-  text-transform: uppercase;
-  color: var(--side);
-}
-.splits small {
-  color: #b4d2ec;
-}
-@media (min-width: 650px) {
-  .operation:not(.results) {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .operation:not(.results) h2,
-  .operation:not(.results) .runs {
-    grid-row: 1;
-    grid-column: 1/-1;
-  }
-
-  .runs strong {
-    justify-content: flex-end;
-    height: clamp(26px, 4.2vw, 48px);
-  }
-  .operation h2 {
-    z-index: 1;
-    pointer-events: none;
-  }
-  .operation.results h2 {
-    position: absolute;
-  }
-}
-@media (max-height: 500px) {
-  .operation.results .podium {
-    display: none;
-  }
-}
-
-.visor .guided,
 .visor.guide-pickup .pickup {
   outline: 3px solid #ffe458;
   outline-offset: 3px;

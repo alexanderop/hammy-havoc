@@ -10,7 +10,7 @@ export const neon: ArenaDefinition = {
   },
   id: 'neon-heights',
   name: 'Neon Heights',
-  theme: 2,
+  look: 'neon',
   accent: '#38faff',
   preview: 'map2.webp',
   backdrop: 'map2.webp',

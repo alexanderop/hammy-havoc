@@ -38,7 +38,7 @@ look: desert
 ############
 ```
 
-- `look` is `desert`, `isles`, `neon` or `shore`.
+- `look` is `desert`, `isles`, `neon`, `frost`, `storm`, `forest`, `freight` or `shore`. To add one, put a [look](MAPS.md#give-it-a-look) in [src/campaign/looks](src/campaign/looks), then name it in [drawing.ts](src/campaign/kit/drawing.ts) and give it a card in [build.ts](src/campaign/kit/build.ts).
 - `== name` starts an area. One area is one fight. Its aliens stay calm until the player walks in or shoots at them.
 - `X` is a gate. It opens when the story finishes something in its area. Without gates a player can run past a fight.
 - `@` is where the player comes back after a fall, once that area's part of the story is done.
@@ -129,6 +129,7 @@ story({
 
 ## Build a good fight
 
+- Check a jump or a cover height in the Movement Zoo at `/?map=zoo` before you draw it.
 - Fights read best between 7 and 13 m. Make an area 16 to 22 tiles wide and 10 to 14 tall.
 - Put low cover (`-`) on the aliens' side, so the player can see them. Put crates (`o`) on the player's side.
 - Leave gaps of at least two tiles. Crushers need open floor to charge across. Bulwarks need a way around them.

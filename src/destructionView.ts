@@ -1,3 +1,4 @@
+import { mapLook } from './mapLook'
 import * as T from 'three'
 import { sound } from './audio'
 import { spatialMix } from './soundscape'
@@ -94,7 +95,7 @@ export function destructionView(scene: T.Scene, layout: Layout, effects: Effects
       if (!camera || old <= 0 || hp[i] > old) continue
       const piece = layout.cover[i]
       const { block: b, material } = piece
-      const wet = material === 'conduit' && layout.definition.theme === 'pool'
+      const wet = material === 'conduit' && !!mapLook(layout.definition).splashes
       const mix = spatialMix(b.x - camera.position.x, b.z - camera.position.z, yaw, false)
       if (hp[i] === 0) {
         sound(

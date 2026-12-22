@@ -1,10 +1,15 @@
 import * as T from 'three'
 import { describe, expect, it } from 'vitest'
 import { teamColors } from '../src/flags'
-import { colorTable, gradeColor, looks, tableSize, type Look } from '../src/rendering/grade'
+import { colorTable, gradeColor, tableSize, type Look } from '../src/rendering/grade'
+import { mapLook, mapLooks } from '../src/mapLook'
 
 type RGB = readonly [number, number, number]
-const entries = Object.entries(looks)
+// Mission looks may borrow the grade of an arena. Check each grade once.
+const entries = [...new Map([...mapLooks].map(([name, { grade }]) => [grade, name] as const))].map(
+  ([grade, name]) => [name, grade] as const,
+)
+const pool = mapLook({ look: 'splash' }).grade
 
 function lit(look: Look, rgb: RGB, light: number): RGB {
   const [r, g, b] = look.balance
@@ -75,7 +80,7 @@ it('gives every theme a distinct look on shared probe colours', () => {
 })
 
 it('bakes the table in square-root space for the composite pass to square back', () => {
-  const lut = colorTable(looks.pool)
+  const lut = colorTable(pool)
   const n = tableSize
   expect(lut.image.width).toBe(n)
   const bytes = lut.image.data
@@ -87,7 +92,7 @@ it('bakes the table in square-root space for the composite pass to square back',
     [6, 12, 2],
   ]) {
     const v = (i: number) => (i / (n - 1)) ** 2
-    const expected = gradeColor(looks.pool, [v(r), v(g), v(b)])
+    const expected = gradeColor(pool, [v(r), v(g), v(b)])
     const i = at(r, g, b)
     for (let c = 0; c < 3; c++) expect((bytes[i + c] / 255) ** 2).toBeCloseTo(expected[c], 2)
   }

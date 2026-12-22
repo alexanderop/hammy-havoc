@@ -3,7 +3,16 @@ import { pieces, type PieceName } from './pieces.ts'
 
 /** Metres along one side of a tile. */
 export const tile = 2
-export const looks = ['desert', 'isles', 'neon', 'shore'] as const
+export const looks = [
+  'desert',
+  'isles',
+  'neon',
+  'frost',
+  'storm',
+  'forest',
+  'freight',
+  'shore',
+] as const
 export type Look = (typeof looks)[number]
 
 type Tile = {

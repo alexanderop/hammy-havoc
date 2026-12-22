@@ -1,7 +1,11 @@
 import { pt, type Block, type Pad, type Point } from '../../arena.ts'
 import { gear, type Weapon } from '../../equipment.ts'
 import type { ArenaDefinition } from '../../maps/definition.ts'
+import { canopy } from '../../maps/canopy/definition.ts'
 import { compileArena } from '../../maps/compiler.ts'
+import { frostline } from '../../maps/frostline/definition.ts'
+import { stormhold } from '../../maps/stormhold/definition.ts'
+import { switchyard } from '../../maps/switchyard/definition.ts'
 import { GroundNavigation } from '../../navigation.ts'
 import { rangerFit } from '../../rangerFit.ts'
 import { clearSpot, rides } from '../../vehicles.ts'
@@ -63,23 +67,26 @@ const ventDrop = rangerFit.height + 0.06
 const turnTaking = 0.55
 const towerHeight = 4
 const platformHeight = 1.65
-const themes: Record<
-  Look,
-  Pick<ArenaDefinition, 'theme' | 'accent' | 'preview' | 'backdrop' | 'architecture'>
-> = {
-  desert: { theme: 1, accent: '#ffc850', preview: 'map1.webp', backdrop: 'map1.webp' },
-  isles: { theme: 0, accent: '#ffa331', preview: 'map0.webp', backdrop: 'isles.webp' },
-  neon: { theme: 2, accent: '#38faff', preview: 'map2.webp', backdrop: 'map2.webp' },
-  shore: {
-    theme: 0,
-    accent: '#ffcb66',
-    preview: 'map0.webp',
-    backdrop: 'isles.webp',
-    architecture: 'shore',
-  },
+/** A look.ts under maps or campaign/looks, and the picture on the mission board. */
+const cards: Record<Look, Pick<ArenaDefinition, 'look' | 'accent' | 'preview' | 'backdrop'>> = {
+  desert: { look: 'ember', accent: '#ffc850', preview: 'map1.webp', backdrop: 'map1.webp' },
+  isles: { look: 'skyfall', accent: '#ffa331', preview: 'map0.webp', backdrop: 'isles.webp' },
+  neon: { look: 'neon', accent: '#38faff', preview: 'map2.webp', backdrop: 'map2.webp' },
+  frost: { ...card(frostline), look: 'frost' },
+  storm: { ...card(stormhold), look: 'storm' },
+  forest: { ...card(canopy), look: 'forest' },
+  freight: { ...card(switchyard), look: 'freight' },
+  shore: { look: 'shore', accent: '#ffcb66', preview: 'map0.webp', backdrop: 'isles.webp' },
 }
 /** What a collected mark looks like. A name with `cell` in it is a power cell. */
 const itemOf = (place: string): Item => (place.includes('cell') ? 'cell' : 'core')
+function card({ look, accent, preview, backdrop }: ArenaDefinition) {
+  return { look, accent, preview, backdrop }
+}
+/** Cliffs and pillars are natural stone here, and buildings everywhere else. */
+const rocky: ReadonlySet<Look> = new Set<Look>(['desert', 'storm', 'shore'])
+/** Cargo comes from the wreck, even outside. */
+const wrecked: ReadonlySet<Look> = new Set<Look>(['shore'])
 const isWeapon = (name: string): name is Weapon => Object.hasOwn(gear, name)
 
 /** Stands for a wall inside a room. Never appears in a map file. */
@@ -169,8 +176,7 @@ function dress(plans: readonly PropPlan[], { areas, rect }: Survey, problems: st
 function terrain(drawing: Drawing, plan: Survey) {
   const { grid, radius, width, height, areas, rect, find, owner } = plan
   const blocks: Block[] = []
-  const rock =
-    drawing.look === 'desert' || drawing.look === 'shore' ? { kind: 'rock' as const } : {}
+  const rock = rocky.has(drawing.look) ? { kind: 'rock' as const } : {}
   const rim = drawing.outside === 'sea' ? { kind: 'sea' as const } : rock
   // Walls under a roof belong to the room, so they are built like the rest of it.
   const inner = grid.map((line, row) =>
@@ -188,7 +194,7 @@ function terrain(drawing: Drawing, plan: Survey) {
   ) => {
     for (const box of boxes(inner, symbol)) {
       const { x, z, w, d } = rect(box)
-      const aboard = drawing.look === 'shore' || owner.get(box.col + ',' + box.row)?.roof
+      const aboard = wrecked.has(drawing.look) || owner.get(box.col + ',' + box.row)?.roof
       blocks.push({
         x,
         z,
@@ -829,7 +835,7 @@ export function buildMission(id: string, map: string, told?: Story) {
     .find('b')
     .map((at) => ({ kind: 'buggy' as const, at, yaw: parkedYaw(at, plan) }))
   const arena: ArenaDefinition = {
-    ...themes[drawing.look],
+    ...cards[drawing.look],
     ...(script.preview && { preview: script.preview }),
     id,
     name: script.title,

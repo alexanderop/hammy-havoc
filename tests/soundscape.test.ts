@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { mapLook } from '../src/mapLook'
 import { ArenaAcoustics } from '../src/arenaAcoustics'
 import { tidebreak } from '../src/maps/tidebreak/definition'
 import { cues, renderCue, spatialMix } from '../src/soundscape'
 describe('combat audio', () => {
   it('fades out the underpass echo as the listener reaches the metal deck', () => {
     const blocks = tidebreak.terrain(30)
-    const room = new ArenaAcoustics('cove')
+    const room = new ArenaAcoustics(mapLook(tidebreak))
     const feet = { x: 11, y: 0, z: 0 }
     room.sample(feet, blocks, 0.2)
     expect(room.surface).toBe('sand')

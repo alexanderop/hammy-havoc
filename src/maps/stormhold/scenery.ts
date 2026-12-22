@@ -5,13 +5,12 @@ import { chamferBox } from '../../propKit'
 import { planarReflection } from '../../rendering/planarReflection'
 import { scan, weathered } from '../../rendering/weathered'
 import { Shapes } from '../../shapes'
-import { pt, type Point } from '../../arena'
-import { bolts, stormSea, stormSky } from './sky'
+import type { Point } from '../../arena'
+import { stormLight, thunderstorm } from './storm'
 import { build, bronze, gold, keep, kit, silver, teamLight, towerBlade } from './masonry'
 import { headland, wreckage } from './cliffs'
 import { beam, rainfall } from './weather'
 import { coverMap } from './cover'
-import { flash, strike, thunderDelay } from './strikes'
 import { hall } from './definition'
 
 const both = [-1, 1]
@@ -46,35 +45,9 @@ function emitter(scene: T.Scene, material: T.Material) {
 
 export function stormholdScenery(scene: T.Scene, blocks: Block[], radius: number, depth: number) {
   const clock = { value: 0 },
-    lightning = { value: 0 },
     strength = { value: 0 }
   const first = scene.children.length
-  scene.background = new T.Color('#2b333f')
-  scene.fog = new T.Fog('#333c49', 34, 330)
-  const ambient = new T.HemisphereLight('#a9c4e6', '#5b5a63', 1.15)
-  const sun = new T.DirectionalLight('#ffa562', 3.3)
-  sun.position.set(-62, 34, 12)
-  sun.castShadow = true
-  Object.assign(sun.shadow.camera, {
-    left: -44,
-    right: 44,
-    top: 40,
-    bottom: -34,
-    near: 1,
-    far: 150,
-  })
-  sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.bias = -0.0002
-  sun.shadow.normalBias = 0.035
-  sun.shadow.radius = 2
-  // A cold back light outlines pilots against the dark stone. It casts nothing.
-  const cold = new T.DirectionalLight('#7fb4ff', 0.75)
-  cold.position.set(46, 22, -8)
-  scene.add(ambient, sun, cold)
-
-  const sky = stormSky(scene, lightning)
-  const sunward = new T.Vector3(-1, 0.09, 0).normalize()
-  stormSea(scene, clock, sunward)
+  const { sky, ambient, lightning } = stormLight(scene, clock)
 
   const cover = coverMap(blocks, radius, depth)
   const mirror = planarReflection(scene)
@@ -159,7 +132,7 @@ export function stormholdScenery(scene: T.Scene, blocks: Block[], radius: number
   const ring = emitter(scene, alloy.material)
   const charge = beam(scene, clock)
   const rain = rainfall(scene, cover, clock)
-  const discharge = bolts(scene)
+  const thunder = thunderstorm(scene, ambient, lightning)
 
   const lights: T.PointLight[] = []
   function lamp(x: number, y: number, z: number, color: string, power: number, reach: number) {
@@ -177,9 +150,6 @@ export function stormholdScenery(scene: T.Scene, blocks: Block[], radius: number
   for (const node of scene.children.slice(first)) if (node instanceof T.Light) node.layers.enable(1)
 
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
-  const base = ambient.intensity
-  const signal: Point[] = [pt()]
-  const quiet: Point[] = []
   let planar = false
   return {
     sky,
@@ -206,13 +176,8 @@ export function stormholdScenery(scene: T.Scene, blocks: Block[], radius: number
       charge(t)
       ring.rotation.y = t * 0.35
       core.intensity = 46 + 7 * Math.sin(t * 2.1)
-      const { age, bolt } = strike(t)
-      const power = motion ? flash(age) : 0
-      lightning.value = power
-      ambient.intensity = base * (1 + power * 1.5)
-      discharge(bolt, power)
       if (planar) mirror.update(camera, renderer, reflect)
-      return motion && age > thunderDelay && age < thunderDelay + 0.4 ? signal : quiet
+      return thunder(time)
     },
     dispose() {
       mirror.dispose()

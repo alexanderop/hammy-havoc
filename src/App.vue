@@ -114,8 +114,9 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   preview = ref(''),
   playing = ref(false)
 const editing = ref(params.has('editor'))
-const campaigning = ref(params.has('campaign'))
-const missionId = ref(params.get('campaign') ?? '')
+const zoo = params.get('map') === 'zoo'
+const campaigning = ref(zoo || params.has('campaign'))
+const missionId = ref(zoo ? 'movement-zoo' : (params.get('campaign') ?? ''))
 const initialMode = params.get('mode')
 const linkedModes = new Map([
   ['escort', escortMode],
@@ -848,17 +849,7 @@ async function fullscreen() {
               @click="selectMap(i)"
             >
               <Check v-if="config.map === i" />
-              <span v-if="arena.theme === 'bloomworks'">Escort</span>
-              <span
-                v-else-if="
-                  arena.theme === 'heaven' ||
-                  arena.theme === 'frostline' ||
-                  arena.theme === 'stormhold' ||
-                  arena.theme === 'canopy' ||
-                  arena.theme === 'overdrive'
-                "
-                >New</span
-              >
+              <span v-if="arena.badge">{{ arena.badge }}</span>
               {{ arena.name }}
             </button>
           </div>

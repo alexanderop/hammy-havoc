@@ -13,7 +13,7 @@ export const tidebreak: ArenaDefinition = {
   version: 5,
   id: 'tidebreak-cove',
   name: 'Tidebreak Cove',
-  theme: 'cove',
+  look: 'tidebreak',
   accent: '#80eeff',
   preview: 'map3.webp',
   backdrop: 'tide-relay.webp',

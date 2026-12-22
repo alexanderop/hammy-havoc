@@ -12,7 +12,7 @@ export const splash: ArenaDefinition = {
   modes: [0, 1, 5, 4, 2],
   id: 'splash-club',
   name: 'Splash Club',
-  theme: 'pool',
+  look: 'splash',
   preview: 'splash-club.webp',
   backdrop: 'splash-club.webp',
   accent: '#ff9943',

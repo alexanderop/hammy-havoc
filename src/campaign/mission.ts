@@ -110,7 +110,8 @@ export type Objective = {
 export type Station = {
   title: string
   hint: string
-  squad: number
+  /** Leave it out for a bay without aliens. */
+  squad?: number
   /** Just outside the bay. The player lands here after a fall. */
   gate: Point
   yaw: number
@@ -136,6 +137,8 @@ export type Prop = {
   /** Appears when this act begins. */
   act?: number
 }
+/** A label to read in the world. Its front faces south at yaw 0. */
+export type Sign = { text: string; at: Point; yaw: number }
 export type Mission = {
   id: string
   title: string
@@ -154,6 +157,7 @@ export type Mission = {
   objectives: Objective[]
   /** With stations a mission never ends. */
   stations?: Station[]
+  signs?: readonly Sign[]
 }
 /** Requests from the pause menu. The simulation picks them up on its next tick. */
 export type Orders = {
@@ -485,6 +489,7 @@ function visit(s: State, c: Campaign, stations: Station[], dt: number) {
   const here = stations.findIndex((station) => inside(player.p, station.zone))
   if (here !== -1) c.station = here
   for (const [index, station] of stations.entries()) {
+    if (station.squad === undefined) continue
     const disturbed = squadOf(s.players, station.squad).some(
       (p) => p.dead || (p.alien?.action !== 'guard' && p.alien?.action !== 'sleep'),
     )

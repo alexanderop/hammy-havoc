@@ -1,59 +1,10 @@
-import { skyRays } from './maps/frostline/rays'
 import * as T from 'three'
 import type { Block } from './arena'
-import type { ArenaDefinition } from './maps/definition'
-import { looks, type Look } from './rendering/grade'
+import type { MapLook } from './mapLook'
 import { randomSequence } from './surface'
 
-// Taper two shafts towards openings in Canopy's crown. Fade the grazing
-// edges and the near plane so a launch through the light never washes out aim.
-function sunbeams(scene: T.Scene, blocks: Block[]) {
-  const lamps = blocks.filter((b) => b.kind === 'board' && b.launch)
-  const sun = scene.children.find((o) => o instanceof T.DirectionalLight)
-  if (lamps.length === 0 || !sun) return
-  const mesh = new T.InstancedMesh(
-    new T.CylinderGeometry(0.86, 2.45, 1, 16, 1, true),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      vertexShader: `
-        varying float glow;
-        void main(){
-          vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
-          vec3 n=normalMatrix*vec3(normal.x,0.,normal.z);
-          float angle=max(0.,dot(normalize(n),normalize(-p.xyz)));
-          glow=angle*angle*(1.-smoothstep(.42,1.,uv.y))*smoothstep(1.,4.,-p.z);
-          gl_Position=projectionMatrix*p;
-        }`,
-      fragmentShader: `
-        varying float glow;
-        void main(){
-          gl_FragColor=vec4(1.,.74,.34,glow*.095);
-          #include <colorspace_fragment>
-        }`,
-    }),
-    lamps.length,
-  )
-  const ray = sun.position.clone().multiplyScalar(11 / sun.position.y)
-  const matrix = new T.Matrix4()
-  matrix.makeBasis(new T.Vector3(1, 0, 0), ray, new T.Vector3(0, 0, 1))
-  lamps.forEach((b, i) =>
-    mesh.setMatrixAt(i, matrix.setPosition(b.x + ray.x * 0.5, ray.y * 0.5, b.z + ray.z * 0.5)),
-  )
-  scene.add(mesh)
-  return mesh
-}
-
-export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: Block[]) {
-  const theme =
-    definition.architecture === 'freight'
-      ? 'freight'
-      : definition.architecture === 'shore'
-        ? 'cove'
-        : definition.theme
+export function atmosphere(scene: T.Scene, { grade: look, air, shafts }: MapLook, blocks: Block[]) {
   // Light the world before the shared highlight rolloff. Keep team colours legible in shade.
-  const look: Look = looks[theme]
   for (const light of scene.children) {
     if (light instanceof T.DirectionalLight) {
       light.color.setHex(look.sun)
@@ -66,12 +17,7 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
     }
   }
   const grade = new T.Vector3(...look.balance)
-  const beams = theme === 'canopy' || theme === 'cove' ? sunbeams(scene, blocks) : undefined
-  const dry = theme === 1 || theme === 'basin'
-  const garden = theme === 'canopy' || theme === 'bloomworks'
-  const frost = theme === 'frostline'
-  const pod = frost ? skyRays(scene) : undefined
-  const interior = !frost && !dry && !garden && theme !== 'cove'
+  const rays = shafts?.(scene, blocks)
   // Wrap a single batch in world space so turning or strafing doesn't drag particles.
   const rand = randomSequence(571)
   const geometry = new T.PlaneGeometry(1, 1)
@@ -81,8 +27,8 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
     new T.ShaderMaterial({
       uniforms: {
         clock,
-        tint: { value: new T.Color(dry ? '#ffd391' : garden ? '#fff39c' : '#d7faff') },
-        wind: { value: dry ? 2.9 : 0.72 },
+        tint: { value: new T.Color(air.tint) },
+        wind: { value: air.wind },
       },
       transparent: true,
       depthWrite: false,
@@ -94,13 +40,13 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
         vec3 p=instanceMatrix[3].xyz;
         float phase=p.z+clock*.82;
         p+=vec3(wind*clock,sin(phase+p.x)*.46,cos(phase)*.7);
-        ${frost ? `p.y=mod(p.y-clock*1.52,25.)-9.;` : ''}
+        ${air.falling ? `p.y=mod(p.y-clock*1.52,25.)-9.;` : ''}
         p.xz=mod(p.xz-cameraPosition.xz+20.,40.)-20.+cameraPosition.xz;
         vec4 v=viewMatrix*vec4(p,1.);
         float d=length(v.xyz);
         fade=smoothstep(2.5,6.,d)*(1.-smoothstep(14.,20.,d))*(.36+.2*sin(phase*1.6));
         st=uv*2.-1.;
-        v.xy+=position.xy*vec2(.045*wind+.048,.058)*${interior ? '.58' : '1.'};
+        v.xy+=position.xy*vec2(.045*wind+.048,.058)*${air.size.toFixed(2)};
         gl_Position=projectionMatrix*v;
       }`,
       fragmentShader: `
@@ -112,28 +58,20 @@ export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: 
         #include <colorspace_fragment>
       }`,
     }),
-    frost ? 1700 : garden ? 260 : interior ? 95 : 220,
+    air.count,
   )
   const matrix = new T.Matrix4()
   for (let i = 0; i < dust.count; i++)
-    dust.setMatrixAt(
-      i,
-      matrix.makeTranslation(
-        rand() * 40,
-        0.5 + rand() * (frost ? 25 : garden ? 12 : 6),
-        rand() * 40,
-      ),
-    )
+    dust.setMatrixAt(i, matrix.makeTranslation(rand() * 40, 0.5 + rand() * air.height, rand() * 40))
   dust.frustumCulled = false
   scene.add(dust)
   return {
     grade,
     look,
     update(time: number, enabled: boolean, motion: boolean) {
-      if (beams) beams.visible = enabled
       dust.visible = enabled && motion
       clock.value = time
-      return pod?.(time, enabled, motion)
+      return rays?.(time, enabled, motion)
     },
   }
 }

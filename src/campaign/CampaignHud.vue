@@ -23,7 +23,9 @@ const objective = computed(() => {
   return (
     mission.stations[station] ?? {
       title: 'Pick a gate',
-      hint: 'Every bay tests one kind of alien. Leave a bay and it resets. Pause for test tools.',
+      hint:
+        mission.brief ??
+        'Every bay tests one kind of alien. Leave a bay and it resets. Pause for test tools.',
     }
   )
 })

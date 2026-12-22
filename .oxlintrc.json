@@ -205,6 +205,12 @@
       }
     },
     {
+      "files": ["src/*.{ts,vue}", "src/{campaign,rendering,sim}/**/*.{ts,vue}"],
+      "rules": {
+        "hammy/no-map-checks": "error"
+      }
+    },
+    {
       "files": ["tests/**/*.ts"],
       "rules": {
         "unicorn/consistent-function-scoping": "off"

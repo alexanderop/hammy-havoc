@@ -2,8 +2,6 @@ import * as T from 'three'
 import { describe, expect, it } from 'vitest'
 import {
   AmbientClock,
-  biome,
-  biomes,
   cloudField,
   curbPosts,
   gust,
@@ -11,10 +9,16 @@ import {
   tuftSpots,
   Wind,
 } from '../src/ambient'
+import { mapLook, mapLooks } from '../src/mapLook'
 import { breeze, livingWorld } from '../src/ambientView'
 import { isMesh } from '../src/mesh'
 import { compileArena } from '../src/maps/compiler'
 import { arenas, layouts } from '../src/maps/registry'
+
+const biome = (map: Parameters<typeof mapLook>[0]) => mapLook(map).climate
+const biomes = [...mapLooks].flatMap(([name, { climate }]) =>
+  climate ? [[name, climate] as const] : [],
+)
 
 describe('wind', () => {
   it('lulls and gusts smoothly within 0..1', () => {
@@ -36,12 +40,13 @@ describe('wind', () => {
   })
 
   it('drifts continuously while the gust changes speed', () => {
-    const wind = new Wind(biomes[1])
+    const desert = biome({ look: 'ember' })!
+    const wind = new Wind(desert)
     let previous = { x: wind.travelX, z: wind.travelZ }
     for (let frame = 0; frame <= 60 * 30; frame++) {
       wind.advance(frame / 60, true)
       const step = Math.hypot(wind.travelX - previous.x, wind.travelZ - previous.z)
-      expect(step).toBeLessThan((biomes[1].speed * 1.36) / 60 + 1e-9)
+      expect(step).toBeLessThan((desert.speed * 1.36) / 60 + 1e-9)
       previous = { x: wind.travelX, z: wind.travelZ }
     }
     expect(Math.hypot(wind.travelX, wind.travelZ)).toBeGreaterThan(30)
@@ -87,13 +92,13 @@ it('tiles cloud shade without a seam', () => {
 describe('biomes', () => {
   const living = arenas.filter((a) => biome(a))
   it('cover every arena outside the maps with their own environments', () => {
-    const own = arenas.filter((a) => !biome(a)).map((a) => a.theme)
-    expect(new Set(own)).toEqual(new Set(['basin', 'cove', 'pool']))
+    const own = arenas.filter((a) => !biome(a)).map((a) => a.look)
+    expect(new Set(own)).toEqual(new Set(['sunspire', 'tidebreak', 'splash']))
     expect(own).toHaveLength(3)
     expect(living.length).toBeGreaterThanOrEqual(9)
   })
 
-  it.each(Object.entries(biomes))('%s stays inside the mobile and visibility budget', (_, b) => {
+  it.each(biomes)('%s stays inside the mobile and visibility budget', (_, b) => {
     const motes = b.motes.reduce((sum, layer) => sum + layer.count, 0)
     expect(motes).toBeLessThanOrEqual(180)
     for (const layer of b.motes) expect(layer.size).toBeLessThanOrEqual(0.8)

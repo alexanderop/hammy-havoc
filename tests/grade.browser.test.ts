@@ -1,14 +1,15 @@
 import * as T from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import { teamColors } from '../src/flags'
+import { mapLook, mapLooks } from '../src/mapLook'
 import { optics } from '../src/optics'
-import { looks, type Look } from '../src/rendering/grade'
+import type { Look } from '../src/rendering/grade'
 
 const size = 96
 let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
 
-it.each(Object.entries(looks))(
+it.each([...mapLooks].map(([name, { grade }]) => [name, grade] as const))(
   'grades %s in the composite pass and keeps both teams apart',
   (_, look) => {
     const errors = vi.spyOn(console, 'error')
@@ -122,7 +123,7 @@ it('blurs only the backdrop behind the finale subject and stays sharp elsewhere'
   lens.lookAt(0, 0, 0)
   lens.updateMatrixWorld()
   const gl = renderer.getContext()
-  const pass = optics(renderer, new T.Vector3(1, 1, 1), Object.values(looks)[0])
+  const pass = optics(renderer, new T.Vector3(1, 1, 1), mapLook({ look: 'skyfall' }).grade)
   const shoot = (reduced: boolean, focus = 0, blend = 0) => {
     pass.render(scene, lens, 1, reduced, 0, focus, blend)
     const pixels = new Uint8Array(size * size * 4)

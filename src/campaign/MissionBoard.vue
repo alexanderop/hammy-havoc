@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Check, FlaskConical, PencilRuler, Play, Target } from '@lucide/vue'
+import { ArrowLeft, Check, FlaskConical, PencilRuler, Play, Ruler, Target } from '@lucide/vue'
 import type { Mission } from './mission'
 
 defineProps<{ missions: readonly Mission[]; finished: readonly string[] }>()
@@ -34,6 +34,9 @@ const art = (mission: Mission) =>
       </button>
       <button @click="$emit('play', 'proving-grounds')">
         <Target /><b>Proving Grounds</b>Fight one kind of alien at a time
+      </button>
+      <button @click="$emit('play', 'movement-zoo')">
+        <Ruler /><b>Movement Zoo</b>Every jump, gap and cover size
       </button>
       <button @click="$emit('play', 'lab')">
         <FlaskConical /><b>Alien Lab</b>Watch every move up close

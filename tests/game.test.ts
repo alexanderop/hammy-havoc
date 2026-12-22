@@ -262,7 +262,7 @@ describe.each(squareMaps.filter((map) => arenas[map].terrain(42).some((b) => b.k
       const game = match(0, map)
       const player = game.state.players[0]
       const starts = game.blocks.filter((b) => b.kind === 'step' && b.h <= 0.24)
-      if (arenas[map].architecture === 'freight') expect(starts.length).toBeGreaterThan(0)
+      if (arenas[map].look === 'switchyard') expect(starts.length).toBeGreaterThan(0)
       else expect(starts).toHaveLength(4)
       for (const step of starts) {
         const next = game.blocks.find(

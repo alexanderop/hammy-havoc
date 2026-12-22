@@ -27,7 +27,33 @@ In an arena definition, set a ground block's optional `breakable` field to a [su
    ```
 
 3. Import the definition and add it to `arenas` in [registry.ts](src/maps/registry.ts). The factory reuses the freight preview. Set `preview` and `backdrop` on your definition for custom art in [public/art](public/art).
-4. Run `pnpm maps:check`. Try `/?map=depot` in a duel and with eight players. Check sight lines from both ends, stairs, vehicle exits, pickup access and frame times. Try two browsers in a room using the production build.
+4. The factory uses the Switchyard look. To dress the map differently, set `look` to the name of any folder with a `look.ts`. See [Give it a look](#give-it-a-look).
+5. Run `pnpm maps:check`. Try `/?map=depot` in a duel and with eight players. Check sight lines from both ends, stairs, vehicle exits, pickup access and frame times. Try two browsers in a room using the production build.
+
+## Give it a look
+
+A map is two files. `definition.ts` holds the rules and runs on the server. `look.ts` holds what players see and hear, and only the client loads it. The `look` field of a definition names the folder.
+
+```ts
+import { courtyard } from '../../courtyard'
+import type { MapLook } from '../../mapLook'
+import { look as ember } from '../ember/look'
+
+export const look: MapLook = {
+  ...ember,
+  scenery: courtyard({ kit: 1 }),
+  center: 'Dry well',
+  hint: 'The tunnel comes out behind the well',
+}
+```
+
+- `courtyard` dresses any arrangement of blocks. Use `court` when the map builds its own scenery under a panorama.
+- [MapLook](src/mapLook.ts) lists every field: light and colour, particles, footsteps, impacts, callouts, sound and draw distance. If a map needs something new, add an optional field there and read it in shared code. The `hammy/no-map-checks` lint rule rejects `look === 'depot'`.
+- Nothing has to be registered. `pnpm test tests/mapLook.test.ts` fails if a definition names a look that does not exist.
+
+## Get the sizes right
+
+Open `/?map=zoo` for the Movement Zoo. It lines up every ledge, gap, launch pad, cover height, doorway and distance. Build with the numbers in [reach.ts](src/maps/reach.ts). [The reach test](tests/reach.test.ts) measures each one in the simulation, so a movement change that breaks existing maps fails there first.
 
 ## Make a new kind of map
 

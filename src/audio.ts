@@ -1,6 +1,4 @@
-import type { ArenaDefinition } from './maps/definition'
-import { stormAudio } from './maps/stormhold/audio'
-import { frostlineAudio } from './maps/frostline/audio'
+import type { MapLook } from './mapLook'
 import { heartbeatTrack, phrase } from './heartbeat'
 import { cues, renderCue, type Cue } from './soundscape'
 
@@ -134,7 +132,7 @@ export function utter(syllables: readonly Syllable[], level: number, pan: number
 
 // A rolling stereo bed under the transient sounds. Route it through the same
 // compressor so a burst in the foreground naturally pushes the surf back.
-export function ambience(theme: ArenaDefinition['theme']) {
+export function ambience({ audio, coastal }: Pick<MapLook, 'audio' | 'coastal'>) {
   const ctx = context()
   if (!ctx) return
   // Synthesize the short effects once before the match clock starts.
@@ -159,9 +157,7 @@ export function ambience(theme: ArenaDefinition['theme']) {
         .catch(() => foley.delete(name))
     }
   }
-  if (theme === 'frostline') return frostlineAudio(ctx, output)
-  if (theme === 'stormhold') return stormAudio(ctx, output)
-  const coastal = theme === 'cove'
+  if (audio) return audio(ctx, output)
   const buffer = ctx.createBuffer(2, ctx.sampleRate * 8, ctx.sampleRate)
   for (let ear = 0; ear < 2; ear++) {
     const data = buffer.getChannelData(ear)

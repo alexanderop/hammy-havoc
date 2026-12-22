@@ -4,7 +4,7 @@ import { edgeStarts, type ArenaDefinition } from '../definition.ts'
 export const sunspire: ArenaDefinition = {
   id: 'sunspire-basin',
   name: 'Sunspire Basin',
-  theme: 'basin',
+  look: 'sunspire',
   accent: '#ffdb77',
   version: 6,
   preview: 'map4.webp',

@@ -21,6 +21,7 @@ const paces = [
   { pace: 1, label: '1×' },
 ]
 const reset = ref(false)
+const inhabited = props.stations.some(({ squad }) => squad !== undefined)
 function apply() {
   orders.safe = safe.value
   orders.freeze = freeze.value
@@ -30,7 +31,7 @@ function apply() {
   orders.pace = pace.value
 }
 function resetAll() {
-  orders.revive.push(...props.stations.map((station) => station.squad))
+  orders.revive.push(...props.stations.flatMap(({ squad }) => squad ?? []))
   reset.value = true
 }
 </script>
@@ -49,11 +50,13 @@ function resetAll() {
     </fieldset>
     <fieldset @change="apply">
       <legend>Test tools</legend>
-      <label><input v-model="safe" type="checkbox" />I can’t be hurt</label>
-      <label><input v-model="freeze" type="checkbox" />Freeze aliens</label>
-      <label><input v-model="thoughts" type="checkbox" />Show what aliens are thinking</label>
-      <label><input v-model="plans" type="checkbox" />Show sight, targets and destinations</label>
-      <label><input v-model="bones" type="checkbox" />Show skeletons and footprints</label>
+      <template v-if="inhabited">
+        <label><input v-model="safe" type="checkbox" />I can’t be hurt</label>
+        <label><input v-model="freeze" type="checkbox" />Freeze aliens</label>
+        <label><input v-model="thoughts" type="checkbox" />Show what aliens are thinking</label>
+        <label><input v-model="plans" type="checkbox" />Show sight, targets and destinations</label>
+        <label><input v-model="bones" type="checkbox" />Show skeletons and footprints</label>
+      </template>
       <div class="speeds" role="radiogroup" aria-label="Game speed">
         Speed
         <label v-for="option in paces" :key="option.pace"
@@ -62,10 +65,12 @@ function resetAll() {
           }}</label
         >
       </div>
-      <a href="?campaign=lab">Open the Alien Lab</a>
-      <button :disabled="reset" @click="resetAll">
-        <RotateCcw />{{ reset ? 'All bays reset' : 'Reset every bay' }}
-      </button>
+      <template v-if="inhabited">
+        <a href="?campaign=lab">Open the Alien Lab</a>
+        <button :disabled="reset" @click="resetAll">
+          <RotateCcw />{{ reset ? 'All bays reset' : 'Reset every bay' }}
+        </button>
+      </template>
     </fieldset>
   </div>
 </template>

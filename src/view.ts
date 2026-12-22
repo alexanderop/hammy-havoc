@@ -10,7 +10,7 @@ import { skyEvents } from './skyEvents'
 import type { Alien } from './campaign/alien'
 import { pilotCenterHeight, type Pilot } from './game'
 import { AlienView } from './campaign/alienView'
-import { stationSigns } from './campaign/signs'
+import { missionSigns } from './campaign/signs'
 import { missionGates } from './campaign/gates'
 import { GateView } from './campaign/gateView'
 import { SceneView } from './campaign/sceneView'
@@ -59,6 +59,7 @@ import { FirstPersonRig } from './firstPerson'
 import { pairedFlight } from './energyField'
 import { gear, grenade, type Weapon } from './equipment'
 import { world } from './world'
+import { mapLook } from './mapLook'
 import {
   camera,
   detectionRange,
@@ -175,11 +176,12 @@ export class View {
     layout = compileArena(config),
   ) {
     const { definition, radius, depth, blocks, gates, pads } = layout
-    this.acoustics = new ArenaAcoustics(definition.theme)
-    this.coastal = definition.theme === 'cove'
+    const look = mapLook(definition)
+    this.acoustics = new ArenaAcoustics(look)
+    this.coastal = !!look.coastal
     const waterMargin = (x: number, z: number) => definition.water?.(x, z, radius) ?? 0
     this.inWater = (x, z) => waterMargin(x, z) > 0
-    this.effects = new Effects(this.scene, id, waterMargin, blocks, definition.theme)
+    this.effects = new Effects(this.scene, id, waterMargin, blocks, look)
     this.expansive = Math.max(radius, depth) > 80
     this.crowded = (this.expansive || !!blocks.basin) && config.players >= 6
     this.renderer = new T.WebGLRenderer({
@@ -189,16 +191,7 @@ export class View {
     })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFShadowMap
-    this.lens.far = Math.max(
-      definition.theme === 'basin'
-        ? 520
-        : definition.theme === 'overdrive' ||
-            definition.theme === 'bloomworks' ||
-            definition.theme === 'stormhold'
-          ? 360
-          : 190,
-      Math.ceil(Math.hypot(radius, depth) * 2 + 20),
-    )
+    this.lens.far = Math.max(look.far ?? 190, Math.ceil(Math.hypot(radius, depth) * 2 + 20))
     this.gates = gates
     this.blocks = blocks
     this.syncTerrain = coverSync(blocks, layout.cover)
@@ -232,7 +225,7 @@ export class View {
       this.left.refresh()
     })
     this.resize()
-    this.environment = ambience(definition.theme)
+    this.environment = ambience(look)
     window.addEventListener('resize', this.resize)
   }
   /** Live skeletons, for the alien lab and the campaign overlay. */
@@ -928,6 +921,10 @@ export class View {
     }[] = []
     this.drops.draw(this.scene, state.drops)
     this.aliens?.begin()
+    if (preparing && state.campaign && !this.signed) {
+      this.signed = true
+      missionSigns(this.scene, state.campaign.mission)
+    }
     for (const p of state.players) {
       if (p.alien) {
         if (!this.aliens) {
@@ -937,10 +934,6 @@ export class View {
           this.aliens.onBurst = this.alienBurst
         }
         if (preparing) this.aliens.prepare(state.players)
-        if (preparing && !this.signed) {
-          this.signed = true
-          stationSigns(this.scene, state.campaign?.mission.stations ?? [])
-        }
         this.aliens.draw(p, p.alien, dt, time, this.quality.reduced, this.lens.position)
         const quiet = shot || (p.dead && !p.alien.husk) || p.alien.waiting
         const label = quiet ? undefined : this.alienLabel(p, p.alien, state, eye)

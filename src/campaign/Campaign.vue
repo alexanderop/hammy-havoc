@@ -7,11 +7,12 @@ import type { Mission } from './mission'
 import { missionPlayers } from './mission'
 import MissionBoard from './MissionBoard.vue'
 import { missionAfter, missions } from './missions'
+import { movementZoo } from './movementZoo'
 import { provingGrounds } from './provingGrounds'
 
 const props = defineProps<{ name: string; skin: number; mission: string }>()
 const emit = defineEmits<{ exit: [error?: string]; open: [id: string]; rename: [name: string] }>()
-const all = [...missions, provingGrounds]
+const all = [...missions, provingGrounds, movementZoo]
 const mission = shallowRef<Mission | undefined>(all.find(({ id }) => id === props.mission))
 const attempt = ref(0)
 // `&act=2` starts there. It belongs to the link, so it is gone once the player moves on.

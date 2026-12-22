@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GrenadeBlast } from './grenadeBlast'
 import { impactSurface, ImpactMarks } from './impacts'
-import type { Theme } from './maps/definition'
+import type { MapLook } from './mapLook'
 import { floorHeight, type Terrain } from './basinLayout'
 import { diveRadius, sweepRadius } from './crownwing'
 import { paint, texture } from './surface'
@@ -94,9 +94,9 @@ export class Effects {
     private id: number,
     private waterMargin: (x: number, z: number) => number,
     private blocks: Terrain,
-    private theme: Theme,
+    private look: MapLook,
   ) {
-    this.nightfall = theme === 'stormhold'
+    this.nightfall = !!look.nightfall
     this.blasts = new GrenadeBlast(scene)
     this.marks = new ImpactMarks(scene, blocks)
     this.scuffs = new GroundMarks(scene, blocks)
@@ -552,7 +552,7 @@ export class Effects {
     const explosion = blast || detonation || blossom
     const surface =
       this.decorated && !wet && s.hit < 0 && !s.chomp && !slash && (!s.extra || detonation)
-        ? impactSurface(this.blocks, this.theme, to, explosion ? undefined : this.marks)
+        ? impactSurface(this.blocks, this.look, to, explosion ? undefined : this.marks)
         : undefined
     const profile = surface && impactProfiles[surface.kind]
     const plasma = s.extra && (s.kind === 'flux' || s.kind === 'aurora' || s.kind === 'dragon')

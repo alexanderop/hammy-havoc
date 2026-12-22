@@ -103,6 +103,23 @@ function gantry(s: Shapes, lights: Shapes, x: number, z: number) {
   return { load, cables, x, z }
 }
 
+/** Containers for any arrangement of blocks. The cranes need the open lanes of the yard itself. */
+export function containers(scene: T.Scene, s: Shapes, blocks: Block[]) {
+  const lights = new Shapes()
+  dress(s, lights, blocks)
+  lights.lights(scene)
+}
+function dress(s: Shapes, lights: Shapes, blocks: Block[]) {
+  for (const block of blocks) {
+    if (block.kind === 'step') {
+      platform(s, lights, block)
+      continue
+    }
+    const tiers = block.h >= 4 ? 2 : 1
+    for (let tier = 0; tier < tiers; tier++) freight(s, lights, block, tier, tiers)
+  }
+}
+
 export function switchyardScenery(
   scene: T.Scene,
   s: Shapes,
@@ -113,14 +130,7 @@ export function switchyardScenery(
   const cranes: ((time: number, hp: number[]) => void)[] = []
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
   const lights = new Shapes()
-  for (const block of blocks) {
-    if (block.kind === 'step') {
-      platform(s, lights, block)
-      continue
-    }
-    const tiers = block.h >= 4 ? 2 : 1
-    for (let tier = 0; tier < tiers; tier++) freight(s, lights, block, tier, tiers)
-  }
+  dress(s, lights, blocks)
   // Inlaid tracks stop at the edge of the central capture markings.
   for (const end of [-1, 1]) {
     const rig = gantry(s, lights, -end * radius * 0.28, end * (radius + 4.5))

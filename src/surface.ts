@@ -35,7 +35,13 @@ export function paw(c: CanvasRenderingContext2D, color: string) {
 }
 
 // Paint in world units so lane edges and contact shadows follow the collision layout.
-export function surface(scene: T.Scene, map: number, blocks: Block[], radius: number) {
+export function surface(
+  scene: T.Scene,
+  map: number,
+  blocks: Block[],
+  radius: number,
+  wash?: (c: CanvasRenderingContext2D, size: number) => void,
+) {
   const c = paint(2048),
     rand = randomSequence(481)
   const night = map === 2,
@@ -63,7 +69,7 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
       c.fill(p)
     }
   }
-  function wash(x: number, z: number, r: number, color: string) {
+  function glow(x: number, z: number, r: number, color: string) {
     const g = c.createRadialGradient(x, z, 0, x, z, r)
     g.addColorStop(0, color)
     g.addColorStop(1, color.slice(0, 7) + '00')
@@ -74,7 +80,7 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
   c.fillRect(-25, -25, 50, 50)
   for (let i = 0; i < 470; i++) {
     const t = i % 3
-    wash(
+    glow(
       rand() * 50 - 25,
       rand() * 50 - 25,
       1 + rand() * 5,
@@ -176,10 +182,10 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
     if (kind === 'step') {
       if (night)
         for (const side of [-1, 1])
-          wash(x + side * (w / 2 - 0.23), z + Math.sign(z) * d * 0.55, 1.48, spill)
+          glow(x + side * (w / 2 - 0.23), z + Math.sign(z) * d * 0.55, 1.48, spill)
       continue
     }
-    if (night) wash(x, z, Math.max(w, d) + 2, spill)
+    if (night) glow(x, z, Math.max(w, d) + 2, spill)
     for (let i = 1; i <= 16; i++) {
       const b = i * i * 0.004
       c.fillStyle = night ? '#07062214' : '#1e163510'
@@ -187,6 +193,12 @@ export function surface(scene: T.Scene, map: number, blocks: Block[], radius: nu
       c.roundRect(x - w / 2 - b, z - d / 2 - b, w + 2 * b, d + 2 * b, b + 0.2)
       c.fill()
     }
+  }
+  if (wash) {
+    c.save()
+    c.resetTransform()
+    wash(c, 2048)
+    c.restore()
   }
   const grain = paint(256)
   for (let i = 0; i < 14_000; i++) {

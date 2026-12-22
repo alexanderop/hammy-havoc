@@ -2,14 +2,14 @@ import * as T from 'three'
 import { around, terrainRevision } from './spatial'
 import { floorHeight, type Terrain } from './basinLayout'
 import type { Block, Point } from './arena'
-import type { Theme } from './maps/definition'
+import type { MapLook } from './mapLook'
 import { paint, randomSequence, texture } from './surface'
 import type { SurfaceKind } from './impactProfiles'
 
 // Classify only the delivered endpoint. Never cast another hit ray from a displayed pose.
 export function impactSurface(
   blocks: Terrain,
-  theme: Theme,
+  look: Pick<MapLook, 'debris' | 'walls' | 'metal'>,
   p: Point,
   marks?: ImpactMarks,
 ): { kind: SurfaceKind; ground: boolean } | undefined {
@@ -27,21 +27,13 @@ export function impactSurface(
             : 'metal'
           : b.kind === 'rock' ||
               b.kind === 'arch' ||
-              theme === 'pool' ||
-              theme === 'canopy' ||
-              (theme === 'stormhold' && b.kind !== 'cargo' && b.kind !== 'relay')
+              (look.walls === 'stone' && !look.metal?.includes(b.kind))
             ? 'stone'
             : 'metal'
     return { kind, ground: false }
   }
   if (Math.abs(p.y - floorHeight(blocks, p.x, p.z)) > 0.25) return
-  const kind =
-    theme === 'cove' || theme === 1 || theme === 'basin'
-      ? 'sand'
-      : theme === 2 || theme === 'overdrive'
-        ? 'metal'
-        : 'stone'
-  return { kind, ground: true }
+  return { kind: look.debris, ground: true }
 }
 
 function soot() {

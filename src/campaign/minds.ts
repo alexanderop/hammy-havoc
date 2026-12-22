@@ -614,7 +614,7 @@ export class AlienMinds {
   regroup() {
     const station = this.campaign.mission.stations?.[this.campaign.station]
     if (station) {
-      this.revive(station.squad)
+      if (station.squad !== undefined) this.revive(station.squad)
       return
     }
     for (const p of this.state.players) {

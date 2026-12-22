@@ -9,7 +9,7 @@ export const stage: ArenaDefinition = {
   version: 1,
   preview: 'map1.webp',
   backdrop: 'map1.webp',
-  theme: 1,
+  look: 'ember',
   accent: '#ffc850',
   modes: [0],
   flagInset: 6,
