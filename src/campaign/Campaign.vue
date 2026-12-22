@@ -4,10 +4,11 @@ import type { Options } from '../catalog'
 import Match from '../Match.vue'
 import { firstContact } from './firstContact'
 import { missionPlayers } from './mission'
+import { provingGrounds } from './provingGrounds'
 
-const props = defineProps<{ name: string; skin: number }>()
+const props = defineProps<{ name: string; skin: number; mission: string }>()
 defineEmits<{ exit: [error?: string]; rename: [name: string] }>()
-const mission = firstContact
+const mission = props.mission === firstContact.id ? firstContact : provingGrounds
 const attempt = ref(0)
 const config = computed<Options>(() => ({
   name: props.name,

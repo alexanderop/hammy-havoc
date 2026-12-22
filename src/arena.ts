@@ -384,7 +384,8 @@ export function standingRanger(p: Pilot) {
 
 export const duck = 0.78
 export function pilotCenterHeight(p: Pilot) {
-  if (standingRanger(p)) return (rangerFit.height - (p.crouched ? duck : 0)) / 2
+  if (standingRanger(p))
+    return ((rangerFit.height - (p.crouched ? duck : 0)) / 2) * (p.alien?.size ?? 1)
   return 1.18
 }
 

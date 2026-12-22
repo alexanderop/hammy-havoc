@@ -109,6 +109,7 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   playing = ref(false)
 const editing = ref(params.has('editor'))
 const campaigning = ref(params.has('campaign'))
+const missionId = params.get('campaign') ?? ''
 const initialMode = params.get('mode')
 const linkedModes = new Map([
   ['escort', escortMode],
@@ -399,6 +400,7 @@ async function fullscreen() {
   />
   <Campaign
     v-else-if="campaigning"
+    :mission="missionId"
     :name="config.name"
     :skin="config.skin"
     @rename="rename"

@@ -7,7 +7,10 @@ import { fluxBolt } from './fluxPistol'
 import { CrystalField } from './starbloom'
 import { details } from './valleyDetails'
 import { skyEvents } from './skyEvents'
+import type { Alien } from './campaign/alien'
+import { pilotCenterHeight, type Pilot } from './game'
 import { AlienView } from './campaign/alienView'
+import { stationSigns } from './campaign/signs'
 import { wildlifeView } from './wildlifeView'
 import { landmarks } from './landmarks'
 import { sandBlocks } from './valley'
@@ -99,6 +102,7 @@ export class View {
   private skyEvents?: ReturnType<typeof skyEvents>
   private wildlife?: ReturnType<typeof wildlifeView>
   private aliens?: AlienView
+  private signed = false
   private landmarks?: ReturnType<typeof landmarks>
   private parade?: ReturnType<typeof parade>
   private chomp?: ReturnType<typeof chompView>
@@ -268,6 +272,28 @@ export class View {
     this.environment?.report?.(shot, -this.lens.rotation.y)
     if (shot.offhand) this.left.shot(shot)
     else this.right.shot(shot)
+  }
+  // Small biters would bury the screen in name tags, so they only get one on request.
+  private alienLabel(p: Pilot, alien: Alien, { campaign }: State, eye: Point) {
+    const thoughts = !!campaign?.orders.thoughts
+    if (alien.kind === 'nibbler' && !thoughts) return
+    const height = pilotCenterHeight(p) * 2
+    const line = vec(add(p.p, pt(0, height * 0.7))).sub(this.lens.position)
+    const distance = line.length()
+    if (distance > (thoughts ? 45 : detectionRange)) return
+    if (trace(eye, line.normalize(), this.blocks, distance) < distance - 0.1) return
+    const screen = vec(add(p.p, pt(0, height + 0.45))).project(this.lens)
+    if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) return
+    const role = alien.role && ' · ' + alien.role
+    return {
+      name: thoughts ? p.name + ' · ' + alien.action + role : p.name,
+      id: p.id,
+      health: healthPercent(p),
+      shield: alien.plateMax ? (100 * alien.plate) / alien.plateMax : shieldPercent(p),
+      x: 50 + 50 * screen.x,
+      y: 50 - 50 * screen.y,
+      immune: p.immune > 0,
+    }
   }
   draw(
     state: State,
@@ -766,6 +792,18 @@ export class View {
     }[] = []
     this.drops.draw(this.scene, state.drops)
     for (const p of state.players) {
+      if (p.alien) {
+        this.aliens ??= new AlienView(this.scene)
+        if (preparing) this.aliens.prepare(state.players)
+        if (preparing && !this.signed) {
+          this.signed = true
+          stationSigns(this.scene, state.campaign?.mission.stations ?? [])
+        }
+        this.aliens.draw(p, p.alien, dt, time, this.quality.reduced, this.lens.position)
+        const label = p.dead || shot ? undefined : this.alienLabel(p, p.alien, state, eye)
+        if (label) labels.push(label)
+        continue
+      }
       let model = this.pilots.get(p.id)
       const local = p.id === me.id
       const armorTeam = p.team
@@ -865,12 +903,6 @@ export class View {
             blocked,
           )
         }
-      }
-      if (p.alien) {
-        this.aliens ??= new AlienView(this.scene)
-        this.aliens.draw(p, p.alien, dt, time, this.quality.reduced)
-        model.group.visible = false
-        if (p.dead) model.contact.mesh.visible = false
       }
       if (model.distant) {
         const useDistant =

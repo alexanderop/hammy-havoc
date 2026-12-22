@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Crosshair, RotateCcw, Trophy } from '@lucide
 import type { State } from '../arena'
 import type { academyMarker } from '../academyMarker'
 import { currentObjective } from './mission'
+import ProvingPanel from './ProvingPanel.vue'
 
 const props = defineProps<{
   state: State
@@ -11,9 +12,18 @@ const props = defineProps<{
   paused: boolean
   done: boolean
 }>()
-defineEmits<{ resume: []; retry: []; exit: [] }>()
+defineEmits<{ resume: []; retry: []; exit: []; travel: [index: number] }>()
 const campaign = computed(() => props.state.campaign!)
-const objective = computed(() => currentObjective(campaign.value))
+const objective = computed(() => {
+  const { mission, station } = campaign.value
+  if (!mission.stations) return currentObjective(campaign.value)
+  return (
+    mission.stations[station] ?? {
+      title: 'Pick a gate',
+      hint: 'Every bay tests one kind of alien. Leave a bay and it resets. Pause for test tools.',
+    }
+  )
+})
 const time = computed(() => {
   const seconds = Math.floor(campaign.value.elapsed)
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
@@ -35,6 +45,12 @@ const time = computed(() => {
         {{ campaign.falls === 1 ? 'retry' : 'retries' }}
       </p>
       <p v-else>{{ objective?.hint }}</p>
+      <ProvingPanel
+        v-if="campaign.mission.stations"
+        :campaign="campaign"
+        :stations="campaign.mission.stations"
+        @travel="$emit('travel', $event)"
+      />
       <slot v-if="!done" />
       <button v-if="!done" class="cta" @click="$emit('resume')">Resume</button>
       <button v-else class="cta" @click="$emit('retry')"><RotateCcw />Play again</button>

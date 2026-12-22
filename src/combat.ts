@@ -16,6 +16,7 @@ import { pass, allied } from './flags.ts'
 import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
 import { boltPace, muzzleHeight } from './campaign/alien.ts'
+import { soak } from './campaign/armour.ts'
 import { applyHit, maxHealth, shieldLimit, zoomLock } from './vitals.ts'
 import {
   aurora,
@@ -155,11 +156,14 @@ function cast(
       d = dot(delta, v)
     if (d < 0 || d > distance + 0.05) continue
     const off = sub(add(source, v, d), center(q))
-    const width = tracking
-      ? 0.85 + d * 0.033
-      : (p.ride >= 0 || kind === 'pulse') && !p.bot
-        ? 0.88 + d * 0.009
-        : 0.77
+    const girth = q.alien?.girth ?? 1
+    const width =
+      girth *
+      (tracking
+        ? 0.85 + d * 0.033
+        : (p.ride >= 0 || kind === 'pulse') && !p.bot
+          ? 0.88 + d * 0.009
+          : 0.77)
     const ranger = standingRanger(q)
     // Horizontal aim assistance must not extend the hit volume above the helmet.
     const vertical = ranger ? (off.y * width) / pilotCenterHeight(q) : off.y * 0.77
@@ -167,7 +171,10 @@ function cast(
     hit = q
     distance = d
     critical =
-      off.y > (ranger ? rangerFit.collar - (q.crouched ? duck : 0) - pilotCenterHeight(q) : 0.32)
+      off.y >
+      (ranger
+        ? (rangerFit.collar - (q.crouched ? duck : 0)) * (q.alien?.size ?? 1) - pilotCenterHeight(q)
+        : 0.32)
   }
   if (chomp && !chomp.wait) {
     const near = chompRay(chomp, source, v, distance)
@@ -332,6 +339,13 @@ export class Combat {
     if (q.dead || (p && p !== q && allied(p, q))) return
     if (this.state.escort && p && p !== q && absorb(this.state, q, shot.start, damage)) return
     if (p?.alien) damage *= shot.kind === 'melee' ? p.alien.melee : p.alien.damage
+    if (q.alien) {
+      damage = soak(q, shot, damage)
+      if (!damage) {
+        shot.hit = q.id
+        return
+      }
+    }
     const before = q.life + q.shield
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
@@ -634,7 +648,7 @@ export class Combat {
       }
       return
     }
-    const range = 2.55
+    const range = p.alien?.swing ?? 2.55
     const contact = swingTarget(p, this.state.players, blocks, range, this.state.chomp)
     const target = contact?.target
     const shot: Shot = {
@@ -921,7 +935,7 @@ export class Combat {
       const fan = kind === 'bloom' && seek !== undefined ? (s.ammo % 2 ? 0.19 : -0.19) : 0
       const direction = unit(sub(goal, origin))
       const flight = unit(add(add(direction, side, fan), up, Math.abs(fan) * 0.45))
-      const pace = p.alien ? boltPace : 1
+      const pace = p.alien ? (kind === 'meteor' ? 0.75 : boltPace) : 1
       this.state.orbs.push({
         id: this.nextId++,
         kind,
@@ -1244,7 +1258,10 @@ export class Combat {
         // A flame grows wider as it travels, but never reaches through cover.
         const width = o.kind === 'dragon' ? 0.7 + (dragon.flight - o.time) * 1.65 : 0.78
         const q = players.find(
-          (q) => eligible(q) && len(sub(center(q), o.p)) < width && clear(o.p, center(q), blocks),
+          (q) =>
+            eligible(q) &&
+            len(sub(center(q), o.p)) < width * (q.alien?.girth ?? 1) &&
+            clear(o.p, center(q), blocks),
         )
         if (!q) return
         target = q.id

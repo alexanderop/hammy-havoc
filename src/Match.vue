@@ -131,6 +131,15 @@ const emit = defineEmits<{
   record: [player: Pilot, won: boolean, mode: number]
 }>()
 let course: Course | undefined
+function travel(index: number) {
+  const campaign = game?.state.campaign
+  const station = campaign?.mission.stations?.[index]
+  if (!campaign || !station) return
+  campaign.orders.travel = index
+  control.yaw = station.yaw
+  control.pitch = 0
+  resume()
+}
 function campaignGoal(mission: CampaignMission, current: State): Waypoint {
   const goal = current.campaign && currentObjective(current.campaign)
   if (goal?.kind !== 'reach') return { mission }
@@ -2373,6 +2382,7 @@ onUnmounted(() => {
         :done="done"
         @resume="resume"
         @retry="emit('retry')"
+        @travel="travel"
         @exit="emit('exit')"
       >
         <ControlSettings />

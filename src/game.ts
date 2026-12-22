@@ -1,5 +1,11 @@
 import { AlienMinds } from './campaign/minds.ts'
-import { advanceMission, currentObjective, deploy, type Mission } from './campaign/mission.ts'
+import {
+  advanceMission,
+  checkpoint,
+  deploy,
+  type Campaign,
+  type Mission,
+} from './campaign/mission.ts'
 import { noMove, standardRules } from './customRules.ts'
 import { countdown, snapSecond } from './sim/time.ts'
 import { fieldActions, fieldSupplies } from './sim/field.ts'
@@ -126,9 +132,11 @@ export class Game {
     if (draft && options.online) throw new Error('Custom layouts are local only')
     const { mode } = options
     const ctf = mode === ctfMode
-    const count = isTeamMode(mode)
-      ? teamRosterSize(playerCount(options.players))
-      : playerCount(options.players)
+    const count =
+      draft?.roster ??
+      (isTeamMode(mode)
+        ? teamRosterSize(playerCount(options.players))
+        : playerCount(options.players))
     if (!options.rules && options.level === noMove)
       options = { ...options, rules: { ...standardRules(mode), bots: noMove } }
     this.options = options = { ...options, players: count }
@@ -193,7 +201,19 @@ export class Game {
       const campaign = deploy(mission, players)
       this.state.campaign = campaign
       this.state.time = campaignClock
-      this.aliens = new AlienMinds(this.state, campaign, blocks, botSeed)
+      const strike = (p: Pilot, q: Pilot, amount: number) => {
+        if (q.immune && q !== p) return
+        const shot: Shot = { kind: 'melee', start: p.p, end: q.p, id: p.id, hit: -1, ko: false }
+        this.combat.damage(p, q, amount, shot)
+        this.shots.push(shot)
+      }
+      this.aliens = new AlienMinds(this.state, campaign, blocks, botSeed, {
+        strike,
+        burst: (p) => {
+          this.combat.ignite({ ...p.p, y: p.p.y + 1 }, p.id, this.blocks)
+          strike(p, p, 9999)
+        },
+      })
       for (const p of players) this.inputs[p.id].yaw = p.yaw
     }
     this.arenaBots = new ArenaBots(this, botSeed)
@@ -209,6 +229,18 @@ export class Game {
   bot(p: Pilot, dt: number) {
     if (this.aliens && p.alien) return this.aliens.drive(p, dt)
     return this.arenaBots.drive(p, dt, this.orders.get(p.team)?.at)
+  }
+  private obey(s: State, campaign: Campaign) {
+    const { orders, mission } = campaign
+    const [player] = s.players
+    if (orders.safe && !player.dead) player.immune = Math.max(player.immune, 0.2)
+    const station = mission.stations?.[orders.travel]
+    if (!station) return
+    campaign.station = orders.travel
+    orders.travel = -1
+    player.p = { ...station.gate }
+    player.v = { x: 0, y: 0, z: 0 }
+    player.yaw = station.yaw
   }
   /** For authoring checks. The grid is derived from the map, so a new crate can empty it. */
   firingPositions() {
@@ -249,8 +281,8 @@ export class Game {
           .filter((q) => q !== p && !allied(p, q) && q.dead <= 0)
           .map((q) => len(sub(q.p, pos))),
       )
-    const checkpoint = s.campaign && currentObjective(s.campaign)?.checkpoint
-    const spawn = checkpoint ?? positions.sort((a, b) => safety(b) - safety(a))[0]
+    const resume = s.campaign && checkpoint(s.campaign)
+    const spawn = resume?.at ?? positions.sort((a, b) => safety(b) - safety(a))[0]
     Object.assign(p, pilot(p.id, p.skin, p.name, p.bot, s.radius, s.depth), {
       ...(this.options.online && { bomb: p.bomb }),
       team: p.team,
@@ -263,7 +295,7 @@ export class Game {
     if (s.campaign) {
       s.campaign.falls++
       this.aliens?.regroup()
-      p.yaw = 0
+      p.yaw = resume?.yaw ?? 0
     }
     if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
     if (s.fiesta) dealFiesta(p, previous, this.random)
@@ -306,6 +338,7 @@ export class Game {
     tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
     tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
+    if (s.campaign) this.obey(s, s.campaign)
     this.aliens?.observe(dt)
     for (const p of s.players) {
       if (p.bot && !p.dead) this.inputs[p.id] = this.bot(p, dt)

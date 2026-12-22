@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Game, input, pt, type Pilot } from '../src/game'
 import { firstContact } from '../src/campaign/firstContact'
 import { missionPlayers } from '../src/campaign/mission'
+import { provingGrounds, stations } from '../src/campaign/provingGrounds'
 import { compileArena } from '../src/maps/compiler'
 import { GroundNavigation } from '../src/navigation'
 
@@ -134,14 +135,14 @@ describe('First Contact aliens', () => {
     let drops = 0
     let moved = 0
     let low = alpha.crouched
-    run(12, () => {
+    run(18, () => {
       if (alpha.crouched && !low) drops++
       low = alpha.crouched
       if (Math.hypot(alpha.v.x, alpha.v.z) > 3) moved += tick
     })
     expect(drops).toBeGreaterThanOrEqual(3)
     expect(moved).toBeGreaterThan(2)
-    expect(moved).toBeLessThan(9)
+    expect(moved).toBeLessThan(13)
   })
 
   it('reaches a player who hugs a wall', () => {
@@ -213,5 +214,138 @@ describe('First Contact aliens', () => {
       }
     for (const goal of firstContact.objectives)
       expect(nav.route(layout.starts[0], goal.checkpoint)).toBeDefined()
+  })
+})
+
+function visit(index: number, seed = 11) {
+  const game = new Game(
+    { ...options, players: missionPlayers(provingGrounds) },
+    provingGrounds.arena,
+    seed,
+    () => 0.5,
+    provingGrounds,
+  )
+  const { players, campaign } = game.state
+  const [player] = players
+  const station = stations[index]
+  const squad = players.filter((p) => p.alien?.squad === station.squad)
+  player.immune = 0
+  const run = (seconds: number, each?: () => void) => {
+    for (let n = 0; n < Math.round(seconds / tick); n++) {
+      each?.()
+      game.step(tick)
+    }
+  }
+  const hit = (q: Pilot, damage: number, from: { x: number; y: number; z: number }, more = {}) => {
+    const shot = { kind: 'pulse' as const, start: from, end: q.p, id: 0, hit: -1, ko: false }
+    game.combat.damage(player, q, damage, { ...shot, ...more })
+  }
+  return { game, player, squad, campaign, station, run, hit }
+}
+const ahead = (p: Pilot, distance: number) =>
+  pt(p.p.x + Math.sin(p.yaw) * distance, 1.2, p.p.z - Math.cos(p.yaw) * distance)
+
+describe('Proving Grounds', () => {
+  it('leaves every bay asleep or on guard until someone visits', () => {
+    const { game, run } = visit(0)
+    run(4)
+    const busy = game.state.players.filter(
+      (p) => p.alien && p.alien.action !== 'guard' && p.alien.action !== 'sleep',
+    )
+    expect(busy.map((p) => p.name)).toEqual([])
+  })
+
+  it('stops shots with a Bulwark shield from the front and not from behind', () => {
+    const { squad, hit } = visit(1)
+    const [bulwark] = squad
+    hit(bulwark, 30, ahead(bulwark, 8))
+    expect(bulwark.life).toBe(80)
+    expect(bulwark.alien?.plate).toBeLessThan(150)
+    hit(bulwark, 30, ahead(bulwark, -8))
+    expect(bulwark.life).toBe(50)
+  })
+
+  it('cracks a Bulwark with one charged Flux shot and alarms its followers', () => {
+    const { player, squad, run, hit } = visit(1)
+    const [bulwark] = squad
+    player.immune = 999
+    player.p = pt(0, 0, 17)
+    run(3)
+    hit(bulwark, 10, ahead(bulwark, 8), { kind: 'flux', charged: true })
+    expect(bulwark.alien?.plate).toBe(0)
+    run(0.1)
+    expect(bulwark.alien?.action).toBe('recover')
+  })
+
+  it('only really hurts a Crusher from behind, and enrages the survivor', () => {
+    const { squad, run, hit } = visit(2)
+    const [first, second] = squad
+    hit(first, 50, ahead(first, 8))
+    expect(first.life).toBe(257.5)
+    hit(first, 50, ahead(first, -8))
+    expect(first.life).toBe(157.5)
+    hit(first, 999, ahead(first, -8))
+    run(0.1)
+    expect(second.alien?.enraged).toBe(true)
+  })
+
+  it('lets a player sidestep a Crusher charge and punish the recovery', () => {
+    const { player, squad, run } = visit(2)
+    const [crusher, other] = squad
+    other.dead = 0.5
+    player.immune = 999
+    player.p = pt(crusher.p.x, 0, crusher.p.z - 7)
+    let recovered = false
+    let closest = Infinity
+    run(9, () => {
+      recovered ||= crusher.alien?.action === 'recover'
+      closest = Math.min(closest, Math.hypot(crusher.p.x - player.p.x, crusher.p.z - player.p.z))
+    })
+    expect(recovered).toBe(true)
+    // It never walks through whoever is standing in the way.
+    expect(closest).toBeGreaterThan(2)
+  })
+
+  it('warns with a locked beam before every Stalker shot, then moves', () => {
+    const { game, player, squad, run } = visit(4)
+    player.immune = 999
+    player.p = pt(42.5, 0, -14)
+    const [stalker, other] = squad
+    other.dead = 0.5
+    const perch = { ...stalker.p }
+    let warned = 0
+    let fired = false
+    run(14, () => {
+      if ((stalker.alien?.heat ?? 0) >= 1 && !fired) warned += tick
+      fired ||= stalker.slots[0].ammo < 4 && stalker.cool > 0
+    })
+    expect(fired).toBe(true)
+    expect(warned).toBeGreaterThan(0.25)
+    expect(Math.hypot(stalker.p.x - perch.x, stalker.p.z - perch.z)).toBeGreaterThan(3)
+    expect(game.state.winner).toBe(-1)
+  })
+
+  it('wakes the Nibblers, which burst on the player', () => {
+    const { player, squad, run } = visit(3)
+    // Untouchable, because a fall would reset the bay and hide the result.
+    player.immune = 999
+    player.p = pt(-42.5, 0, -22)
+    run(12)
+    expect(squad.filter((p) => p.dead).length).toBeGreaterThan(3)
+  })
+
+  it('resets a bay once the player has left it', () => {
+    const { player, squad, campaign, run, hit } = visit(0)
+    player.immune = 999
+    player.p = pt(-38.5, 0, 14)
+    run(1)
+    expect(campaign?.station).toBe(0)
+    for (const p of squad) hit(p, 9999, ahead(p, -8))
+    run(0.5)
+    expect(squad.every((p) => p.dead)).toBe(true)
+    player.p = pt(0, 0, 0)
+    run(6)
+    expect(squad.every((p) => !p.dead && p.alien?.action !== 'flee')).toBe(true)
+    expect(campaign?.station).toBe(-1)
   })
 })

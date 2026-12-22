@@ -25,6 +25,8 @@ export interface ArenaDefinition {
   architecture?: 'freight'
   accent: string
   modes: readonly number[]
+  /** Exact head count of a local mission. It replaces the usual roster limits. */
+  roster?: number
   radius(players: number): number
   depth(radius: number): number
   terrain(radius: number): Terrain

@@ -99,6 +99,7 @@ export const firstContact: Mission = {
   id: 'first-contact',
   title: 'First Contact',
   arena,
+  start,
   squads,
   objectives: [
     {

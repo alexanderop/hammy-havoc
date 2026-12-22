@@ -8,6 +8,7 @@ export type Situation = {
   seen: boolean
   /** Has a remembered or reported position to investigate. */
   lead: boolean
+  distance: number
   /** Seconds since the target was last visible. */
   hidden: number
   firstSight: boolean
@@ -16,14 +17,26 @@ export type Situation = {
   leaderAlive: boolean
   leaderFell: boolean
   friendFell: boolean
+  /** The shield it was sheltering behind has just broken. */
+  exposed: boolean
+  /** Took damage within the last moment. */
+  hurt: boolean
   /** Seconds the player has held a reticle on this alien. */
   aimed: number
-  /** Enough time has passed since it last hid. */
+  /** Enough time has passed since it last hid or charged. */
   rested: boolean
   /** The player is inside its personal space. */
   near: boolean
   /** Enough of the squad is already hiding. Someone has to keep fighting. */
   crowded: boolean
+  /** A friend is still getting ready to leave cover. Go together. */
+  waiting: boolean
+  /** Times it has leaned out since it last fought in the open. */
+  peeks: number
+  /** Falling back. Hold ground instead of going looking. */
+  defensive: boolean
+  /** Nothing left to lose. */
+  desperate: boolean
   /** 0 to 1. Spreads out reactions so a squad never moves as one. */
   nerve: number
   /** Answers a broken shield with a roar before taking cover. */
@@ -31,32 +44,45 @@ export type Situation = {
   /** A grenade would help and the squad has one to spare. */
   lob: boolean
   arrived: boolean
+  /** Has just used up its big attack. */
+  spent: boolean
+  stunned: boolean
+  enraged: boolean
   life: number
   shield: number
   shieldBroke: boolean
+  plate: number
 }
 
 // Losing sight of the player starts a sequence of its own: pin the last known
 // position, then move to look for a better angle.
-const engage = ({ action, held, seen, lead, hidden }: Situation, pin: number): Action => {
+const engage = (
+  { action, held, seen, lead, hidden, defensive }: Situation,
+  pin: number,
+): Action => {
   // Someone strafing past a pillar is not hiding. Commit to each step for a moment.
   if (action === 'suppress' && held < 0.6) return 'suppress'
   if (seen || (action === 'fight' && lead && hidden < 0.35)) return 'fight'
   if (!lead) return 'guard'
-  return hidden < pin && (action === 'fight' || action === 'suppress') ? 'suppress' : 'search'
+  if (hidden < pin && (action === 'fight' || action === 'suppress')) return 'suppress'
+  return defensive ? 'fight' : 'search'
 }
 
 // Cowards. They look to the leader for courage and never run while one still stands.
 function squeaker(s: Situation): Action {
+  // Once the fuse is lit there is no changing its mind.
+  if (s.action === 'martyr') return 'martyr'
   if (s.noticing) return s.action
   // A quiet takedown next to it goes unnoticed. It finds out when it wakes.
   if (s.action === 'sleep') return s.lead ? 'startle' : 'sleep'
   if (s.leaderFell || (s.friendFell && !s.leaderAlive)) return 'flee'
+  if (s.exposed) return 'startle'
   switch (s.action) {
     case 'flee': {
       return s.held < 2.6 || (s.held < 7 && !s.arrived) ? 'flee' : 'cower'
     }
     case 'cower': {
+      if (s.desperate && s.lead && s.held > 1) return 'martyr'
       if (s.near && s.held > 0.7) return 'flee'
       if (s.held < 2.5 + s.nerve * 2.5) return 'cower'
       break
@@ -67,8 +93,14 @@ function squeaker(s: Situation): Action {
       break
     }
     case 'cover': {
-      if (s.held < 0.9 + s.nerve * 1.3) return 'cover'
+      if (s.held < 0.8 + s.nerve || (s.waiting && s.held < 3)) return 'cover'
+      if (s.peeks < 2 && s.lead) return 'peek'
       break
+    }
+    case 'peek': {
+      // Duck back the moment it stings.
+      if (s.hurt || s.held > 1.7) return s.peeks < 2 ? 'cover' : 'fight'
+      return 'peek'
     }
     case 'throw': {
       if (s.held < 0.85) return 'throw'
@@ -80,6 +112,10 @@ function squeaker(s: Situation): Action {
     case 'taunt':
     case 'search':
     case 'charge':
+    case 'recover':
+    case 'aim':
+    case 'leap':
+    case 'swarm':
   }
   if (s.firstSight) return 'startle'
   if (s.near && s.rested) return 'cover'
@@ -104,5 +140,51 @@ function alpha(s: Situation): Action {
   return engage(s, 1.3)
 }
 
-const minds: Record<AlienKind, (s: Situation) => Action> = { squeaker, alpha }
+// Patient. Walks its shield forward and never turns its back while it holds.
+function bulwark(s: Situation): Action {
+  if (s.stunned) return 'recover'
+  if (s.noticing) return s.action
+  if (s.plate <= 0 && !s.near && s.lead) return 'cover'
+  if (s.action === 'startle' && s.held < 0.6) return 'startle'
+  if (s.firstSight) return 'startle'
+  return engage(s, 2)
+}
+
+// Slow and certain. Shells from afar, then commits to a charge it cannot steer.
+function crusher(s: Situation): Action {
+  if (s.stunned) return 'recover'
+  if (s.noticing) return s.action
+  if (s.action === 'startle' && s.held < 1) return 'startle'
+  if (s.firstSight) return 'startle'
+  if (s.action === 'charge' && s.held < 3 && s.lead) return 'charge'
+  if (s.seen && s.rested && s.distance < (s.enraged ? 16 : 9)) return 'charge'
+  return engage(s, 1.6)
+}
+
+// Never holds a perch for more than one shot, and never lets anyone close.
+function stalker(s: Situation): Action {
+  if (s.action === 'leap' && !s.arrived) return 'leap'
+  if (s.spent || (s.near && s.rested)) return 'leap'
+  if (s.seen) return s.action === 'aim' && s.held > 1.45 ? 'fight' : 'aim'
+  if (s.lead && s.rested && s.hidden > 2 + s.nerve * 2) return 'leap'
+  return 'guard'
+}
+
+// All appetite.
+function nibbler(s: Situation): Action {
+  if (s.action === 'sleep') return s.lead ? 'startle' : 'sleep'
+  if (s.action === 'startle' && s.held < 0.25 + s.nerve * 0.6) return 'startle'
+  if (s.action === 'leap' && s.held < 0.6) return 'leap'
+  if (s.seen && s.rested && s.distance < 3.6) return 'leap'
+  return s.lead ? 'swarm' : 'guard'
+}
+
+const minds: Record<AlienKind, (s: Situation) => Action> = {
+  squeaker,
+  alpha,
+  bulwark,
+  crusher,
+  stalker,
+  nibbler,
+}
 export const decide = (kind: AlienKind, situation: Situation) => minds[kind](situation)

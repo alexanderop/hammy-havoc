@@ -1,4 +1,5 @@
 # Art
+
 The built-in image generation tool used the supplied hamster as reference for the costume art. WebP exports live in public/art. File 0 is the crab. Files 1 to 4 are the four quadrants of the costume sheet. Maps 0 to 2 are the three strips of the arena illustration.
 
 ## Splash Club
@@ -65,15 +66,15 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The editable files keep each moving part under a named empty at its game pivot. The game downloads the exported GLBs as the corresponding rigs appear. [The loader](src/detail.ts) keeps the procedural fallback visible during loading or if a download fails.
 
-| Editable scene | Runtime asset | Contents |
-| --- | --- | --- |
-| [Ranger](art/Ranger.blend) | [ranger.glb](src/assets/ranger.glb) | Pulse Carbine and both first-person gloves |
-| [Gear](art/Gear.blend) | [gear.glb](src/assets/gear.glb) | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova |
-| [Prism](art/Prism.blend) | [prism.glb](src/assets/prism.glb) | Aurora Blaster and hinged jaw, Meteor Lobber and wheel, Dragonfruit and drum |
-| [Suit](art/Suit.blend) | [suit.glb](src/assets/suit.glb) | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack |
-| [Fleet](art/Fleet.blend) | [fleet.glb](src/assets/fleet.glb) | Riptide chassis, wheel and pod, plus the Manta |
-| [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor |
-| [Aliens](art/Aliens.blend) | [aliens.glb](src/assets/aliens.glb) | Squeaker and Alpha bodies, heads, jaws and limbs, plus their pistol and rifle |
+| Editable scene                 | Runtime asset                           | Contents                                                                                          |
+| ------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [Ranger](art/Ranger.blend)     | [ranger.glb](src/assets/ranger.glb)     | Pulse Carbine and both first-person gloves                                                        |
+| [Gear](art/Gear.blend)         | [gear.glb](src/assets/gear.glb)         | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova                                            |
+| [Prism](art/Prism.blend)       | [prism.glb](src/assets/prism.glb)       | Aurora Blaster and hinged jaw, Meteor Lobber and wheel, Dragonfruit and drum                      |
+| [Suit](art/Suit.blend)         | [suit.glb](src/assets/suit.glb)         | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack          |
+| [Fleet](art/Fleet.blend)       | [fleet.glb](src/assets/fleet.glb)       | Riptide chassis, wheel and pod, plus the Manta                                                    |
+| [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor                                               |
+| [Aliens](art/Aliens.blend)     | [aliens.glb](src/assets/aliens.glb)     | Squeaker, Alpha, Bulwark, Crusher, Stalker and Nibbler parts, plus their weapons and shield frame |
 
 ### Editing and exporting
 

@@ -30,11 +30,14 @@ Use `lead` to investigate a position, `visible` to respond immediately to danger
 
 ## Campaign aliens
 
-Open `/?campaign` for the First Contact prototype. Aliens are pilots with an `alien` record, so every weapon, blast and melee works on them unchanged. That keeps a mission within the eight-pilot roster. The campaign runs locally and never enters the room protocol.
+Open `/?campaign` for the [Proving Grounds](../../src/campaign/provingGrounds.ts), a street with one bay per alien and a mixed Warband at the end. Bays stay calm until the player walks in and reset a few seconds after they leave. Pause for teleports, invulnerability, a freeze switch and a live readout of what each alien is thinking. `/?campaign=first-contact` opens the first mission.
+
+Aliens are pilots with an `alien` record, so every weapon, blast and melee works on them unchanged. A mission sets its own head count through `roster` on the arena definition. The campaign runs locally and never enters the room protocol.
 
 - [brain.ts](../../src/campaign/brain.ts) picks one action from what an alien knows. Keep it pure and give each new decision a [pose](../../src/campaign/alienView.ts) and a shout.
 - [minds.ts](../../src/campaign/minds.ts) owns sight, hearing, memory and spot selection. An alien never reads the live player position without a current sighting or sound.
 - [alienView.ts](../../src/campaign/alienView.ts) turns an action into motion. Springs move between poses, planted feet track the ground and the legs trail the torso. Bodies move, stop, drop and fire. Keep the pause, because it makes the movement readable.
+- [beasts.ts](../../src/campaign/beasts.ts) drives the aliens that do not fight like soldiers. [armour.ts](../../src/campaign/armour.ts) decides what a shield or plating lets through. Announce every heavy attack with `heat`, and leave an opening after it.
 - [firstContact.ts](../../src/campaign/firstContact.ts) holds the map, squads and objectives. Each squad owns forward, fallback and last-stand ground, and losses move it back a stage. The minds fill that ground with a grid of firing positions, so check the result after moving a crate.
 - Keep fights between 7 and 13 units. Beyond that the aliens are too small to read. Cover on their side stays low for the same reason. The campaign camera is narrower than the arena camera.
 - Losing sight of the player runs a fixed sequence of pinning fire, a grenade and a new angle. Every alien has its own `nerve`, which spreads out reactions so a squad never moves as one.

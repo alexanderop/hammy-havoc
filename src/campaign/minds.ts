@@ -19,9 +19,18 @@ import { gear } from '../equipment.ts'
 import { GroundNavigation } from '../navigation.ts'
 import { around } from '../spatial.ts'
 import { angle, gap, Routes, toward } from '../sim/bots/routes.ts'
-import { boltPace, breeds, muzzleHeight, paceFor, type Action, type Alien } from './alien.ts'
+import {
+  boltPace,
+  breeds,
+  enlist,
+  muzzleHeight,
+  paceFor,
+  type Action,
+  type Alien,
+} from './alien.ts'
+import { crusher, martyr, nibbler, overcharge, stalker, type Hands, type Turn } from './beasts.ts'
 import { decide } from './brain.ts'
-import { squadOf, stances, type Campaign, type Stance } from './mission.ts'
+import { inside, squadOf, stances, type Campaign, type Member, type Stance } from './mission.ts'
 
 // Distances in arena units, times in simulation seconds.
 const senses = {
@@ -51,6 +60,7 @@ const lines: Partial<Record<Alien['kind'], Partial<Record<Action, readonly strin
     search: ['Where’d it go?'],
     suppress: ['It’s behind there!', 'I saw it! I SAW it!'],
     throw: ['Boom ball away!', 'Catch THIS!'],
+    martyr: ['TAKE YOU WITH ME!', 'WAAAAAAH!'],
   },
   alpha: {
     startle: ['GRAAAH!'],
@@ -61,6 +71,17 @@ const lines: Partial<Record<Alien['kind'], Partial<Record<Action, readonly strin
     throw: ['TASTE FIRE!'],
     taunt: ['You DARE?!'],
   },
+  bulwark: {
+    startle: ['Shell up!'],
+    recover: ['My shell!', 'Guard’s open!'],
+    suppress: ['Hold the line.'],
+  },
+  crusher: {
+    startle: ['HRRRNNN.'],
+    charge: ['RRRAAAAGH!'],
+  },
+  stalker: { aim: ['Hold still…'], leap: ['Tsk.'] },
+  nibbler: { startle: ['Nyam?'] },
 }
 
 type Spot = { at: Point; sheltered: boolean }
@@ -68,7 +89,7 @@ type Role = 'press' | 'hold' | 'flank'
 
 const isLeading = (p: Pilot) => !p.dead && p.alien?.kind === 'alpha'
 
-type Mind = {
+export type Mind = {
   known: Point | undefined
   /** Age of the remembered position. */
   age: number
@@ -87,6 +108,14 @@ type Mind = {
   nerve: number
   shock: number
   thrown: boolean
+  exposed: boolean
+  peeks: number
+  /** Spent its one big attack. */
+  spent: boolean
+  airborne: boolean
+  /** Time until it may hold the trigger for a charged bolt. */
+  surge: number
+  broken: boolean
   think: number
   burst: number
   shot: number
@@ -115,6 +144,12 @@ const freshMind = (p: Pilot, nerve: number): Mind => ({
   nerve,
   shock: 0,
   thrown: false,
+  exposed: false,
+  peeks: 0,
+  spent: false,
+  airborne: false,
+  surge: 3 + nerve * 3,
+  broken: false,
   think: 0,
   burst: -nerve,
   shot: 0,
@@ -130,7 +165,7 @@ const touches = (b: Block, at: Point, margin: number) =>
 
 export class AlienMinds {
   private minds = new Map<number, Mind>()
-  private homes = new Map<number, Point>()
+  private homes = new Map<number, Member & { squad: number }>()
   private fallen = new Set<number>()
   private quiet = 0
   private alarm = 0
@@ -143,9 +178,12 @@ export class AlienMinds {
     private campaign: Campaign,
     private blocks: Terrain,
     private seed: number,
+    private hands: Hands,
   ) {
     this.routes = new Routes(state, blocks)
-    for (const p of state.players) if (p.alien) this.homes.set(p.id, { ...p.p })
+    let seat = 1
+    for (const [squad, { members }] of campaign.mission.squads.entries())
+      for (const member of members) this.homes.set(seat++, { ...member, squad })
     this.grenades = campaign.squads.map(() => 5)
     this.ground = campaign.mission.squads.map((_, index) => this.survey(index))
   }
@@ -154,6 +192,7 @@ export class AlienMinds {
   // stage's territory with a grid instead and keep what a body can stand on.
   private survey(squad: number) {
     const { ground, members } = this.campaign.mission.squads[squad]
+    const origin = members.find((member) => !member.at.y)?.at
     const navigation = new GroundNavigation(this.state, this.blocks)
     const spots = (stance: Stance) => {
       const found: Spot[] = []
@@ -162,7 +201,7 @@ export class AlienMinds {
           for (let z = zone.z - zone.d / 2; z <= zone.z + zone.d / 2 + 0.01; z += spacing) {
             const at = pt(x, 0, z)
             if (around(this.blocks, at, 0.72).some((b) => touches(b, at, 0.72))) continue
-            if (!navigation.route(members[0].at, at)) continue
+            if (!origin || !navigation.route(origin, at)) continue
             const sheltered = around(this.blocks, at, 1.7).some(
               (b) => b.h > 0.8 && touches(b, at, 1.7),
             )
@@ -198,9 +237,14 @@ export class AlienMinds {
         // Bad news travels. Nobody starts running on exactly the same frame.
         mind.shock = this.sample(0.02, 0.4)
         if (p.alien.kind === 'alpha') mind.leaderFell = true
-        else mind.friendFell = true
+        else if (friend.alien?.kind === p.alien.kind) mind.friendFell = true
+        // Crushers fight as a pair. The survivor stops being careful.
+        if (p.alien.kind === 'crusher' && friend.alien?.kind === 'crusher')
+          friend.alien.enraged = true
       }
     }
+    for (const p of this.state.players) this.guardBroke(p)
+    for (const squad of this.campaign.orders.revive.splice(0)) this.revive(squad)
     for (const index of this.grenades.keys()) this.grenades[index] -= dt
     this.reshuffle -= dt
     if (this.reshuffle > 0) return
@@ -208,11 +252,43 @@ export class AlienMinds {
     for (const index of this.campaign.squads.keys()) this.assign(index)
   }
 
+  // Losing a Bulwark's shield is bad news for everyone standing behind it.
+  private guardBroke(p: Pilot) {
+    const { alien } = p
+    if (!alien?.plateMax || p.dead) return
+    const mind = this.mind(p)
+    if (mind.broken === !alien.plate) return
+    mind.broken = !alien.plate
+    if (!mind.broken) return
+    for (const friend of squadOf(this.state.players, alien.squad))
+      if (friend.alien?.kind === 'squeaker' && !friend.dead && gap(friend.p, p.p) < 7)
+        this.mind(friend).exposed = true
+  }
+
+  /** Put a whole squad back the way the mission placed it. */
+  revive(squad: number) {
+    this.grenades[squad] = 5
+    for (const p of this.state.players) {
+      const home = this.homes.get(p.id)
+      if (home?.squad !== squad) continue
+      this.fallen.delete(p.id)
+      this.minds.delete(p.id)
+      this.routes.forget(p)
+      p.dead = 0
+      p.sinceHit = 99
+      p.meleeTime = p.throwTime = p.dash = p.cool = p.broken = 0
+      p.p = { ...home.at }
+      p.v = pt()
+      enlist(p, home.kind, squad, !!home.asleep, home.yaw)
+    }
+  }
+
   // One closes in, one swings wide and the rest hold. The player reads that as a plan.
   private assign(squad: number) {
     const threat = this.state.players[0].p
     const alive = squadOf(this.state.players, squad).filter((p) => !p.dead)
-    const crew = alive.filter((p) => !isLeading(p))
+    const crew = alive.filter((p) => p.alien?.kind === 'squeaker')
+    if (crew.length === 0) return
     const anchor = alive.find((p) => isLeading(p)) ?? crew[0]
     const swing = (p: Pilot) =>
       Math.abs(angle(toward(threat, p.p) - toward(threat, anchor.p))) + this.mind(p).nerve * 0.2
@@ -222,24 +298,27 @@ export class AlienMinds {
       .sort((a, b) => gap(a.p, threat) - gap(b.p, threat))[0]
     for (const p of crew)
       this.mind(p).role = p === wide ? 'flank' : p === close && crew.length > 2 ? 'press' : 'hold'
+    for (const p of crew) if (p.alien) p.alien.role = this.mind(p).role
   }
 
-  /** A fall rewinds the encounter. The survivors reset and the dead stay down. */
+  /** A fall rewinds the encounter. In a mission the dead stay down. */
   regroup() {
-    this.grenades = this.grenades.map(() => 5)
+    const station = this.campaign.mission.stations?.[this.campaign.station]
+    if (station) {
+      this.revive(station.squad)
+      return
+    }
     for (const p of this.state.players) {
       const { alien } = p
       const home = this.homes.get(p.id)
       if (!alien || !home || p.dead) continue
       this.minds.delete(p.id)
       this.routes.forget(p)
-      p.p = { ...home }
       p.v = pt()
-      p.life = alien.life
-      p.shield = alien.shield
-      alien.action = 'guard'
-      alien.held = 0
+      p.p = { ...home.at }
+      enlist(p, alien.kind, alien.squad, false, home.yaw)
     }
+    this.grenades = this.grenades.map(() => 5)
   }
 
   private sightline(from: Point, to: Point) {
@@ -257,6 +336,13 @@ export class AlienMinds {
     const distance = gap(p.p, player.p)
     const bearing = Math.abs(angle(toward(p.p, player.p) - p.yaw))
     const clear = distance < senses.sight && this.sightline(eye, add(player.p, pt(0, 2.3)))
+    const calm = alien.action === 'guard' || alien.action === 'sleep'
+    if (
+      calm &&
+      p.sinceHit > 0.05 &&
+      !this.visited(alien.squad, player.p, !!this.homes.get(p.id)?.reserve)
+    )
+      return { seen: false, distance }
     const seen =
       !player.dead &&
       alien.action !== 'sleep' &&
@@ -290,6 +376,15 @@ export class AlienMinds {
     return { seen, distance }
   }
 
+  // A bay in the proving grounds stays calm until someone walks in, so passing
+  // one gate never spoils the test behind it.
+  private visited(squad: number, at: Point, reserve: boolean) {
+    const station = this.campaign.mission.stations?.find((bay) => bay.squad === squad)
+    if (station && !inside(at, station.zone, 1.5)) return false
+    // Reserves join once the front line has taken losses.
+    return !reserve || this.campaign.squads[squad].stance !== stances[0]
+  }
+
   private say(alien: Alien, action: Action) {
     const options = lines[alien.kind]?.[action]
     if (!options) return
@@ -297,7 +392,7 @@ export class AlienMinds {
     const speaks = action === 'flee' ? !this.alarm : !this.quiet || alien.kind === 'alpha'
     // Everyone still squeals, but one legible line beats four overlapping ones.
     if (!speaks) {
-      if (action === 'flee') alien.barks++
+      if (action === 'flee' || !this.isSoldier(alien)) alien.barks++
       return
     }
     // The runner names the cause when there is one. Hidden reasons read as bugs.
@@ -315,6 +410,10 @@ export class AlienMinds {
     if (action === 'flee') this.alarm = 1.6
   }
 
+  private isSoldier({ kind }: Alien) {
+    return kind === 'squeaker' || kind === 'alpha'
+  }
+
   // One set of positions, ranked differently by every action.
   private choose(p: Pilot, alien: Alien, mind: Mind) {
     const player = this.state.players[0]
@@ -322,14 +421,18 @@ export class AlienMinds {
     const ground = this.ground[alien.squad]
     const { stance } = this.campaign.squads[alien.squad]
     const { action } = alien
-    const fighting = action === 'fight' || action === 'suppress' || action === 'throw'
-    const spots = fighting || action === 'cover' ? ground[stance] : ground.laststand
+    const fighting =
+      action === 'fight' || action === 'suppress' || action === 'throw' || action === 'peek'
+    // A shield wall gives no ground until the shield is gone.
+    const line = alien.plate ? stances[0] : stance
+    const spots = fighting || action === 'cover' ? ground[line] : ground.laststand
     const friends = squadOf(this.state.players, alien.squad).filter((q) => q !== p && !q.dead)
     const anchor = friends.find((q) => isLeading(q)) ?? friends[0]
     const axis = anchor ? toward(threat, anchor.p) : 0
     // Weakness invites pressure. A broken shield brings the leader forward.
     const eager = alien.kind === 'alpha' && player.shield <= 0 ? 4 : 0
     const range = breeds[alien.kind].range - (mind.role === 'press' ? 2.5 : eager)
+    const shells = friends.filter((q) => q.alien?.plate && alien.kind === 'squeaker')
     let best = Infinity
     let choice: Point | undefined
     for (const { at: spot, sheltered } of spots) {
@@ -345,7 +448,11 @@ export class AlienMinds {
       }
       if (fighting && mind.role === 'flank' && anchor)
         cost += Math.max(0, 1.1 - Math.abs(angle(toward(threat, spot) - axis))) * 7
-      if (mind.left && gap(mind.left, spot) < 2.6) cost += 3.5
+      if (action === 'peek') cost = travel * 2.5
+      else if (mind.left && gap(mind.left, spot) < 2.6) cost += 3.5
+      // A walking shield beats a crate. Tuck in behind it.
+      for (const q of shells)
+        if (gap(q.p, spot) < 3.6 && distance > gap(q.p, threat) + 0.8) cost -= 7
       // Rays cost far more than arithmetic. Only test spots that could still win.
       if (cost >= best) continue
       const exposed = this.sightline(add(threat, pt(0, 2)), add(spot, pt(0, 1.4)))
@@ -365,12 +472,17 @@ export class AlienMinds {
       case 'startle':
       case 'taunt':
       case 'throw':
+      case 'recover':
+      case 'aim':
+      case 'leap':
+      case 'swarm':
+      case 'martyr':
       case 'suppress': {
         return
       }
       case 'guard': {
         return this.campaign.squads[alien.squad].stance === stances[0]
-          ? this.homes.get(p.id)
+          ? this.homes.get(p.id)?.at
           : mind.spot
       }
       case 'charge': {
@@ -380,6 +492,7 @@ export class AlienMinds {
         return mind.known
       }
       case 'fight':
+      case 'peek':
       case 'cover':
       case 'flee':
       case 'cower': {
@@ -476,7 +589,7 @@ export class AlienMinds {
     i.pitch = Math.atan2(line.y, Math.hypot(line.x, line.z)) + mind.sway.y * spread
     // A hit knocks a small body off its aim.
     if (alien.kind === 'squeaker' && p.sinceHit < 0.05) mind.burst = Math.min(mind.burst, -0.6)
-    if (alien.action !== 'charge' && Math.abs(turn) < 0.3) this.shoot(i, alien, mind, dt)
+    if (alien.action !== 'charge' && Math.abs(turn) < 0.3 && !i.fire) this.shoot(i, alien, mind, dt)
     if (alien.kind === 'alpha' && !pinning) i.melee = distance < 2.7 && !p.meleeTime
   }
 
@@ -502,7 +615,7 @@ export class AlienMinds {
 
   // Bodies swing round at a limited rate, so running behind one buys real time.
   private face(p: Pilot, yaw: number, response: number, dt: number) {
-    const limit = (p.alien?.kind === 'alpha' ? 5.5 : 4.2) * dt
+    const limit = breeds[p.alien?.kind ?? 'squeaker'].turn * dt
     const turn = angle(yaw - p.yaw) * (1 - Math.exp(-response * dt))
     return p.yaw + clamp(turn, -limit, limit)
   }
@@ -534,14 +647,81 @@ export class AlienMinds {
     }
   }
 
+  private mend(alien: Alien, dt: number) {
+    alien.stun = Math.max(0, alien.stun - dt)
+    alien.plateHit += dt
+    if (!alien.plateMax || alien.plateHit < (alien.plate ? 4 : 7)) return
+    alien.plate = Math.min(alien.plateMax, alien.plate + dt * 60)
+  }
+
+  /** Aliens that do not fight like soldiers. Returns true once it has decided everything. */
+  private beast(
+    p: Pilot,
+    i: Input,
+    alien: Alien,
+    mind: Mind,
+    player: Pilot,
+    sensed: Pick<Turn, 'dt' | 'seen' | 'distance' | 'squad'>,
+  ) {
+    const { dt } = sensed
+    const turn: Turn = {
+      p,
+      i,
+      alien,
+      mind,
+      player,
+      ...sensed,
+      hands: this.hands,
+      sample: (min, max) => this.sample(min, max),
+      face: (yaw, response) => {
+        i.yaw = this.face(p, yaw, response, dt)
+      },
+      go: (goal, look = true) => {
+        const heading = this.heading(p, goal, dt)
+        if (look) i.yaw = this.face(p, heading, 9, dt)
+        this.walk(p, i, goal, heading)
+      },
+      sightline: (from, to) => this.sightline(from, to),
+    }
+    if (alien.action === 'recover') return true
+    if (alien.action === 'martyr') {
+      martyr(turn)
+      return true
+    }
+    switch (alien.kind) {
+      case 'crusher': {
+        crusher(turn)
+        return true
+      }
+      case 'stalker': {
+        stalker(turn, this.campaign.mission.squads[alien.squad].perches ?? [])
+        return true
+      }
+      case 'nibbler': {
+        nibbler(turn)
+        return true
+      }
+      case 'bulwark': {
+        overcharge(turn)
+        return false
+      }
+      case 'squeaker':
+      case 'alpha': {
+        alien.heat = 0
+        return false
+      }
+    }
+  }
+
   drive(p: Pilot, dt: number): Input {
     const i = { ...input(), yaw: p.yaw, pitch: 0 }
     const { alien } = p
-    if (!alien) return i
+    if (!alien || this.campaign.orders.freeze) return i
     const mind = this.mind(p)
     const player = this.state.players[0]
     const slot = p.slots[p.slot]
-    slot.reserve = gear[slot.kind].reserve
+    if (breeds[alien.kind].armed) slot.reserve = gear[slot.kind].reserve
+    this.mend(alien, dt)
     alien.barkAge += dt
     alien.held += dt
     mind.rest -= dt
@@ -549,7 +729,9 @@ export class AlienMinds {
     const { seen, distance } = this.perceive(p, alien, mind, player, dt)
     const squad = squadOf(this.state.players, alien.squad)
     mind.shock -= dt
-    const hiding = squad.filter((q) => q !== p && !q.dead && q.alien?.action === 'cover').length
+    const hidden = squad.filter((q) => q !== p && !q.dead && q.alien?.action === 'cover')
+    const hiding = hidden.length
+    const allies = squad.filter((q) => q !== p && !q.dead).length
     // Flush a hidden player, or break up a long stand-off in the open.
     const flush = !seen && mind.known && mind.hidden > 0.5 && mind.hidden < 3.5
     const stalemate = seen && mind.exposure > 5
@@ -572,12 +754,26 @@ export class AlienMinds {
       friendFell: mind.friendFell && mind.shock <= 0,
       aimed: mind.aimed,
       rested: mind.rest <= 0,
-      near: seen && distance < personalSpace,
+      near: seen && distance < (alien.kind === 'stalker' ? 9 : personalSpace),
+      distance,
+      exposed: mind.exposed,
+      hurt: p.sinceHit < 0.06,
+      waiting: hidden.some((q) => (q.alien?.held ?? 9) < 0.8),
+      peeks: mind.peeks,
+      defensive: this.campaign.squads[alien.squad].stance !== stances[0],
+      desperate: allies === 0 || mind.nerve > 0.7,
+      spent: mind.spent,
+      stunned: alien.stun > 0,
+      enraged: alien.enraged,
+      plate: alien.plate,
       crowded: hiding > 0,
       nerve: mind.nerve,
       proud: mind.nerve > 0.4,
       lob: !!lob,
-      arrived: !!mind.spot && gap(p.p, mind.spot) < 1.2,
+      arrived:
+        alien.kind === 'stalker'
+          ? !mind.airborne && alien.held > 0.1
+          : !!mind.spot && gap(p.p, mind.spot) < 1.2,
       life: p.life / alien.life,
       shield: alien.shield ? p.shield / alien.shield : 1,
       shieldBroke: mind.shield > 0 && p.shield === 0,
@@ -585,6 +781,9 @@ export class AlienMinds {
     mind.shield = p.shield
     mind.met ||= seen && next === 'startle'
     if (next === 'flee') mind.leaderFell = mind.friendFell = false
+    if (next === 'startle') mind.exposed = false
+    if (next === 'peek' && alien.action !== 'peek') mind.peeks++
+    if (next === 'fight' || next === 'flee') mind.peeks = 0
     if (next !== alien.action) {
       if (alien.action === 'cover') {
         mind.rest = this.sample(3, 6)
@@ -598,20 +797,22 @@ export class AlienMinds {
       }
       this.say(alien, next)
     }
+    alien.pace = paceFor(alien.kind, next)
+    i.crouch = breeds[alien.kind].short
+    const beast = this.beast(p, i, alien, mind, player, { dt, seen, distance, squad })
+    if (beast) return i
     if (mind.think <= 0) {
       this.choose(p, alien, mind)
       // How long a position stays good. Then it finds another one.
       mind.think = alien.kind === 'alpha' ? this.sample(1.7, 3.2) : this.sample(2.2, 4.4)
     }
-    alien.pace = paceFor(alien.kind, next)
-    i.crouch = breeds[alien.kind].short
     const goal = this.destination(p, alien, mind)
     const slack = next === 'fight' && seen ? (alien.kind === 'alpha' ? 1.6 : 1) : 0.7
     const heading = goal && gap(p.p, goal) > slack ? this.heading(p, goal, dt) : undefined
     if (next === 'throw') this.lob(p, i, alien, mind, dt)
     else if (
       next === 'suppress' ||
-      (seen && (next === 'fight' || next === 'charge' || next === 'cover'))
+      (seen && (next === 'fight' || next === 'charge' || next === 'cover' || next === 'peek'))
     )
       this.attack(p, i, alien, mind, player, dt)
     else if (next === 'startle' || next === 'taunt')
@@ -621,7 +822,7 @@ export class AlienMinds {
     if (goal && heading !== undefined) this.walk(p, i, goal, heading)
     if (next === 'search' && goal && gap(p.p, goal) < 1.5 && !seen) mind.known = undefined
     if (next === 'suppress') i.crouch = true
-    if (next === 'fight' && seen) this.footwork(p, i, alien, mind, dt)
+    if (next === 'fight' && seen && alien.kind !== 'bulwark') this.footwork(p, i, alien, mind, dt)
     if (next !== 'sleep' && next !== 'throw' && this.evade(p, i) && alien.barkAge > 3) {
       alien.bark = alien.kind === 'alpha' ? 'Hrrk! Grenade!' : 'BOOM ball! BOOM ball!'
       alien.barkAge = 0

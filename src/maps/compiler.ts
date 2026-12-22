@@ -32,7 +32,7 @@ export function compileArena(
 ) {
   if (
     !definition.modes.includes(mode) ||
-    playerCount(players) !== players ||
+    (playerCount(players) !== players && players !== definition.roster) ||
     (isTeamMode(mode) && teamRosterSize(players) !== players)
   )
     throw new Error('Unsupported layout for ' + definition.id)
