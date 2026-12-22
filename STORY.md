@@ -38,6 +38,7 @@ Voices and colours are in [cast.ts](src/campaign/cast.ts).
 | Pip      | Scout           | To understand what is going on | Excited, notices details |
 | Krag     | Raid leader     | Warmth for his people          | Slow, proud, final       |
 | Squeaker | Foot soldier    | To be warm                     | Panics                   |
+| Infected | A lost Squeaker | Nothing of its own any more    | A torn, low Squeaker     |
 
 ## Missions
 
@@ -46,9 +47,21 @@ Voices and colours are in [cast.ts](src/campaign/cast.ts).
 | 1   | Lights Out    | The city goes dark. Restart the Sunseed and beat Krag | The basics, stealth and a boss | Built     |
 | 2   | First Contact | Clear the canyon landing and light the beacon         | The Crusher                    | Prototype |
 | 3   | Dust Road     | Fight along the road and keep a relay alive           | A second siege                 | Sample    |
-| 4   | **open**      | Follow the ship                                       |                                |           |
+| 4   | Shipwreck     | One of their ships is down. Something else is inside  | A choice, a buggy, the dark    | Built     |
+| 5   | Salvage       | A depot with one thing worth taking                   | Nothing, it reuses rooms       | Sample    |
+| 6   | **open**      | What were they running from?                          |                                |           |
 
 First Contact and Dust Road came before this story. Their radio lines still need to fit it.
+
+### Shipwreck
+
+- **Goal:** get the flight core out of a crashed ship on Cinder Cay.
+- **Turn:** taking the core kills the lights, and the rooms behind the player are not empty any more.
+- **New:** the Infected. A Nibbler rides on its back and is in charge.
+- **Biggest moment:** the way back through the same corridor, with a torch.
+- **Last line:** "So what did they bring here… and what were they running from?"
+
+Nibblers are not their pets, then. Something uses them. Whether it is the cold, a parasite or both is **open**.
 
 ## Card for a new mission
 

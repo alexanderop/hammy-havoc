@@ -2,9 +2,9 @@ import * as T from 'three'
 import type { Pilot } from '../arena'
 import { pivot } from '../sculpt'
 import type { Alien } from './alien'
-import { mount } from './alienRig'
 
-// A mouth on legs gets a rig of its own. It only has to bounce, chew and scuttle.
+// A mouth on legs gets a rig of its own. It only has to bounce, chew and scuttle. The rig has
+// joints but no meshes, because the swarm draws every Nibbler on the map in a few batches.
 export type Critter = {
   group: T.Group
   body: T.Group
@@ -14,7 +14,8 @@ export type Critter = {
   phase: number
   fall: number
 }
-const hips: [number, number, number][] = [
+/** Left legs are mirrored. */
+export const hips: [number, number, number][] = [
   [0.3, 0.36, -0.1],
   [-0.3, 0.36, -0.1],
   [0.28, 0.36, 0.42],
@@ -22,18 +23,10 @@ const hips: [number, number, number][] = [
 ]
 export function critter(): Critter {
   const group = new T.Group()
-  const color = '#e0507a'
   const body = pivot(group, 0, 0.46, 0.18)
-  mount(body, 'NibblerBody', color, 0.4)
   const jaw = pivot(body, 0, 0.01, 0.16)
-  mount(jaw, 'NibblerJaw', color, 0.3)
   const tail = pivot(body, 0, -0.02, 0.4)
-  mount(tail, 'NibblerTail', color, 0.08)
-  const legs = hips.map(([x, y, z]) => {
-    const leg = pivot(group, x, y, z)
-    mount(leg, 'NibblerLeg', color, 0.1, x < 0)
-    return leg
-  })
+  const legs = hips.map(([x, y, z]) => pivot(group, x, y, z))
   return { group, body, jaw, tail, legs, phase: 0, fall: 0 }
 }
 

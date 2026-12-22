@@ -63,6 +63,7 @@ export const sections = [
       action('use', 'Interact / board / exit', 'KeyE'),
       action('ping', 'Team ping', 'KeyX', '', all, 'KeyP'),
       action('camera', 'Change camera', 'KeyH', '', foot, 'KeyV'),
+      action('torch', 'Torch', 'KeyT', 'KeyO', arena, 'Torch'),
       action('dance', 'Dance', 'KeyB', '', foot),
       action('score', 'Scoreboard', 'Tab'),
       action('performance', 'Frame timing', 'F3'),
@@ -181,7 +182,10 @@ export function label(code: string) {
 // Right click belongs to the offhand when paired. Support can still
 // switch auras with Y or its replacement without stowing the offhand.
 function contexts(action: Action, code: string): readonly Context[] {
-  return action.id === 'ability' && code === 'Mouse2' ? ['ability'] : action.contexts
+  if (action.id === 'ability' && code === 'Mouse2') return ['ability']
+  // With a pair drawn, T fires the left hand. The other torch key still works.
+  if (action.id === 'torch' && code === 'KeyT') return ['solo']
+  return action.contexts
 }
 export function overlaps(a: string, b: string) {
   return (
@@ -234,6 +238,8 @@ const schema = v.pipe(
     lowered: v.optional(v.boolean(), false),
   }),
 )
+/** Actions that saved layouts from before they existed do not have. */
+const later = new Set<ActionId>(['slot1', 'slot2', 'crouch', 'repulse', 'wall', 'drop'])
 export function readControls(storage: Pick<Storage, 'getItem'>) {
   const current = storage.getItem(storageKey)
   const legacy = storage.getItem('arenaControls.v2')
@@ -277,7 +283,7 @@ export function readControls(storage: Pick<Storage, 'getItem'>) {
         const row = bindings[id]
         return row
           ? row[0] === previous[id][0] && row[1] === previous[id][1]
-          : ['slot1', 'slot2', 'crouch', 'repulse', 'wall', 'drop'].includes(id)
+          : id === 'torch' || later.has(id)
       })
     )
       return profile
@@ -285,12 +291,7 @@ export function readControls(storage: Pick<Storage, 'getItem'>) {
   }
   for (const action of actions) {
     const row = bindings[action.id]
-    if (
-      !row &&
-      current === null &&
-      ['slot1', 'slot2', 'crouch', 'repulse', 'wall', 'drop'].includes(action.id)
-    )
-      continue
+    if (!row && (action.id === 'torch' || (current === null && later.has(action.id)))) continue
     if (!row || (row[0] && overlaps(row[0], row[1]))) return base
     if (action.id === 'pause' && row[0] !== 'Escape') return base
     for (const [index, code] of row.entries()) {

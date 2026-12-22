@@ -31,7 +31,7 @@ export const rides = {
   skimmer: { name: 'Manta', hull: 210, radius: 1.65, color: '#d9acff' },
 }
 export type Ride = keyof typeof rides
-function parked(kind: Ride, home: Point, face: number) {
+export function parked(kind: Ride, home: Point, face: number) {
   return {
     kind,
     home,
@@ -54,6 +54,7 @@ function parked(kind: Ride, home: Point, face: number) {
   }
 }
 export type Vehicle = ReturnType<typeof parked>
+export const speedOf = ({ v }: Vehicle) => Math.hypot(v.x, v.z)
 
 export function fleet(depth: number, aircraft: boolean, mech = false) {
   const vehicles: Vehicle[] = []
@@ -198,9 +199,9 @@ function followTrack(v: Vehicle, radius: number, state: State, blocks: Block[], 
   }
 }
 
-function clearSpot(
+export function clearSpot(
   pos: Point,
-  state: State,
+  state: Pick<State, 'radius' | 'depth' | 'vehicles'>,
   blocks: Block[],
   radius: number,
   except: number,

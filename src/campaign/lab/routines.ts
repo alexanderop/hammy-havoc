@@ -22,6 +22,8 @@ export type Beat = {
   /** Same action as the beat before, still in one motion. */
   carry?: boolean
   stun?: boolean
+  /** Alive again, right where it fell. */
+  revive?: boolean
   /** Hit from this side, relative to the way it faces. */
   hit?: { from: number; force: number; fatal?: boolean; crack?: boolean }
 }
@@ -392,6 +394,30 @@ export const routines: Routine[] = [
       { time: 0.6, action: 'startle' },
       { time: 1.6, action: 'swarm', speed: speedOf('nibbler', 'swarm'), turn: 3.9 },
       { time: 0.6, action: 'leap', leap: true, speed: 8, turn: 3.9 },
+    ],
+  },
+  {
+    kind: 'infected',
+    name: 'Not a Squeaker',
+    note: 'Sways and twitches, screeches, then runs at you with both arms out',
+    beats: [
+      { time: 1.6, action: 'guard' },
+      { time: 1.5, action: 'guard', gesture: 'twitch' },
+      { time: 0.9, action: 'startle', gesture: 'screech' },
+      { time: 1.4, action: 'swarm', speed: speedOf('infected', 'swarm') },
+      { time: 0.7, action: 'swarm', swipe: true, speed: 1 },
+      { time: 0.8, action: 'guard', turn: 3.9 },
+    ],
+  },
+  {
+    kind: 'infected',
+    name: 'Gets up again',
+    note: 'Goes down like anyone else, then something pushes it back up. Shoot the body to stop it',
+    beats: [
+      { time: 1, action: 'guard' },
+      { time: 2.4, action: 'guard', hit: { from: 0.3, force: 0.8, fatal: true } },
+      { time: 1.5, action: 'startle', gesture: 'rise', revive: true },
+      { time: 1.2, action: 'swarm' },
     ],
   },
 ]

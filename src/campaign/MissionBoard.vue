@@ -11,7 +11,7 @@ const art = (mission: Mission) =>
   <main class="board">
     <div class="top">
       <button aria-label="Back to lobby" @click="$emit('exit')"><ArrowLeft /></button>
-      <h1>Missions</h1>
+      <h1>Campaign</h1>
       <span>Early preview · {{ finished.length }} finished</span>
     </div>
     <ol>

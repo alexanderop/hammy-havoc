@@ -14,6 +14,7 @@ import { stationSigns } from './campaign/signs'
 import { missionGates } from './campaign/gates'
 import { GateView } from './campaign/gateView'
 import { SceneView } from './campaign/sceneView'
+import { RoomView } from './campaign/roomView'
 import { DebugLines } from './campaign/debugLines'
 import type { Footfall } from './campaign/gait'
 import { shockwave } from './campaign/gestures'
@@ -74,6 +75,7 @@ import { ambience, sound, tone } from './audio'
 import { Effects } from './effects'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
 export type Observer = { eye: Point; focus: Point; fov: number }
 export class View {
   scene = new T.Scene()
@@ -106,6 +108,7 @@ export class View {
   private readonly syncGates: ReturnType<typeof missionGates>
   private readonly blastDoors: GateView
   private readonly stage: SceneView
+  private rooms?: RoomView
   private readonly optics: ReturnType<typeof optics>
   private effects: Effects
   private details?: ReturnType<typeof details>
@@ -200,7 +203,7 @@ export class View {
     this.blocks = blocks
     this.syncTerrain = coverSync(blocks, layout.cover)
     this.syncDoors = garageDoors(blocks)
-    this.blastDoors = new GateView(this.scene, blocks)
+    this.blastDoors = new GateView(this.scene, blocks, this.renderer)
     this.syncGates = missionGates(blocks)
     this.arena = world(this.scene, layout)
     this.stage = new SceneView(
@@ -208,7 +211,7 @@ export class View {
       this.arena.grade,
       radius,
       blocks,
-      () => this.quality.reduced,
+      () => this.quality.reduced || calm.matches,
     )
     if (this.arena.disturb) this.effects.disturb = this.arena.disturb
     this.optics = optics(this.renderer, this.arena.grade, this.arena.look)
@@ -350,10 +353,36 @@ export class View {
     }
   }
 
+  private alienBurst = ({ p }: Pilot) => {
+    const { x, z } = this.lens.position
+    const { pan, volume } = spatialMix(p.x - x, p.z - z, -this.lens.rotation.y, false)
+    sound('jelly', Math.min(0.6, volume * 2), pan, 0.8)
+    for (let i = 0; i < (this.quality.decoration ? 14 : 6); i++) {
+      const way = i * 2.4
+      const at = vec(p)
+      at.x += Math.sin(way) * 0.5
+      at.y += 0.3 + (i % 3) * 0.2
+      at.z += Math.cos(way) * 0.5
+      this.effects.dust(at, 0xff5fd0, 0.4)
+    }
+  }
+
+  /** The one hint the player needs: this body is not done yet. */
+  private huskLabel({ p, id }: Pilot, eye: Point) {
+    const line = vec(add(p, pt(0, 0.6))).sub(this.lens.position)
+    const distance = line.length()
+    if (distance > 13) return
+    if (trace(eye, line.normalize(), this.blocks, distance) < distance - 0.3) return
+    const screen = vec(add(p, pt(0, 1.1))).project(this.lens)
+    if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) return
+    const [x, y] = [50 + 50 * screen.x, 50 - 50 * screen.y]
+    return { name: 'Shoot the body', id, health: 100, shield: 0, x, y, immune: false }
+  }
   // Small biters would bury the screen in name tags, so they only get one on request.
   private alienLabel(p: Pilot, alien: Alien, { campaign }: State, eye: Point) {
     const thoughts = !!campaign?.orders.thoughts
     if (alien.kind === 'nibbler' && !thoughts) return
+    if (alien.husk) return this.huskLabel(p, eye)
     // A boss has a bar of its own. Only its shouts need a place above its head.
     if (alien.boss && !thoughts && alien.barkAge > 2.2) return
     const height = pilotCenterHeight(p) * 2
@@ -393,6 +422,7 @@ export class View {
       lowered,
       finale,
       observe,
+      torch,
     }: {
       preparing?: boolean
       deep?: boolean
@@ -401,6 +431,8 @@ export class View {
       finale?: { cast: Finale; age: number; still: boolean }
       /** A free camera for the alien lab. It replaces the pilot's own view. */
       observe?: Observer
+      /** The helmet lamp. It only exists on maps with rooms. */
+      torch?: boolean
     } = {},
   ) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
@@ -408,7 +440,14 @@ export class View {
       this.syncGates(state.campaign.open)
       this.blastDoors.update(this.blocks, dt)
       if (preparing) this.stage.prepare()
-      this.stage.update(state, dt, time)
+      if (!this.rooms) {
+        const { mission } = state.campaign
+        this.rooms = new RoomView(this.scene, this.blocks, mission, this.renderer)
+        if (mission.areas?.some(({ roof }) => roof)) this.stage.carryTorch(this.lens)
+      }
+      this.rooms.update(state, dt, time, this.quality.reduced || calm.matches)
+      this.stage.update(state, dt, time, !!torch)
+      this.optics.clear(Math.max(this.stage.indoors, 1 - this.stage.room))
     }
     if (state.systems) syncWalls(this.blocks, state.systems)
     if (this.scale.advance(dt, this.profile !== 'Competitive')) this.resize()
@@ -888,12 +927,14 @@ export class View {
       immune: boolean
     }[] = []
     this.drops.draw(this.scene, state.drops)
+    this.aliens?.begin()
     for (const p of state.players) {
       if (p.alien) {
         if (!this.aliens) {
           this.aliens = new AlienView(this.scene)
           this.aliens.onStep = this.alienStep
           this.aliens.onSlam = this.alienSlam
+          this.aliens.onBurst = this.alienBurst
         }
         if (preparing) this.aliens.prepare(state.players)
         if (preparing && !this.signed) {
@@ -901,7 +942,8 @@ export class View {
           stationSigns(this.scene, state.campaign?.mission.stations ?? [])
         }
         this.aliens.draw(p, p.alien, dt, time, this.quality.reduced, this.lens.position)
-        const label = p.dead || shot ? undefined : this.alienLabel(p, p.alien, state, eye)
+        const quiet = shot || (p.dead && !p.alien.husk) || p.alien.waiting
+        const label = quiet ? undefined : this.alienLabel(p, p.alien, state, eye)
         if (label) {
           // Stack the thoughts of a crowd instead of printing them over each other.
           if (state.campaign?.orders.thoughts)
@@ -1067,6 +1109,7 @@ export class View {
         immune: p.immune > 0,
       })
     }
+    this.aliens?.finish()
     this.overlay(state, dt)
     for (const orb of orbs) {
       if (orb.kind !== 'pop' && orb.kind !== 'jelly') continue
@@ -1147,7 +1190,8 @@ export class View {
       this.lens,
       this.scale.value,
       this.quality.reduced,
-      this.acoustics.shelter,
+      // The usual lift under a roof is for bright arenas. A cabin wants its blacks.
+      this.acoustics.shelter * (1 - this.stage.indoors),
       this.cinematicFocus,
       this.cinematicBlend,
     )
@@ -1159,6 +1203,8 @@ export class View {
     this.environment?.stop()
     this.arena.dispose?.()
     this.optics.dispose()
+    this.rooms?.dispose()
+    this.blastDoors.dispose()
     this.effects.dispose()
     dispose(this.scene)
     this.renderer.dispose()

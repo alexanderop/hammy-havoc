@@ -66,15 +66,17 @@ The Tidebreak Cove map card and lobby background are captures of the original Th
 
 The editable files keep each moving part under a named empty at its game pivot. The game downloads the exported GLBs as the corresponding rigs appear. [The loader](src/detail.ts) keeps the procedural fallback visible during loading or if a download fails.
 
-| Editable scene                 | Runtime asset                           | Contents                                                                                          |
-| ------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [Ranger](art/Ranger.blend)     | [ranger.glb](src/assets/ranger.glb)     | Pulse Carbine and both first-person gloves                                                        |
-| [Gear](art/Gear.blend)         | [gear.glb](src/assets/gear.glb)         | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova                                            |
-| [Prism](art/Prism.blend)       | [prism.glb](src/assets/prism.glb)       | Aurora Blaster and hinged jaw, Meteor Lobber and wheel, Dragonfruit and drum                      |
-| [Suit](art/Suit.blend)         | [suit.glb](src/assets/suit.glb)         | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack          |
-| [Fleet](art/Fleet.blend)       | [fleet.glb](src/assets/fleet.glb)       | Riptide chassis, wheel and pod, plus the Manta                                                    |
-| [Outposts](art/Outposts.blend) | [outposts.glb](src/assets/outposts.glb) | Supply and cargo crates, terminal and turbine rotor                                               |
-| [Aliens](art/Aliens.blend)     | [aliens.glb](src/assets/aliens.glb)     | Squeaker, Alpha, Bulwark, Crusher, Stalker and Nibbler parts, plus their weapons and shield frame |
+| Editable scene                   | Runtime asset                             | Contents                                                                                                                               |
+| -------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [Ranger](art/Ranger.blend)       | [ranger.glb](src/assets/ranger.glb)       | Pulse Carbine and both first-person gloves                                                                                             |
+| [Gear](art/Gear.blend)           | [gear.glb](src/assets/gear.glb)           | Pip, Popcorn, Comet, Firefly, Starbloom, Flux and Nova                                                                                 |
+| [Prism](art/Prism.blend)         | [prism.glb](src/assets/prism.glb)         | Aurora Blaster and hinged jaw, Meteor Lobber and wheel, Dragonfruit and drum                                                           |
+| [Suit](art/Suit.blend)           | [suit.glb](src/assets/suit.glb)           | Sealed and open helmets, torso, shoulder and forearm armor, leg armor, boots and jetpack                                               |
+| [Fleet](art/Fleet.blend)         | [fleet.glb](src/assets/fleet.glb)         | Riptide chassis, wheel and pod, plus the Manta                                                                                         |
+| [Outposts](art/Outposts.blend)   | [outposts.glb](src/assets/outposts.glb)   | Supply and cargo crates, terminal and turbine rotor                                                                                    |
+| [Aliens](art/Aliens.blend)       | [aliens.glb](src/assets/aliens.glb)       | Squeaker, Alpha, Bulwark, Crusher, Stalker and Nibbler parts, plus their weapons and shield frame                                      |
+| [Wreck](art/Wreck.blend)         | [wreck.glb](src/assets/wreck.glb)         | Ship walls, ribs, ceilings, doors, cargo and hull, plus cliffs, boulders and a palm                                                    |
+| [Setpieces](art/Setpieces.blend) | [setpieces.glb](src/assets/setpieces.glb) | Wreckage, camp gear, ship fittings, growth and pickups, plus shore life and landmarks such as a lighthouse, an old ship and a skeleton |
 
 ### Editing and exporting
 
@@ -87,6 +89,10 @@ blender -b art/Fleet.blend --python-exit-code 1 -P art/export.py
 [The exporter](art/export.py) applies modifiers, recenters each part and bakes contact shadows into vertex colors in a temporary session. It generates reduced meshes for distant views. A second root with the suffix `Far` supplies a hand-built version where small details need to stay readable, such as the supply cross and terminal arrows. The gloves stay close to the camera and only need one mesh each. Include the updated GLB with the source. Normal builds use the exported assets directly.
 
 Campaign aliens use the same loader and finishes as the Ranger. [anatomy.ts](src/campaign/anatomy.ts) lists each joint, and those values have to match the root positions in the scene. Model only the right limbs, because the rig mirrors them. Skin volumes keep a live remesh, so edit the ellipsoids underneath.
+
+[wreck.py](art/wreck.py) builds the Wreck and Setpieces scenes. Change the script and run it before exporting both, because it overwrites edits made by hand in the .blend files. A new set piece also needs its name in [the model list](src/detail.ts), and then [a story can place it](CAMPAIGN.md#place-large-models). Wall parts are one 2 m tile wide, stand on the floor and look along -Y. The [mission renderer](src/campaign/kitParts.ts) draws each part in batches and stretches walls to the roof of a room.
+
+The look of Shipwreck follows Halo's campaigns: the dark, glossy cabins with thin light lines of [The Truth and Reconciliation](https://www.youtube.com/watch?v=kSmTiRqMlSU), the low sun and broken cliffs of [The Silent Cartographer](https://www.youtube.com/watch?v=6UnHXt2GfRA) and the darkness of [343 Guilty Spark](https://www.youtube.com/watch?v=aM7r3qiSVTE). All models, textures and layouts are original to Hammy Havoc.
 
 The game switches levels using camera distance and zoom. A 12% overlap prevents flickering near the threshold. In wide outdoor matches, distant pilots and vehicles can switch again to a single silhouette. [The asset tests](tests/detail.test.ts) check both levels, their pivots, geometry and shading attributes.
 

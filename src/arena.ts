@@ -66,6 +66,17 @@ export type Block = {
     | 'gate'
     /** The plinth of a Sunseed. The mission view draws it. */
     | 'core'
+    /** Parts of a drawn room, and the sea around a drawn island. */
+    | 'roof'
+    | 'bulkhead'
+    | 'door'
+    | 'sea'
+    /** Cargo with a model of its own. Everything else about it is a plain block. */
+    | 'crate'
+    | 'freight'
+    | 'barrier'
+    /** The solid part of a model that a story placed. */
+    | 'prop'
     | 'rock'
     | 'base'
     | 'arch'

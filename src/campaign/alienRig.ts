@@ -3,7 +3,7 @@ import { detail, type ModelName } from '../detail'
 import { pivot } from '../sculpt'
 import { Shapes } from '../shapes'
 import type { Biped } from './alien'
-import { carriedShield, chargeGlow, shieldGlow, sightBeam } from './alienGlow'
+import { carriedShield, chargeGlow, eyeGlow, shieldGlow, sightBeam } from './alienGlow'
 import { anatomy, type Build } from './anatomy'
 import { Feet } from './gait'
 import { still, type Sprung } from './spring'
@@ -56,6 +56,8 @@ export type Rig = {
   hurt: number
   dive: { x: number; z: number; age: number }
   fall: number
+  /** Already gone to pieces. */
+  burst: boolean
   knock: { x: number; z: number; force: number }
 }
 
@@ -65,11 +67,12 @@ export function mount(
   color: string,
   size: number,
   mirror = false,
+  tint?: string,
 ) {
   // A plain volume holds the silhouette until the Blender model arrives.
   const shape = new Shapes()
   shape.ball(0, name.endsWith('Head') ? size * 0.6 : -size * 0.5, 0, size, size, size, color, 10)
-  detail(parent, name, shape.finish(parent), { mirror })
+  detail(parent, name, shape.finish(parent), { mirror, tint })
 }
 
 // SAFETY: every channel is written by the loop over the same record.
@@ -86,7 +89,7 @@ export function buildRig(kind: Biped, at: T.Vector3, yaw: number, scale = 1): Ri
   const frame = pivot(group)
   const part = (parent: T.Object3D, joint: string, size: number, mirror = false) =>
     // SAFETY: `detail` throws at load time for a part the asset does not have.
-    mount(parent, `${name}${joint}` as ModelName, color, size, mirror)
+    mount(parent, `${name}${joint}` as ModelName, color, size, mirror, plan.tint)
   const hips = pivot(frame, 0, plan.hips)
   const body = pivot(frame, 0, plan.hips)
   part(body, 'Body', arm * 1.2)
@@ -116,10 +119,20 @@ export function buildRig(kind: Biped, at: T.Vector3, yaw: number, scale = 1): Ri
     tanks = pivot(body, 0, 0.42, 0.44)
     part(tanks, 'Tanks', arm * 0.8)
   }
+  if (kind === 'infected') {
+    eyeGlow(head)
+    // The one that is really in charge, holding on to the back of the head.
+    const rider = pivot(body, 0, 0.78, 0.62)
+    rider.rotation.x = -0.7
+    rider.scale.setScalar(0.85)
+    mount(rider, 'NibblerBody', '#e0507a', 0.3)
+    mount(pivot(rider, 0, 0.01, 0.16), 'NibblerJaw', '#e0507a', 0.2)
+    mount(pivot(rider, 0, -0.02, 0.4), 'NibblerTail', '#e0507a', 0.08)
+  }
   const limbs = [true, false].map((mirror) => {
     const upper = { first: pivot(body), second: pivot(body) }
     part(upper.first, 'Arm', arm * 0.4, mirror)
-    mount(upper.second, plan.forearms[mirror ? 0 : 1], color, arm * 0.4, mirror)
+    mount(upper.second, plan.forearms[mirror ? 0 : 1], color, arm * 0.4, mirror, plan.tint)
     const lower = {
       first: pivot(frame),
       second: pivot(frame),
@@ -208,6 +221,7 @@ export function buildRig(kind: Biped, at: T.Vector3, yaw: number, scale = 1): Ri
     hurt: Infinity,
     dive: { x: 0, z: 0, age: Infinity },
     fall: 0,
+    burst: false,
     knock: { x: 0, z: 1, force: 0 },
   }
 }

@@ -3,6 +3,8 @@ import type { Block, Point, State } from '../arena'
 import { sound, tone } from '../audio'
 import { sunseed } from '../maps/bloomworks/hauler'
 import { Shapes } from '../shapes'
+import { inside } from './mission'
+import { lightOf } from './roomView'
 
 const { damp, clamp, smoothstep } = T.MathUtils
 const violet = '#b26bff'
@@ -134,12 +136,32 @@ function mothership(radius: number) {
   return { ship, maw, halo }
 }
 
+/** What is left of the daylight in a room without any light. Low, but never black. */
+const gloom = 0.07
+const night = new T.Color('#0a0c18')
+
+/** The lamp on the player's helmet. Built with the scene, because a new light recompiles it. */
+function torch(lens: T.PerspectiveCamera) {
+  const lamp = new T.SpotLight('#e8f3ff', 0, 38, 0.52, 0.55, 1.15)
+  // In front of the weapon, so the lamp never bleaches it.
+  lamp.position.set(0.22, -0.12, -1.2)
+  lamp.target.position.set(0.05, -0.05, -10)
+  // A little spill keeps whatever is right next to the player from vanishing.
+  const spill = new T.PointLight('#b8d4ff', 0, 7, 1.4)
+  spill.position.set(0, 0.1, -0.4)
+  lens.add(lamp, lamp.target, spill)
+  return { lamp, spill }
+}
+
 /** Everything a story can change around the fight: the lights, the ship and the Sunseed. */
 export class SceneView {
   private lamps: { light: T.Light; full: number }[]
   private full: { grade: T.Vector3; ambience: number }
   private power = 1
   private flicker = 0
+  private shade = 1
+  private target = 1
+  private place: string | undefined
   private craft: ReturnType<typeof mothership> | undefined
   private flight = 0
   private north = 0
@@ -156,6 +178,14 @@ export class SceneView {
   /** How hard the ground shakes, 0 to 1. */
   private quake = 0
   private readonly height: number
+  private torch: ReturnType<typeof torch> | undefined
+  private beam = 0
+  private fog: { color: T.Color; near: number; far: number } | undefined
+  /** Light where the player stands, from 0 to 1. */
+  room = 1
+  /** How far indoors the player is, from 0 to 1. Haze and daylight fog stay outside. */
+  indoors = 0
+
   private readonly size: number
   constructor(
     private scene: T.Scene,
@@ -174,6 +204,10 @@ export class SceneView {
     this.height = 21 + this.size * 0.28
     const plinth = blocks.find(({ kind }) => kind === 'core')
     if (plinth) this.plant(plinth)
+    if (scene.fog instanceof T.Fog) {
+      const { color, near, far } = scene.fog
+      this.fog = { color: color.clone(), near, far }
+    }
   }
 
   private plant({ x, z, w, h }: Block) {
@@ -211,6 +245,11 @@ export class SceneView {
     this.seed = { group, ray, wave, age: 0 }
   }
 
+  /** Only maps with rooms carry the cost of two more lights. */
+  carryTorch(lens: T.PerspectiveCamera) {
+    this.torch ??= torch(lens)
+  }
+
   /** Build the ship while the map loads, never in the middle of a fight. */
   prepare() {
     this.craft = mothership(this.size)
@@ -225,11 +264,19 @@ export class SceneView {
     }
   }
 
-  update(state: State, dt: number, time: number) {
+  update(state: State, dt: number, time: number, lit: boolean) {
     const { campaign } = state
     if (!campaign) return
     const { scene } = campaign
+    const [player] = state.players
+    const area = (campaign.mission.areas ?? []).find(({ zone }) => inside(player.p, zone))
+    // Even a well-lit cabin is darker than the beach. Its own lamps do the rest.
+    const cabin = area?.roof ? 0.52 : 1
+    this.indoors = damp(this.indoors, area?.roof ? 1 : 0, 4, dt)
+    this.dim(area ? lightOf(campaign, area) * cabin : 1, area?.id, dt, time)
+    this.shine(lit && !player.dead && player.ride < 0, dt)
     this.light(scene.power, dt, time)
+    if (scene.alarm) this.quake = Math.max(this.quake, 0.22)
     this.fly(scene.ship, scene.core, state.players[0].p, dt, time)
     this.glow(scene.core, dt, time)
     this.drops(state, dt)
@@ -239,6 +286,33 @@ export class SceneView {
   /** Vertical shake for the camera, in metres. */
   tremor(time: number) {
     return this.calm() ? 0 : this.quake * 0.045 * (Math.sin(time * 61) + Math.sin(time * 43 + 1))
+  }
+
+  /** Eyes adjust to the room the player is in, faster to a lamp than to the dark. */
+  private dim(level: number, place: string | undefined, dt: number, time: number) {
+    // Walking into a darker room is quiet. Only a room that goes dark makes a sound.
+    const cut = place === this.place && level < this.target - 0.12
+    this.place = place
+    this.target = level
+    if (cut && this.flicker <= 0) {
+      this.flicker = 1.1
+      tone(260, 1.2, 28, 0.1, 'sawtooth')
+    }
+    const stutter = this.flicker > 0 && !this.calm() && Math.sin(time * 41) > 0.3 ? 0.25 : 0
+    this.room = damp(this.room, level, level > this.room ? 3.5 : 2.2, dt)
+    this.shade = clamp(this.room + stutter * (this.room - level), 0, 1)
+    const { fog } = this.scene
+    if (!this.fog || !(fog instanceof T.Fog)) return
+    const dark = Math.max(this.indoors, 1 - smoothstep(this.shade, 0.1, 0.7))
+    fog.color.copy(this.fog.color).lerp(night, dark)
+    fog.near = this.fog.near * (1 - dark * 0.8)
+    fog.far = this.fog.far * (1 - dark * 0.7)
+  }
+  private shine(lit: boolean, dt: number) {
+    if (!this.torch) return
+    this.beam = damp(this.beam, lit ? 1 : 0, 14, dt)
+    this.torch.lamp.intensity = this.beam * 95
+    this.torch.spill.intensity = this.beam * 1.6
   }
 
   private light(power: number, dt: number, time: number) {
@@ -253,8 +327,9 @@ export class SceneView {
     const stutter =
       this.flicker > 0 && !this.calm() && Math.sin(time * 37) + Math.sin(time * 23) > 0.5 ? 0.35 : 0
     const lit = Math.max(0.12, this.power + (power < this.power ? -stutter : stutter * 0.5))
-    for (const { light, full } of this.lamps) light.intensity = full * (0.3 + 0.7 * lit)
-    this.scene.environmentIntensity = this.full.ambience * (0.35 + 0.65 * lit)
+    const share = gloom + (1 - gloom) * this.shade
+    for (const { light, full } of this.lamps) light.intensity = full * (0.3 + 0.7 * lit) * share
+    this.scene.environmentIntensity = this.full.ambience * (0.35 + 0.65 * lit) * share
     const { x, y, z } = this.full.grade
     // Night leaves the blues, so shapes stay readable in the dark.
     this.grade.set(x * (0.4 + 0.6 * lit), y * (0.46 + 0.54 * lit), z * (0.66 + 0.34 * lit))
@@ -345,7 +420,7 @@ export class SceneView {
     for (const p of players) {
       const { alien } = p
       if (!alien || alien.waiting || p.dead || p.p.y < 0.6) continue
-      if (!campaign?.mission.squads[alien.squad].summoned) continue
+      if (alien.way !== 'sky' || !campaign?.mission.squads[alien.squad].summoned) continue
       const beam =
         this.beams.find(({ seat }) => seat === p.id) ?? this.beams.find(({ seat }) => seat === -1)
       if (!beam) continue

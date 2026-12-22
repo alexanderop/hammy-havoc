@@ -1,12 +1,12 @@
 import * as T from 'three'
 import type { Pilot } from '../arena'
 import { bendLimb } from '../limb'
-import { rooted, type Alien, type Biped } from './alien'
+import { isSmall, rooted, type Alien, type Biped } from './alien'
 import { buildRig, type Rig } from './alienRig'
-import { critter, scuttle, type Critter } from './critter'
 import type { Footfall } from './gait'
 import { slams } from './gestures'
 import { settle } from './spring'
+import { Swarm } from './swarm'
 import {
   channels,
   gaitFor,
@@ -56,7 +56,7 @@ const drift = (t: number, seed: number) =>
 
 const blowOf = (kind: Biped) => slams[kind === 'bulwark' ? 'bulwark' : 'crusher'].blow
 const roarsAt = (kind: Biped, { action, held }: Alien) =>
-  kind !== 'squeaker' &&
+  !isSmall(kind) &&
   (action === 'startle' || action === 'taunt' || (action === 'charge' && held < 0.55))
 
 function stanceFor({ p, alien, kind }: Frame, speed: number): Stance {
@@ -181,6 +181,8 @@ function level({ head, body }: Rig, tilt: number, look: number, cock: number) {
 }
 
 const sightRange = 78
+/** Seconds it takes to step out of a door. */
+const emerge = 0.6
 // Where a body comes to rest: arms out, arms up, and how far one knee folds.
 const sprawls = [
   [1.15, 0.8, 0.75, 1.15, 0.62],
@@ -191,19 +193,20 @@ const sprawls = [
 
 export class AlienView {
   readonly rigs = new Map<number, Rig>()
-  private critters = new Map<number, Critter>()
+  private swarm: Swarm | undefined
   /** Called for every foot that comes down, for dust, sound and shake. */
   onStep: ((p: Pilot, step: Footfall, weight: number) => void) | undefined
+  /** A body was torn apart for good. */
+  onBurst: ((p: Pilot) => void) | undefined
   /** A ground pound landed. */
   onSlam: ((p: Pilot) => void) | undefined
   constructor(private scene: T.Scene) {}
 
   /** Build everything while the arena loads, never in the middle of a fight. */
   prepare(players: readonly Pilot[]) {
-    for (const p of players) {
-      if (p.alien?.kind === 'nibbler') this.critter(p)
-      else if (p.alien) this.rig(p, p.alien.kind)
-    }
+    const nibblers = players.filter((p) => p.alien?.kind === 'nibbler').length
+    if (nibblers > 0) this.swarm ??= new Swarm(this.scene, nibblers)
+    for (const p of players) if (p.alien && p.alien.kind !== 'nibbler') this.rig(p, p.alien.kind)
   }
   private rig(p: Pilot, kind: Biped) {
     let rig = this.rigs.get(p.id)
@@ -215,35 +218,51 @@ export class AlienView {
     }
     return rig
   }
-  private critter(p: Pilot) {
-    let rig = this.critters.get(p.id)
-    if (!rig) {
-      this.critters.set(p.id, (rig = critter()))
-      this.scene.add(rig.group)
-    }
-    return rig
+  /** Once per frame, before and after all the aliens. */
+  begin() {
+    this.swarm?.clear()
+  }
+  finish() {
+    this.swarm?.finish()
   }
 
   draw(p: Pilot, alien: Alien, dt: number, time: number, calm: boolean, viewer: T.Vector3) {
     // Reinforcements that have not been called yet are nowhere to be seen.
     const far = alien.waiting || Math.hypot(p.p.x - viewer.x, p.p.z - viewer.z) > sightRange
     if (alien.kind === 'nibbler') {
-      const rig = this.critter(p)
-      rig.group.visible = !far
-      if (!far) scuttle(rig, p, alien, dt, time)
+      const distance = Math.hypot(p.p.x - viewer.x, p.p.y - viewer.y, p.p.z - viewer.z)
+      this.swarm ??= new Swarm(this.scene, 64)
+      if (!far) this.swarm.add(p, alien, dt, time, distance)
       return
     }
     const rig = this.rig(p, alien.kind)
     rig.group.visible = !far
     if (rig.beam) rig.beam.visible = false
     if (far) return
+    // Torn apart. There is nothing left to draw until it is called back for another round.
+    if (alien.kind === 'infected' && alien.buried) {
+      if (rig.group.visible && !rig.burst) this.onBurst?.(p)
+      rig.burst = true
+      rig.group.visible = false
+      return
+    }
+    rig.burst = false
+    // Somebody who died before the player came has long stopped falling.
+    if (p.dead && alien.buried && !rig.fall) rig.fall = 3
     rig.group.position.set(p.p.x, p.p.y, p.p.z)
+    // It walks out of the wall it came through.
+    if (alien.way === 'door' && alien.since < emerge) {
+      const back = 1.7 * (1 - smooth(alien.since / emerge))
+      rig.group.position.x -= Math.sin(p.yaw) * back
+      rig.group.position.z += Math.cos(p.yaw) * back
+    }
     rig.group.rotation.set(0, -p.yaw, 0)
     rig.group.scale.setScalar(alien.scale)
     const frame = { p, alien, kind: alien.kind, dt, time, calm }
     if (p.dead) {
       rig.spark.visible = false
       rig.winding = false
+      if (alien.husk) this.twitch(rig, time, calm)
       if (rig.guard) rig.guard.field.visible = false
       if (rig.shield) rig.shield.visible = false
       this.collapse(rig, frame)
@@ -252,6 +271,15 @@ export class AlienView {
       this.accessories(rig, frame)
     }
     this.trail(rig, frame)
+  }
+
+  /** Still warm inside. The glow says that this one is not finished. */
+  private twitch({ spark }: Rig, time: number, calm: boolean) {
+    const beat = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 6.5)
+    spark.visible = true
+    spark.position.set(0, 0.35, 0)
+    spark.scale.setScalar(0.34 + beat * 0.12)
+    spark.material.color.set('#ff4fc4')
   }
 
   private accessories(rig: Rig, { p, alien, time }: Frame) {
@@ -326,7 +354,7 @@ export class AlienView {
   // Hits push along the line of fire. Springs turn that into a stagger and recovery.
   private react(rig: Rig, frame: Frame) {
     const { p, alien } = frame
-    const small = frame.kind === 'squeaker'
+    const small = isSmall(frame.kind)
     const { count, x, z, force } = alien.wound
     if (count !== rig.wounds) {
       const push = localize(x, z, p.yaw)
@@ -370,7 +398,7 @@ export class AlienView {
   private live(rig: Rig, frame: Frame) {
     const { p, alien, kind, dt, time, calm } = frame
     const { body, hips, lids, plan, feet } = rig
-    const small = frame.kind === 'squeaker'
+    const small = isSmall(frame.kind)
     const { action, move, gesture, gestureAge } = alien
     const at = (key: Channel) => rig.pose[key].at
     if (rig.fall) {
@@ -538,13 +566,14 @@ export class AlienView {
       swipe,
     })
     this.stand(rig, frame, diving, leaping, bounce + Math.max(0, at('hop')))
-    this.flip(rig, gesture === 'stumble' ? gestureAge : -1, diving)
+    if (gesture === 'rise') this.lift(rig, gestureAge)
+    else this.flip(rig, gesture === 'stumble' ? gestureAge : -1, diving)
   }
 
   private face(rig: Rig, frame: Frame, breath: number, shake: number, panic: number) {
     const { p, alien, time, dt } = frame
     const { action, gesture, gaze, barkAge } = alien
-    const small = frame.kind === 'squeaker'
+    const small = isSmall(frame.kind)
     const at = (key: Channel) => rig.pose[key].at
     // Eyes go to something specific. Off duty they dart between nothing in particular.
     let aim = 0
@@ -670,6 +699,13 @@ export class AlienView {
     }
   }
 
+  /** The fall in reverse, from wherever the body came to rest. */
+  private lift(rig: Rig, age: number) {
+    const down = 1 - smooth((age - 0.15) / 0.75)
+    tumble(rig, rig.knock.x, rig.knock.z, down * 1.5, 0)
+    rig.frame.position.y += down * rig.plan.girth * 0.72
+  }
+
   private flip(rig: Rig, tripped: number, diving: boolean) {
     const { frame, plan, dive } = rig
     if (diving) {
@@ -717,7 +753,7 @@ export class AlienView {
   private collapse(rig: Rig, frame: Frame) {
     const { p, alien, dt } = frame
     const { body, hips, jaw, lids, gun, plan } = rig
-    const small = frame.kind === 'squeaker'
+    const small = isSmall(frame.kind)
     if (!rig.fall) {
       const push = localize(alien.wound.x, alien.wound.z, p.yaw)
       rig.knock = { ...push, force: clamp(alien.wound.force, 0.25, 1.4) }

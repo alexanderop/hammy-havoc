@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Game, pt } from '../src/game'
 import { buildMission, inspectMission } from '../src/campaign/kit/build'
@@ -41,16 +42,14 @@ describe('every mission', () => {
   it.each(missions.map((mission) => [mission.id, mission] as const))(
     '%s can be finished',
     (_, mission) => {
+      expect(existsSync('public/art/' + mission.arena.preview)).toBe(true)
       const { game, campaign, player, run } = play(mission)
-      for (const _step of mission.objectives) {
+      // A goal with several parts takes one skip per step, and drops arrive after their goal does.
+      for (let tries = 0; tries < 60 && currentObjective(campaign); tries++) {
         player.immune = 999
         campaign.orders.skip = true
-        run(1.5)
-        // Drops arrive after the objective does.
-        if (!campaign.orders.skip) campaign.orders.skip = true
-        run(0.2)
+        run(0.8)
       }
-      run(1, () => (campaign.orders.skip = true))
       expect(currentObjective(campaign)).toBeUndefined()
       expect(game.state.winner).toBe(0)
     },

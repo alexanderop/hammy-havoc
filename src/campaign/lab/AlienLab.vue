@@ -23,7 +23,7 @@ const number = (key: string, fallback: number) => {
   return text !== null && Number.isFinite(value) ? value : fallback
 }
 
-const kinds = ['squeaker', 'alpha', 'bulwark', 'crusher', 'stalker', 'nibbler'] as const
+const kinds = ['squeaker', 'alpha', 'bulwark', 'crusher', 'stalker', 'nibbler', 'infected'] as const
 const actions = [
   'sleep',
   'guard',
@@ -89,6 +89,7 @@ const frames: Record<AlienKind, { height: number; room: number }> = {
   crusher: { height: 1.7, room: 10 },
   stalker: { height: 1.55, room: 8.4 },
   nibbler: { height: 0.5, room: 3.4 },
+  infected: { height: 0.95, room: 5.4 },
 }
 
 const repertoire: Partial<Record<AlienKind, readonly Gesture[]>> = {
@@ -97,6 +98,7 @@ const repertoire: Partial<Record<AlienKind, readonly Gesture[]>> = {
   bulwark: ['bang', 'stun', 'stagger', 'polish', 'peer'],
   crusher: ['thump', 'stagger', 'yawn', 'scratch'],
   stalker: ['land', 'flail', 'stagger', 'scan', 'polish'],
+  infected: ['rise', 'screech', 'twitch', 'stagger', 'wake'],
 }
 const gestureNames = computed(() => repertoire[settings.kind] ?? [])
 
@@ -176,7 +178,7 @@ const rows: AlienKind[][] = [
   ['alpha'],
   ['bulwark'],
   ['crusher'],
-  ['stalker', 'nibbler'],
+  ['stalker', 'nibbler', 'infected'],
 ]
 function gallery() {
   // The renderer looks pilots up by seat, so the numbers have to run on.

@@ -14,6 +14,8 @@ const emit = defineEmits<{ exit: [error?: string]; open: [id: string]; rename: [
 const all = [...missions, provingGrounds]
 const mission = shallowRef<Mission | undefined>(all.find(({ id }) => id === props.mission))
 const attempt = ref(0)
+// `&act=2` starts there. It belongs to the link, so it is gone once the player moves on.
+const act = ref(Number(new URLSearchParams(location.search).get('act')) || 1)
 const finished = ref(saved('missions'))
 const next = computed(() => mission.value && missionAfter(mission.value))
 const config = computed<Options>(() => ({
@@ -30,6 +32,8 @@ const config = computed<Options>(() => ({
 watch(mission, (now) => {
   const query = new URLSearchParams(location.search)
   query.set('campaign', now?.id ?? '')
+  query.delete('act')
+  act.value = 1
   history.replaceState(history.state, '', '?' + query.toString().replace(/=(?=&|$)/, ''))
 })
 function choose(id: string) {
@@ -62,6 +66,7 @@ function leave(error?: string) {
       :config="config"
       :draft="mission.arena"
       :campaign="mission"
+      :act="act"
       :next="next?.title"
       @record="complete"
       @next="mission = next"

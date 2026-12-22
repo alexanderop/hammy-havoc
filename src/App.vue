@@ -46,6 +46,7 @@ import {
   Pencil,
   ArrowLeft,
   FlaskConical,
+  Rocket,
 } from '@lucide/vue'
 import {
   ctfMode,
@@ -204,6 +205,7 @@ const join = ref(''),
   issue = ref('')
 const tabs = [
   { name: 'Play', icon: Gamepad2 },
+  { name: 'Campaign', icon: Rocket },
   { name: 'Tutorial', icon: GraduationCap },
   { name: 'Locker', icon: Shirt },
   { name: 'Stats', icon: Trophy },
@@ -500,7 +502,7 @@ async function fullscreen() {
           v-for="tab in tabs"
           :key="tab.name"
           :class="{ active: page === tab.name }"
-          @click="page = tab.name"
+          @click="tab.name === 'Campaign' ? openCampaign('') : (page = tab.name)"
         >
           <component :is="tab.icon" />{{ tab.name }}
         </button>
@@ -779,10 +781,7 @@ async function fullscreen() {
           <label
             >Player name<input v-model="config.name" :maxlength="nameLimit" @keydown.enter="close"
           /></label>
-          <div class="voice-controls">
-            <button class="join" @click="openCampaign('')"><Flag />Missions</button>
-            <button class="join" @click="openCampaign('lab')"><FlaskConical />Alien Lab</button>
-          </div>
+          <button class="join" @click="openCampaign('lab')"><FlaskConical />Alien Lab</button>
           <ControlSettings />
           <GraphicsSettings />
           <button class="join" @click="sound">

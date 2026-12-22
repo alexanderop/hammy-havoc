@@ -8,7 +8,7 @@ import { isTeamMode, ctfMode, type Options } from '../catalog.ts'
 import { createFlags, teamRosterSize, teamSpawn } from '../flags.ts'
 import { maxPlayers, playerCount } from '../roster.ts'
 import { around, indexTerrain } from '../spatial.ts'
-import { fleet } from '../vehicles.ts'
+import { fleet, parked } from '../vehicles.ts'
 import { arenaDefinition } from './registry.ts'
 import type { ArenaDefinition } from './definition.ts'
 
@@ -73,7 +73,9 @@ export function compileArena(
   const { features } = definition
   const gates = features.gates?.(radius) ?? []
   const systems = features.barriers ? basinSystems(depth, radius) : undefined
-  const vehicles = features.onFoot ? [] : fleet(depth, !!features.aircraft, features.mech)
+  const vehicles =
+    definition.parking?.().map(({ kind, at, yaw }) => parked(kind, at, yaw)) ??
+    (features.onFoot ? [] : fleet(depth, !!features.aircraft, features.mech))
   const flags = mode === ctfMode ? createFlags(depth, definition.flagInset) : undefined
   const starts = flags
     ? Array.from({ length: maxPlayers }, (_, id) => teamSpawn(depth, id))

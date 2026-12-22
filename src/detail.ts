@@ -11,6 +11,8 @@ import prism from './assets/prism.glb?url'
 import ranger from './assets/ranger.glb?url'
 import outposts from './assets/outposts.glb?url'
 import aliens from './assets/aliens.glb?url'
+import setpieces from './assets/setpieces.glb?url'
+import wreck from './assets/wreck.glb?url'
 
 // Only request the packs used by the current scene. Distances are in world
 // units and Three's LOD divides them by the active camera zoom.
@@ -121,16 +123,104 @@ export const packs = {
       'NibblerTail',
     ],
   },
+  wreck: {
+    url: wreck,
+    distance: 40,
+    parts: [
+      'WreckWall',
+      'WreckLamp',
+      'WreckFill',
+      'WreckCove',
+      'WreckRib',
+      'WreckBeam',
+      'WreckPillar',
+      'WreckCrate',
+      'WreckPod',
+      'WreckBarrier',
+      'WreckVent',
+      'WreckDoorway',
+      'WreckShutter',
+      'WreckGate',
+      'WreckHull',
+      'WreckFin',
+      'CliffA',
+      'CliffB',
+      'CliffC',
+      'BoulderA',
+      'BoulderB',
+      'Palm',
+    ],
+  },
+  setpieces: {
+    url: setpieces,
+    distance: 40,
+    parts: [
+      'Boat',
+      'Skiff',
+      'SkiffClamp',
+      'Nacelle',
+      'HullShardA',
+      'HullShardB',
+      'Scrap',
+      'Shelter',
+      'Beacon',
+      'HoloTable',
+      'HoloMap',
+      'Console',
+      'CommandChair',
+      'BridgeScreen',
+      'CoreCradle',
+      'StasisTube',
+      'StasisBroken',
+      'StasisFluid',
+      'Cables',
+      'GrowthWall',
+      'GrowthNest',
+      'GrowthHang',
+      'Cell',
+      'Core',
+      'CellDock',
+      'SeaArch',
+      'OldShip',
+      'LeviathanRibs',
+      'LeviathanSkull',
+      'Lighthouse',
+      'Jetty',
+      'Buoy',
+      'Driftwood',
+      'Crystals',
+      'Fern',
+      'TidePool',
+      'Gulls',
+      'Turret',
+      'SkyGun',
+      'Loader',
+      'EnergyTank',
+      'WeaponRack',
+      'PipeRun',
+      'Banner',
+      'Spit',
+      'Sled',
+      'Cage',
+      'Cocoon',
+      'GrowthHeart',
+      'GrowthArch',
+    ],
+  },
   outposts: { url: outposts, distance: 26, parts: ['Supply', 'Cargo', 'Terminal', 'Turbine'] },
 } as const
 type Pack = (typeof packs)[keyof typeof packs]
 export type ModelName = Pack['parts'][number]
+/** Large models a story can place anywhere on its map. */
+export type SetPiece = (typeof packs)['setpieces']['parts'][number]
 export type GearPart = (typeof packs)['gear' | 'prism' | 'ranger']['parts'][number]
 const lookup = new Map<ModelName, Pack>()
 for (const pack of Object.values(packs)) for (const name of pack.parts) lookup.set(name, pack)
 
 type Options = {
   paint?: string
+  /** Shifts all colours of the part towards this one. */
+  tint?: string | undefined
   mirror?: boolean
   distance?: number
   shadows?: boolean
@@ -141,10 +231,22 @@ type Options = {
 type Levels = { near: T.BufferGeometry; far: T.BufferGeometry }
 const templates = new Map<string, Levels>()
 
-function geometry(scene: T.Group, name: string, paint?: string) {
+function geometry(scene: T.Group, name: string, { paint, tint }: Options) {
   const part = scene.getObjectByName(name)
   if (!part) throw new Error('Missing Blender part ' + name)
-  return rangerGeometry(part, paint)
+  const built = rangerGeometry(part, paint)
+  if (!tint) return built
+  // Pull every colour most of the way over, so light and dark parts stay apart.
+  const over = new T.Color(tint)
+  const { color } = built.attributes
+  const old = new T.Color()
+  for (let i = 0; i < color.count; i++) {
+    old.fromBufferAttribute(color, i)
+    const shade = 0.25 + 0.9 * Math.max(old.r, old.g, old.b)
+    old.lerp(over.clone().multiplyScalar(shade), 0.72)
+    color.setXYZ(i, old.r, old.g, old.b)
+  }
+  return built
 }
 
 function install(
@@ -166,6 +268,18 @@ function install(
   }
   lod.addLevel(level(levels.near), 0)
   lod.addLevel(level(levels.far), distance, 0.12)
+}
+
+/** Both levels of a part once its pack has arrived, for batches that draw many copies at once. */
+export async function bakedLevels(name: ModelName): Promise<Levels | undefined> {
+  const scene = await loadArt(lookup.get(name)!.url)
+  if (!scene) return undefined
+  let levels = templates.get(name)
+  if (!levels) {
+    levels = { near: geometry(scene, name, {}), far: geometry(scene, name + 'Far', {}) }
+    templates.set(name, levels)
+  }
+  return levels
 }
 
 // A pickup can happen inside the draw loop. Reuse both levels baked for
@@ -240,12 +354,12 @@ export function detail(
     .then((scene) => {
       mesh.geometry.removeEventListener('dispose', stop)
       if (!scene || disposed) return
-      const key = name + (options.paint ?? '')
+      const key = name + (options.paint ?? '') + (options.tint ?? '')
       let levels = templates.get(key)
       if (!levels) {
         levels = {
-          near: geometry(scene, name, options.paint),
-          far: geometry(scene, name + 'Far', options.paint),
+          near: geometry(scene, name, options),
+          far: geometry(scene, name + 'Far', options),
         }
         templates.set(key, levels)
       }

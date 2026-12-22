@@ -1,5 +1,6 @@
 import type { Block, Pad, Point } from '../arena.ts'
 import type { RidgeGate, Terrain } from '../basinLayout.ts'
+import type { Ride } from '../vehicles.ts'
 
 export type Theme =
   | 0
@@ -22,7 +23,7 @@ export interface ArenaDefinition {
   preview: string
   backdrop: string
   theme: Theme
-  architecture?: 'freight'
+  architecture?: 'freight' | 'shore'
   accent: string
   modes: readonly number[]
   /** Exact head count of a local mission. It replaces the usual roster limits. */
@@ -43,6 +44,8 @@ export interface ArenaDefinition {
     gates?: (radius: number) => RidgeGate[]
   }
   starts(radius: number, depth: number): Point[]
+  /** Exact parking spots. They replace the usual fleet, even on an `onFoot` map. */
+  parking?: () => { kind: Ride; at: Point; yaw: number }[]
 }
 export function squareRadius(players: number) {
   return players <= 4 ? 18 + 6 * players : 42 + 4 * (players - 4)

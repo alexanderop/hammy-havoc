@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { minimumFps, targetFps } from '../src/performance'
 import { maps } from '../src/catalog'
 import { frameReport } from './frameReport'
+import { readFileSync } from 'node:fs'
 
 // Normal display mode reports the panel's cadence. The regression gate removes
 // vsync and waits for GPU completion to measure the game's actual headroom.
@@ -18,6 +19,20 @@ test.use({
   },
 })
 
+/** Dust Road with 60 wide-awake Nibblers around the player, played from the Mission Workshop. */
+const horde = '60 Nibblers'
+function hordeMap() {
+  const file = new URL('../src/campaign/missions/dust-road/map.txt', import.meta.url)
+  const [north, camp] = readFileSync(file, 'utf8').split('== camp')
+  const rows = camp.split('\n')
+  let left = 60
+  const crowd = rows.map((row, y) =>
+    y < 2 || y > 8 ? row : row.replaceAll('.', (floor) => (left > 0 && left-- ? 'n' : floor)),
+  )
+  if (left > 0) throw new Error('The camp has no room for the horde')
+  return north + '== camp' + crowd.join('\n')
+}
+
 const scenes = [...maps, 'Sunspire 4v4 CTF', 'Splash Club 8 players']
 for (const { scene, profile } of [
   ...scenes.map((scene) => ({ scene, profile: 'Competitive' })),
@@ -25,6 +40,7 @@ for (const { scene, profile } of [
     scene: 'Splash Club 8 players',
     profile,
   })),
+  ...['Balanced', 'Mobile'].map((profile) => ({ scene: horde, profile })),
 ]) {
   const goal = profile === 'Competitive' ? targetFps : minimumFps
   const frameBudget = 1000 / goal
@@ -34,18 +50,25 @@ for (const { scene, profile } of [
     const ctf = scene === 'Sunspire 4v4 CTF'
     const pool = scene === 'Splash Club 8 players'
     const canvas = page.getByLabel('Arena', { exact: true })
-    await page.goto(ctf ? '/?mode=ctf&fps' : pool ? '/?map=splash-club&fps' : '/?fps')
-    if (ctf || pool) {
-      const more = page.getByRole('button', { name: 'More players' })
-      for (let i = 0; i < (ctf ? 2 : 4); i++) await more.click()
-      await expect(page.getByLabel('Total players')).toHaveText('8')
+    if (scene === horde) {
+      const map = hordeMap()
+      await page.addInitScript((text) => localStorage.setItem('hammy.mission.dust-road', text), map)
+      await page.goto('/?campaign=workshop&mission=dust-road&fps')
+      await page.getByRole('button', { name: 'Play', exact: true }).click()
+    } else {
+      await page.goto(ctf ? '/?mode=ctf&fps' : pool ? '/?map=splash-club&fps' : '/?fps')
+      if (ctf || pool) {
+        const more = page.getByRole('button', { name: 'More players' })
+        for (let i = 0; i < (ctf ? 2 : 4); i++) await more.click()
+        await expect(page.getByLabel('Total players')).toHaveText('8')
+      }
+      if (maps.includes(scene) && scene !== 'Tidebreak Cove') {
+        await page.getByRole('button', { name: 'Tidebreak Cove', exact: true }).click()
+        await page.getByRole('button', { name: scene, exact: true }).click()
+      }
+      await page.getByRole('button', { name: 'Bots', exact: true }).click()
+      await page.getByRole('button', { name: 'Start Match', exact: true }).click()
     }
-    if (maps.includes(scene) && scene !== 'Tidebreak Cove') {
-      await page.getByRole('button', { name: 'Tidebreak Cove', exact: true }).click()
-      await page.getByRole('button', { name: scene, exact: true }).click()
-    }
-    await page.getByRole('button', { name: 'Bots', exact: true }).click()
-    await page.getByRole('button', { name: 'Start Match', exact: true }).click()
     await expect(page.locator('.frame-meter')).toContainText('ms max', { timeout: 15_000 })
     if (ctf) {
       await expect(page.getByLabel('Capture the Flag')).toBeVisible()

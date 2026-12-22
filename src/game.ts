@@ -1,6 +1,8 @@
 import { AlienMinds } from './campaign/minds.ts'
+import { Garage } from './campaign/garage.ts'
 import {
   advanceMission,
+  jumpToAct,
   rewind,
   checkpoint,
   deploy,
@@ -31,7 +33,7 @@ import {
 import { botLooks } from './botLooks.ts'
 import { tickSystems, crossSystems } from './basinSystems.ts'
 import { crossGate, type RidgeGate } from './basinLayout.ts'
-import { moveFleet, separatePilot } from './vehicles.ts'
+import { hurtVehicle, moveFleet, separatePilot } from './vehicles.ts'
 import { advanceVitals, recover } from './vitals.ts'
 import { playerCount } from './roster.ts'
 import type { ArenaDefinition } from './maps/definition.ts'
@@ -105,6 +107,7 @@ export class Game {
   private readonly syncGates: ReturnType<typeof missionGates>
   private arenaBots: ArenaBots
   private aliens: AlienMinds | undefined
+  private garage: Garage | undefined
   blocks: Block[]
   state: State
   inputs: Input[]
@@ -207,6 +210,8 @@ export class Game {
       this.state.time = campaignClock
       const strike = (p: Pilot, q: Pilot, amount: number) => {
         if (q.immune && q !== p) return
+        const hull = this.state.vehicles[q.ride]
+        if (hull) return hurtVehicle(this.state, blocks, hull, amount * 0.8)
         const shot: Shot = { kind: 'melee', start: p.p, end: q.p, id: p.id, hit: -1, ko: false }
         this.combat.damage(p, q, amount, shot)
         this.shots.push(shot)
@@ -217,8 +222,9 @@ export class Game {
           this.combat.ignite({ ...p.p, y: p.p.y + 1 }, p.id, this.blocks)
           strike(p, p, 9999)
         },
+        dent: (vehicle, amount) => hurtVehicle(this.state, blocks, vehicle, amount),
         shove: (p, q, speed, lift) => {
-          if (q.immune || q.dead) return
+          if (q.immune || q.dead || q.ride >= 0) return
           const way = Math.atan2(q.p.x - p.p.x, p.p.z - q.p.z)
           q.v = { x: Math.sin(way) * speed, y: lift, z: -Math.cos(way) * speed }
           q.dash = 2.2
@@ -226,6 +232,7 @@ export class Game {
           q.pushedTime = 2.5
         },
       })
+      if (vehicles.length > 0) this.garage = new Garage(this.state, blocks)
       for (const p of players) this.inputs[p.id].yaw = p.yaw
     }
     this.arenaBots = new ArenaBots(this, botSeed)
@@ -253,6 +260,13 @@ export class Game {
     player.p = { ...station.gate }
     player.v = { x: 0, y: 0, z: 0 }
     player.yaw = station.yaw
+  }
+  /** Opens a mission at one of its acts, for test links. */
+  startAct(act: number) {
+    if (!this.state.campaign) return
+    jumpToAct(this.state.campaign, this.state.players, act)
+    this.syncGates(this.state.campaign.open)
+    this.garage?.regroup()
   }
   /** For authoring checks. The grid is derived from the map, so a new crate can empty it. */
   firingPositions() {
@@ -308,6 +322,7 @@ export class Game {
       s.campaign.falls++
       rewind(s.campaign, s.players)
       this.aliens?.regroup()
+      this.garage?.regroup()
       p.yaw = resume?.yaw ?? 0
     }
     if (s.escort) spawnEscort(p, s.escort, p.kit!.next)
@@ -316,6 +331,7 @@ export class Game {
   step(dt: number) {
     const s = this.state
     if (s.winner !== -1) return
+    const before = this.shots.length
     if (s.escort?.delivered) return this.escortStep(s, dt)
     if (s.escort) {
       for (const p of s.players) choose(s, p, this.inputs[p.id])
@@ -417,6 +433,8 @@ export class Game {
     if (s.campaign) {
       // The mission has no time limit. The clock only spaces out KO chains.
       if (s.time < 1) s.time = campaignClock
+      this.aliens?.aftermath(this.shots.slice(before))
+      this.garage?.tick(this.inputs, dt)
       advanceMission(s, dt)
       return
     }

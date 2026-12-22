@@ -46,7 +46,12 @@ function sunbeams(scene: T.Scene, blocks: Block[]) {
 }
 
 export function atmosphere(scene: T.Scene, definition: ArenaDefinition, blocks: Block[]) {
-  const theme = definition.architecture === 'freight' ? 'freight' : definition.theme
+  const theme =
+    definition.architecture === 'freight'
+      ? 'freight'
+      : definition.architecture === 'shore'
+        ? 'cove'
+        : definition.theme
   // Light the world before the shared highlight rolloff. Keep team colours legible in shade.
   const look: Look = looks[theme]
   for (const light of scene.children) {

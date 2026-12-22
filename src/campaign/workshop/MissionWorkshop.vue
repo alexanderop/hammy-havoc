@@ -1,12 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch, watchEffect } from 'vue'
-import { ArrowLeft, Copy, Play, Plus, Save, Trash2, Undo2 } from '@lucide/vue'
+import { ArrowLeft, Copy, Play, Plus, RotateCw, Save, Trash2, Undo2 } from '@lucide/vue'
 import type { Options } from '../../catalog'
 import { gear } from '../../equipment'
 import Match from '../../Match.vue'
 import { buildMission, inspectMission } from '../kit/build'
 import { blankMap, blankStory } from '../kit/draftFile'
-import { looks, printDrawing, readDrawing, slug, tileOf, tiles, type Drawing } from '../kit/drawing'
+import {
+  arrange,
+  isStacked,
+  looks,
+  pieceArea,
+  pieceNames,
+  printDrawing,
+  readDrawing,
+  roofs,
+  rotate,
+  slug,
+  tileOf,
+  tiles,
+  turns,
+  ways,
+  type Area,
+  type Drawing,
+} from '../kit/drawing'
 import { missionPlayers } from '../mission'
 import { drawn, missions } from '../missions'
 
@@ -78,12 +95,13 @@ function open(name: string) {
   id.value = name
   history.value = []
   notice.value = ''
+  area.value = 0
   drawing.value = load(name)
   const query = new URLSearchParams({ campaign: 'workshop', mission: name })
   window.history.replaceState(window.history.state, '', '?' + query.toString())
 }
 
-// Painting. The board is one tall grid. Areas only say which rows belong together.
+// Painting. The board shows the whole map. Every area keeps its own rows and its place on it.
 const board = ref<HTMLCanvasElement>()
 const brush = ref('#')
 const area = ref(0)
@@ -91,12 +109,10 @@ const hover = ref<{ col: number; row: number }>()
 const box = ref(false)
 let corner: { col: number; row: number } | undefined
 let painting = ''
-const rows = computed(() =>
-  drawing.value.areas.flatMap(({ rows: lines }, at) =>
-    lines.map((cells, row) => ({ at, row, cells })),
-  ),
-)
-const columns = computed(() => rows.value[0]?.cells.length ?? 1)
+let moving: { col: number; row: number } | undefined
+const plan = computed(() => arrange(drawing.value))
+const free = computed(() => !isStacked(drawing.value))
+const columns = computed(() => plan.value.width)
 const size = 22
 function spot(event: PointerEvent) {
   const { left, top } = board.value!.getBoundingClientRect()
@@ -106,11 +122,29 @@ function spot(event: PointerEvent) {
     row: Math.floor(((event.clientY - top) * scale) / size),
   }
 }
+const covers = (index: number, col: number, row: number) => {
+  const plot = plan.value.plots.at(index)
+  return (
+    !!plot &&
+    col >= plot.col &&
+    row >= plot.row &&
+    col < plot.col + plot.w &&
+    row < plot.row + plot.h
+  )
+}
+/** The area under a tile. Where two of them share a wall, the selected one wins. */
+function areaAt(col: number, row: number) {
+  if (covers(area.value, col, row)) return area.value
+  return plan.value.plots.findIndex((_, index) => covers(index, col, row))
+}
 function put(col: number, row: number, symbol: string) {
-  const line = rows.value[row]
-  if (!line || col < 0 || col >= columns.value || line.cells[col] === symbol) return
-  const { rows: lines } = drawing.value.areas[line.at]
-  lines[line.row] = line.cells.slice(0, col) + symbol + line.cells.slice(col + 1)
+  const index = areaAt(col, row)
+  if (index === -1) return
+  const plot = plan.value.plots[index]
+  const { rows: lines } = drawing.value.areas[index]
+  const y = row - plot.row,
+    x = col - plot.col
+  if (lines[y][x] !== symbol) lines[y] = lines[y].slice(0, x) + symbol + lines[y].slice(x + 1)
 }
 /** There is one player, so drawing a second start moves the first. */
 function clearStart() {
@@ -121,10 +155,16 @@ function press(event: PointerEvent) {
   if (event.button === 1) return
   board.value!.setPointerCapture(event.pointerId)
   remember()
+  const at = spot(event)
+  const under = areaAt(at.col, at.row)
+  if (under !== -1) area.value = under
+  if (event.altKey && under !== -1) {
+    placeFreely()
+    moving = at
+    return
+  }
   painting = event.button === 2 ? '.' : brush.value
   if (painting === 'P') clearStart()
-  const at = spot(event)
-  area.value = rows.value[at.row]?.at ?? area.value
   if (box.value || event.shiftKey) corner = at
   else put(at.col, at.row, painting)
 }
@@ -132,6 +172,10 @@ function drag(event: PointerEvent) {
   const at = spot(event)
   const from = hover.value ?? at
   hover.value = at
+  if (moving && (at.col !== moving.col || at.row !== moving.row)) {
+    shift(at.col - moving.col, at.row - moving.row)
+    moving = at
+  }
   if (!painting || corner) return
   // Fill the gap a quick stroke leaves between two events.
   const steps = Math.max(1, Math.abs(at.col - from.col), Math.abs(at.row - from.row))
@@ -149,7 +193,7 @@ function release(event: PointerEvent) {
       for (let col = Math.min(corner.col, at.col); col <= Math.max(corner.col, at.col); col++)
         put(col, row, painting)
   }
-  corner = undefined
+  corner = moving = undefined
   painting = ''
 }
 watchEffect(
@@ -157,49 +201,52 @@ watchEffect(
     const canvas = board.value
     const paper = canvas?.getContext('2d')
     if (!canvas || !paper) return
+    const { grid, plots } = plan.value
     const width = columns.value * size,
-      height = rows.value.length * size
+      height = grid.length * size
     canvas.width = width * devicePixelRatio
     canvas.height = height * devicePixelRatio
     canvas.style.width = width + 'px'
     paper.scale(devicePixelRatio, devicePixelRatio)
     paper.textAlign = 'center'
     paper.textBaseline = 'middle'
-    for (const [row, { cells, at }] of rows.value.entries())
+    for (const [row, cells] of grid.entries())
       for (let col = 0; col < cells.length; col++) {
         const symbol = cells[col]
         const look = tileOf(symbol)
         const x = col * size,
           y = row * size
+        const inside = plots.some((_, index) => covers(index, col, row))
         paper.fillStyle = (row + col) % 2 ? '#d98e5a' : '#d48853'
         paper.fillRect(x, y, size, size)
-        if (at !== area.value) {
-          paper.fillStyle = '#06182b38'
-          paper.fillRect(x, y, size, size)
+        if (look && symbol !== '.') {
+          const round = look.group === 'Aliens' || look.group === 'Story'
+          paper.fillStyle = look.color
+          paper.beginPath()
+          if (round) paper.arc(x + size / 2, y + size / 2, size * 0.46, 0, 7)
+          else paper.rect(x, y, size, size)
+          paper.fill()
+          if (symbol !== '#' && symbol !== '~') {
+            paper.fillStyle = round ? '#07182a' : '#fff'
+            paper.font = '700 13px ui-monospace, monospace'
+            paper.fillText(symbol, x + size / 2, y + size / 2 + 1)
+          }
         }
-        if (!look || symbol === '.') continue
-        const round = look.group === 'Aliens' || look.group === 'Story'
-        paper.fillStyle = look.color
-        paper.beginPath()
-        if (round) paper.arc(x + size / 2, y + size / 2, size * 0.46, 0, 7)
-        else paper.rect(x, y, size, size)
-        paper.fill()
-        if (symbol === '#') continue
-        paper.fillStyle = round ? '#07182a' : '#fff'
-        paper.font = '700 13px ui-monospace, monospace'
-        paper.fillText(symbol, x + size / 2, y + size / 2 + 1)
+        if (covers(area.value, col, row)) continue
+        paper.fillStyle = inside ? '#06182b38' : '#06182bb0'
+        paper.fillRect(x, y, size, size)
       }
-    let edge = 0
     paper.font = "700 13px 'Nunito Sans', sans-serif"
     paper.textAlign = 'left'
-    for (const { name, rows: lines } of drawing.value.areas) {
-      paper.fillStyle = '#57e0ff'
-      paper.fillRect(0, edge * size - 1, width, 2)
+    for (const [index, { name, col, row, w, h, roof }] of plots.entries()) {
+      const label = roof ? name + ' · roof ' + roof + ' m' : name
+      paper.strokeStyle = index === area.value ? '#ffdc54' : '#57e0ff'
+      paper.lineWidth = 2
+      paper.strokeRect(col * size + 1, row * size + 1, w * size - 2, h * size - 2)
       paper.fillStyle = '#06182bd9'
-      paper.fillRect(4, edge * size + 4, paper.measureText(name).width + 12, 18)
+      paper.fillRect(col * size + 4, row * size + 4, paper.measureText(label).width + 12, 18)
       paper.fillStyle = '#ffdc54'
-      paper.fillText(name, 10, edge * size + 14)
-      edge += lines.length
+      paper.fillText(label, col * size + 10, row * size + 14)
     }
   },
   { flush: 'post' },
@@ -209,50 +256,131 @@ const here = computed(() => drawing.value.areas[area.value] ?? drawing.value.are
 function rename(event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return
   const name = event.target.value.trim().toLowerCase().replaceAll(/\s+/g, '-')
-  const taken = drawing.value.areas.some((other) => other !== here.value && other.name === name)
-  if (slug.test(name) && !taken) change(() => (here.value.name = name))
+  const used = drawing.value.areas.some((other) => other !== here.value && other.name === name)
+  if (slug.test(name) && !used) change(() => (here.value.name = name))
   event.target.value = here.value.name
 }
-const wall = (inside: string) => '#' + inside.repeat(Math.max(0, columns.value - 2)) + '#'
+const wall = (inside: string, width = columns.value) =>
+  '#' + inside.repeat(Math.max(0, width - 2)) + '#'
+/** Gives every area a place of its own, right where it is now. */
+function placeFreely() {
+  if (free.value) return
+  for (const [index, { col, row }] of plan.value.plots.entries())
+    drawing.value.areas[index].at = { col, row }
+}
+function shift(right: number, down: number) {
+  const { areas } = drawing.value
+  const from = areas[area.value].at
+  if (!from) return
+  areas[area.value].at = { col: from.col + right, row: from.row + down }
+  // The map starts where its first area starts, so everything else moves the other way.
+  const west = Math.min(...areas.map(({ at }) => at?.col ?? 0))
+  const north = Math.min(...areas.map(({ at }) => at?.row ?? 0))
+  if (west >= 0 && north >= 0) return
+  for (const other of areas)
+    if (other.at)
+      other.at = { col: other.at.col - Math.min(0, west), row: other.at.row - Math.min(0, north) }
+}
+const taken = (name: string) => drawing.value.areas.some((other) => other.name === name)
+function freshName(base: string) {
+  if (!taken(base)) return base
+  let n = 2
+  while (taken(base + '-' + n)) n++
+  return base + '-' + n
+}
 function addArea() {
-  let n = drawing.value.areas.length + 1
-  while (drawing.value.areas.some(({ name }) => name === 'area-' + n)) n++
+  const name = freshName('area')
+  if (free.value) {
+    const { col, row, w } = plan.value.plots[area.value]
+    const rows = [wall('#', 14), ...Array.from({ length: 8 }, () => wall('.', 14)), wall('#', 14)]
+    change(({ areas }) => areas.push({ name, rows, at: { col: col + w - 1, row } }))
+    area.value = drawing.value.areas.length - 1
+    return
+  }
   // North of the current one, with a gap to walk through on its south side.
   const door = Math.floor(columns.value / 2) - 2
   const exit = '#'.repeat(door) + '....' + '#'.repeat(columns.value - door - 4)
   change(({ areas }) =>
     areas.splice(area.value, 0, {
-      name: 'area-' + n,
+      name,
       rows: [wall('#'), ...Array.from({ length: 10 }, () => wall('.')), exit],
     }),
   )
+}
+function addPiece(event: Event) {
+  if (!(event.target instanceof HTMLSelectElement)) return
+  const { value } = event.target
+  event.target.value = ''
+  const piece = pieceNames.find((name) => name === value)
+  if (!piece) return
+  const { col, row, w } = plan.value.plots[area.value]
+  change(({ areas }) => {
+    placeFreely()
+    areas.push({ ...pieceArea(freshName(piece), piece), at: { col: col + w - 1, row } })
+  })
+  area.value = drawing.value.areas.length - 1
 }
 function removeArea() {
   change(({ areas }) => areas.splice(area.value, 1))
   area.value = Math.max(0, area.value - 1)
 }
+/** A room that changed its size is not the ready-made one any more. */
+function cutLoose(from: Area) {
+  delete from.piece
+  delete from.turn
+}
+function turnArea() {
+  change(() => {
+    placeFreely()
+    const { rows: lines, piece, turn = 0 } = here.value
+    here.value.rows = rotate(lines, 90)
+    if (piece) here.value.turn = turns[(turns.indexOf(turn) + 1) % turns.length]
+    if (here.value.back) here.value.back = ways[(ways.indexOf(here.value.back) + 1) % ways.length]
+  })
+}
 function taller(step: number) {
   change(() => {
     const { rows: lines } = here.value
     const middle = Math.floor(lines.length / 2)
-    if (step > 0) lines.splice(middle, 0, wall('.'))
+    if (step > 0) lines.splice(middle, 0, wall('.', lines[0].length))
     else if (lines.length > 4) lines.splice(middle, 1)
+    cutLoose(here.value)
   })
 }
+const across = computed(() => (free.value ? here.value.rows[0].length : columns.value))
 function wider(step: number) {
-  if (step < 0 && columns.value < 12) return
-  const middle = Math.floor(columns.value / 2)
+  if (step < 0 && across.value < (free.value ? 5 : 12)) return
+  const middle = Math.floor(across.value / 2)
   change(({ areas }) => {
-    for (const { rows: lines } of areas)
-      for (const [row, cells] of lines.entries())
-        lines[row] =
+    for (const one of free.value ? [here.value] : areas) {
+      for (const [row, cells] of one.rows.entries())
+        one.rows[row] =
           step > 0
             ? cells.slice(0, middle) + (cells[middle] === '#' ? '#' : '.') + cells.slice(middle)
             : cells.slice(0, middle) + cells.slice(middle + 1)
+      cutLoose(one)
+    }
+  })
+}
+function setRoof(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const height = Number(event.target.value)
+  change(() => {
+    if (height >= roofs.min) here.value.roof = Math.min(roofs.max, height)
+    else delete here.value.roof
+  })
+  event.target.value = String(here.value.roof ?? '')
+}
+function setLight(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const level = Number(event.target.value) / 100
+  change(() => {
+    if (level < 1) here.value.light = level
+    else delete here.value.light
   })
 }
 const marks = computed(() => {
-  const used = new Set(rows.value.flatMap(({ cells }) => cells.match(/[1-9]/g) ?? []))
+  const used = new Set(plan.value.grid.flatMap((cells) => cells.match(/[1-9]/g) ?? []))
   return [...used].sort()
 })
 function mark(digit: string, event: Event) {
@@ -404,7 +532,9 @@ const weapons = Object.keys(gear)
         <h2>Area</h2>
         <input :value="here.name" aria-label="Area name" @change="rename" />
         <div class="row">
-          <button @click="addArea"><Plus />Area north of it</button>
+          <button @click="addArea">
+            <Plus />{{ free ? 'Area next to it' : 'Area north of it' }}
+          </button>
           <button
             :disabled="drawing.areas.length < 2"
             aria-label="Remove this area"
@@ -419,9 +549,58 @@ const weapons = Object.keys(gear)
           <button aria-label="Taller" @click="taller(1)">+</button>
         </div>
         <div class="row">
-          <span>Map width {{ columns * 2 }} m</span>
+          <span>{{ free ? 'Width' : 'Map width' }} {{ across * 2 }} m</span>
           <button aria-label="Narrower" @click="wider(-1)">−</button>
           <button aria-label="Wider" @click="wider(1)">+</button>
+        </div>
+        <div class="row">
+          <select aria-label="Add a ready-made room" @change="addPiece">
+            <option value="">Add a room…</option>
+            <option v-for="piece in pieceNames" :key="piece" :value="piece">{{ piece }}</option>
+          </select>
+          <button aria-label="Turn this area" @click="turnArea"><RotateCw /></button>
+        </div>
+        <button v-if="!free" class="wide" @click="change(placeFreely)">Place areas freely</button>
+        <div v-else class="row">
+          <span>Move</span>
+          <button aria-label="Move west" @click="change(() => shift(-1, 0))">←</button>
+          <button aria-label="Move north" @click="change(() => shift(0, -1))">↑</button>
+          <button aria-label="Move south" @click="change(() => shift(0, 1))">↓</button>
+          <button aria-label="Move east" @click="change(() => shift(1, 0))">→</button>
+        </div>
+        <label class="setting">
+          Roof, m
+          <input
+            type="number"
+            :value="here.roof ?? ''"
+            :min="roofs.min"
+            :max="roofs.max"
+            step="0.2"
+            placeholder="open sky"
+            @change="setRoof"
+          />
+        </label>
+        <label class="setting">
+          Light
+          <input
+            type="range"
+            min="0"
+            max="100"
+            :value="(here.light ?? 1) * 100"
+            @change="setLight"
+          />
+        </label>
+        <div class="row" role="group" aria-label="The squad falls back">
+          <span>Falls back</span>
+          <button
+            v-for="way in ways"
+            :key="way"
+            :aria-label="way"
+            :aria-pressed="(here.back ?? 'north') === way"
+            @click="change(() => (here.back = way))"
+          >
+            {{ way[0].toUpperCase() }}
+          </button>
         </div>
       </section>
       <section>
@@ -434,6 +613,31 @@ const weapons = Object.keys(gear)
             @click="change((now) => (now.look = look))"
           >
             {{ look }}
+          </button>
+        </div>
+      </section>
+      <section>
+        <h2>World</h2>
+        <div class="row">
+          <span>Around it</span>
+          <button
+            v-for="outside in ['cliff', 'sea'] as const"
+            :key="outside"
+            :aria-pressed="drawing.outside === outside"
+            @click="change((now) => (now.outside = outside))"
+          >
+            {{ outside }}
+          </button>
+        </div>
+        <div class="row">
+          <span>Brood</span>
+          <button
+            v-for="brood in ['loyal', 'wild'] as const"
+            :key="brood"
+            :aria-pressed="drawing.brood === brood"
+            @click="change((now) => (now.brood = brood))"
+          >
+            {{ brood }}
           </button>
         </div>
       </section>
@@ -460,7 +664,8 @@ const weapons = Object.keys(gear)
         <p v-else>No story yet, so you fight every area from south to north.</p>
       </section>
       <p class="tips">
-        Drag to paint · right-drag for floor · hold Shift for a box · type a symbol to pick it
+        Drag to paint · right-drag for floor · hold Shift for a box · hold Alt to move an area ·
+        type a symbol to pick it
       </p>
     </aside>
   </main>
@@ -597,6 +802,14 @@ aside label {
 }
 .row span {
   flex: 1;
+}
+.wide {
+  width: 100%;
+  margin-top: 6px;
+}
+aside label.setting {
+  grid-template-columns: 70px 1fr;
+  margin-top: 6px;
 }
 .good {
   color: #7dffb2;

@@ -42,7 +42,11 @@ Aliens are pilots with an `alien` record, so every weapon, blast and melee works
 - [beasts.ts](../../src/campaign/beasts.ts) drives the aliens that do not fight like soldiers. [armour.ts](../../src/campaign/armour.ts) decides what a shield or plating lets through. Announce every heavy attack with `heat`, and leave an opening after it.
 - A `slam` or `charge` commits an alien. While one Crusher is committed the brain holds its partner back, unless it is enraged. Keep that rule when adding a big attack, so the player only ever reads one tell at a time.
 - A squad with a `zone` stays calm until the player enters it or shoots. [gates.ts](../../src/campaign/gates.ts) removes open gates from the terrain on both the simulation and the view, so routes and sight lines follow.
-- A squad marked `summoned` waits out of sight, then drops in when its objective comes up. Add `&test` to a mission link to skip objectives from the pause menu.
+- Aliens fight the player only, unless a squad belongs to the wild `brood`. Then every alien picks the closest enemy it can see. `players[0]` is still what wakes a squad, so nobody fights before the player can watch.
+- An Infected leaves a `husk`. A Nibbler that reaches it brings the body back. [husks.ts](../../src/campaign/husks.ts) decides which shots destroy it, on the tick they are fired.
+- A vent hangs a full pilot below the ceiling. A body that starts any higher overlaps the roof block and gets pushed out on top of it, where nobody can reach it.
+- [garage.ts](../../src/campaign/garage.ts) returns a buggy that is lost, stuck or wrecked, so no goal may ever need one.
+- A squad marked `summoned` waits out of sight, then drops in, or comes through a vent or door, when its objective comes up. Add `&test` to a mission link to skip objectives from the pause menu, or `&act=2` to start at an act.
 - [firstContact.ts](../../src/campaign/firstContact.ts) holds the map, squads and objectives. Each squad owns forward, fallback and last-stand ground, and losses move it back a stage. The minds fill that ground with a grid of firing positions, so check the result after moving a crate.
 - Keep fights between 7 and 13 units. Beyond that the aliens are too small to read. Cover on their side stays low for the same reason. The campaign camera is narrower than the arena camera.
 - Losing sight of the player runs a fixed sequence of pinning fire, a grenade and a new angle. Every alien has its own `nerve`, which spreads out reactions so a squad never moves as one.

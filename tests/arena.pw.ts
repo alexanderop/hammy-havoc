@@ -651,10 +651,8 @@ test('old story links open the multiplayer lobby even with progress saved', asyn
     await expect(button(page, 'Online')).toHaveAttribute('aria-pressed', 'true')
     await expect(button(page, 'Create room')).toBeVisible()
     await expect(button(page, 'Join with room code')).toBeVisible()
-    await expect(page.getByRole('button', { name: /Starfall|Campaign|Marigold/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Starfall|Marigold/i })).toHaveCount(0)
   }
-  await button(page, 'Settings').click()
-  await expect(page.getByRole('button', { name: /campaign/i })).toHaveCount(0)
 })
 
 test('Settings opens the Alien Lab and returns to the same lobby', async ({ page }) => {
@@ -677,8 +675,7 @@ test('the Mission Workshop finds a mistake, takes it back and plays the map', as
   page.on('pageerror', (error) => errors.push(error.message))
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
-  await button(page, 'Settings').click()
-  await button(page, 'Missions').click()
+  await button(page, 'Campaign').click()
   await page.getByRole('button', { name: /Mission Workshop/ }).click()
   await expect(page.getByText('Ready to play')).toBeVisible()
   // A start inside the corner of the cliff leaves everything out of reach.

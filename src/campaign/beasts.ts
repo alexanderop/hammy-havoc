@@ -4,6 +4,7 @@ import { angle, gap, toward } from '../sim/bots/routes.ts'
 import { muzzleHeight, perform, type Alien } from './alien.ts'
 import { shockwave, slams } from './gestures.ts'
 import type { Mind } from './minds.ts'
+import type { Vehicle } from '../vehicles.ts'
 
 /** Things an alien can do to the world besides pulling a trigger. */
 export type Hands = {
@@ -11,6 +12,8 @@ export type Hands = {
   burst(p: Pilot): void
   /** Throw someone back along the ground. */
   shove(p: Pilot, q: Pilot, speed: number, lift: number): void
+  /** Damage a vehicle that ran into something solid. */
+  dent(vehicle: Vehicle, amount: number): void
 }
 export type Turn = {
   p: Pilot
@@ -253,6 +256,29 @@ export function nibbler(t: Turn) {
   }
   i.right = right
   i.forward = forward
+}
+
+// Arms out, straight at you, through whatever is in between. Cover means nothing to it.
+export function infected(t: Turn) {
+  const { p, i, alien, mind, player, distance, squad } = t
+  if (alien.action === 'startle') return t.face(toward(p.p, player.p), 8)
+  if (alien.action !== 'swarm' || !mind.known) {
+    if (mind.stroll && gap(p.p, mind.stroll) > 0.8) t.go(mind.stroll)
+    return
+  }
+  const near = distance < 1.5
+  if (near) t.face(toward(p.p, player.p), 12)
+  else t.go(mind.known)
+  i.melee = !player.dead && distance < 2.2 && !p.meleeTime
+  // It lurches, so a careful shot is worth more than a long burst.
+  i.right += near ? 0 : Math.sin(alien.held * 3.1 + p.id * 1.7) * 0.4
+  for (const q of squad) {
+    const room = gap(p.p, q.p)
+    if (q === p || q.dead || room > 1.2 || room < 0.001) continue
+    const away = toward(q.p, p.p) - i.yaw
+    i.right += Math.sin(away) * (1.2 - room)
+    i.forward += Math.cos(away) * (1.2 - room)
+  }
 }
 
 // A Squeaker with nothing left to lose. Loud, fast and entirely avoidable.

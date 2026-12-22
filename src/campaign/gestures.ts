@@ -22,6 +22,9 @@ export const gestures = {
   // A Stalker touching down, and leaving in a hurry.
   land: { time: 0.5, rooted: 0.32 },
   flail: { time: 0.7, rooted: 0 },
+  // A body that should have stayed down.
+  rise: { time: 1.5, rooted: 1.35 },
+  screech: { time: 0.9, rooted: 0.7 },
   // Nobody is watching.
   sniff: { time: 2.3, rooted: 2 },
   flex: { time: 1.9, rooted: 1.6 },
@@ -31,6 +34,7 @@ export const gestures = {
   polish: { time: 2, rooted: 1.8 },
   yawn: { time: 2.4, rooted: 2.1 },
   scan: { time: 2.6, rooted: 2.3 },
+  twitch: { time: 1.4, rooted: 1.1 },
   // The player went down.
   laugh: { time: 2, rooted: 1.8 },
   cheer: { time: 1.9, rooted: 1.8 },

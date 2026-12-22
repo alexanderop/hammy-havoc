@@ -10,6 +10,8 @@ export type Build = {
   /** From the gun's pivot to the middle of its grip. */
   grip: [number, number, number]
   color: string
+  /** Laid over the colours of the model. */
+  tint?: string
   hips: number
   /** Height and rearward offset from the hips. */
   head: [number, number]
@@ -42,33 +44,44 @@ export type Build = {
   tuck: number
   tail?: { links: number; length: number; taper: number; height: number }
 }
+const squeaker: Build = {
+  name: 'Squeaker',
+  gun: 'SqueakerPistol',
+  forearms: ['SqueakerForearm', 'SqueakerForearm'],
+  grip: [0, -0.09, 0.07],
+  color: '#1f8f78',
+  hips: 0.62,
+  head: [0.68, -0.04],
+  headScale: 1,
+  jaw: [0.06, 0.04],
+  sac: [-0.08, -0.1],
+  shoulder: [0.47, 0.5],
+  arm: 0.34,
+  leg: 0.29,
+  bone: 0.28,
+  hip: 0.23,
+  ankle: 0.085,
+  width: 0.33,
+  split: 0.5,
+  toes: 0.45,
+  bow: 0.75,
+  spring: [3.1, 0.46],
+  girth: 0.42,
+  weight: 0.35,
+  squash: 1,
+  tuck: 0.62,
+}
+// The same body with the pistol gone and the back bent. The colour tells them apart.
+const { gun: _, ...unarmed } = squeaker
 export const anatomy: Record<Biped, Build> = {
-  squeaker: {
-    name: 'Squeaker',
-    gun: 'SqueakerPistol',
-    forearms: ['SqueakerForearm', 'SqueakerForearm'],
-    grip: [0, -0.09, 0.07],
-    color: '#1f8f78',
-    hips: 0.62,
-    head: [0.68, -0.04],
-    headScale: 1,
-    jaw: [0.06, 0.04],
-    sac: [-0.08, -0.1],
-    shoulder: [0.47, 0.5],
-    arm: 0.34,
-    leg: 0.29,
-    bone: 0.28,
-    hip: 0.23,
-    ankle: 0.085,
-    width: 0.33,
-    split: 0.5,
-    toes: 0.45,
-    bow: 0.75,
-    spring: [3.1, 0.46],
-    girth: 0.42,
-    weight: 0.35,
-    squash: 1,
-    tuck: 0.62,
+  squeaker,
+  infected: {
+    ...unarmed,
+    color: '#8d5c86',
+    tint: '#c583b4',
+    headScale: 1.06,
+    spring: [2.2, 0.38],
+    split: 0.9,
   },
   alpha: {
     name: 'Alpha',

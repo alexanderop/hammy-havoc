@@ -6,16 +6,23 @@ const prefix = 'gate:'
 export const gateId = (name: string, part: number) => prefix + name + ':' + part
 export const gateName = ({ id = '' }: Block) => id.slice(prefix.length).split(':')[0]
 
+/** Rubble hangs overhead until the story lets it fall, so a mission starts with it open. */
+export const rubbleName = (area: string) => area + '!'
+
 /** Takes open gates out of the terrain. The game and its view each keep their own copy. */
 export function missionGates(blocks: Block[]) {
   const gates = blocks.filter((b) => b.kind === 'gate')
-  let seen = 0
+  let seen = ''
   return (open: readonly string[]) => {
-    if (open.length === seen) return
-    seen = open.length
+    if (gates.length === 0) return
+    const key = open.join('|')
+    if (key === seen) return
+    seen = key
     for (const gate of gates) {
       const slot = blocks.indexOf(gate)
-      if (slot !== -1 && open.includes(gateName(gate))) blocks.splice(slot, 1)
+      const away = open.includes(gateName(gate))
+      if (slot !== -1 && away) blocks.splice(slot, 1)
+      else if (slot === -1 && !away) blocks.push(gate)
     }
     indexTerrain(blocks)
   }

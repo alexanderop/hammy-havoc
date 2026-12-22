@@ -21,6 +21,14 @@ For a new model, check near and far detail, zoom, silhouettes against the sky an
 
 Stormhold keeps the single shadow map on Ultra. Shadow cascades cost it about a third of its frame rate. On this dark map [effects](../../src/effects.ts) also lets each shot light nearby walls and armor through the shared flash light.
 
+## Mission rooms
+
+[RoomView](../../src/campaign/roomView.ts) dresses the plain blocks of a room with parts from the [Wreck kit](../../ART.md#blender-models). [kitParts.ts](../../src/campaign/kitParts.ts) batches them per part and per 36 m of map, so anything out of view is skipped. [PropView](../../src/campaign/propView.ts) draws the set pieces a story places. Their solid parts are plain `prop` blocks that the mission compiler adds, so the simulation never waits for a model. Batches of heavy parts switch to their reduced meshes 24 m away, except for landmarks that are mostly seen from far off. Metal indoors carries a small reflection map of its own. Without it, curved walls would mirror the sky. Four real lights move to the lamps closest to the player, and the final pass keeps its usual lift out of the shadows.
+
+[shore.ts](../../src/campaign/shore.ts) builds the `shore` look from scanned stone and sand, the kit's cliffs and plant cards. [SceneView](../../src/campaign/sceneView.ts) dims the lights to the room the player stands in and owns the torch. The torch exists only on maps with a roof, because each extra light costs every material.
+
+[Swarm](../../src/campaign/swarm.ts) draws all Nibblers in at most ten batches. Each keeps joints of its own, so [critter.ts](../../src/campaign/critter.ts) stays the only place that moves them.
+
 ## Combat feedback
 
 [Effects](../../src/effects.ts) uses the delivered shot endpoint for [surface classification](../../src/impacts.ts) and [floor marks](../../src/groundMarks.ts). Keep the flash offset separate from the hit position. Tune materials and weapon flares in [impact profiles](../../src/impactProfiles.ts). Reuse the bounded [spark pool](../../src/sparkPool.ts) for bursts.

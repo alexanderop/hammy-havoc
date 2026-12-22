@@ -154,12 +154,12 @@ nav,
   align-items: center;
 }
 nav {
-  gap: 16rem;
-  font: italic 900 29rem/1 var(--bold);
+  gap: 4rem;
+  font: italic 900 26rem/1 var(--bold);
   text-transform: uppercase;
 }
 nav button {
-  padding: 0 22rem;
+  padding: 0 18rem;
   height: 56rem;
   text-transform: inherit;
   text-shadow: 0 3rem 3rem #05255e96;
@@ -901,7 +901,7 @@ input {
   nav {
     gap: 4rem;
     margin-right: 10rem;
-    font-size: 25rem;
+    font-size: 22rem;
   }
   nav button {
     padding: 0 12rem;
@@ -1092,10 +1092,10 @@ input {
     inset: 62rem 4% auto;
     justify-content: space-between;
     margin: 0;
-    font-size: 22rem;
+    font-size: 19rem;
   }
   nav button {
-    padding: 0 9rem;
+    padding: 0 7rem;
   }
 }
 

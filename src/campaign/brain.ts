@@ -57,6 +57,8 @@ export type Situation = {
   pressed: boolean
   /** A partner has already committed to a big attack. Wait for it to finish. */
   yielding: boolean
+  /** Has never held a weapon in anger and is not about to start. */
+  meek: boolean
 }
 
 // Losing sight of the player starts a sequence of its own: pin the last known
@@ -198,6 +200,14 @@ function nibbler(s: Situation): Action {
   return s.lead ? 'swarm' : 'guard'
 }
 
+// Nobody is home. It hears, turns and runs until something stops it.
+function infected(s: Situation): Action {
+  if (s.action === 'sleep') return s.lead ? 'startle' : 'sleep'
+  if (s.action === 'startle' && s.held < 0.5 + s.nerve * 0.5) return 'startle'
+  if (s.firstSight && s.action !== 'swarm') return 'startle'
+  return s.lead ? 'swarm' : 'guard'
+}
+
 const minds: Record<AlienKind, (s: Situation) => Action> = {
   squeaker,
   alpha,
@@ -205,5 +215,12 @@ const minds: Record<AlienKind, (s: Situation) => Action> = {
   crusher,
   stalker,
   nibbler,
+  infected,
 }
-export const decide = (kind: AlienKind, situation: Situation) => minds[kind](situation)
+// Shaking in a corner is a full-time job. Only a shot or a face right in front of it moves it.
+function meek(s: Situation): Action {
+  if (s.action === 'flee' && s.held < 2.6) return 'flee'
+  return s.hurt || s.leaderFell ? 'flee' : 'cower'
+}
+export const decide = (kind: AlienKind, situation: Situation) =>
+  situation.meek ? meek(situation) : minds[kind](situation)

@@ -12,6 +12,7 @@ import {
   type Input,
   type Pilot,
   type Point,
+  type Shot,
   type State,
 } from '../arena.ts'
 import type { Terrain } from '../basinLayout.ts'
@@ -19,23 +20,25 @@ import { gear } from '../equipment.ts'
 import { GroundNavigation } from '../navigation.ts'
 import { around } from '../spatial.ts'
 import { angle, gap, Routes, toward } from '../sim/bots/routes.ts'
+import { bodyInWay, crossesBody, blasts, finishers } from './husks.ts'
 import {
   advanceGesture,
   boltPace,
   breeds,
-  enlist,
   halfView,
+  isSmall,
   muzzleHeight,
   paceFor,
   perform,
-  promote,
   rooted,
   type Action,
   type Alien,
+  type Entrance,
 } from './alien.ts'
 import {
   bash,
   crusher,
+  infected,
   martyr,
   nibbler,
   overcharge,
@@ -44,7 +47,17 @@ import {
   type Turn,
 } from './beasts.ts'
 import { decide } from './brain.ts'
-import { inside, squadOf, stances, type Campaign, type Member, type Stance } from './mission.ts'
+import { rides, speedOf } from '../vehicles.ts'
+import {
+  bury,
+  inside,
+  recruit,
+  squadOf,
+  stances,
+  type Campaign,
+  type Member,
+  type Stance,
+} from './mission.ts'
 
 // Distances in arena units, times in simulation seconds.
 const senses = {
@@ -101,6 +114,7 @@ const lines: Partial<Record<Alien['kind'], Partial<Record<Action, readonly strin
   },
   stalker: { aim: ['Hold still…'], leap: ['Tsk.'] },
   nibbler: { startle: ['Nyam?'] },
+  infected: { startle: ['Khh… khhh…', 'W-warm…'], swarm: ['HHHRRAAAA!'] },
 }
 
 /** What a bored soldier does between looking around. */
@@ -110,6 +124,7 @@ const fidgets = {
   bulwark: ['polish', 'peer'],
   crusher: ['yawn', 'scratch'],
   stalker: ['scan', 'polish'],
+  infected: ['twitch'],
 } as const
 /** How each one takes the player's fall. */
 const gloats = {
@@ -118,11 +133,24 @@ const gloats = {
   bulwark: 'bang',
   crusher: 'thump',
   stalker: 'polish',
+  infected: 'twitch',
 } as const
 /** Metres a stand-in for a crowd keeps between two bodies of average width. */
 const elbowRoom = 0.78
 /** Where reinforcements appear, high enough to be seen coming. */
 const dropHeight = 22
+/** From the driver's seat to the outside of the buggy. */
+const bonnet = 1.3
+/** An engine carries further than boots do. */
+const engineNoise = 26
+/** A buggy slower than this pushes people aside instead of running them over. */
+const ramSpeed = 6
+/** How far one side notices the other. The player still counts from further away. */
+const feudRange = 22
+/** How far a Nibbler goes out of its way for a body, and how long one stays fresh. */
+const scent = 15
+const huskLife = 24
+const huskTime = 26
 /** How far a guard wanders from its post. */
 const beat = 2.6
 
@@ -173,6 +201,11 @@ export type Mind = {
   stroll: Point | undefined
   tripped: boolean
   gloated: boolean
+  /** Seat of whoever it is fighting, and seconds until it looks for someone better. */
+  target: number
+  scan: number
+  /** Seconds until a buggy can hit it again. */
+  bumped: number
 }
 const freshMind = (p: Pilot, nerve: number): Mind => ({
   known: undefined,
@@ -209,10 +242,17 @@ const freshMind = (p: Pilot, nerve: number): Mind => ({
   stroll: undefined,
   tripped: false,
   gloated: false,
+  target: 0,
+  scan: 0,
+  bumped: 0,
 })
 
 const touches = (b: Block, at: Point, margin: number) =>
   Math.abs(b.x - at.x) < b.w / 2 + margin && Math.abs(b.z - at.z) < b.d / 2 + margin
+
+/** A roof over a position does not stop anyone from standing there. */
+const inTheWay = ({ bottom = 0 }: Block) => bottom < headroom
+const headroom = 2.8
 
 export class AlienMinds {
   private minds = new Map<number, Mind>()
@@ -224,6 +264,11 @@ export class AlienMinds {
   private reshuffle = 0
   readonly ground: Record<Stance, Spot[]>[]
   private routes: Routes
+  /** Only a map with a wild brood has aliens that fight each other. */
+  private readonly feud: boolean
+  /** Which Nibbler is on its way to which body, and how old each body is. */
+  private meals = new Map<number, number>()
+  private husks = new Map<number, number>()
   constructor(
     private state: State,
     private campaign: Campaign,
@@ -232,6 +277,7 @@ export class AlienMinds {
     private hands: Hands,
   ) {
     this.routes = new Routes(state, blocks)
+    this.feud = campaign.mission.squads.some(({ faction }) => faction === 'brood')
     let seat = 1
     for (const [squad, { members }] of campaign.mission.squads.entries())
       for (const member of members) this.homes.set(seat++, { ...member, squad })
@@ -251,10 +297,11 @@ export class AlienMinds {
         for (let x = zone.x - zone.w / 2; x <= zone.x + zone.w / 2 + 0.01; x += spacing)
           for (let z = zone.z - zone.d / 2; z <= zone.z + zone.d / 2 + 0.01; z += spacing) {
             const at = pt(x, 0, z)
-            if (around(this.blocks, at, 0.72).some((b) => touches(b, at, 0.72))) continue
+            if (around(this.blocks, at, 0.72).some((b) => inTheWay(b) && touches(b, at, 0.72)))
+              continue
             if (!origin || !navigation.route(origin, at)) continue
             const sheltered = around(this.blocks, at, 1.7).some(
-              (b) => b.h > 0.8 && touches(b, at, 1.7),
+              (b) => b.h > 0.8 && inTheWay(b) && touches(b, at, 1.7),
             )
             found.push({ at, sheltered })
           }
@@ -280,8 +327,12 @@ export class AlienMinds {
     this.quiet = Math.max(0, this.quiet - dt)
     this.alarm = Math.max(0, this.alarm - dt)
     for (const p of this.state.players) {
-      if (!p.alien || !p.dead || this.fallen.has(p.id)) continue
+      if (!p.alien || !p.dead || p.alien.waiting || this.fallen.has(p.id)) continue
       this.fallen.add(p.id)
+      if (p.alien.kind === 'infected' && !p.alien.buried) {
+        p.alien.husk = huskLife
+        this.husks.set(p.id, 0)
+      }
       for (const friend of squadOf(this.state.players, p.alien.squad)) {
         if (friend.dead) continue
         const mind = this.mind(friend)
@@ -300,6 +351,10 @@ export class AlienMinds {
     }
     for (const squad of this.campaign.orders.revive.splice(0)) this.revive(squad)
     for (const squad of this.campaign.orders.summon.splice(0)) this.arrive(squad)
+    for (const squad of this.campaign.orders.fill.splice(0)) this.fill(squad)
+    for (const p of this.state.players) if (p.alien?.waiting) this.comeIn(p, p.alien, dt)
+    this.cool(dt)
+    if (this.state.vehicles.length > 0) this.traffic(dt)
     for (const index of this.grenades.keys()) this.grenades[index] -= dt
     this.reshuffle -= dt
     if (this.reshuffle > 0) return
@@ -346,27 +401,204 @@ export class AlienMinds {
       p.meleeTime = p.throwTime = p.dash = p.cool = p.broken = 0
       p.p = { ...home.at }
       p.v = pt()
-      enlist(p, home.kind, squad, !!home.asleep, home.yaw)
-      if (home.boss) promote(p, home.boss)
+      recruit(p, home, squad, this.factionOf(squad))
+      this.husks.delete(p.id)
+      if (!home.body) continue
+      p.dead = 1
+      bury(p)
     }
   }
+  private factionOf(squad: number) {
+    return this.campaign.mission.squads[squad].faction
+  }
 
-  /** Reinforcements fall out of the sky and already know where the trouble is. */
+  /** Reinforcements come in and already know where the trouble is. */
   private arrive(squad: number) {
     this.revive(squad)
     for (const p of squadOf(this.state.players, squad)) {
+      const { enter: entrance, body } = this.homes.get(p.id) ?? {}
+      if (body) continue
+      if (entrance && p.alien) {
+        p.alien.waiting = true
+        p.alien.due = entrance.delay
+        p.dead = 1
+        continue
+      }
       p.p.y += dropHeight + (p.id % 4) * 2.5
+      if (p.alien) p.alien.since = 0
       this.mind(p).known = { ...this.state.players[0].p }
     }
   }
 
+  // Out of a vent or a door, one after the other.
+  private comeIn(p: Pilot, alien: Alien, dt: number) {
+    if (alien.due === Infinity || (alien.due -= dt) > 0) return
+    const entrance = this.homes.get(p.id)?.enter
+    if (!entrance) return
+    // Somebody is standing right on top of it. Wait for them to move.
+    if (this.blocked(entrance)) return
+    alien.waiting = false
+    alien.due = Infinity
+    alien.way = entrance.way
+    alien.since = 0
+    alien.action = 'guard'
+    p.dead = 0
+    p.p = { ...entrance.at }
+    p.v = pt()
+    if (entrance.way === 'vent' && entrance.at.y < 1) p.v.y = 7
+    p.yaw = entrance.yaw
+    this.mind(p).known = { ...this.state.players[0].p }
+  }
+  private blocked({ at }: Entrance) {
+    return this.state.vehicles.some((v) => !v.wait && gap(v.p, at) < 2.4)
+  }
+
+  /** A room fills up again behind the player's back. Someone already inside sees them come in. */
+  private fill(squad: number) {
+    const { zone, members } = this.campaign.mission.squads[squad]
+    const watched = zone && inside(this.state.players[0].p, zone)
+    if (watched && members.some(({ enter }) => enter)) this.arrive(squad)
+    else this.revive(squad)
+  }
+
+  // A body stays warm for a while. After that nothing can use it any more.
+  private cool(dt: number) {
+    for (const [id, age] of this.husks) {
+      const body = this.state.players[id]
+      if (!body.alien?.husk) {
+        this.husks.delete(id)
+        this.meals.delete(id)
+      } else if (age + dt > huskTime) bury(body)
+      else this.husks.set(id, age + dt)
+    }
+  }
+
+  /** Bodies on the floor take hits too. That is how the player keeps them down. */
+  aftermath(shots: readonly Shot[]) {
+    for (const shot of shots) {
+      const victim = this.state.players[shot.hit]
+      const messy = blasts.has(shot.kind) || finishers.has(shot.kind)
+      // A blast, a blade or a point-blank shell leaves nothing behind to get up.
+      if (shot.ko && messy && victim?.alien?.kind === 'infected') bury(victim)
+      if (this.husks.size === 0 || shot.ko) continue
+      for (const id of this.husks.keys()) {
+        const body = this.state.players[id]
+        if (!body.alien?.husk || !crossesBody(shot, body.p)) continue
+        body.alien.husk = messy ? 0 : Math.max(0, body.alien.husk - 13)
+        if (!body.alien.husk) bury(body)
+      }
+    }
+  }
+
+  // Nibblers would rather have a body than a fight. One each, and the body gets up again.
+  private feed(p: Pilot, turn: Turn) {
+    const { action } = turn.alien
+    if (this.husks.size === 0 || action === 'sleep' || action === 'startle' || action === 'leap')
+      return false
+    let meal: Pilot | undefined
+    let far = Math.min(scent, turn.seen ? turn.distance + 4 : scent)
+    for (const id of this.husks.keys()) {
+      const eater = this.state.players[this.meals.get(id) ?? p.id]
+      const body = this.state.players[id]
+      const away = gap(p.p, body.p)
+      if ((eater !== p && !eater.dead) || body.team !== p.team || away >= far) continue
+      meal = body
+      far = away
+    }
+    if (!meal) return false
+    this.meals.set(meal.id, p.id)
+    turn.alien.action = 'swarm'
+    if (far > 1) {
+      turn.go(meal.p)
+      return true
+    }
+    this.raise(meal)
+    this.hands.strike(p, p, 999)
+    return true
+  }
+  private raise(p: Pilot) {
+    const { alien } = p
+    if (!alien) return
+    this.husks.delete(p.id)
+    this.meals.delete(p.id)
+    this.fallen.delete(p.id)
+    this.minds.delete(p.id)
+    this.routes.forget(p)
+    alien.husk = 0
+    alien.action = 'startle'
+    alien.held = 0
+    p.dead = 0
+    p.life = alien.life * 0.6
+    p.sinceHit = 99
+    p.v = pt()
+    perform(alien, 'rise')
+    this.mind(p).known = { ...this.state.players[0].p }
+    this.mind(p).met = true
+    alien.barks++
+  }
+
+  /** What a moving buggy does to everyone in front of it. */
+  private traffic(dt: number) {
+    for (const p of this.state.players) {
+      if (p.alien) this.mind(p).bumped -= dt
+      if (!p.alien?.husk) continue
+      if (this.state.vehicles.some((v) => !v.wait && speedOf(v) > 3 && gap(v.p, p.p) < 1.8)) bury(p)
+    }
+    for (const [index, v] of this.state.vehicles.entries()) {
+      const speed = speedOf(v)
+      const driver = this.state.players.find((q) => q.ride === index && q.seat === 'driver')
+      if (v.wait || !driver || speed < ramSpeed) continue
+      for (const p of this.state.players) {
+        const { alien } = p
+        if (!alien || p.dead || alien.waiting || this.mind(p).bumped > 0) continue
+        if (gap(p.p, v.p) > rides[v.kind].radius + 0.5 * alien.girth + 0.25) continue
+        if (Math.abs(p.p.y - v.p.y) > 1.8 || !bodyInWay(v, p.p)) continue
+        this.mind(p).bumped = 0.6
+        this.hands.strike(driver, p, Math.min(140, speed * 6.5))
+        if (alien.kind !== 'crusher') {
+          this.hands.shove(driver, p, speed * 0.8, 4.5)
+          v.v.x *= 0.94
+          v.v.z *= 0.94
+          continue
+        }
+        // It does not move. The buggy does.
+        v.v.x *= -0.35
+        v.v.z *= -0.35
+        this.hands.dent(v, 45)
+      }
+    }
+  }
+
+  // Jumping aside is instinct. Heavies stand their ground and the brood does not care.
+  private jumpAside(p: Pilot, i: Input, alien: Alien) {
+    if (alien.kind !== 'alpha' && alien.kind !== 'squeaker' && alien.kind !== 'bulwark')
+      return false
+    for (const v of this.state.vehicles) {
+      const speed = speedOf(v)
+      if (v.wait || speed < ramSpeed) continue
+      const x = p.p.x - v.p.x,
+        z = p.p.z - v.p.z
+      const ahead = (x * v.v.x + z * v.v.z) / speed
+      const side = (x * -v.v.z + z * v.v.x) / speed
+      if (ahead < 0 || ahead > speed * 0.8 || Math.abs(side) > 3) continue
+      const way = Math.atan2(v.v.x, -v.v.z) + (side < 0 ? -1 : 1) * (Math.PI / 2) - i.yaw
+      i.forward = Math.cos(way)
+      i.right = Math.sin(way)
+      i.dash = alien.kind === 'alpha' && !p.dash
+      i.fire = i.crouch = false
+      alien.pace = Math.max(alien.pace, 1.7)
+      return true
+    }
+    return false
+  }
+
   // One closes in, one swings wide and the rest hold. The player reads that as a plan.
   private assign(squad: number) {
-    const threat = this.state.players[0].p
     const alive = squadOf(this.state.players, squad).filter((p) => !p.dead)
     const crew = alive.filter((p) => p.alien?.kind === 'squeaker')
     if (crew.length === 0) return
     const anchor = alive.find((p) => isLeading(p)) ?? crew[0]
+    const threat = this.prey(anchor).p
     const swing = (p: Pilot) =>
       Math.abs(angle(toward(threat, p.p) - toward(threat, anchor.p))) + this.mind(p).nerve * 0.2
     const wide = crew.length > 1 ? [...crew].sort((a, b) => swing(b) - swing(a))[0] : undefined
@@ -393,9 +625,11 @@ export class AlienMinds {
       this.routes.forget(p)
       p.v = pt()
       p.p = { ...home.at }
-      enlist(p, alien.kind, alien.squad, !!home.asleep, home.yaw)
-      if (home.boss) promote(p, home.boss)
+      const { squad } = alien
+      recruit(p, home, squad, this.factionOf(squad))
     }
+    // Whoever was lying around when the player fell is no use to anyone now.
+    for (const id of this.husks.keys()) bury(this.state.players[id])
     this.grenades = this.grenades.map(() => 5)
   }
 
@@ -420,7 +654,7 @@ export class AlienMinds {
     if (
       calm &&
       p.sinceHit > 0.05 &&
-      !this.visited(alien.squad, player.p, !!this.homes.get(p.id)?.reserve)
+      !this.visited(alien.squad, this.state.players[0].p, !!this.homes.get(p.id)?.reserve)
     )
       return { seen: false, distance }
     const seen =
@@ -431,7 +665,8 @@ export class AlienMinds {
       (clear || this.sightline(eye, body))
     const fired = player.cool > 0 && distance < (clear ? senses.hearing : senses.muffled)
     const steps = (player.sprint || player.jet) && distance < senses.footsteps
-    const heard = !player.dead && (fired || steps || p.sinceHit < 0.05)
+    const engine = player.ride >= 0 && len(player.v) > 2 && distance < engineNoise
+    const heard = !player.dead && (fired || steps || engine || p.sinceHit < 0.05)
     mind.age += dt
     if (seen || heard) {
       mind.known = { ...player.p }
@@ -448,7 +683,10 @@ export class AlienMinds {
       for (const friend of squadOf(this.state.players, alien.squad)) {
         if (friend === p || friend.dead || gap(friend.p, p.p) > senses.shout) continue
         const other = this.mind(friend)
+        // Someone busy with an enemy of its own has no use for this one.
+        if (other.known && other.target !== mind.target) continue
         if (!other.known || other.age > 1) {
+          other.target = mind.target
           other.known = { ...player.p }
           other.age = 0
         }
@@ -498,7 +736,7 @@ export class AlienMinds {
 
   // One set of positions, ranked differently by every action.
   private choose(p: Pilot, alien: Alien, mind: Mind) {
-    const player = this.state.players[0]
+    const player = this.prey(p)
     const threat = mind.known ?? player.p
     const ground = this.ground[alien.squad]
     const { stance } = this.campaign.squads[alien.squad]
@@ -622,7 +860,7 @@ export class AlienMinds {
     const bomb = this.state.orbs.find(
       (o) =>
         (o.kind === 'pop' || o.kind === 'jelly') &&
-        !this.state.players[o.owner].alien &&
+        this.state.players[o.owner].team !== p.team &&
         gap(o.p, p.p) < grenadeAlarm,
     )
     if (!bomb || bomb.attached === p.id) return false
@@ -679,7 +917,7 @@ export class AlienMinds {
 
   // Aim just short of the target. The bounce covers the rest.
   private lob(p: Pilot, i: Input, alien: Alien, mind: Mind, dt: number) {
-    const at = mind.known ?? this.state.players[0].p
+    const at = mind.known ?? this.prey(p).p
     i.yaw = this.face(p, toward(p.p, at), 14, dt)
     if (alien.held < release || mind.thrown) return
     mind.thrown = true
@@ -709,7 +947,7 @@ export class AlienMinds {
     const tall = alien.kind === 'alpha'
     mind.evade -= dt
     if (tall && p.sinceHit < 0.04 && mind.evade <= 0 && !p.dash) {
-      const side = toward(p.p, this.state.players[0].p) + (mind.strafe * Math.PI) / 2
+      const side = toward(p.p, this.prey(p).p) + (mind.strafe * Math.PI) / 2
       const from = add(p.p, pt(0, 0.6))
       if (this.sightline(from, add(from, aim(side, 0), 3.2))) {
         i.forward = Math.cos(side - i.yaw)
@@ -726,7 +964,7 @@ export class AlienMinds {
       i.forward = i.right = 0
       i.crouch ||= mind.low
     } else if (!i.forward && !i.right) {
-      const near = gap(p.p, this.state.players[0].p) < crowding
+      const near = gap(p.p, this.prey(p).p) < crowding
       // The Alpha circles, and gives ground step by step when crowded. Squeakers hop.
       alien.move = tall ? (near ? 'backpedal' : 'sidestep') : 'scoot'
       if (!tall) alien.pace *= 1.2
@@ -740,7 +978,7 @@ export class AlienMinds {
   private emote(alien: Alien, mind: Mind, before: Action) {
     const { kind, action } = alien
     if (kind === 'nibbler') return
-    const small = kind === 'squeaker'
+    const small = isSmall(kind)
     // Stay reeling from a hit, but drop anything lighter.
     const urgent =
       before === 'guard' ||
@@ -755,6 +993,10 @@ export class AlienMinds {
       return
     }
     if (kind === 'stalker') return
+    if (kind === 'infected') {
+      if (action === 'startle') perform(alien, before === 'sleep' ? 'wake' : 'screech')
+      return
+    }
     if (action === 'startle')
       perform(alien, small ? (before === 'sleep' ? 'wake' : 'alarm') : 'roar')
     else if (action === 'taunt') {
@@ -853,7 +1095,11 @@ export class AlienMinds {
         return true
       }
       case 'nibbler': {
-        nibbler(turn)
+        if (!this.feed(p, turn)) nibbler(turn)
+        return true
+      }
+      case 'infected': {
+        infected(turn)
         return true
       }
       case 'bulwark': {
@@ -903,23 +1149,64 @@ export class AlienMinds {
     return i
   }
 
+  /** Whoever this alien is after. */
+  private prey(p: Pilot) {
+    return this.state.players[this.mind(p).target]
+  }
+  // With two sides on the map it takes the closest enemy it can see, and sticks with it.
+  private pick(p: Pilot, alien: Alien, mind: Mind, dt: number) {
+    const [player] = this.state.players
+    if (!this.feud) return player
+    const current = this.prey(p)
+    mind.scan -= dt
+    const gone = current.dead > 0 || !!current.alien?.waiting
+    if (mind.scan > 0 && !(gone && current.alien)) return current
+    mind.scan = this.sample(0.4, 0.8)
+    const calm = alien.action === 'guard' || alien.action === 'sleep'
+    let choice = player
+    if (!calm || this.visited(alien.squad, player.p, false)) {
+      let best = player.dead ? Infinity : gap(p.p, player.p)
+      const eye = add(p.p, pt(0, 1.4))
+      for (const q of this.state.players) {
+        if (!q.alien || q.dead || q.team === p.team || q.alien.waiting) continue
+        const cost = gap(p.p, q.p) - (q === current ? 2 : 0) + (q.alien.action === 'sleep' ? 8 : 0)
+        if (cost >= best || cost > feudRange) continue
+        if (!this.sightline(eye, add(q.p, pt(0, 1)))) continue
+        best = cost
+        choice = q
+      }
+    }
+    if (choice !== current) {
+      mind.target = choice.id
+      mind.exposure = mind.aimed = 0
+      mind.known = choice.alien ? { ...choice.p } : undefined
+      mind.age = 0
+    }
+    return choice
+  }
+
   drive(p: Pilot, dt: number): Input {
     const i = { ...input(), yaw: p.yaw, pitch: 0 }
     const { alien } = p
     if (!alien || this.campaign.orders.freeze) return i
     const mind = this.mind(p)
-    const player = this.state.players[0]
+    alien.since += dt
+    const player = this.pick(p, alien, mind, dt)
     const slot = p.slots[p.slot]
     if (breeds[alien.kind].armed) slot.reserve = gear[slot.kind].reserve
     // Reinforcements hold their fire until they hit the ground.
-    if (p.v.y < -9 && alien.kind !== 'stalker' && alien.kind !== 'nibbler') return i
+    if (p.v.y < -9 && alien.kind !== 'stalker' && alien.kind !== 'nibbler' && alien.way === 'sky')
+      return i
     this.mend(alien, dt)
     advanceGesture(alien, dt)
     alien.barkAge += dt
     alien.held += dt
     mind.rest -= dt
     mind.think -= dt
-    const { seen, distance } = this.perceive(p, alien, mind, player, dt)
+    const sensed = this.perceive(p, alien, mind, player, dt)
+    const { seen } = sensed
+    // A driver sits behind a bonnet. Teeth and claws only have to reach the metal.
+    const distance = Math.max(0, sensed.distance - (player.ride < 0 ? 0 : bonnet))
     const squad = squadOf(this.state.players, alien.squad)
     mind.shock -= dt
     const hidden = squad.filter((q) => q !== p && !q.dead && q.alien?.action === 'cover')
@@ -973,6 +1260,7 @@ export class AlienMinds {
       life: p.life / alien.life + (alien.boss ? 0.27 : 0),
       shield: alien.shield ? p.shield / alien.shield : 1,
       shieldBroke: mind.shield > 0 && p.shield === 0,
+      meek: alien.meek,
     })
     mind.shield = p.shield
     mind.met ||= seen && next === 'startle'
@@ -1004,6 +1292,7 @@ export class AlienMinds {
     const claims = squad.flatMap((q) => (q === p || q.dead ? [] : [q.p, this.mind(q).spot ?? q.p]))
     const beast = this.beast(p, i, alien, mind, player, { dt, seen, distance, squad, claims })
     if (beast) return this.settle(p, i, alien, squad)
+    if (this.jumpAside(p, i, alien)) return this.settle(p, i, alien, squad)
     if (mind.think <= 0) {
       this.choose(p, alien, mind)
       // How long a position stays good. Then it finds another one.

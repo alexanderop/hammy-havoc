@@ -26,6 +26,7 @@ import {
   Rocket,
   ChevronsRight,
   Crosshair,
+  Flashlight,
   ArrowUp,
   ArrowDown,
   Copy,
@@ -39,9 +40,15 @@ import AcademyHud from './AcademyHud.vue'
 import { Course, earnedKey, type Mission, type TrainingControl } from './academy'
 import { academyMarker, type Waypoint } from './academyMarker'
 import CampaignHud from './campaign/CampaignHud.vue'
-import { currentObjective, type Mission as CampaignMission } from './campaign/mission'
+import {
+  currentObjective,
+  inside,
+  openTasks,
+  type Mission as CampaignMission,
+} from './campaign/mission'
+import { lightOf } from './campaign/roomView'
 import { spatialMix } from './soundscape'
-import { babble, deathCry, shieldRing, voice } from './campaign/voice'
+import { babble, deathCry, eerie, shieldRing, voice } from './campaign/voice'
 import RangerBadge from './RangerBadge.vue'
 import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
@@ -75,7 +82,7 @@ import { compileArena, type Layout } from './maps/compiler'
 import { arenaDefinition } from './maps/registry'
 import { goal } from './customRules'
 import { type Options, modes, maps } from './catalog'
-import { handCell, type Pilot } from './arena'
+import { handCell, type Pilot, type Point } from './arena'
 import { Game, clamp, input, standings, targets, type State, type Shot } from './game'
 import { refillSeconds } from './jetpack'
 import { bloom, bombNames, canPair, gear, flux, grenade, heatsUp, otherBomb } from './equipment'
@@ -121,6 +128,8 @@ const props = defineProps<{
   unlocked?: string[]
   mission?: Mission
   campaign?: CampaignMission
+  /** Act of the mission to start at. */
+  act?: number
   /** Title of the mission after this one. */
   next?: string | undefined
 }>()
@@ -144,11 +153,59 @@ function travel(index: number) {
   control.pitch = 0
   resume()
 }
-function campaignGoal(mission: CampaignMission, current: State): Waypoint {
-  const goal = current.campaign && currentObjective(current.campaign)
-  if (goal?.kind !== 'reach' && goal?.kind !== 'hold') return { mission }
-  const target = () => ({ at: goal.at, label: goal.label, ring: true })
-  return { mission, current: { target } }
+type Goal = { at: Point; label: string; ring: boolean }
+/** Every place worth walking to right now. A goal with several parts has a marker for each. */
+function destinations({ campaign, vehicles, players }: State): Goal[] {
+  const goal = campaign && currentObjective(campaign)
+  if (!campaign || !goal) return []
+  const [player] = players
+  const all: Goal[] = []
+  const steps = [goal, ...openTasks(campaign).flatMap(({ task }) => (task ? [task] : []))]
+  for (const step of steps) {
+    if ('at' in step) all.push({ at: step.at, label: step.label, ring: true })
+    // Once the fight is all around the player, an arrow to it is only in the way.
+    else if ('site' in step && step.site && !inside(player.p, step.site.zone))
+      all.push({ ...step.site, ring: false })
+  }
+  const away = (at: Point) => Math.hypot(at.x - player.p.x, at.z - player.p.z)
+  const [ride] = vehicles.filter((v) => !v.wait).sort((a, b) => away(a.p) - away(b.p))
+  if (goal.kind === 'escape' && ride && player.ride < 0 && away(ride.p) < 40)
+    all.push({ at: ride.p, label: 'Buggy', ring: false })
+  return all.slice(0, beaconCount)
+}
+const beaconCount = 3
+let beacons: ReturnType<typeof academyMarker>[] = []
+const marks = shallowRef<Mark[]>([])
+type Mark = NonNullable<ReturnType<ReturnType<typeof academyMarker>>>
+function pointTheWay(mission: CampaignMission, current: State, player: Pilot, now: number) {
+  const goals = destinations(current)
+  marks.value = beacons.flatMap((point, index) => {
+    const goal = goals.at(index)
+    const waypoint: Waypoint = { mission, ...(goal && { current: { target: () => goal } }) }
+    return point(waypoint, player, now) ?? []
+  })
+}
+
+/** The helmet lamp. It comes on by itself in the dark, until the player decides otherwise. */
+const torch = ref(false)
+const hasTorch = computed(() => !!props.campaign?.areas?.some(({ roof }) => roof))
+let torchChosen = false
+function toggleTorch() {
+  if (!hasTorch.value) return
+  torchChosen = true
+  torch.value = !torch.value
+  sound('latch', 0.3, 0.2, 1.7)
+}
+function adjustTorch({ campaign, players }: State) {
+  if (!campaign || !hasTorch.value || torchChosen) return
+  const area = campaign.mission.areas?.find(({ zone }) => inside(players[0].p, zone))
+  const dark = !!area && lightOf(campaign, area) < 0.3
+  if (dark === torch.value) return
+  torch.value = dark
+  sound('latch', 0.3, 0.2, 1.7)
+  if (!dark) return
+  notice.value = touch ? 'Torch on' : 'Torch on · ' + bind('torch')
+  noticeUntil = performance.now() + 2400
 }
 let beacon: ReturnType<typeof academyMarker> | undefined
 const barksHeard = new Map<number, number>()
@@ -316,6 +373,10 @@ function tap(code: string) {
     noticeUntil = performance.now() + 1200
     return
   }
+  if (code === 'Torch') {
+    toggleTorch()
+    return
+  }
   if (code === 'KeyV') {
     first.value = !first.value
     if (!course) localStorage.setItem('firstPerson', String(first.value))
@@ -399,7 +460,7 @@ function startInput(input: string, code: string) {
   if (code === 'Slot1' || code === 'Slot2' || code === 'KeyQ') {
     for (const other of ['Slot1', 'Slot2', 'KeyQ']) pending.delete(other)
   }
-  if (code === 'KeyV' || code === 'KeyZ' || code === 'KeyX') tap(code)
+  if (code === 'KeyV' || code === 'KeyZ' || code === 'KeyX' || code === 'Torch') tap(code)
   else press(code)
   showScores.value = keys.has('Tab')
 }
@@ -973,6 +1034,9 @@ function update(now: number) {
     hearAliens(snapshot, player)
     const line = snapshot.campaign.speech?.line
     if (line && line !== state.value?.campaign?.speech?.line) babble(line)
+    const { noise } = snapshot.campaign
+    if (noise && noise.count !== state.value?.campaign?.noise?.count) eerie(noise.kind)
+    adjustTorch(snapshot)
   }
   if (me.value?.dead && !player.dead) {
     control.yaw =
@@ -1030,6 +1094,7 @@ function update(now: number) {
   labels.value = view.draw(cameraPose(scene), control, dt * pace, now / 1000, damage.impact, {
     deep: aim.level === 2,
     lowered: settings.lowered,
+    torch: torch.value,
   })
   if (replayEnabled && !course && replayScreen.value && !connectionStatus.value) {
     if (snapshot.winner !== -1 || (me.value?.dead && !player.dead)) skipReplay()
@@ -1039,11 +1104,8 @@ function update(now: number) {
     } else replay.capture(view.canvas, now)
   }
   if (player.team >= 0) projectPing(now, view, snapshot, player)
-  if (beacon) {
-    if (course) mark.value = beacon(course, player, now)
-    else if (props.campaign)
-      mark.value = beacon(campaignGoal(props.campaign, snapshot), player, now)
-  }
+  if (beacon && course) mark.value = beacon(course, player, now)
+  if (props.campaign) pointTheWay(props.campaign, snapshot, player, now)
   record(now)
   zoomAmount.value = view.zoom.amount
   scopeKind.value = view.zoom.weapon
@@ -1200,7 +1262,8 @@ function begin(data: State, layout: Layout) {
     first.value = true
     control.pitch = data.players[0].pitch
   } else if (props.campaign) {
-    beacon = academyMarker(view)
+    const stage = view
+    beacons = Array.from({ length: beaconCount }, () => academyMarker(stage))
     view.arena.boundary.visible = false
     first.value = true
   }
@@ -1265,6 +1328,7 @@ onMounted(() => {
   if (!props.config.online) {
     game = Game.start(options.value, props.draft, props.campaign)
     game.onPing = receivePing
+    if (props.act) game.startAct(props.act)
     if (props.mission) course = new Course(props.mission, game.state)
     begin(game.state, compileArena(game.options, props.draft))
     return
@@ -2246,6 +2310,15 @@ onUnmounted(() => {
             }}</span>
             <ZoomIn v-else />
           </button>
+          <button
+            v-if="hasTorch"
+            aria-label="Torch"
+            :aria-pressed="torch"
+            :class="{ on: torch }"
+            @click="tap('Torch')"
+          >
+            <Flashlight />
+          </button>
           <button :class="{ guided: guided('KeyV') }" aria-label="Camera" @click="tap('KeyV')">
             <ScanEye />
           </button>
@@ -2404,7 +2477,7 @@ onUnmounted(() => {
       <CampaignHud
         v-if="state.campaign"
         :state="state"
-        :mark="mark"
+        :marks="marks"
         :paused="paused"
         :done="done"
         @resume="resume"

@@ -20,6 +20,10 @@ Learn movement, jet fuel, shields, gear and four match modes. Practice with each
 
 Press **Esc** or tap **Pause** to review steps, retry, skip or return to Missions. Finished missions earn patches on this device. **Continue** picks the first unfinished mission. Practice runs locally with no time limit and leaves match stats, camera preference and lobby settings alone.
 
+## Campaign
+
+Choose **Campaign** in the lobby to fight the aliens on your own. Every mission is open from the start, and finished ones are marked on this device. [Shipwreck](https://alexanderop.github.io/hammy-havoc/?campaign=shipwreck) is the largest: take two camps on an island, then go inside the wreck. The campaign runs locally and needs no room server. Build your own maps in the **Mission Workshop** on the same screen or with the [mission kit](CAMPAIGN.md).
+
 ## Judas × Heartbeat
 
 [![Watch Lady Gaga and the Reef Ranger make the heart gesture side by side](Judas-vs-Heartbeat.jpg)](https://alexanderop.github.io/hammy-havoc/Judas-vs-Heartbeat-with-song.mp4)
@@ -38,13 +42,13 @@ Choose any circuit in the garage to race it on its own. Opening `/?mode=race` se
 
 Pick one of three open karts built for Slipstream. **Riptide** has wide fenders and the most armor, **Manta** has folding wheels and the quickest launch, and **Vortex** has a raised wing and the highest top speed. Choose Solo for seven bots, or **Host → Create room** for a private grid. Share the invite link or have friends choose **Join** and enter the five-character code. Chat, vote for an event and choose **Ready up** together. After a race or cup, **Back to party** takes you to the next vote with the same group. Bots fill unused slots. A departing host passes control to another player. Leaving mid-race hands your ride to a bot. Static builds support solo racing.
 
-| Action | Keyboard | Standard gamepad |
-| --- | --- | --- |
-| Drive and brake | W / S or up / down | RT / LT |
-| Steer | A / D or left / right | Left stick |
-| Hop, drift or trick | Shift | RB |
-| Use item | E | B |
-| Look back | C | LB |
+| Action              | Keyboard              | Standard gamepad |
+| ------------------- | --------------------- | ---------------- |
+| Drive and brake     | W / S or up / down    | RT / LT          |
+| Steer               | A / D or left / right | Left stick       |
+| Hop, drift or trick | Shift                 | RB               |
+| Use item            | E                     | B                |
+| Look back           | C                     | LB               |
 
 Tap **Gas** on a touchscreen to toggle acceleration. Hold **Brake** to slow down or **Rear** to look back. Escape or the pause button opens the menu. Solo races pause while the menu is open. Online races keep running.
 
@@ -246,11 +250,11 @@ For a quick ride together, create an online room and take the Riptide driver sea
 
 [Watch all three new pickups in first person with sound](Prism-Showcase.mp4). Open **Locker → Gear** and go back one slot for Dragonfruit, two for Meteor Lobber or three for Aurora Blaster.
 
-| Pickup | Where to find it | How it plays |
-| --- | --- | --- |
-| **Aurora Blaster** | Skyfall Isles by the center lane, Neon Heights on the stair platforms, Sunspire Basin on the low road, and Canopy on the mushroom approach | A stream of blue pulses speeds up as you hold fire. It strips shields quickly. |
-| **Meteor Lobber** | The low rock shelves in Tidebreak Cove, the high bridges in Sunspire Basin, the tube entrances in Hamster Heaven and the jump approaches in Overdrive | Green orbs arc down and burst. An early contact with scenery can skip once. |
-| **Dragonfruit** | The inside corners of Ember Canyon and Switchyard, the side lockers at Splash Club, and the central rocks in Sunspire Basin | A short, widening flame leaves embers on the other pilot for 0.8 seconds. |
+| Pickup             | Where to find it                                                                                                                                      | How it plays                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| **Aurora Blaster** | Skyfall Isles by the center lane, Neon Heights on the stair platforms, Sunspire Basin on the low road, and Canopy on the mushroom approach            | A stream of blue pulses speeds up as you hold fire. It strips shields quickly. |
+| **Meteor Lobber**  | The low rock shelves in Tidebreak Cove, the high bridges in Sunspire Basin, the tube entrances in Hamster Heaven and the jump approaches in Overdrive | Green orbs arc down and burst. An early contact with scenery can skip once.    |
+| **Dragonfruit**    | The inside corners of Ember Canyon and Switchyard, the side lockers at Splash Club, and the central rocks in Sunspire Basin                           | A short, widening flame leaves embers on the other pilot for 0.8 seconds.      |
 
 Each pickup appears on both sides of the map. Press **E** or tap the pickup prompt. The arc around the reticle tracks heat. A full arc forces a cooling break. Press **V** to switch gear while it vents. The digits on the model track the remaining shots.
 
@@ -268,19 +272,19 @@ In online arenas outside Escort, **Bounce** and **Sticky** grenades are unlimite
 
 You normally spawn with the Pulse Carbine and Pip Pistol. You can carry two weapons. On desktop, small colored diamonds on the radar mark nearby equipment pads. Stand close to a floating pickup and press **E** to replace your current slot. On Oddball maps, the ball takes the central Nova Sword’s place during that mode. The orange Popcorn Shotgun and mint Comet Sniper appear on opposite sides in pairs. Green supply crates refill weapon reserves and restock offline grenades. Sword pads return after 25 seconds and other pads after 16 seconds.
 
-| Key | Action |
-| --- | --- |
-| 5 | Dual wield or stow the second weapon |
-| Right click or T while paired | Fire the left hand |
-| 1 or 2 | Select a weapon slot directly outside Escort |
-| V or scroll wheel | Switch slots and stow the second weapon |
-| R | Reload each equipped weapon that needs it |
-| Right mouse or Z while solo | Hold or toggle zoom. The Comet steps through 4× and 8× |
-| G or Mouse 4 | Throw the current grenade |
-| N | Switch between bounce and sticky |
-| F | Strike with the equipped weapon, even when empty |
-| Q or Mouse 5 | Grapple or release the cable |
-| Left click or J | Fire, or lunge with the sword |
+| Key                           | Action                                                 |
+| ----------------------------- | ------------------------------------------------------ |
+| 5                             | Dual wield or stow the second weapon                   |
+| Right click or T while paired | Fire the left hand                                     |
+| 1 or 2                        | Select a weapon slot directly outside Escort           |
+| V or scroll wheel             | Switch slots and stow the second weapon                |
+| R                             | Reload each equipped weapon that needs it              |
+| Right mouse or Z while solo   | Hold or toggle zoom. The Comet steps through 4× and 8× |
+| G or Mouse 4                  | Throw the current grenade                              |
+| N                             | Switch between bounce and sticky                       |
+| F                             | Strike with the equipped weapon, even when empty       |
+| Q or Mouse 5                  | Grapple or release the cable                           |
+| Left click or J               | Fire, or lunge with the sword                          |
 
 Press **5** at spawn to pair the Pulse Carbine and Pip Pistol. Hold **J** or left click for the carbine and tap **T** or right click for each pistol shot. Each hand has its own ammo, recoil and reload. The two colored arcs show rounds left, energy or reload progress. On touch screens tap **Dual**, then use the two fire buttons. Tap **Solo** to stow the second weapon.
 

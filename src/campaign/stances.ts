@@ -589,7 +589,56 @@ const stalker: Poses = {
     split: 0.4,
   }),
 }
-const books: Record<Biped, Poses> = { squeaker, alpha, bulwark, crusher, stalker }
+// Nothing holds the arms up any more. The head lolls, and the body falls forward into a run.
+const infected: Poses = {
+  guard: pose({
+    lean: 0.55,
+    side: 0.14,
+    drop: 0.3,
+    tilt: -0.25,
+    cock: 0.55,
+    jaw: 0.4,
+    ...right([0.35, -1.75, 0.35]),
+    ...left([0.2, -1.8, 0.75]),
+    split: 0.35,
+  }),
+  strut: pose({
+    lean: 0.5,
+    side: -0.16,
+    drop: 0.24,
+    cock: -0.45,
+    jaw: 0.35,
+    ...right([0.3, -1.6, 0.7]),
+    ...left([0.4, -1.8, 0.1]),
+    split: 0.5,
+  }),
+  startle: pose({
+    lean: -0.35,
+    drop: 0.15,
+    tilt: 0.5,
+    cock: 0.3,
+    jaw: 0.95,
+    flare: 1,
+    ...right([1.1, -0.2, -0.3]),
+    ...left([1.2, 0.1, -0.4]),
+    spread: 1.25,
+  }),
+  // Both arms straight out. The silhouette has to be unmistakable in the dark.
+  swarm: pose({
+    lean: 0.62,
+    side: 0.1,
+    drop: 0.18,
+    tilt: 0.3,
+    cock: 0.35,
+    jaw: 0.8,
+    flare: 0.5,
+    ...right([-0.1, 0.35, 1.85]),
+    ...left([0.1, 0.1, 1.7]),
+  }),
+  fight: pose({ lean: 0.5, drop: 0.3, cock: 0.4, jaw: 0.5, ...both([0.2, -0.4, 1.3]) }),
+  sleep: pose({ lean: 0.7, drop: 1, tilt: -0.5, cock: 0.5, jaw: 0.3, ...both([0.4, -1.3, 0.5]) }),
+}
+const books: Record<Biped, Poses> = { squeaker, alpha, bulwark, crusher, stalker, infected }
 /** Anything without a pose of its own borrows the closest useful one. */
 export function stanceOf(kind: Biped, stance: Stance): Pose {
   const book = books[kind]
@@ -1542,7 +1591,55 @@ const stalkerClips: Clips = {
     ],
   },
 }
+const infectedClips: Clips = {
+  // Pushed up by something that has never had arms. The head comes last.
+  rise: {
+    snap: 5,
+    keys: [
+      [0, { lean: 1.1, drop: 1, tilt: -0.9, cock: 0.9, ...both([0.5, -1.4, 0.8]) }],
+      [0.45, { lean: 1.2, drop: 0.7, tilt: -0.9, cock: 0.9, side: 0.4, ...both([0.9, -1.2, 0.2]) }],
+      [0.8, { lean: 0.9, drop: 0.25, tilt: -0.8, side: -0.3, ...both([0.3, -1.8, 0.3]) }],
+      [1.1, { lean: -0.2, drop: 0.1, tilt: 0.6, cock: -0.6, jaw: 1, ...both([1.1, -0.6, -0.2]) }],
+      [1.35, { lean: 0.3, drop: 0.3, tilt: 0.3, jaw: 0.9 }],
+    ],
+  },
+  screech: {
+    snap: 6,
+    keys: [
+      [0, { lean: 0.8, drop: 0.7, tilt: -0.4, jaw: 0.1 }],
+      [0.18, { lean: -0.45, drop: 0.05, tilt: 0.7, jaw: 1, ...both([1.2, -0.1, -0.5]) }],
+      [0.65, { lean: -0.3, drop: 0.15, tilt: 0.6, jaw: 0.95, ...both([1.25, 0.1, -0.4]) }],
+    ],
+  },
+  twitch: {
+    snap: 9,
+    keys: [
+      [0, {}],
+      [0.12, { cock: -0.9, side: 0.35, jaw: 0.8 }],
+      [0.24, { cock: 0.8, side: -0.1, jaw: 0.2 }],
+      [0.6, { cock: 0.7 }],
+      [0.7, { cock: -0.7, look: 0.8, ...right([0.9, -0.4, 0.3]) }],
+      [0.85, { cock: 0.5, look: -0.3 }],
+    ],
+  },
+  stagger: {
+    snap: 7,
+    keys: [
+      [0, { lean: -0.6, tilt: 0.7, side: 0.4, jaw: 0.6, ...both([1.1, -0.6, -0.6]) }],
+      [0.3, { lean: 0.9, drop: 0.8, side: -0.2, ...both([0.4, -1.4, 0.9]) }],
+    ],
+  },
+  wake: {
+    snap: 5,
+    keys: [
+      [0, { drop: 1, tilt: -0.5 }],
+      [0.4, { drop: 0.3, lean: 0.9, cock: 0.9, tilt: -0.7 }],
+      [0.65, { drop: 0.1, lean: -0.2, tilt: 0.5, jaw: 0.9 }],
+    ],
+  },
+}
 const clipBooks: Record<Biped, Clips> = {
+  infected: infectedClips,
   squeaker: squeakerClips,
   alpha: alphaClips,
   bulwark: bulwarkClips,
@@ -1622,6 +1719,18 @@ export const gaits = {
     twist: 0.3,
     swing: 0.2,
     lean: 0.12,
+  },
+  // Falls forward and catches itself, every single step.
+  lurch: {
+    step: 0.42,
+    reach: 0.085,
+    duty: 0.46,
+    lift: 0.26,
+    bounce: 0.1,
+    roll: 0.26,
+    twist: 0.34,
+    swing: 0.12,
+    lean: 0.22,
   },
   scoot: {
     step: 0.5,
@@ -1738,12 +1847,16 @@ export const gaits = {
 } satisfies Record<string, Gait>
 export type GaitName = keyof typeof gaits
 
-const heavies: Record<Exclude<Biped, 'squeaker' | 'alpha'>, [calm: GaitName, fast: GaitName]> = {
+const heavies: Record<
+  Exclude<Biped, 'squeaker' | 'infected' | 'alpha'>,
+  [calm: GaitName, fast: GaitName]
+> = {
   bulwark: ['trudge', 'scurry'],
   crusher: ['lumber', 'bull'],
   stalker: ['lope', 'lope'],
 }
 export function gaitFor(kind: Biped, action: Action, move: Move, speed: number): GaitName {
+  if (kind === 'infected') return speed > 3 ? 'lurch' : 'waddle'
   if (kind === 'squeaker') {
     if (action === 'flee' || action === 'martyr') return 'panic'
     if (move === 'scoot') return 'scoot'

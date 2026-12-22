@@ -1,5 +1,13 @@
 import { add, aim, pilot, pt, type Pilot, type Point } from '../../arena'
-import { advanceGesture, enlist, perform, rooted, type Alien, type AlienKind } from '../alien'
+import {
+  advanceGesture,
+  enlist,
+  isSmall,
+  perform,
+  rooted,
+  type Alien,
+  type AlienKind,
+} from '../alien'
 import { bash } from '../../equipment'
 import { fullVitals } from '../../vitals'
 import type { Beat, Routine } from './routines'
@@ -58,6 +66,7 @@ export class Puppet {
 
   begin(beat: Beat) {
     const { pilot: p, alien } = this
+    if (beat.revive) this.reset()
     alien.action = beat.action
     alien.move = beat.move ?? 'walk'
     if (!beat.carry) alien.held = 0
@@ -97,7 +106,7 @@ export class Puppet {
       p[key] = Math.max(0, p[key] - dt)
     if (p.dead) return
     p.yaw += (beat.turn ?? 0) * dt
-    p.crouched = this.kind === 'squeaker' || !!beat.low
+    p.crouched = isSmall(this.kind) || !!beat.low
     alien.heat = beat.heat ? Math.min(1, alien.held / beat.heat) : 0
     alien.stun = Math.max(0, alien.stun - dt)
     const stuck = rooted(alien) && alien.gesture !== 'stumble'

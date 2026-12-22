@@ -373,6 +373,8 @@ export class Combat {
       if (!this.objectiveMode) p.score++
     }
     this.log.knockout(this.state, q, p, shot)
+    // Aliens settling something between themselves is not news.
+    if (p.alien && q.alien) return
     this.state.feed = p === q ? q.name + ' popped!' : p.name + '  KO  ' + q.name
     this.state.feedTime = 2.6
   }

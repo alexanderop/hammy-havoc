@@ -104,6 +104,18 @@ export function chargeGlow(parent: T.Object3D, color: string) {
   return mesh
 }
 
+/** Two lamps where the eyes used to be. In the dark they are all the player sees. */
+export function eyeGlow(head: T.Object3D) {
+  const lamps = new T.Mesh(
+    new T.SphereGeometry(0.115, 12, 9),
+    new T.MeshBasicMaterial({ color: '#ff5ad0', fog: false }),
+  )
+  const other = lamps.clone()
+  lamps.position.set(-0.26, 0.58, -0.3)
+  other.position.set(0.26, 0.58, -0.3)
+  head.add(lamps, other)
+}
+
 /** A sniper's sight line. It lives in the scene because it spans the arena. */
 export function sightBeam() {
   const beam = new T.Mesh(

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronLeft, ChevronRight, Crosshair, RotateCcw, Trophy } from '@lucide/vue'
+import { Check, ChevronLeft, ChevronRight, Circle, Crosshair, RotateCcw, Trophy } from '@lucide/vue'
 import type { State } from '../arena'
 import type { academyMarker } from '../academyMarker'
 import RangerBadge from '../RangerBadge.vue'
 import { character } from './cast'
-import { currentObjective } from './mission'
+import { currentObjective, openTasks } from './mission'
 import ProvingPanel from './ProvingPanel.vue'
 
 const props = defineProps<{
   state: State
-  mark: ReturnType<ReturnType<typeof academyMarker>>
+  marks: readonly NonNullable<ReturnType<ReturnType<typeof academyMarker>>>[]
   paused: boolean
   done: boolean
   next?: string | undefined
@@ -47,7 +47,19 @@ const foe = computed(() => {
 /** Seconds left to hold out. */
 const clock = computed(() => {
   const goal = currentObjective(campaign.value)
-  return goal?.kind === 'hold' ? Math.ceil(Math.max(0, goal.seconds - campaign.value.age)) : 0
+  const timed = goal?.kind === 'hold' || goal?.kind === 'escape'
+  return timed ? Math.ceil(Math.max(0, goal.seconds - campaign.value.age)) : 0
+})
+const hurry = computed(
+  () => currentObjective(campaign.value)?.kind === 'escape' && clock.value > 0 && clock.value <= 15,
+)
+const tasks = computed(() => openTasks(campaign.value))
+/** The first act shares its card with the mission. */
+const card = computed(() => {
+  const { mission, elapsed, act } = campaign.value
+  if (act && act.number > 1)
+    return elapsed - act.at < 4 ? { title: act.name, note: 'Act ' + act.number } : undefined
+  return mission.place && elapsed < 5 ? { title: mission.title, note: mission.place } : undefined
 })
 const time = computed(() => {
   const seconds = Math.floor(campaign.value.elapsed)
@@ -99,13 +111,18 @@ const time = computed(() => {
         <b>{{ speaker.name }}</b>{{ speaker.text }}
       </p>
     </div>
-    <div v-if="mark" class="beacon" :style="{ left: mark.x + '%', top: mark.y + '%' }">
+    <div
+      v-for="mark in marks"
+      :key="mark.label"
+      class="beacon"
+      :style="{ left: mark.x + '%', top: mark.y + '%' }"
+    >
       <ChevronLeft v-if="mark.edge < 0" />{{ mark.label }} · {{ mark.distance }} m<ChevronRight
         v-if="mark.edge > 0"
       />
     </div>
-    <div v-if="campaign.mission.place && campaign.elapsed < 5" class="opening">
-      <b>{{ campaign.mission.title }}</b>{{ campaign.mission.place }}
+    <div v-if="card" :key="card.title" class="opening">
+      <b>{{ card.title }}</b>{{ card.note }}
     </div>
     <div
       v-if="foe"
@@ -121,8 +138,17 @@ const time = computed(() => {
     <aside class="orders" aria-label="Objective" role="status">
       <span class="kicker"><Crosshair />{{ campaign.mission.title }}</span>
       <b :key="objective.title">{{ objective.title }}</b>
-      {{ objective.hint }}
-      <output v-if="clock" aria-label="Seconds left">{{ clock }}</output>
+      <span class="hint" :class="{ spare: tasks.length > 0 }">{{ objective.hint }}</span>
+      <ul v-if="tasks.length > 0">
+        <li v-for="part in tasks" :key="part.name" :class="{ done: !part.task }">
+          <Circle v-if="part.task" aria-hidden="true" /><Check v-else aria-label="Done" />
+          <span
+            >{{ part.name }}<small v-if="part.task"> · {{ part.task.hint }}</small></span
+          >
+          <i>{{ part.done }}/{{ part.steps }}</i>
+        </li>
+      </ul>
+      <output v-if="clock" :class="{ hurry }" aria-label="Seconds left">{{ clock }}</output>
     </aside>
   </template>
 </template>
@@ -158,6 +184,42 @@ const time = computed(() => {
   color: #fff;
   font: normal 2.2em/1 var(--round);
   font-variant-numeric: tabular-nums;
+}
+.orders ul {
+  display: grid;
+  gap: 0.25em;
+  margin: 0.55em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.orders li {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  color: #fff;
+}
+.orders li span {
+  flex: 1;
+}
+.orders li small {
+  color: #bfe6f7;
+  font-size: 0.92em;
+}
+.orders li i {
+  color: #ffdc54;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.orders li svg {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+}
+.orders li.done {
+  color: #7dffb2;
+}
+.orders .hurry {
+  color: #ff8a6b;
 }
 .opening {
   position: absolute;
@@ -338,5 +400,37 @@ const time = computed(() => {
 }
 .links svg {
   width: 1.1em;
+}
+/* A phone held sideways keeps its buttons in the top corner, so the panel goes below them. */
+@media (pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  .orders {
+    top: 98px;
+    left: 25px;
+    width: 236px;
+    padding: 0.45em 0.8em 0.55em;
+    font-size: 11px;
+  }
+  .orders .kicker {
+    display: none;
+  }
+  .orders b {
+    margin: 0 2.2em 0.2em 0;
+  }
+  .orders output {
+    position: absolute;
+    top: 0.25em;
+    right: 0.45em;
+    margin: 0;
+    font-size: 1.7em;
+  }
+  .orders ul {
+    margin-top: 0.3em;
+  }
+  .orders .hint.spare {
+    display: none;
+  }
+  .beacon {
+    margin-top: 28px;
+  }
 }
 </style>

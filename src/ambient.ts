@@ -30,7 +30,8 @@ export interface Biome {
 }
 
 // Cove, Sunspire and Splash Club own their environments.
-export type AmbientTheme = Exclude<ArenaDefinition['theme'], 'cove' | 'basin' | 'pool'> | 'freight'
+export type AmbientTheme =
+  Exclude<ArenaDefinition['theme'], 'cove' | 'basin' | 'pool'> | 'freight' | 'shore'
 
 export const biomes: Record<AmbientTheme, Biome> = {
   // Skyfall: a breezy meadow with clouds crossing the court.
@@ -111,6 +112,32 @@ export const biomes: Record<AmbientTheme, Biome> = {
         carry: 0.8,
       },
     ],
+  },
+  // Shipwreck: sea wind, and ash from the hull that will not stop burning.
+  shore: {
+    heading: 0.95,
+    speed: 3,
+    motes: [
+      {
+        kind: 'fluff',
+        count: 70,
+        colors: ['#6d6470', '#8f8790'],
+        size: 0.045,
+        band: [0.3, 7],
+        lift: -0.12,
+        carry: 1,
+      },
+      {
+        kind: 'streak',
+        count: 50,
+        colors: ['#e9cfa6', '#c9a980'],
+        size: 0.4,
+        band: [0.04, 0.4],
+        lift: 0,
+        carry: 1.2,
+      },
+    ],
+    shade: { tint: '#6f84b8', strength: 0.2, cell: 34, drift: 0.8 },
   },
   // Switchyard: soot and furnace sparks over the rails.
   freight: {
@@ -262,7 +289,7 @@ export const biomes: Record<AmbientTheme, Biome> = {
 }
 
 export function biome(definition: Pick<ArenaDefinition, 'theme' | 'architecture'>) {
-  if (definition.architecture === 'freight') return biomes.freight
+  if (definition.architecture) return biomes[definition.architecture]
   const { theme } = definition
   return theme === 'cove' || theme === 'basin' || theme === 'pool' ? undefined : biomes[theme]
 }

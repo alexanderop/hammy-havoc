@@ -37,7 +37,7 @@ Open **Settings → Keyboard & Mouse** in the lobby or **Pause → Keyboard & Mo
 
 **Keybindings** · Select either slot beside an action, then press a key, click a mouse button or scroll up or down. **Backspace** clears that slot and **Esc** cancels. **Move binding** takes over a conflicting input. The arrow beside a row restores that action. **Reset defaults** restores the whole Gaming layout and mouse response. Changes save on this device. Existing custom layouts stay in place.
 
-Press **5** to dual wield compatible weapons or stow the second weapon. **H** changes camera. **X** pings your team.
+Press **5** to dual wield compatible weapons or stow the second weapon. **H** changes camera. **X** pings your team. In dark mission rooms a torch comes on by itself. **T** or **O** switches it, and touch screens show a torch button.
 
 ## Oddball and flag passes
 

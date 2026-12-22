@@ -19,6 +19,7 @@ import { coreRadius, zone, type Block, type State } from './arena'
 import { surface, paint, texture as canvasTexture } from './surface'
 import { buildings } from './buildings'
 import { cove } from './cove'
+import { shoreGround, shoreScenery, shoreSky } from './campaign/shore'
 import type { ArenaDefinition } from './maps/definition'
 import { landscape } from './landscape'
 import { biome } from './ambient'
@@ -145,6 +146,20 @@ function sky(scene: T.Scene, map: number, scale: number, frost = false) {
   return { dome: sky, texture, ground: frost ? '#8885ab' : ['#648354', '#955437', '#373061'][map] }
 }
 
+/** The mission views own these. */
+const drawnElsewhere = new Set<NonNullable<Block['kind']>>([
+  'gate',
+  'core',
+  'roof',
+  'bulkhead',
+  'door',
+  'sea',
+  'crate',
+  'freight',
+  'barrier',
+  'prop',
+])
+
 export function world(scene: T.Scene, layout: Layout) {
   const {
     definition,
@@ -158,7 +173,7 @@ export function world(scene: T.Scene, layout: Layout) {
   const blocks =
     theme === 'overdrive'
       ? terrain
-      : terrain.filter((b) => !b.breakable && b.kind !== 'gate' && b.kind !== 'core')
+      : terrain.filter((b) => !b.breakable && !(b.kind && drawnElsewhere.has(b.kind)))
   const wind = breeze()
   const environment =
     theme === 'cove'
@@ -168,7 +183,16 @@ export function world(scene: T.Scene, layout: Layout) {
         : theme === 'basin'
           ? sunspire(scene, blocks, radius, depth)
           : typeof theme === 'number'
-            ? classic(scene, theme, blocks, radius, definition.architecture, layout.cover, wind)
+            ? classic(
+                scene,
+                theme,
+                blocks,
+                radius,
+                definition.architecture,
+                layout.cover,
+                wind,
+                terrain,
+              )
             : court(scene, theme, blocks, radius, depth)
   if (layout.features.aircraft) landingPads(scene, depth)
   const rotors = gateScenery(scene, layout.gates)
@@ -241,6 +265,45 @@ export function world(scene: T.Scene, layout: Layout) {
     },
   }
 }
+type Scenery = {
+  /** Only water that answers to footsteps has this. */
+  disturb?: undefined
+  sky: { dome: T.Object3D; texture: T.Texture; ground: string }
+  update(
+    time: number,
+    camera: T.Camera,
+    renderer: T.WebGLRenderer,
+    reflect: boolean,
+    state: State,
+  ): void
+}
+// An island of its own. The sea and the rooms are cut out of the solid blocks, so the ground
+// needs the whole terrain and not only what is left to build.
+function shore(scene: T.Scene, blocks: Block[], terrain: Block[], radius: number): Scenery {
+  const backdrop = shoreSky(scene, radius / coreRadius)
+  shoreGround(scene, terrain, radius)
+  const animate = shoreScenery(scene, terrain, radius)
+  // Rocks and cargo come from the kit. This is for platforms and stairs.
+  const rest = blocks.filter(({ kind }) => kind !== 'rock')
+  if (rest.length > 0) {
+    const s = new Shapes()
+    buildings(scene, s, 0, rest)
+    s.finish(scene)
+  }
+  return {
+    sky: backdrop,
+    update(
+      time: number,
+      camera: T.Camera,
+      _renderer: T.WebGLRenderer,
+      _reflect: boolean,
+      state: State,
+    ) {
+      backdrop.dome.position.copy(camera.position)
+      animate(time, camera.position, 0.35 + 0.65 * Math.min(1, state.campaign?.scene.power ?? 1))
+    },
+  }
+}
 function classic(
   scene: T.Scene,
   map: number,
@@ -249,7 +312,9 @@ function classic(
   architecture: ArenaDefinition['architecture'],
   cover: Layout['cover'],
   wind: Breeze,
-) {
+  terrain: Block[],
+): Scenery {
+  if (architecture === 'shore') return shore(scene, blocks, terrain, radius)
   const backdrop = sky(scene, map, radius / coreRadius)
   const s = new Shapes()
   surface(scene, map, blocks, radius)

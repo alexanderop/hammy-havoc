@@ -1,6 +1,7 @@
 import { sound, tone, utter, type Syllable } from '../audio'
 import type { Alien, AlienKind } from './alien'
 import { character, type Line } from './cast'
+import type { Noise } from './mission'
 
 // Synthetic throats. Pitch and contour carry the mood before any words are read.
 type Throat = { pitch: number; vowel: [number, number]; growl: number; level: number; pace: number }
@@ -11,6 +12,8 @@ const throats: Record<AlienKind, Throat> = {
   crusher: { pitch: 62, vowel: [300, 700], growl: 1, level: 0.3, pace: 0.34 },
   stalker: { pitch: 340, vowel: [1500, 3100], growl: 0.32, level: 0.08, pace: 0.15 },
   nibbler: { pitch: 980, vowel: [1400, 2900], growl: 0.1, level: 0.05, pace: 0.07 },
+  // A Squeaker's voice, an octave down and torn.
+  infected: { pitch: 255, vowel: [700, 1500], growl: 0.85, level: 0.13, pace: 0.19 },
 }
 /** Pitch at the start, peak and end of a syllable, relative to the speaker, and its length. */
 type Note = [from: number, peak: number, to: number, long: number]
@@ -52,12 +55,15 @@ type Mood = keyof typeof moods
 function moodOf({ kind, action }: Alien): Mood {
   switch (action) {
     case 'startle': {
-      return kind === 'alpha' || kind === 'crusher' ? 'roar' : 'alarm'
+      return kind === 'alpha' || kind === 'crusher' || kind === 'infected' ? 'roar' : 'alarm'
     }
     case 'charge':
     case 'taunt':
     case 'martyr': {
       return 'roar'
+    }
+    case 'swarm': {
+      return kind === 'infected' ? 'reel' : 'chatter'
     }
     case 'flee': {
       return 'panic'
@@ -81,7 +87,6 @@ function moodOf({ kind, action }: Alien): Mood {
     case 'search':
     case 'aim':
     case 'leap':
-    case 'swarm':
     case 'brace': {
       return 'chatter'
     }
@@ -131,6 +136,57 @@ export function babble({ who, text }: Line) {
 export function deathCry({ kind }: Alien, seat: number, distance: number, pan: number) {
   if (kind === 'nibbler') sound('jelly', 0.2 * Math.max(0, 1 - distance / 24), pan, 1.9)
   else speak(kind, 'death', seat, distance, pan)
+}
+
+/** Things heard but never seen. Each one has to be placeable in the dark. */
+export function eerie(noise: Noise) {
+  switch (noise) {
+    case 'shutdown': {
+      tone(190, 2.6, 24, 0.16, 'sawtooth')
+      tone(380, 1.9, 40, 0.05, 'square')
+      sound('latch', 0.5, -0.3, 0.5, 1.1)
+      return
+    }
+    case 'groan': {
+      tone(58, 3.2, 41, 0.2, 'triangle')
+      tone(87, 2.7, 63, 0.06, 'sawtooth')
+      return
+    }
+    case 'knock': {
+      for (const [at, pan] of [
+        [0, -0.7],
+        [0.45, -0.65],
+        [0.62, -0.6],
+        [1.7, 0.75],
+      ])
+        sound('impact', 0.5, pan, 0.5, at)
+      return
+    }
+    case 'skitter': {
+      // Many small feet, from the left to the right, right above.
+      for (let i = 0; i < 22; i++) {
+        const u = i / 21
+        sound(
+          'step',
+          0.16 + 0.12 * Math.sin(u * Math.PI),
+          u * 1.8 - 0.9,
+          2.1 + (i % 3) * 0.3,
+          u * 1.7,
+        )
+      }
+      return
+    }
+    case 'screech': {
+      utter(
+        [
+          { pitch: [300, 720, 520], time: 0.5, vowel: [900, 2100], growl: 0.9 },
+          { pitch: [520, 610, 150], time: 1.1, vowel: [800, 1700], growl: 1 },
+        ],
+        0.2,
+        0.35,
+      )
+    }
+  }
 }
 
 /** A carried shield rings while it holds and shatters when it goes. */

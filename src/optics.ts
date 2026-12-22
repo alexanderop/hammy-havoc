@@ -157,6 +157,7 @@ export function optics(renderer: T.WebGLRenderer, grade: T.Vector3, look: Look) 
     clip = new T.Vector2(),
     dof = new T.Vector2()
   const common = { image: { value: full.texture }, texel: { value: texel } }
+  const haze = new T.Vector3(look.haze.start, look.haze.end, look.haze.amount)
   const down = new T.ShaderMaterial({
     vertexShader,
     fragmentShader: highlights,
@@ -177,7 +178,7 @@ export function optics(renderer: T.WebGLRenderer, grade: T.Vector3, look: Look) 
       lowRes: { value: 0 },
       grade: { value: grade },
       lut: { value: lut },
-      haze: { value: new T.Vector3(look.haze.start, look.haze.end, look.haze.amount) },
+      haze: { value: haze },
       hazeColor: { value: new T.Color(look.haze.color) },
       contact: { value: look.contact.strength },
       contactTint: { value: new T.Vector3(...look.contact.tint) },
@@ -194,6 +195,10 @@ export function optics(renderer: T.WebGLRenderer, grade: T.Vector3, look: Look) 
   const camera = new T.OrthographicCamera()
   let prepared: T.Texture | null | undefined
   return {
+    /** Haze is for distance outdoors. In a dark room it would look like fog. */
+    clear(share: number) {
+      haze.z = look.haze.amount * (1 - share)
+    },
     render(
       scene: T.Scene,
       lens: T.PerspectiveCamera,

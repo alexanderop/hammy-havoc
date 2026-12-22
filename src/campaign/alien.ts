@@ -2,7 +2,15 @@ import { pilotCenterHeight, type Pilot, type Point, type Shot } from '../arena.t
 import { equip, type Weapon } from '../equipment.ts'
 import { gestures, type Gesture } from './gestures.ts'
 
-export type AlienKind = 'squeaker' | 'alpha' | 'bulwark' | 'crusher' | 'stalker' | 'nibbler'
+export type AlienKind =
+  | 'squeaker'
+  | 'alpha'
+  | 'bulwark'
+  | 'crusher'
+  | 'stalker'
+  | 'nibbler'
+  /** A Squeaker with something else at the controls. */
+  | 'infected'
 /** Everything with a spine. A Nibbler is a mouth on legs and has a rig of its own. */
 export type Biped = Exclude<AlienKind, 'nibbler'>
 export type Action =
@@ -30,6 +38,19 @@ export type Action =
   | 'slam'
   /** Everything behind the shield until the shooting stops. */
   | 'brace'
+
+/** Where a member of a called squad comes in. */
+export type Entrance = {
+  way: 'vent' | 'door'
+  at: Point
+  yaw: number
+  /** Seconds after the call. Two bodies never leave the same hole at once. */
+  delay: number
+}
+/** Built like a Squeaker, so it borrows the skeleton, the gaits and the small body. */
+export const isSmall = (kind: AlienKind) => kind === 'squeaker' || kind === 'infected'
+/** Side of its own on maps where the brood is wild. */
+export const isBrood = (kind: AlienKind) => kind === 'nibbler' || kind === 'infected'
 
 /** How the feet carry out an action. The brain never looks at it. */
 export type Move = 'walk' | 'sidestep' | 'scoot' | 'backpedal'
@@ -147,6 +168,20 @@ export const breeds: Record<AlienKind, Breed> = {
     girth: 0.9,
     armed: false,
   },
+  infected: {
+    ...trooper,
+    name: 'Infected',
+    life: 55,
+    weapon: 'pulse',
+    damage: 1,
+    melee: 0.32,
+    reach: 0.8,
+    swing: 2.3,
+    range: 1,
+    turn: 5,
+    short: true,
+    armed: false,
+  },
 }
 
 // Speed multipliers on top of the bot walk. Crouched movement halves the base.
@@ -157,6 +192,7 @@ const paces: Record<AlienKind, Partial<Record<Action, number>> & { walk: number 
   crusher: { walk: 0.55, guard: 0.35, search: 0.7, charge: 1.85 },
   stalker: { walk: 1, guard: 0.5 },
   nibbler: { walk: 0.7, swarm: 1.6 },
+  infected: { walk: 0.55, guard: 0.35, search: 1, swarm: 2.45 },
 }
 export const paceFor = (kind: AlienKind, action: Action) => paces[kind][action] ?? paces[kind].walk
 
@@ -214,6 +250,17 @@ export type Alien = {
   stun: number
   /** Not part of the fight yet. It arrives when the mission calls for it. */
   waiting: boolean
+  /** Seconds until it comes in, once its squad has been called. */
+  due: number
+  /** How it came in, and how long ago. */
+  way: Entrance['way'] | 'sky'
+  since: number
+  /** Never fights. It only hides. */
+  meek: boolean
+  /** What it takes to destroy this body. Above zero a Nibbler can still get it up. */
+  husk: number
+  /** Destroyed for good. */
+  buried: boolean
   /** Charge building in a weapon, 0 to 1. Every big attack is announced. */
   heat: number
   /** Where a sniper's beam currently rests. */
@@ -261,8 +308,10 @@ export function wound(p: Pilot, alien: Alien, shot: Shot, dealt: number) {
   if (!p.life || alien.kind === 'nibbler') return
   if (shot.crack && alien.kind === 'alpha') return perform(alien, 'stun')
   if (p.shield || rooted(alien)) return
-  const { kind, action } = alien
-  if (kind === 'squeaker' || kind === 'alpha') {
+  const { kind, action, gesture } = alien
+  // It feels nothing. Only the legs give way for a moment.
+  if (kind === 'infected' && gesture !== undefined) return
+  if (kind === 'squeaker' || kind === 'alpha' || kind === 'infected') {
     if (dealt > alien.life * heavy) perform(alien, 'stagger')
     return
   }
@@ -304,6 +353,12 @@ export function enlist(p: Pilot, kind: AlienKind, squad: number, asleep: boolean
     plateHit: Infinity,
     stun: 0,
     waiting: false,
+    due: Infinity,
+    way: 'sky',
+    since: Infinity,
+    meek: false,
+    husk: 0,
+    buried: false,
     heat: 0,
     beam: undefined,
     enraged: false,
