@@ -81,6 +81,57 @@ export function tone(
   osc.stop(now + duration)
 }
 
+export type Syllable = {
+  /** Pitch at the start, at the peak and at the end, in Hz. */
+  pitch: [number, number, number]
+  time: number
+  /** Resonances of the throat. They turn a buzz into something with a mouth. */
+  vowel: [number, number]
+  /** 0 is a clean squeal, 1 a gravelly growl. */
+  growl: number
+}
+/** Says a few syllables one after the other. */
+export function utter(syllables: readonly Syllable[], level: number, pan: number) {
+  const ctx = context()
+  if (!ctx || level < 0.004) return
+  const stereo = ctx.createStereoPanner()
+  stereo.pan.value = pan
+  stereo.connect(output)
+  let at = ctx.currentTime
+  for (const { pitch, time, vowel, growl } of syllables) {
+    const throat = ctx.createOscillator(),
+      flutter = ctx.createOscillator(),
+      depth = ctx.createGain(),
+      breath = ctx.createGain()
+    throat.type = growl > 0.3 ? 'sawtooth' : 'triangle'
+    throat.frequency.setValueAtTime(pitch[0], at)
+    throat.frequency.exponentialRampToValueAtTime(pitch[1], at + time * 0.35)
+    throat.frequency.exponentialRampToValueAtTime(pitch[2], at + time)
+    flutter.frequency.value = 9 + growl * 22
+    depth.gain.value = pitch[1] * (0.025 + growl * 0.14)
+    flutter.connect(depth).connect(throat.frequency)
+    breath.gain.setValueAtTime(0.0001, at)
+    breath.gain.exponentialRampToValueAtTime(level, at + Math.min(0.04, time * 0.2))
+    breath.gain.setValueAtTime(level, at + time * 0.55)
+    breath.gain.exponentialRampToValueAtTime(0.0001, at + time)
+    throat.connect(breath)
+    for (const [index, resonance] of vowel.entries()) {
+      const mouth = ctx.createBiquadFilter(),
+        share = ctx.createGain()
+      mouth.type = 'bandpass'
+      mouth.frequency.value = resonance
+      mouth.Q.value = 3.5
+      share.gain.value = index ? 1.1 : 2
+      breath.connect(mouth).connect(share).connect(stereo)
+    }
+    throat.start(at)
+    flutter.start(at)
+    throat.stop(at + time)
+    flutter.stop(at + time)
+    at += time * 0.9
+  }
+}
+
 // A rolling stereo bed under the transient sounds. Route it through the same
 // compressor so a burst in the foreground naturally pushes the surf back.
 export function ambience(theme: ArenaDefinition['theme']) {

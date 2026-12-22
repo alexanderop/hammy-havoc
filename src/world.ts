@@ -155,7 +155,10 @@ export function world(scene: T.Scene, layout: Layout) {
   } = layout
   const { theme } = definition
   // Keep the live terrain array for animated shutters. All other scenery is baked once.
-  const blocks = theme === 'overdrive' ? terrain : terrain.filter((b) => !b.breakable)
+  const blocks =
+    theme === 'overdrive'
+      ? terrain
+      : terrain.filter((b) => !b.breakable && b.kind !== 'gate' && b.kind !== 'core')
   const wind = breeze()
   const environment =
     theme === 'cove'

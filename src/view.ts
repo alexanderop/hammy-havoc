@@ -11,6 +11,12 @@ import type { Alien } from './campaign/alien'
 import { pilotCenterHeight, type Pilot } from './game'
 import { AlienView } from './campaign/alienView'
 import { stationSigns } from './campaign/signs'
+import { missionGates } from './campaign/gates'
+import { GateView } from './campaign/gateView'
+import { SceneView } from './campaign/sceneView'
+import { DebugLines } from './campaign/debugLines'
+import type { Footfall } from './campaign/gait'
+import { shockwave } from './campaign/gestures'
 import { wildlifeView } from './wildlifeView'
 import { landmarks } from './landmarks'
 import { sandBlocks } from './valley'
@@ -68,6 +74,7 @@ import { ambience, sound, tone } from './audio'
 import { Effects } from './effects'
 
 const vec = (p: Point) => new T.Vector3(p.x, p.y, p.z)
+export type Observer = { eye: Point; focus: Point; fov: number }
 export class View {
   scene = new T.Scene()
   zoom = new Zoom()
@@ -96,6 +103,9 @@ export class View {
     this.structures.sync(hp, yaw === undefined ? undefined : this.lens, yaw)
   }
   readonly syncDoors: ReturnType<typeof garageDoors>
+  private readonly syncGates: ReturnType<typeof missionGates>
+  private readonly blastDoors: GateView
+  private readonly stage: SceneView
   private readonly optics: ReturnType<typeof optics>
   private effects: Effects
   private details?: ReturnType<typeof details>
@@ -190,7 +200,16 @@ export class View {
     this.blocks = blocks
     this.syncTerrain = coverSync(blocks, layout.cover)
     this.syncDoors = garageDoors(blocks)
+    this.blastDoors = new GateView(this.scene, blocks)
+    this.syncGates = missionGates(blocks)
     this.arena = world(this.scene, layout)
+    this.stage = new SceneView(
+      this.scene,
+      this.arena.grade,
+      radius,
+      blocks,
+      () => this.quality.reduced,
+    )
     if (this.arena.disturb) this.effects.disturb = this.arena.disturb
     this.optics = optics(this.renderer, this.arena.grade, this.arena.look)
     this.sceneryCount = this.scene.children.length
@@ -212,6 +231,10 @@ export class View {
     this.resize()
     this.environment = ambience(definition.theme)
     window.addEventListener('resize', this.resize)
+  }
+  /** Live skeletons, for the alien lab and the campaign overlay. */
+  alienRigs() {
+    return this.aliens ? [...this.aliens.rigs.values()] : []
   }
   setProfile(profile: Profile) {
     if (this.profile === profile) return
@@ -273,10 +296,66 @@ export class View {
     if (shot.offhand) this.left.shot(shot)
     else this.right.shot(shot)
   }
+  private debug?: DebugLines
+  private overlay(state: State, dt: number) {
+    const orders = state.campaign?.orders
+    const shown = !!(orders?.bones || orders?.plans)
+    if (!shown && !this.debug) return
+    this.debug ??= new DebugLines(this.scene)
+    this.debug.lines.visible = shown
+    if (!shown || !orders) return
+    this.debug.clear()
+    if (orders.bones)
+      for (const rig of this.alienRigs()) {
+        if (!rig.group.visible) continue
+        this.debug.rig(rig)
+        for (const print of rig.feet.landed) this.debug.track(print.at)
+      }
+    if (orders.plans)
+      for (const p of state.players)
+        if (this.lens.position.distanceTo(vec(p.p)) < 45) this.debug.plan(p)
+    this.debug.finish(dt)
+  }
+
+  // Weight decides everything about a footstep: how far it carries, how deep it
+  // sounds and how much sand it throws up.
+  private alienStep = (_: Pilot, { at }: Footfall, weight: number) => {
+    const { x, y, z } = this.lens.position
+    const distance = Math.hypot(at.x - x, at.y - y, at.z - z)
+    const range = 9 + weight * 9
+    if (distance > range) return
+    if (weight > 0.55 && this.quality.decoration)
+      this.effects.dust(at, 0xd9a878, 0.16 + weight * 0.16)
+    const { pan } = spatialMix(at.x - x, at.z - z, -this.lens.rotation.y, false)
+    const volume = (0.05 + weight * 0.13) * (1 - distance / range)
+    sound(this.acoustics.surface, Math.min(0.42, volume), pan, 1.25 - Math.min(0.8, weight * 0.36))
+  }
+
+  // The ring of dust is the edge of the blast, so a player can learn its reach.
+  private alienSlam = ({ p }: Pilot) => {
+    const { x, z } = this.lens.position
+    const { pan, volume } = spatialMix(p.x - x, p.z - z, -this.lens.rotation.y, false)
+    sound('pop', Math.min(0.6, volume * 2), pan, 0.55)
+    if (!this.quality.decoration) return
+    const count = 26
+    for (let i = 0; i < count; i++) {
+      const way = (i / count) * 2 * Math.PI
+      for (const reach of [0.45, 1]) {
+        const at = vec(p)
+        at.x += Math.sin(way) * shockwave * reach
+        at.y += 0.12
+        at.z += Math.cos(way) * shockwave * reach
+        this.effects.dust(at, 0xd9a878, 0.5 - reach * 0.14)
+      }
+    }
+  }
+
   // Small biters would bury the screen in name tags, so they only get one on request.
   private alienLabel(p: Pilot, alien: Alien, { campaign }: State, eye: Point) {
     const thoughts = !!campaign?.orders.thoughts
     if (alien.kind === 'nibbler' && !thoughts) return
+    // A boss has a bar of its own. Only its shouts need a place above its head.
+    if (alien.boss && !thoughts && alien.barkAge > 2.2) return
     const height = pilotCenterHeight(p) * 2
     const line = vec(add(p.p, pt(0, height * 0.7))).sub(this.lens.position)
     const distance = line.length()
@@ -286,7 +365,14 @@ export class View {
     if (Math.abs(screen.z) > 1 || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) return
     const role = alien.role && ' · ' + alien.role
     return {
-      name: thoughts ? p.name + ' · ' + alien.action + role : p.name,
+      name: thoughts
+        ? p.name +
+          ' · ' +
+          alien.action +
+          ' · ' +
+          (alien.gesture ?? (alien.move === 'walk' ? 'ready' : alien.move)) +
+          role
+        : p.name,
       id: p.id,
       health: healthPercent(p),
       shield: alien.plateMax ? (100 * alien.plate) / alien.plateMax : shieldPercent(p),
@@ -306,15 +392,24 @@ export class View {
       deep,
       lowered,
       finale,
+      observe,
     }: {
       preparing?: boolean
       deep?: boolean
       lowered?: boolean
       // Only after the match ends. Never pass it while input or scoring is live.
       finale?: { cast: Finale; age: number; still: boolean }
+      /** A free camera for the alien lab. It replaces the pilot's own view. */
+      observe?: Observer
     } = {},
   ) {
     if (state.valley) syncLift(this.blocks, state.valley.clock, valleySites(state.radius).mine.y)
+    if (state.campaign) {
+      this.syncGates(state.campaign.open)
+      this.blastDoors.update(this.blocks, dt)
+      if (preparing) this.stage.prepare()
+      this.stage.update(state, dt, time)
+    }
     if (state.systems) syncWalls(this.blocks, state.systems)
     if (this.scale.advance(dt, this.profile !== 'Competitive')) this.resize()
     const me = state.players[this.id]
@@ -346,7 +441,7 @@ export class View {
             this.lens.aspect,
             finale.still,
           )
-        : undefined
+        : observe && { ...observe, distance: 0 }
     this.cinematicFocus = shot?.distance ?? 0
     // Fade the blur in as the reveal settles. Reduced motion keeps every frame sharp.
     this.cinematicBlend =
@@ -436,7 +531,9 @@ export class View {
     const slide = deck?.slide ?? 0
     const lean = deck?.lean ?? 0
     this.lens.position.copy(vec(eye))
-    this.lens.position.y += (deck?.offset ?? -impact * 0.115) * (1 - zoom)
+    this.lens.position.y +=
+      (deck?.offset ?? -impact * 0.115) * (1 - zoom) +
+      (state.campaign ? this.stage.tremor(time) : 0)
     const boost = mech
       ? mech.wings * 6 + (ride.boost ? 7 : 0) + (mech.diving ? 12 : 0)
       : driving
@@ -502,7 +599,7 @@ export class View {
     if (shot) {
       // Ease between collision-safe angles instead of cutting when cover moves into frame.
       const target = vec(shot.eye)
-      if (!this.finaleEye || finale?.still) this.finaleEye = target
+      if (!this.finaleEye || !finale || finale.still) this.finaleEye = target
       else this.finaleEye.lerp(target, 1 - Math.exp(-6 * dt))
       this.lens.position.copy(this.finaleEye)
       this.lens.lookAt(vec(shot.focus))
@@ -793,7 +890,11 @@ export class View {
     this.drops.draw(this.scene, state.drops)
     for (const p of state.players) {
       if (p.alien) {
-        this.aliens ??= new AlienView(this.scene)
+        if (!this.aliens) {
+          this.aliens = new AlienView(this.scene)
+          this.aliens.onStep = this.alienStep
+          this.aliens.onSlam = this.alienSlam
+        }
         if (preparing) this.aliens.prepare(state.players)
         if (preparing && !this.signed) {
           this.signed = true
@@ -801,7 +902,15 @@ export class View {
         }
         this.aliens.draw(p, p.alien, dt, time, this.quality.reduced, this.lens.position)
         const label = p.dead || shot ? undefined : this.alienLabel(p, p.alien, state, eye)
-        if (label) labels.push(label)
+        if (label) {
+          // Stack the thoughts of a crowd instead of printing them over each other.
+          if (state.campaign?.orders.thoughts)
+            while (
+              labels.some((l) => Math.abs(l.x - label.x) < 13 && Math.abs(l.y - label.y) < 2.6)
+            )
+              label.y -= 2.7
+          labels.push(label)
+        }
         continue
       }
       let model = this.pilots.get(p.id)
@@ -958,6 +1067,7 @@ export class View {
         immune: p.immune > 0,
       })
     }
+    this.overlay(state, dt)
     for (const orb of orbs) {
       if (orb.kind !== 'pop' && orb.kind !== 'jelly') continue
       let model = this.grenades.get(orb.id)

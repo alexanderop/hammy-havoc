@@ -22,6 +22,14 @@ const settings = {
   matches: count(1e7),
   wins: count(1e7),
   kos: count(1e8),
+  /** Missions finished on this device, as a list of IDs. */
+  missions: v.fallback(
+    v.pipe(
+      v.nullable(v.string(), ''),
+      v.transform((text) => text.split(',').filter((id) => /^[a-z][a-z0-9-]*$/.test(id))),
+    ),
+    [],
+  ),
 }
 
 export function saved<K extends keyof typeof settings>(

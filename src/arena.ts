@@ -62,6 +62,10 @@ export type Block = {
     | 'step'
     | 'track'
     | 'shutter'
+    /** Closed until a mission opens it. */
+    | 'gate'
+    /** The plinth of a Sunseed. The mission view draws it. */
+    | 'core'
     | 'rock'
     | 'base'
     | 'arch'

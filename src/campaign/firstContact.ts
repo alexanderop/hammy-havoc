@@ -30,7 +30,29 @@ const yard: Squad = {
     { kind: 'squeaker', at: pt(11, 0, -4), yaw: -2.3 },
   ],
 }
-const squads = [landing, yard]
+// Lighting the beacon calls help for both sides. The first drop teaches the
+// shield, the second one the charge, in a strip with room to step aside.
+const strip = [{ x: 8, z: -25, w: 40, d: 7 }]
+const drop: Omit<Squad, 'members'> = {
+  summoned: true,
+  ground: { forward: strip, fallback: strip, laststand: [{ x: 18, z: -25, w: 18, d: 7 }] },
+}
+const wall: Squad = {
+  ...drop,
+  members: [
+    { kind: 'bulwark', at: pt(11, 0, -26), yaw: -Math.PI / 2 },
+    { kind: 'squeaker', at: pt(15, 0, -23.4), yaw: -Math.PI / 2 },
+    { kind: 'squeaker', at: pt(16.5, 0, -27), yaw: -Math.PI / 2 },
+  ],
+}
+const brute: Squad = {
+  ...drop,
+  members: [
+    { kind: 'crusher', at: pt(9, 0, -22.5), yaw: -Math.PI / 2 },
+    { kind: 'squeaker', at: pt(16, 0, -26), yaw: -Math.PI / 2 },
+  ],
+}
+const squads = [landing, yard, wall, brute]
 // Off the gate's axis, so the yard cannot see the landing and the player can plan.
 const start = pt(15, 0, 26.5)
 const beacon = pt(-13, 0, -25)
@@ -83,6 +105,7 @@ const arena: ArenaDefinition = {
   accent: '#ffc850',
   modes: [0],
   flagInset: 6,
+  roster: 1 + squads.reduce((count, squad) => count + squad.members.length, 0),
   features: { onFoot: true },
   radius: () => 30,
   depth: (radius) => radius,
@@ -91,6 +114,9 @@ const arena: ArenaDefinition = {
     place('refill', -2, 10.5)
     place('shotgun', 23, 2)
     place('striker', -25, -1)
+    // Supplies for the last stand.
+    place('refill', -19, -23)
+    place('shotgun', -20, -27)
   },
   starts: () => missionStarts(squads, start),
 }
@@ -98,6 +124,9 @@ const arena: ArenaDefinition = {
 export const firstContact: Mission = {
   id: 'first-contact',
   title: 'First Contact',
+  chapter: 2,
+  brief:
+    'Squeakers have landed in the canyon, and something bigger gives the orders. Light the beacon.',
   arena,
   start,
   squads,
@@ -123,6 +152,20 @@ export const firstContact: Mission = {
       title: 'Light the beacon',
       hint: 'Go through the north gate. Squeakers without a boss scatter.',
       checkpoint: pt(-3, 0, 10.4),
+    },
+    {
+      kind: 'clear',
+      squad: 2,
+      title: 'Hold the beacon',
+      hint: 'A Bulwark dropped in. Get behind its shield, or shoot after it bashes.',
+      checkpoint: pt(-16, 0, -25),
+    },
+    {
+      kind: 'clear',
+      squad: 3,
+      title: 'Bring down the Crusher',
+      hint: 'Jump its ground pound, sidestep the charge, then shoot its glowing back.',
+      checkpoint: pt(-16, 0, -25),
     },
   ],
 }

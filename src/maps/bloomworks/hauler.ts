@@ -306,7 +306,7 @@ function chamber(parent: T.Group) {
   return status.lights(parent)
 }
 
-function sunseed(parent: T.Group) {
+export function sunseed(parent: T.Group) {
   const seed = new T.Group(),
     s = new Shapes(),
     light = new Shapes()

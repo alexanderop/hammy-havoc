@@ -45,6 +45,7 @@ import {
   Maximize,
   Pencil,
   ArrowLeft,
+  FlaskConical,
 } from '@lucide/vue'
 import {
   ctfMode,
@@ -91,6 +92,10 @@ const Slipstream = defineAsyncComponent(() => import('./race/Slipstream.vue'))
 const MapWorkshop = defineAsyncComponent(() => import('./MapWorkshop.vue'))
 const LockerPilot = defineAsyncComponent(() => import('./LockerPilot.vue'))
 const Campaign = defineAsyncComponent(() => import('./campaign/Campaign.vue'))
+const AlienLab = defineAsyncComponent(() => import('./campaign/lab/AlienLab.vue'))
+const MissionWorkshop = defineAsyncComponent(
+  () => import('./campaign/workshop/MissionWorkshop.vue'),
+)
 const Match = defineAsyncComponent(() => import('./Match.vue'))
 const roomsAvailable = import.meta.env.MODE !== 'pages'
 // The sky URL is consumed in a separate stylesheet, so resolve it against the page.
@@ -109,7 +114,7 @@ const page = ref(params.has('tutorial') ? 'Tutorial' : 'Play'),
   playing = ref(false)
 const editing = ref(params.has('editor'))
 const campaigning = ref(params.has('campaign'))
-const missionId = params.get('campaign') ?? ''
+const missionId = ref(params.get('campaign') ?? '')
 const initialMode = params.get('mode')
 const linkedModes = new Map([
   ['escort', escortMode],
@@ -251,6 +256,26 @@ if (!racing.value && roomsAvailable && invite && /^[A-Z0-9]{5}$/.test(invite)) {
 function openWorkshop() {
   close()
   editing.value = true
+}
+// The Lab writes its pose into the address bar, so leaving puts the lobby's address back.
+let lobbyUrl = location.pathname
+function openCampaign(id: string) {
+  close()
+  if (!campaigning.value) lobbyUrl = location.href
+  missionId.value = id
+  campaigning.value = true
+}
+function openMissions() {
+  history.replaceState(history.state, '', '?campaign')
+  missionId.value = ''
+}
+function leaveLab() {
+  history.replaceState(history.state, '', lobbyUrl)
+  leaveCampaign()
+}
+function leaveMissions(error = '') {
+  history.replaceState(history.state, '', lobbyUrl)
+  leaveCampaign(error)
 }
 function selectMap(i: number) {
   config.map = i
@@ -398,13 +423,22 @@ async function fullscreen() {
     @switch="changeGame"
     @exit="racing = false"
   />
+  <AlienLab v-else-if="campaigning && missionId === 'lab'" @exit="leaveLab" />
+  <MissionWorkshop
+    v-else-if="campaigning && missionId === 'workshop'"
+    :name="config.name"
+    :skin="config.skin"
+    @rename="rename"
+    @exit="openMissions"
+  />
   <Campaign
     v-else-if="campaigning"
     :mission="missionId"
     :name="config.name"
     :skin="config.skin"
     @rename="rename"
-    @exit="leaveCampaign"
+    @open="openCampaign"
+    @exit="leaveMissions"
   />
   <MapWorkshop
     v-else-if="editing"
@@ -745,6 +779,10 @@ async function fullscreen() {
           <label
             >Player name<input v-model="config.name" :maxlength="nameLimit" @keydown.enter="close"
           /></label>
+          <div class="voice-controls">
+            <button class="join" @click="openCampaign('')"><Flag />Missions</button>
+            <button class="join" @click="openCampaign('lab')"><FlaskConical />Alien Lab</button>
+          </div>
           <ControlSettings />
           <GraphicsSettings />
           <button class="join" @click="sound">

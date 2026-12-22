@@ -1,6 +1,7 @@
 import { AlienMinds } from './campaign/minds.ts'
 import {
   advanceMission,
+  rewind,
   checkpoint,
   deploy,
   type Campaign,
@@ -12,6 +13,7 @@ import { fieldActions, fieldSupplies } from './sim/field.ts'
 import { abilities, choose, createEscort, updateEscort, spawnEscort } from './escort.ts'
 import { oddballMode, escortMode } from './matchRules.ts'
 import { Destruction } from './sim/destruction.ts'
+import { missionGates } from './campaign/gates.ts'
 import { garageDoors } from './maps/overdrive/shutters.ts'
 import { movePilot } from './prediction/movePilot.ts'
 import { newValley, tickValley } from './valley.ts'
@@ -100,6 +102,7 @@ function updateDance(p: Pilot, i: Input, dt: number) {
 export class Game {
   readonly destruction: Destruction
   private readonly syncDoors: ReturnType<typeof garageDoors>
+  private readonly syncGates: ReturnType<typeof missionGates>
   private arenaBots: ArenaBots
   private aliens: AlienMinds | undefined
   blocks: Block[]
@@ -147,6 +150,7 @@ export class Game {
     this.spawns = starts
     this.blocks = blocks
     this.syncDoors = garageDoors(blocks)
+    this.syncGates = missionGates(blocks)
     this.inputs = Array.from({ length: count }, input)
     this.botSkins = botLooks(options.skin, random)
     const names = [options.name, 'Mochi', 'Pip', 'Waffles', 'Bean', 'Peanut', 'Boba', 'Toast']
@@ -212,6 +216,14 @@ export class Game {
         burst: (p) => {
           this.combat.ignite({ ...p.p, y: p.p.y + 1 }, p.id, this.blocks)
           strike(p, p, 9999)
+        },
+        shove: (p, q, speed, lift) => {
+          if (q.immune || q.dead) return
+          const way = Math.atan2(q.p.x - p.p.x, p.p.z - q.p.z)
+          q.v = { x: Math.sin(way) * speed, y: lift, z: -Math.cos(way) * speed }
+          q.dash = 2.2
+          q.pushedBy = p.id
+          q.pushedTime = 2.5
         },
       })
       for (const p of players) this.inputs[p.id].yaw = p.yaw
@@ -294,6 +306,7 @@ export class Game {
     })
     if (s.campaign) {
       s.campaign.falls++
+      rewind(s.campaign, s.players)
       this.aliens?.regroup()
       p.yaw = resume?.yaw ?? 0
     }
@@ -338,7 +351,10 @@ export class Game {
     tickValley(s, this.inputs, this.blocks, this.options.mode, dt)
     tickSystems(s, this.blocks, this.inputs, dt)
     this.combat.tick(dt, this.blocks)
-    if (s.campaign) this.obey(s, s.campaign)
+    if (s.campaign) {
+      this.obey(s, s.campaign)
+      this.syncGates(s.campaign.open)
+    }
     this.aliens?.observe(dt)
     for (const p of s.players) {
       if (p.bot && !p.dead) this.inputs[p.id] = this.bot(p, dt)

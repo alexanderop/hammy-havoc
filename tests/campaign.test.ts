@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Game, input, pt, type Pilot } from '../src/game'
+import { gaits } from '../src/campaign/stances'
+import { Feet } from '../src/campaign/gait'
 import { firstContact } from '../src/campaign/firstContact'
 import { missionPlayers } from '../src/campaign/mission'
 import { provingGrounds, stations } from '../src/campaign/provingGrounds'
@@ -198,7 +200,54 @@ describe('First Contact aliens', () => {
     expect(game.state.winner).toBe(-1)
     for (const p of [...landing, alpha]) drop(p)
     run(0.2)
+    expect(game.state.campaign?.objective).toBe(3)
+    expect(game.state.winner).toBe(-1)
+  })
+
+  it('drops two waves on the beacon, one after the other, before the mission ends', () => {
+    const { game, player, alpha, landing, run, drop } = land()
+    player.immune = 999
+    player.p = pt(-13, 0, -25)
+    const wave = (squad: number) => game.state.players.filter((p) => p.alien?.squad === squad)
+    run(1)
+    expect([...wave(2), ...wave(3)].every((p) => p.alien?.waiting)).toBe(true)
+    for (const p of [...landing, alpha]) drop(p)
+    run(0.1)
+    expect(wave(2).every((p) => !p.dead && p.p.y > 8)).toBe(true)
+    expect(wave(3).every((p) => p.alien?.waiting)).toBe(true)
+    run(4)
+    expect(wave(2).every((p) => p.p.y < 0.1)).toBe(true)
+    expect(wave(2)[0].alien?.action).not.toBe('guard')
+    for (const p of wave(2)) drop(p)
+    run(0.1)
+    expect(game.state.winner).toBe(-1)
+    expect(wave(3).every((p) => !p.dead)).toBe(true)
+    run(5)
+    for (const p of wave(3)) drop(p)
+    run(0.1)
     expect(game.state.winner).toBe(0)
+  })
+
+  it('puts the napping guard back to sleep after a fall', () => {
+    const { game, player, landing, run } = land()
+    const [, sleeper] = landing
+    sleeper.sinceHit = 0
+    run(0.5)
+    expect(sleeper.alien?.action).not.toBe('sleep')
+    player.immune = 0
+    player.shield = 0
+    player.life = 1
+    game.combat.damage(landing[0], player, 50, {
+      kind: 'melee',
+      start: pt(),
+      end: pt(),
+      id: 1,
+      hit: 0,
+      ko: false,
+    })
+    run(2.8)
+    expect(player.dead).toBe(0)
+    expect(sleeper.alien?.action).toBe('sleep')
   })
 
   it('gives every stage plenty of reachable firing positions', () => {
@@ -325,6 +374,112 @@ describe('Proving Grounds', () => {
     expect(game.state.winner).toBe(-1)
   })
 
+  it('keeps a Stalker on target when a ledge hides the player from a crouch', () => {
+    const { player, squad, run } = visit(4)
+    player.immune = 999
+    const before = squad.map((p) => p.alien?.action)
+    let changes = 0
+    run(12, () => {
+      player.p = pt(49, 0, -18)
+      for (const [index, p] of squad.entries()) {
+        if (p.alien?.action !== before[index]) changes++
+        before[index] = p.alien?.action
+      }
+    })
+    // Aim, fire, leap and land take about four seconds.
+    expect(changes).toBeLessThan(40)
+    expect(changes).toBeGreaterThan(6)
+  })
+
+  it('never lands two Stalkers on one perch', () => {
+    for (const seed of [3, 11, 29]) {
+      const { player, squad, run } = visit(4, seed)
+      player.immune = 999
+      let closest = Infinity
+      run(20, () => {
+        player.p = pt(42, 0, -14)
+        const [a, b] = squad
+        if (a.v.y || b.v.y) return
+        closest = Math.min(closest, Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z))
+      })
+      expect(closest).toBeGreaterThan(2.5)
+    }
+  })
+
+  it('sends one Crusher at a time and keeps the pair apart', () => {
+    for (const seed of [3, 11, 29]) {
+      const { player, squad, run } = visit(2, seed)
+      player.immune = 999
+      const [a, b] = squad
+      let together = 0
+      let closest = Infinity
+      let attacks = 0
+      run(25, () => {
+        player.p = pt(38.5, 0, 25)
+        const busy = squad.filter(
+          (p) => p.alien?.action === 'charge' || p.alien?.action === 'slam',
+        ).length
+        if (busy) attacks += tick
+        if (busy > 1) together += tick
+        closest = Math.min(closest, Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z))
+      })
+      expect(attacks).toBeGreaterThan(1)
+      expect(together).toBe(0)
+      // Two of these bodies touch at about 1.5.
+      expect(closest).toBeGreaterThan(1.6)
+    }
+  })
+
+  it('lets a jump clear the Crusher’s ground pound', () => {
+    const pound = (jumps: boolean) => {
+      const { player, squad, run } = visit(2)
+      const [crusher, other] = squad
+      other.dead = 0.5
+      let before = 0
+      let after: number | undefined
+      run(6, () => {
+        if (after !== undefined) return
+        const { action, held = 0 } = crusher.alien ?? {}
+        const health = player.life + player.shield
+        if (action === 'slam') before ||= health
+        else if (before) after = health
+        player.p = pt(crusher.p.x, player.p.y, crusher.p.z - 3.6)
+        if (jumps && action === 'slam' && held > 0.6 && !player.p.y) player.v.y = 9
+      })
+      return before - (after ?? 0)
+    }
+    expect(pound(false)).toBeGreaterThan(20)
+    expect(pound(true)).toBe(0)
+  })
+
+  it('opens a Bulwark’s guard after it bashes, and closes it under fire', () => {
+    const { player, squad, run, hit } = visit(1)
+    const [bulwark] = squad
+    for (const p of squad.slice(1)) p.dead = 0.5
+    player.immune = 999
+    let bashed = false
+    run(6, () => {
+      if (bashed) return
+      player.p = pt(
+        bulwark.p.x + Math.sin(bulwark.yaw) * 2.6,
+        0,
+        bulwark.p.z - Math.cos(bulwark.yaw) * 2.6,
+      )
+      bashed = bulwark.alien?.action === 'slam' && bulwark.alien.held > 0.7
+      if (bashed) hit(bulwark, 10, ahead(bulwark, 8))
+    })
+    expect(bashed).toBe(true)
+    expect(bulwark.life).toBe(70)
+    player.p = pt(bulwark.p.x, 0, bulwark.p.z - 9)
+    let braced = 0
+    run(8, () => {
+      player.p = pt(bulwark.p.x, 0, bulwark.p.z - 9)
+      if (bulwark.alien && bulwark.alien.plate > 100) hit(bulwark, 40, ahead(bulwark, 8))
+      if (bulwark.alien?.action === 'brace') braced += tick
+    })
+    expect(braced).toBeGreaterThan(0.8)
+  })
+
   it('wakes the Nibblers, which burst on the player', () => {
     const { player, squad, run } = visit(3)
     // Untouchable, because a fall would reset the bay and hide the result.
@@ -347,5 +502,43 @@ describe('Proving Grounds', () => {
     run(6)
     expect(squad.every((p) => !p.dead && p.alien?.action !== 'flee')).toBe(true)
     expect(campaign?.station).toBe(-1)
+  })
+})
+
+describe('alien footsteps', () => {
+  it('never slides a planted foot, and ends up standing under the body', () => {
+    const body = { p: pt(), v: pt(), yaw: 0, width: 0.4, split: 0, gait: gaits.run }
+    const feet = new Feet(body)
+    let steps = 0
+    // Run, cut sideways, turn on the spot, then stand.
+    for (let n = 0; n < 300; n++) {
+      body.v = n < 90 ? pt(0, 0, -7) : n < 160 ? pt(5, 0, 0) : pt()
+      if (n > 180) body.yaw = 2
+      body.p = pt(body.p.x + body.v.x * tick, 0, body.p.z + body.v.z * tick)
+      const before = feet.feet.map((foot) => ({ at: foot.at.clone(), air: foot.air }))
+      feet.update(body, tick)
+      steps += feet.landed.length
+      for (const [index, foot] of feet.feet.entries())
+        if (!before[index].air) expect(foot.at.distanceTo(before[index].at)).toBeLessThan(1e-9)
+    }
+    expect(steps).toBeGreaterThan(10)
+    for (const foot of feet.feet)
+      expect(Math.hypot(foot.at.x - body.p.x, foot.at.z - body.p.z)).toBeLessThan(0.6)
+  })
+
+  it('stands still while it roars and fights on afterwards', () => {
+    const { player, alpha, run } = land()
+    player.immune = 999
+    player.p = pt(-3, 0, 6)
+    let roared = 0
+    let drift = 0
+    run(3, () => {
+      if (alpha.alien?.gesture !== 'roar' || alpha.alien.gestureAge > 0.9) return
+      if (alpha.alien.gestureAge > 0.5) drift = Math.max(drift, Math.hypot(alpha.v.x, alpha.v.z))
+      roared += tick
+    })
+    expect(roared).toBeGreaterThan(0.5)
+    expect(drift).toBeLessThan(0.3)
+    expect(alpha.alien?.action).toBe('fight')
   })
 })

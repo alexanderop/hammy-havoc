@@ -11,6 +11,7 @@ Use pnpm, strict TypeScript and Vue `<script setup lang="ts">`. Keep the existin
 | Game rules, movement or bots          | [Simulation](docs/internals/02_simulation.md) and [flight](rust/README.md)                  |
 | Hosting, reconnect or wire format     | [Multiplayer](docs/internals/03_multiplayer.md) and [snapshot protocol](protocol/README.md) |
 | Rendering, HUD or assets              | [Rendering](docs/internals/04_rendering.md) and [art](ART.md)                               |
+| Campaign missions, maps or story      | [Mission kit](CAMPAIGN.md) and [story plan](STORY.md)                                       |
 | Map geometry or registration          | [Map invariants](docs/internals/05_maps.md) and [authoring](MAPS.md)                        |
 | Tests, lint or CI                     | [Testing](docs/internals/06_testing.md)                                                     |
 | Frame pacing or network cost          | [Performance](docs/internals/07_performance.md)                                             |

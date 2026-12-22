@@ -40,7 +40,8 @@ import { Course, earnedKey, type Mission, type TrainingControl } from './academy
 import { academyMarker, type Waypoint } from './academyMarker'
 import CampaignHud from './campaign/CampaignHud.vue'
 import { currentObjective, type Mission as CampaignMission } from './campaign/mission'
-import { voice } from './campaign/voice'
+import { spatialMix } from './soundscape'
+import { babble, deathCry, shieldRing, voice } from './campaign/voice'
 import RangerBadge from './RangerBadge.vue'
 import ValleyHud from './ValleyHud.vue'
 import FlagHud from './FlagHud.vue'
@@ -120,6 +121,8 @@ const props = defineProps<{
   unlocked?: string[]
   mission?: Mission
   campaign?: CampaignMission
+  /** Title of the mission after this one. */
+  next?: string | undefined
 }>()
 const emit = defineEmits<{
   exit: [error?: string]
@@ -128,6 +131,7 @@ const emit = defineEmits<{
   rename: [name: string]
   train: [mission: Mission]
   retry: []
+  next: []
   record: [player: Pilot, won: boolean, mode: number]
 }>()
 let course: Course | undefined
@@ -142,12 +146,35 @@ function travel(index: number) {
 }
 function campaignGoal(mission: CampaignMission, current: State): Waypoint {
   const goal = current.campaign && currentObjective(current.campaign)
-  if (goal?.kind !== 'reach') return { mission }
+  if (goal?.kind !== 'reach' && goal?.kind !== 'hold') return { mission }
   const target = () => ({ at: goal.at, label: goal.label, ring: true })
   return { mission, current: { target } }
 }
 let beacon: ReturnType<typeof academyMarker> | undefined
 const barksHeard = new Map<number, number>()
+const platesHeard = new Map<number, number>()
+// Everything an alien says or suffers since the last frame, from where it stands.
+function hearAliens({ players }: State, listener: Pilot) {
+  const before = state.value?.players
+  for (const { id: seat, alien, p, dead } of players) {
+    if (!alien || alien.waiting) continue
+    const dx = p.x - listener.p.x,
+      dz = p.z - listener.p.z
+    const distance = Math.hypot(dx, dz)
+    const { pan } = spatialMix(dx, dz, control.yaw, false)
+    if (dead) {
+      const last = before?.[seat]
+      if (last && !last.dead) deathCry(alien, seat, distance, pan)
+      continue
+    }
+    const plate = platesHeard.get(seat) ?? alien.plate
+    platesHeard.set(seat, alien.plate)
+    if (alien.plate < plate) shieldRing(alien.plate / alien.plateMax, distance, pan)
+    if (alien.barks === (barksHeard.get(seat) ?? 0)) continue
+    barksHeard.set(seat, alien.barks)
+    voice(alien, seat, distance, pan)
+  }
+}
 const mark = shallowRef<ReturnType<ReturnType<typeof academyMarker>>>()
 const canvas = ref<HTMLCanvasElement>(),
   options = shallowRef(props.config),
@@ -812,8 +839,9 @@ function update(now: number) {
   control.pitch = clamp(control.pitch + axis('ArrowUp', 'ArrowDown') * aimStep * 1.7, -1.23, 1.12)
   const interpolateLocal =
     game && (view.highRefresh || snapshot.players[0].ride < 0 || snapshot.players[0].cockpit)
+  const pace = snapshot.campaign?.orders.pace ?? 1
   if (game) {
-    acc += dt
+    acc += dt * pace
     game.inputs[0] = control
     while (acc >= tick) {
       if (interpolateLocal && acc < 2 * tick) renderMotion.capture(snapshot)
@@ -941,12 +969,11 @@ function update(now: number) {
     tone(380, 0.52, 1490, 0.072)
     aim.reset()
   }
-  if (snapshot.campaign)
-    for (const { id: seat, alien, p, dead } of snapshot.players) {
-      if (!alien || dead || alien.barks === (barksHeard.get(seat) ?? 0)) continue
-      barksHeard.set(seat, alien.barks)
-      voice(alien, Math.hypot(p.x - player.p.x, p.z - player.p.z))
-    }
+  if (snapshot.campaign) {
+    hearAliens(snapshot, player)
+    const line = snapshot.campaign.speech?.line
+    if (line && line !== state.value?.campaign?.speech?.line) babble(line)
+  }
   if (me.value?.dead && !player.dead) {
     control.yaw =
       snapshot.escort || snapshot.campaign ? player.yaw : Math.atan2(-player.p.x, player.p.z)
@@ -1000,7 +1027,7 @@ function update(now: number) {
       ? snapshot
       : renderMotion.sampleRoom(snapshot, now)
   if (!game) prediction.apply(scene, snapshot, id.value, control, view.blocks, now)
-  labels.value = view.draw(cameraPose(scene), control, dt, now / 1000, damage.impact, {
+  labels.value = view.draw(cameraPose(scene), control, dt * pace, now / 1000, damage.impact, {
     deep: aim.level === 2,
     lowered: settings.lowered,
   })
@@ -2109,7 +2136,7 @@ onUnmounted(() => {
         <Music2 /> Heartbeat <span>{{ touch ? 'Tap ♫ to stop' : bind('dance') + ' to stop' }}</span>
       </div>
       <div class="tip" v-else-if="!me.dead && !holdingBall && showTip && !pad && !nearby && !ride">
-        <strong v-if="!intro"
+        <strong v-if="!intro && !campaign"
           >{{ draft?.name ?? maps[options.map] }} ·
           {{ goal(options.mode, options.rules?.target) }}</strong
         >
@@ -2381,6 +2408,8 @@ onUnmounted(() => {
         :paused="paused"
         :done="done"
         @resume="resume"
+        :next="next"
+        @next="emit('next')"
         @retry="emit('retry')"
         @travel="travel"
         @exit="emit('exit')"

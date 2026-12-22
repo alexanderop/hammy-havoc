@@ -1,4 +1,5 @@
 import type { Action, AlienKind } from './alien.ts'
+import { slams } from './gestures.ts'
 
 // Everything a decision may use. Senses come from the alien's own eyes and ears,
 // so a player who breaks contact can fool it.
@@ -52,6 +53,10 @@ export type Situation = {
   shield: number
   shieldBroke: boolean
   plate: number
+  /** The carried shield is taking fire right now and will not last. */
+  pressed: boolean
+  /** A partner has already committed to a big attack. Wait for it to finish. */
+  yielding: boolean
 }
 
 // Losing sight of the player starts a sequence of its own: pin the last known
@@ -116,6 +121,8 @@ function squeaker(s: Situation): Action {
     case 'aim':
     case 'leap':
     case 'swarm':
+    case 'slam':
+    case 'brace':
   }
   if (s.firstSight) return 'startle'
   if (s.near && s.rested) return 'cover'
@@ -144,9 +151,14 @@ function alpha(s: Situation): Action {
 function bulwark(s: Situation): Action {
   if (s.stunned) return 'recover'
   if (s.noticing) return s.action
+  if (s.action === 'slam' && s.held < slams.bulwark.time) return 'slam'
   if (s.plate <= 0 && !s.near && s.lead) return 'cover'
-  if (s.action === 'startle' && s.held < 0.6) return 'startle'
+  if (s.action === 'startle' && s.held < 0.9) return 'startle'
   if (s.firstSight) return 'startle'
+  const bracing = s.action === 'brace'
+  if (s.plate > 0 && s.seen && s.distance < 3.6 && (s.rested || bracing)) return 'slam'
+  if (bracing && s.held < 1 + s.nerve * 0.8) return 'brace'
+  if (s.pressed && s.rested) return 'brace'
   return engage(s, 2)
 }
 
@@ -157,15 +169,22 @@ function crusher(s: Situation): Action {
   if (s.action === 'startle' && s.held < 1) return 'startle'
   if (s.firstSight) return 'startle'
   if (s.action === 'charge' && s.held < 3 && s.lead) return 'charge'
-  if (s.seen && s.rested && s.distance < (s.enraged ? 16 : 9)) return 'charge'
+  if (s.action === 'slam' && s.held < slams.crusher.time) return 'slam'
+  if (s.seen && s.rested && !s.yielding) {
+    if (s.distance < 5.4) return 'slam'
+    if (s.distance < (s.enraged ? 16 : 9)) return 'charge'
+  }
   return engage(s, 1.6)
 }
 
 // Never holds a perch for more than one shot, and never lets anyone close.
 function stalker(s: Situation): Action {
   if (s.action === 'leap' && !s.arrived) return 'leap'
-  if (s.spent || (s.near && s.rested)) return 'leap'
-  if (s.seen) return s.action === 'aim' && s.held > 1.45 ? 'fight' : 'aim'
+  // Someone at its feet is an emergency, whether it has caught its breath or not.
+  if (s.spent || (s.near && (s.rested || (s.distance < 4.5 && s.held > 0.35)))) return 'leap'
+  // A target that ducks for an instant has not got away.
+  if (s.seen || (s.action === 'aim' && s.lead && s.hidden < 0.4))
+    return s.action === 'aim' && s.held > 1.45 ? 'fight' : 'aim'
   if (s.lead && s.rested && s.hidden > 2 + s.nerve * 2) return 'leap'
   return 'guard'
 }

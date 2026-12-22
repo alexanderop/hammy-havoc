@@ -1,564 +1,99 @@
 import * as T from 'three'
 import type { Pilot } from '../arena'
-import { detail, type ModelName } from '../detail'
 import { bendLimb } from '../limb'
-import { pivot } from '../sculpt'
-import { Shapes } from '../shapes'
-import type { Action, Alien, AlienKind } from './alien'
+import { rooted, type Alien, type Biped } from './alien'
+import { buildRig, type Rig } from './alienRig'
+import { critter, scuttle, type Critter } from './critter'
+import type { Footfall } from './gait'
+import { slams } from './gestures'
+import { settle } from './spring'
+import {
+  channels,
+  gaitFor,
+  gaits,
+  play,
+  snapOf,
+  stanceOf,
+  type Channel,
+  type Stance,
+} from './stances'
 
-// Joints in arena units. They match the root pivots in art/Aliens.blend.
-type Build = {
-  name: 'Squeaker' | 'Alpha' | 'Bulwark' | 'Crusher' | 'Stalker'
-  gun?: ModelName
-  /** Left and right. The Crusher carries a different weapon on each. */
-  forearms: [ModelName, ModelName]
-  /** From the gun's pivot to the middle of its grip. */
-  grip: [number, number, number]
-  color: string
-  hips: number
-  head: [number, number]
-  headScale: number
-  jaw: [number, number]
-  shoulder: [number, number]
-  arm: number
-  leg: number
-  hip: number
-  ankle: number
-  /** Half the distance a planted foot travels under the body. */
-  stride: number
-  step: number
-  cruise: number
-  /** Feet spread, toes turned out and knees bowed. */
-  wide: number
-  toes: number
-  bow: number
-  stagger: number
-  /** Side-to-side roll and vertical bounce of the walk. */
-  waddle: number
-  bounce: number
-  /** Spring response in Hz and its damping ratio. Below one overshoots. */
-  spring: [number, number]
-  girth: number
-}
-type Biped = Exclude<AlienKind, 'nibbler'>
-const builds: Record<Biped, Build> = {
-  squeaker: {
-    name: 'Squeaker',
-    forearms: ['SqueakerForearm', 'SqueakerForearm'],
-    gun: 'SqueakerPistol',
-    grip: [0, -0.09, 0.07],
-    color: '#1f8f78',
-    hips: 0.62,
-    head: [0.68, -0.04],
-    headScale: 1,
-    jaw: [0.06, 0.04],
-    shoulder: [0.47, 0.5],
-    arm: 0.34,
-    leg: 0.28,
-    hip: 0.23,
-    ankle: 0.085,
-    stride: 0.33,
-    step: 0.2,
-    cruise: 4.5,
-    wide: 1.6,
-    toes: 0.5,
-    bow: 0.75,
-    stagger: 0.08,
-    waddle: 0.2,
-    bounce: 0.05,
-    spring: [3.1, 0.46],
-    girth: 0.4,
-  },
-  alpha: {
-    name: 'Alpha',
-    forearms: ['AlphaForearm', 'AlphaForearm'],
-    gun: 'AlphaRifle',
-    grip: [0, -0.15, 0.1],
-    color: '#5a34b8',
-    hips: 1.36,
-    head: [1.14, -0.13],
-    headScale: 1.18,
-    jaw: [0.03, 0],
-    shoulder: [0.62, 0.86],
-    arm: 0.5,
-    leg: 0.615,
-    hip: 0.28,
-    ankle: 0.13,
-    stride: 0.62,
-    step: 0.32,
-    cruise: 6,
-    wide: 1.45,
-    toes: 0.28,
-    bow: 0.35,
-    stagger: 0.36,
-    waddle: 0.05,
-    bounce: 0.09,
-    spring: [2.7, 0.58],
-    girth: 0.42,
-  },
-  bulwark: {
-    name: 'Bulwark',
-    forearms: ['BulwarkForearm', 'BulwarkForearm'],
-    gun: 'SqueakerPistol',
-    grip: [0, -0.09, 0.07],
-    color: '#b98a2c',
-    hips: 1.05,
-    head: [0.88, -0.26],
-    headScale: 1.05,
-    jaw: [0.02, 0],
-    shoulder: [0.5, 0.62],
-    arm: 0.42,
-    leg: 0.47,
-    hip: 0.25,
-    ankle: 0.11,
-    stride: 0.42,
-    step: 0.16,
-    cruise: 4,
-    wide: 1.5,
-    toes: 0.35,
-    bow: 0.5,
-    stagger: 0.3,
-    waddle: 0.09,
-    bounce: 0.05,
-    spring: [2.3, 0.7],
-    girth: 0.42,
-  },
-  crusher: {
-    name: 'Crusher',
-    forearms: ['CrusherClaw', 'CrusherCannon'],
-    grip: [0, 0, 0],
-    color: '#33475e',
-    hips: 1.6,
-    head: [1.02, -0.64],
-    headScale: 1.2,
-    jaw: [0, 0],
-    shoulder: [1.08, 1.14],
-    arm: 0.78,
-    leg: 0.7,
-    hip: 0.5,
-    ankle: 0.2,
-    stride: 0.8,
-    step: 0.3,
-    cruise: 5,
-    wide: 1.3,
-    toes: 0.3,
-    bow: 0.35,
-    stagger: 0.25,
-    waddle: 0.11,
-    bounce: 0.12,
-    spring: [1.8, 0.62],
-    girth: 0.75,
-  },
-  stalker: {
-    name: 'Stalker',
-    forearms: ['StalkerForearm', 'StalkerForearm'],
-    gun: 'StalkerRifle',
-    grip: [0, -0.1, 0.06],
-    color: '#8b7a92',
-    hips: 1.62,
-    head: [1.04, -0.06],
-    headScale: 1.15,
-    jaw: [0.015, 0],
-    shoulder: [0.33, 0.72],
-    arm: 0.56,
-    leg: 0.77,
-    hip: 0.16,
-    ankle: 0.12,
-    stride: 0.7,
-    step: 0.34,
-    cruise: 6,
-    wide: 1.6,
-    toes: 0.2,
-    bow: 0.25,
-    stagger: 0.5,
-    waddle: 0.03,
-    bounce: 0.06,
-    spring: [3, 0.6],
-    girth: 0.25,
-  },
-}
-type Joint = 'Body' | 'Head' | 'Jaw' | 'Arm' | 'Thigh' | 'Shin' | 'Foot'
-
-// Hands are placed from the shoulder in arm lengths: out, up, forward. They
-// ignore the torso's lean, so a loose arm hangs and a gun arm stays level.
-const channels = [
-  'lean',
-  'drop',
-  'tilt',
-  'jaw',
-  'gun',
-  'blade',
-  'rightOut',
-  'rightUp',
-  'rightOn',
-  'leftOut',
-  'leftUp',
-  'leftOn',
-] as const
-type Channel = (typeof channels)[number]
-type Pose = Record<Channel, number>
-type Hand = [number, number, number]
-const pose = (
-  [lean, drop, tilt, jaw, gun, blade]: [number, number, number, number, number, number],
-  [rightOut, rightUp, rightOn]: Hand,
-  [leftOut, leftUp, leftOn]: Hand = [rightOut, rightUp, rightOn],
-): Pose => ({
-  lean,
-  drop,
-  tilt,
-  jaw,
-  gun,
-  blade,
-  rightOut,
-  rightUp,
-  rightOn,
-  leftOut,
-  leftUp,
-  leftOn,
-})
-type Stance = Action | 'low' | 'coil' | 'dive' | 'release'
-// A silhouette per decision. Columns: lean, crouch, head tilt, jaw, gun pitch
-// and how far the gun shoulder leads.
-type Poses = Partial<Record<Stance, Pose>> & Record<'guard' | 'fight', Pose>
-const poses: Record<Biped, Poses> = {
-  squeaker: {
-    sleep: pose([0.5, 1, -0.5, 0.12, -0.6, 0], [0.4, -1.2, 0.7], [0.5, -1.2, 0.6]),
-    guard: pose([0.44, 0.38, 0.04, 0.04, -1, 0], [0.35, -1.7, 0.45], [0.45, -1.75, 0.35]),
-    startle: pose([-0.3, 0, 0.2, 0.7, 1.2, 0], [1, 1.2, 0.3]),
-    fight: pose([0.4, 0.55, 0, 0.1, 0, 0.55], [-0.05, 0, 1.9], [0.9, -1.2, -0.35]),
-    low: pose([0.5, 0.8, 0, 0.12, 0, 0.5], [-0.05, 0.05, 1.9], [0.7, -1.4, 0.3]),
-    cover: pose([0.7, 0.9, 0.1, 0.12, 0.6, 0.1], [-0.3, -0.5, 0.9], [-0.35, 1.3, 0.7]),
-    search: pose([0.5, 0.42, 0.05, 0.06, -0.25, 0.35], [0.05, -0.55, 1.6], [0.6, -1.6, 0]),
-    charge: pose([0.5, 0.2, 0, 0.5, 0, 0], [0.3, 0, 1.6]),
-    flee: pose([0.12, 0.08, 0.25, 0.75, 1.6, 0], [0.55, 1.75, 0.1]),
-    cower: pose([0.8, 1, -0.35, 0.3, 1.3, 0], [-0.4, 1.35, 0.7]),
-    suppress: pose([0.5, 0.8, 0, 0.3, 0, 0.5], [-0.05, 0.1, 1.9], [0.8, -1.3, 0.2]),
-    taunt: pose([-0.2, 0.1, 0.2, 0.7, 1, 0], [0.9, 1, 0.4]),
-    throw: pose([-0.18, 0.3, 0.05, 0.3, -0.8, -0.7], [0.4, -1.1, 0.8], [0.7, 1.35, -1]),
-    release: pose([0.62, 0.35, 0, 0.6, -0.8, 0.7], [0.5, -1.2, -0.5], [0.1, 0.2, 1.85]),
-    coil: pose([0.5, 0.8, 0, 0.1, 0, 0], [0.4, -1, 0.5]),
-    dive: pose([0.6, 0.9, 0, 0.5, 0, 0], [0.8, 0, 1]),
-    martyr: pose([0.15, 0.1, 0.2, 0.9, 1.4, 0], [0.5, 1.6, 0.4], [0.35, 1.7, 0.5]),
-  },
-  alpha: {
-    sleep: pose([0.7, 1, -0.4, 0.1, -0.8, 0], [0.2, -1.3, 0.7]),
-    guard: pose([0.34, 0.2, 0.04, 0.04, -0.75, 0.15], [0.2, -1.55, 0.85], [0.4, -1.75, 0.2]),
-    startle: pose([-0.32, 0.12, 0.42, 0.8, 0.9, 0], [1.35, 0.6, 0.55], [1.4, 0.75, 0.5]),
-    fight: pose([0.56, 0.42, 0, 0.08, 0, 0.5], [-0.1, -0.12, 1.9], [0.75, -1.25, -0.1]),
-    low: pose([0.86, 1.08, 0.02, 0.1, 0, 0.42], [-0.1, 0.12, 1.9], [0.6, -1.15, 0.75]),
-    cover: pose([0.95, 1.05, -0.05, 0.1, -0.5, 0], [-0.1, -0.8, 0.9], [0.25, -0.9, 0.95]),
-    search: pose([0.66, 0.5, 0.04, 0.05, -0.12, 0.35], [0, -0.45, 1.65], [0.6, -1.5, 0.35]),
-    charge: pose([0.95, 0.42, 0.12, 0.7, -0.3, -0.35], [0.7, -0.5, -0.9], [0.55, 0.1, 1.55]),
-    flee: pose([0.5, 0.2, 0.1, 0.4, 0, 0], [0.4, -0.8, 1]),
-    cower: pose([0.9, 1, -0.2, 0.2, 0, 0], [0, 0, 1]),
-    suppress: pose([0.7, 0.8, 0, 0.35, 0, 0.45], [-0.1, 0.05, 1.9], [0.6, -1.2, 0.5]),
-    taunt: pose([-0.34, 0.1, 0.45, 0.9, 0.7, 0], [1.4, 0.4, 0.7], [1.45, 0.5, 0.7]),
-    throw: pose([-0.1, 0.4, 0, 0.3, -0.6, -0.75], [0.3, -1, 0.9], [0.8, 1.2, -1.1]),
-    release: pose([0.85, 0.5, 0, 0.8, -0.6, 0.75], [0.6, -1, -0.5], [0.1, 0.1, 1.85]),
-    coil: pose([0.95, 0.95, -0.15, 0.1, -0.4, 0], [0.5, -1.1, -0.4], [0.5, -1.1, -0.4]),
-    dive: pose([0.8, 1, 0, 0.35, 0.2, 0.3], [0.1, -0.2, 1.6], [0.9, -0.5, 0.8]),
-  },
-  bulwark: {
-    // The left hand carries the shield, so it stays up in every pose.
-    guard: pose([0.3, 0.2, 0, 0.03, -0.8, 0], [0.3, -1.4, 0.7], [-0.1, -0.6, 1.25]),
-    fight: pose([0.42, 0.42, 0, 0.06, 0, 0.12], [0.35, -0.25, 1.8], [-0.35, -0.5, 1.35]),
-    startle: pose([0.55, 0.7, 0.1, 0.4, 0, 0.1], [0.3, -0.5, 1.4], [-0.45, -0.3, 1.45]),
-    cover: pose([0.75, 0.95, 0, 0.1, -0.5, 0], [0, -0.8, 0.9], [-0.4, -0.2, 1.1]),
-    recover: pose([-0.4, 0.25, 0.4, 0.75, 0.9, 0.5], [1.3, 0.5, 0.2], [1.5, 0.1, -0.2]),
-  },
-  crusher: {
-    guard: pose([0.28, 0.14, 0, 0.03, 0, 0], [0.25, -1.75, 0.35], [0.3, -1.8, 0.4]),
-    fight: pose([0.35, 0.28, 0, 0.08, 0, 0.35], [0.1, -0.35, 1.75], [0.05, -1.05, 1.25]),
-    startle: pose([-0.22, 0.05, 0.25, 0.9, 0, 0], [1.2, 0.5, 0.5], [1.2, 0.6, 0.5]),
-    charge: pose([0.85, 0.4, 0, 0.6, 0, -0.5], [0.6, -1, -0.8], [-0.1, -0.35, 1.6]),
-    recover: pose([1.05, 0.7, -0.35, 0.5, 0, 0.55], [0.5, -1.6, 0.8], [0.2, -1.7, 1]),
-  },
-  stalker: {
-    guard: pose([0.16, 0.1, 0, 0.02, 0.5, 0.2], [-0.2, -1, 0.7], [-0.45, -0.7, 1.3]),
-    fight: pose([0.5, 0.85, 0, 0.05, 0, 0.55], [-0.25, -0.25, 0.75], [-0.75, -0.2, 1.6]),
-    aim: pose([0.5, 0.85, 0, 0.04, 0, 0.55], [-0.25, -0.22, 0.75], [-0.75, -0.18, 1.6]),
-    leap: pose([0.75, 0.9, 0.1, 0.3, 0.7, 0], [0.7, 0.2, -0.7], [0.9, 0.5, -0.5]),
-    startle: pose([-0.1, 0, 0.1, 0.4, 0.8, 0], [0.4, -0.3, 1]),
-  },
-}
-
-type Limb = { first: T.Group; second: T.Group }
-type Leg = Limb & { foot: T.Group }
-type Sprung = { at: number; rate: number }
-type Rig = {
-  group: T.Group
-  body: T.Group
-  head: T.Group
-  jaw: T.Group
-  lids: T.Group | undefined
-  arms: Limb[]
-  legs: Leg[]
-  gun: T.Group
-  shield: ReturnType<typeof shieldGlow> | undefined
-  guard: ReturnType<typeof carriedShield> | undefined
-  cape: T.Group | undefined
-  spark: ReturnType<typeof chargeGlow>
-  beam: T.Mesh<T.CylinderGeometry, T.MeshBasicMaterial> | undefined
-  pose: Record<Channel, Sprung>
-  pitch: Sprung
-  roll: Sprung
-  look: Sprung
-  /** Gait position in whole strides. */
-  phase: number
-  /** The way the legs point. It trails the torso and catches up in steps. */
-  stance: number
-  stepping: boolean
-  forward: number
-  surge: number
-  cool: number
-  sinceHit: number
-  fall: number
-  sprawl: number
-  start: { y: number; lean: number }
-}
-
-const still = (at = 0): Sprung => ({ at, rate: 0 })
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const unit = (n: number) => Math.min(1, Math.max(0, n))
 const smooth = (n: number) => unit(n) ** 2 * (3 - 2 * unit(n))
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-
-function settle(s: Sprung, target: number, [hertz, damping]: [number, number], dt: number) {
-  const stiff = (2 * Math.PI * hertz) ** 2,
-    drag = 2 * damping * 2 * Math.PI * hertz
-  for (let left = dt; left > 0; left -= 1 / 120) {
-    const step = Math.min(left, 1 / 120)
-    s.rate += ((target - s.at) * stiff - s.rate * drag) * step
-    s.at += s.rate * step
-  }
-  return s.at
-}
-
-// Light only the silhouette, so a hit flares around the body instead of hiding it.
-function shieldGlow() {
-  const uniforms = { strength: { value: 0 } }
-  const material = Object.assign(
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      vertexShader: `
-        varying vec3 n, eye;
-        void main() {
-          vec4 p = modelViewMatrix * vec4(position, 1.);
-          n = normalMatrix * normal;
-          eye = -p.xyz;
-          gl_Position = projectionMatrix * p;
-        }`,
-      fragmentShader: `
-        varying vec3 n, eye;
-        uniform float strength;
-        void main() {
-          float rim = pow(1. - abs(dot(normalize(n), normalize(eye))), 3.);
-          gl_FragColor = vec4(vec3(.3, .82, 1.) * rim * strength, rim * strength);
-          #include <colorspace_fragment>
-        }`,
-    }),
-    { uniforms },
-  )
-  return new T.Mesh(new T.SphereGeometry(1, 32, 20), material)
-}
-
-function mount(parent: T.Object3D, name: ModelName, color: string, size: number, mirror = false) {
-  // A plain volume holds the silhouette until the Blender model arrives.
-  const shape = new Shapes()
-  shape.ball(0, name.endsWith('Head') ? size * 0.6 : -size * 0.5, 0, size, size, size, color, 10)
-  detail(parent, name, shape.finish(parent), { mirror })
-}
-
-// A curved field of cells between four clamps. It cools from cyan to red as it
-// weakens, so its strength is readable without a bar.
-function carriedShield(parent: T.Object3D) {
-  const group = pivot(parent)
-  mount(group, 'BulwarkShield', '#d9c8a5', 0.1)
-  const uniforms = { power: { value: 1 }, flare: { value: 0 }, time: { value: 0 } }
-  const material = Object.assign(
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      vertexShader: `
-        varying vec2 at; varying vec3 n, eye;
-        void main() {
-          at = uv;
-          vec4 p = modelViewMatrix * vec4(position, 1.);
-          n = normalMatrix * normal; eye = -p.xyz;
-          gl_Position = projectionMatrix * p;
-        }`,
-      fragmentShader: `
-        varying vec2 at; varying vec3 n, eye;
-        uniform float power, flare, time;
-        float hexEdge(vec2 p) {
-          p = abs(p);
-          return max(dot(p, vec2(.5, .8660254)), p.x);
-        }
-        void main() {
-          vec2 q = (at - .5) * vec2(7., 10.);
-          vec2 s = vec2(1., 1.7320508);
-          vec4 cell = floor(vec4(q, q - vec2(.5, 1.)) / s.xyxy) + .5;
-          vec4 h = vec4(q - cell.xy * s, q - (cell.zw + .5) * s);
-          vec2 local = dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw;
-          float line = smoothstep(.40, .49, hexEdge(local));
-          float rim = pow(1. - abs(dot(normalize(n), normalize(eye))), 2.);
-          float oval = length((at - .5) * 2.);
-          float mask = 1. - smoothstep(.93, 1., oval);
-          float border = smoothstep(.82, .96, oval);
-          vec3 hue = mix(vec3(1., .12, .06), vec3(.06, .85, 1.), smoothstep(.1, .75, power));
-          float flicker = power < .3 ? .7 + .3 * sin(time * 40.) : 1.;
-          float glow = .16 + line * .5 + border * .75 + rim * .35 + flare * (.5 + line);
-          gl_FragColor = vec4(hue * (1. + flare) + line * .25, glow * mask * flicker);
-          #include <colorspace_fragment>
-        }`,
-    }),
-    { uniforms },
-  )
-  const panel = new T.PlaneGeometry(1.42, 2.15, 12, 16)
-  const { position } = panel.attributes
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i) / 0.71,
-      y = position.getY(i) / 1.075
-    position.setZ(i, (x * x + y * y) * 0.2 - 0.14)
-  }
-  panel.computeVertexNormals()
-  const field = new T.Mesh(panel, material)
-  group.add(field)
-  return { group, field, uniforms }
-}
-
-// Every heavy attack gathers light at the muzzle before it leaves.
-function chargeGlow(parent: T.Object3D, color: string) {
-  const mesh = new T.Mesh(
-    new T.SphereGeometry(1, 14, 10),
-    new T.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-    }),
-  )
-  mesh.visible = false
-  parent.add(mesh)
-  return mesh
-}
-
-function build(kind: Biped, yaw: number): Rig {
-  const plan = builds[kind]
-  const { name, color } = plan
-  const group = new T.Group()
-  const part = (parent: T.Object3D, joint: Joint, size: number, mirror = false) =>
-    mount(parent, `${name}${joint}`, color, size, mirror)
-  const body = pivot(group, 0, plan.hips)
-  part(body, 'Body', plan.arm * 1.2)
-  const head = pivot(body, 0, ...plan.head)
-  head.scale.setScalar(plan.headScale)
-  part(head, 'Head', plan.arm)
-  const jaw = pivot(head, 0, ...plan.jaw)
-  part(jaw, 'Jaw', plan.arm * 0.5)
-  const lids = kind === 'squeaker' ? pivot(head) : undefined
-  if (lids) mount(lids, 'SqueakerLids', color, 0.01)
-  const limbs = [true, false].map((mirror) => {
-    const arm = { first: pivot(body), second: pivot(body) }
-    part(arm.first, 'Arm', plan.arm * 0.4, mirror)
-    mount(arm.second, plan.forearms[mirror ? 0 : 1], color, plan.arm * 0.4, mirror)
-    const leg = { first: pivot(group), second: pivot(group), foot: pivot(group) }
-    leg.foot.rotation.order = 'YXZ'
-    part(leg.first, 'Thigh', plan.leg * 0.4, mirror)
-    part(leg.second, 'Shin', plan.leg * 0.4, mirror)
-    part(leg.foot, 'Foot', plan.ankle, mirror)
-    return { arm, leg }
-  })
-  const gun = pivot(body)
-  if (plan.gun) mount(gun, plan.gun, '#2b2547', 0.1)
-  const guard = kind === 'bulwark' ? carriedShield(body) : undefined
-  const cape = kind === 'stalker' ? pivot(body, 0, 0.84, 0.2) : undefined
-  if (cape) mount(cape, 'StalkerCape', '#5a1530', 0.1)
-  const spark = chargeGlow(group, kind === 'stalker' ? '#ff4f9a' : '#7dff4a')
-  let beam: Rig['beam']
-  if (kind === 'stalker') {
-    beam = new T.Mesh(
-      new T.CylinderGeometry(1, 1, 1, 6, 1, true),
-      new T.MeshBasicMaterial({
-        color: '#ff3d6e',
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-      }),
-    )
-    beam.visible = false
-  }
-  let shield: Rig['shield']
-  if (kind === 'alpha') {
-    shield = shieldGlow()
-    shield.scale.set(1.15, 1.6, 1.25)
-    group.add(shield)
-  }
-  const { guard: rest } = poses[kind]
-  return {
-    group,
-    body,
-    head,
-    jaw,
-    lids,
-    arms: limbs.map((side) => side.arm),
-    legs: limbs.map((side) => side.leg),
-    gun,
-    shield,
-    guard,
-    cape,
-    spark,
-    beam,
-    pose: {
-      lean: still(rest.lean),
-      drop: still(rest.drop),
-      tilt: still(rest.tilt),
-      jaw: still(rest.jaw),
-      gun: still(rest.gun),
-      blade: still(rest.blade),
-      rightOut: still(rest.rightOut),
-      rightUp: still(rest.rightUp),
-      rightOn: still(rest.rightOn),
-      leftOut: still(rest.leftOut),
-      leftUp: still(rest.leftUp),
-      leftOn: still(rest.leftOn),
-    },
-    pitch: still(),
-    roll: still(),
-    look: still(),
-    phase: 0,
-    stance: yaw,
-    stepping: false,
-    forward: 0,
-    surge: 0,
-    cool: 0,
-    sinceHit: Infinity,
-    fall: 0,
-    sprawl: 1,
-    start: { y: plan.hips, lean: 0 },
-  }
-}
+const { clamp } = T.MathUtils
+const up = T.Object3D.DEFAULT_UP
 
 const start = new T.Vector3()
 const end = new T.Vector3()
 const pole = new T.Vector3()
-const footing = new T.Vector3()
+const toe = new T.Vector3()
+const root = new T.Vector3()
 const turn = new T.Quaternion()
 const inverse = new T.Quaternion()
 const euler = new T.Euler(0, 0, 0, 'YXZ')
+const upward = new T.Vector3(0, 1, 0)
 
-function placeArm(rig: Rig, plan: Build, index: number, [out, up, on]: Hand, gunPitch: number) {
-  const { body, arms, gun } = rig
+type Frame = {
+  p: Pilot
+  alien: Alien
+  kind: Biped
+  dt: number
+  time: number
+  /** Reduced motion drops shivers and other fast noise. */
+  calm: boolean
+}
+const rollTime = 0.62
+/** Which way a flat world direction points for something facing `yaw`. */
+const localize = (x: number, z: number, yaw: number) => ({
+  x: x * Math.cos(yaw) + z * Math.sin(yaw),
+  z: z * Math.cos(yaw) - x * Math.sin(yaw),
+})
+// Two octaves of slow drift. Nothing alive holds perfectly still.
+const drift = (t: number, seed: number) =>
+  Math.sin(t * 0.83 + seed * 2.1) * 0.6 + Math.sin(t * 1.97 + seed * 5.3) * 0.4
+
+const blowOf = (kind: Biped) => slams[kind === 'bulwark' ? 'bulwark' : 'crusher'].blow
+const roarsAt = (kind: Biped, { action, held }: Alien) =>
+  kind !== 'squeaker' &&
+  (action === 'startle' || action === 'taunt' || (action === 'charge' && held < 0.55))
+
+function stanceFor({ p, alien, kind }: Frame, speed: number): Stance {
+  const { action, held } = alien
+  // Sink first, then explode upwards. The wind-up is what sells the roar.
+  if (roarsAt(kind, alien)) return held < 0.17 ? 'coil' : 'startle'
+  if (action === 'throw' && held > 0.4) return 'release'
+  if (action === 'slam') {
+    if (held < blowOf(kind) - 0.1) return 'raise'
+    // The arm carries on past the target and leaves the front wide open.
+    return held > blowOf(kind) + 0.2 ? 'recover' : 'slam'
+  }
+  if (action === 'aim' && !p.crouched) return 'pop'
+  if (action === 'peek') return speed < 1 ? 'pop' : 'fight'
+  if (action === 'guard' && speed > 0.6) return 'strut'
+  if (action !== 'fight') return action
+  if (kind === 'squeaker' ? speed < 0.8 : kind === 'alpha' && p.crouched) return 'low'
+  return 'fight'
+}
+
+/** Tips the whole frame towards a direction, pivoting at a height. */
+function tumble({ frame }: Rig, x: number, z: number, angle: number, height: number) {
+  pole.set(z, 0, -x)
+  frame.quaternion.setFromAxisAngle(pole.lengthSq() ? pole.normalize() : pole.set(1, 0, 0), angle)
+  pole.set(0, height, 0).applyQuaternion(frame.quaternion)
+  frame.position.set(-pole.x, height - pole.y, -pole.z)
+}
+
+function placeArm(rig: Rig, index: number, hand: number[], gunPitch: number) {
+  const { body, arms, gun, plan } = rig
+  const [out, rise, on] = hand
   const side = index ? 1 : -1
   start.set(side * plan.shoulder[0], plan.shoulder[1], 0)
-  // Shoulder and target in the group's upright space, then back into the torso.
+  // Shoulder and target in the frame's upright space, then back into the torso.
   end.copy(start).applyQuaternion(body.quaternion).add(body.position)
   end.x += side * out * plan.arm
-  end.y = Math.max(plan.ankle, end.y + up * plan.arm)
+  end.y = Math.max(plan.ankle, end.y + rise * plan.arm)
   end.z -= on * plan.arm
   inverse.copy(body.quaternion).invert()
   end.sub(body.position).applyQuaternion(inverse).sub(start)
@@ -572,65 +107,95 @@ function placeArm(rig: Rig, plan: Build, index: number, [out, up, on]: Hand, gun
   gun.position.copy(end).sub(pole)
 }
 
-function placeLeg(rig: Rig, plan: Build, index: number, twist: number, target: T.Vector3) {
-  const { first, second, foot } = rig.legs[index]
+/** `target` is the ankle in frame space. `peel` lifts the heel off the toes. */
+function placeLeg(rig: Rig, index: number, yaw: number, target: T.Vector3, peel: number) {
+  const { plan, legs, hips } = rig
+  const { first, second, hock, foot } = legs[index]
   const side = index ? 1 : -1
-  start.set(side * plan.hip, 0, 0).applyAxisAngle(T.Object3D.DEFAULT_UP, twist)
-  start.add(rig.body.position)
-  target
-    .sub(start)
-    .clampLength(plan.leg * 0.35, plan.leg * 2.1)
-    .add(start)
+  start
+    .set(side * plan.hip, 0, 0)
+    .applyQuaternion(hips.quaternion)
+    .add(hips.position)
   foot.position.copy(target)
-  pole.set(side * plan.bow, 0, -1).applyAxisAngle(T.Object3D.DEFAULT_UP, twist)
-  bendLimb(first, second, start, foot.position, pole, plan.leg, plan.leg)
+  end.copy(target)
+  if (hock && plan.hock) {
+    // The heel hangs behind the toes. It swings up and over as the leg pushes off.
+    const slope = plan.hock.slope + clamp(1.15 - target.distanceTo(start), 0, 0.5) * 0.7 - peel
+    pole.set(0, Math.cos(slope), Math.sin(slope)).applyAxisAngle(up, yaw)
+    end.addScaledVector(pole, plan.hock.length)
+  } else {
+    // Rolling onto the toes carries the ankle up with it.
+    end.y += Math.max(0, peel) * plan.ankle * 0.9
+    foot.position.y = end.y
+  }
+  end
+    .sub(start)
+    .clampLength(plan.leg * 0.3, plan.leg * 1.99)
+    .add(start)
+  pole.set(side * plan.bow, 0, -1).applyAxisAngle(up, yaw)
+  bendLimb(first, second, start, end, pole, plan.leg, plan.bone)
+  if (hock && plan.hock) {
+    toe.subVectors(end, foot.position)
+    hock.position.copy(end)
+    hock.scale.y = toe.length() / plan.hock.length
+    turn.setFromAxisAngle(up, yaw)
+    hock.quaternion.setFromUnitVectors(upward, toe.normalize()).multiply(turn)
+  } else foot.position.copy(end)
 }
 
-function headLevel(rig: Rig, look: number, tilt: number, steady: number) {
-  // Predators keep a level head over a moving body.
-  inverse.copy(rig.body.quaternion).invert()
-  turn.setFromEuler(euler.set(tilt, look, 0))
-  turn.premultiply(inverse)
-  rig.head.quaternion.setFromEuler(euler.set(tilt, look, 0)).slerp(turn, steady)
+/** Heads stay level over a moving body. Returns nothing: it writes the skull and neck. */
+function placeHead(
+  rig: Rig,
+  tilt: number,
+  look: number,
+  cock: number,
+  crane: number,
+  gape: number,
+) {
+  const { body, head, neck, plan } = rig
+  inverse.copy(body.quaternion).invert()
+  if (neck && plan.neck) {
+    start.set(0, ...plan.head)
+    end
+      .set(-Math.sin(look) * 0.3 * Math.sin(crane), Math.cos(crane), -Math.sin(crane))
+      .applyQuaternion(inverse)
+    head.position.copy(start).addScaledVector(end, plan.neck.length)
+    neck.position.copy(start)
+    // Turn the scutes toward the chest while the neck swings.
+    neck.quaternion.setFromUnitVectors(upward, end)
+    neck.scale.y = plan.neck.length / plan.neck.model
+    // The throat hangs from the underside of the neck, wherever that points.
+    if (!rig.sac) return level(rig, tilt, look, cock)
+    rig.sac.position.copy(start).addScaledVector(end, plan.neck.length * 0.42)
+    pole.set(0, -Math.sin(crane), -Math.cos(crane)).applyQuaternion(inverse)
+    rig.sac.position.addScaledVector(pole, 0.15)
+    rig.sac.quaternion.copy(neck.quaternion)
+  } else head.position.set(0, plan.head[0] + gape * (rig.lids ? 0.17 : 0.06), plan.head[1])
+  level(rig, tilt, look, cock)
 }
-
-// A mouth on legs gets a rig of its own. It only has to bounce, chew and scuttle.
-type Critter = {
-  group: T.Group
-  body: T.Group
-  jaw: T.Group
-  tail: T.Group
-  legs: T.Group[]
-  phase: number
-  fall: number
-}
-function critter(): Critter {
-  const group = new T.Group()
-  const color = '#e0507a'
-  const body = pivot(group, 0, 0.46, 0.18)
-  mount(body, 'NibblerBody', color, 0.4)
-  const jaw = pivot(body, 0, 0.01, 0.16)
-  mount(jaw, 'NibblerJaw', color, 0.3)
-  const tail = pivot(body, 0, -0.02, 0.4)
-  mount(tail, 'NibblerTail', color, 0.08)
-  const legs = [
-    [0.3, -0.1],
-    [-0.3, -0.1],
-    [0.28, 0.42],
-    [-0.28, 0.42],
-  ].map(([x, z]) => {
-    const leg = pivot(group, x, 0.36, z)
-    mount(leg, 'NibblerLeg', color, 0.1, x < 0)
-    return leg
-  })
-  return { group, body, jaw, tail, legs, phase: 0, fall: 0 }
+function level({ head, body }: Rig, tilt: number, look: number, cock: number) {
+  inverse.copy(body.quaternion).invert()
+  turn.setFromEuler(euler.set(tilt, look, cock))
+  head.quaternion.copy(turn)
+  head.quaternion.slerp(turn.premultiply(inverse), 0.88)
 }
 
 const sightRange = 78
+// Where a body comes to rest: arms out, arms up, and how far one knee folds.
+const sprawls = [
+  [1.15, 0.8, 0.75, 1.15, 0.62],
+  [0.5, 1.4, 1.5, -0.1, 0.3],
+  [1.35, 1.35, 0.1, 0.15, 0.12],
+  [0.35, 0.4, -0.7, 1.55, 0.85],
+]
 
 export class AlienView {
-  private rigs = new Map<number, Rig>()
+  readonly rigs = new Map<number, Rig>()
   private critters = new Map<number, Critter>()
+  /** Called for every foot that comes down, for dust, sound and shake. */
+  onStep: ((p: Pilot, step: Footfall, weight: number) => void) | undefined
+  /** A ground pound landed. */
+  onSlam: ((p: Pilot) => void) | undefined
   constructor(private scene: T.Scene) {}
 
   /** Build everything while the arena loads, never in the middle of a fight. */
@@ -643,7 +208,8 @@ export class AlienView {
   private rig(p: Pilot, kind: Biped) {
     let rig = this.rigs.get(p.id)
     if (!rig) {
-      this.rigs.set(p.id, (rig = build(kind, p.yaw)))
+      root.set(p.p.x, p.p.y, p.p.z)
+      this.rigs.set(p.id, (rig = buildRig(kind, root, p.yaw, p.alien?.scale)))
       this.scene.add(rig.group)
       if (rig.beam) this.scene.add(rig.beam)
     }
@@ -659,43 +225,46 @@ export class AlienView {
   }
 
   draw(p: Pilot, alien: Alien, dt: number, time: number, calm: boolean, viewer: T.Vector3) {
-    const far = Math.hypot(p.p.x - viewer.x, p.p.z - viewer.z) > sightRange
+    // Reinforcements that have not been called yet are nowhere to be seen.
+    const far = alien.waiting || Math.hypot(p.p.x - viewer.x, p.p.z - viewer.z) > sightRange
     if (alien.kind === 'nibbler') {
       const rig = this.critter(p)
       rig.group.visible = !far
-      if (!far) this.scuttle(rig, p, alien, dt, time)
+      if (!far) scuttle(rig, p, alien, dt, time)
       return
     }
     const rig = this.rig(p, alien.kind)
     rig.group.visible = !far
     if (rig.beam) rig.beam.visible = false
     if (far) return
-    const plan = builds[alien.kind]
     rig.group.position.set(p.p.x, p.p.y, p.p.z)
     rig.group.rotation.set(0, -p.yaw, 0)
+    rig.group.scale.setScalar(alien.scale)
+    const frame = { p, alien, kind: alien.kind, dt, time, calm }
     if (p.dead) {
       rig.spark.visible = false
+      rig.winding = false
       if (rig.guard) rig.guard.field.visible = false
-      this.collapse(rig, plan, p, dt)
-      return
+      if (rig.shield) rig.shield.visible = false
+      this.collapse(rig, frame)
+    } else {
+      this.live(rig, frame)
+      this.accessories(rig, frame)
     }
-    rig.fall = 0
-    rig.gun.visible = true
-    this.live(rig, plan, p, { ...alien, kind: alien.kind }, dt, time, calm)
-    this.accessories(rig, plan, p, alien, time)
-    if (rig.shield) {
+    this.trail(rig, frame)
+  }
+
+  private accessories(rig: Rig, { p, alien, time }: Frame) {
+    const { guard, cape, spark, beam, shield, arms, body, gun, group, plan } = rig
+    if (shield) {
       const flash =
         p.shield > 0
           ? Math.max(0, 1 - p.sinceHit / 0.3) * 0.34
           : p.broken * (0.3 + 0.2 * Math.sin(time * 70))
-      rig.shield.position.y = rig.body.position.y + 0.25
-      rig.shield.visible = flash > 0.01
-      rig.shield.material.uniforms.strength.value = flash * 2.4
+      shield.position.y = body.position.y + 0.25
+      shield.visible = flash > 0.01
+      shield.material.uniforms.strength.value = flash * 2.4
     }
-  }
-
-  private accessories(rig: Rig, plan: Build, p: Pilot, alien: Alien, time: number) {
-    const { guard, cape, spark, beam, arms, body, gun, group } = rig
     // Hold shield and cape upright against the torso's lean.
     inverse.copy(body.quaternion).invert()
     if (guard) {
@@ -704,7 +273,9 @@ export class AlienView {
         .set(0, -plan.arm, 0)
         .applyQuaternion(wrist.quaternion)
         .add(wrist.position)
-      turn.setFromEuler(euler.set(alien.stun > 0 ? 0.9 : 0.06, alien.stun > 0 ? 0.8 : -0.1, 0))
+      const open =
+        alien.stun > 0 || (alien.action === 'slam' && alien.held > slams.bulwark.blow + 0.2)
+      turn.setFromEuler(euler.set(open ? 0.9 : 0.06, open ? 0.8 : -0.1, 0))
       guard.group.quaternion.copy(inverse).multiply(turn)
       const { power, flare, time: clock } = guard.uniforms
       power.value = alien.plate / alien.plateMax
@@ -715,7 +286,7 @@ export class AlienView {
     if (cape) {
       const speed = Math.hypot(p.v.x, p.v.z)
       const swing = Math.min(1.1, speed * 0.07 + Math.max(0, -p.v.y) * 0.05)
-      turn.setFromEuler(euler.set(swing + Math.sin(time * 2.3 + p.id) * 0.05, 0, 0))
+      turn.setFromEuler(euler.set(-swing + Math.sin(time * 2.3 + p.id) * 0.05, 0, 0))
       cape.quaternion.copy(inverse).multiply(turn)
     }
     const charging = alien.heat > 0.02 && alien.kind !== 'squeaker'
@@ -752,285 +323,477 @@ export class AlienView {
     beam.material.opacity = locked ? 1 : 0.35 + alien.heat * 0.35
   }
 
-  private scuttle(rig: Critter, p: Pilot, alien: Alien, dt: number, time: number) {
-    const { group, body, jaw, tail, legs } = rig
-    group.position.set(p.p.x, p.p.y, p.p.z)
-    group.rotation.set(0, -p.yaw, 0)
-    if (p.dead) {
-      // Pop. One quick swell and it is gone.
-      rig.fall += dt
-      const swell = Math.min(1, rig.fall / 0.12)
-      group.scale.setScalar(1 + swell * 0.5)
-      group.visible = rig.fall < 0.12
-      return
-    }
-    rig.fall = 0
-    group.scale.setScalar(1)
-    const speed = Math.hypot(p.v.x, p.v.z)
-    const pace = Math.min(1, speed / 2)
-    const asleep = alien.action === 'sleep'
-    const flying = alien.action === 'leap'
-    rig.phase += dt * (speed * 2.6 + 0.001)
-    const beat = rig.phase
-    const breath = Math.sin(time * (asleep ? 1.8 : 5) + p.id * 1.7)
-    body.position.y =
-      0.46 - (asleep ? 0.16 : 0) + Math.abs(Math.sin(beat)) * 0.14 * pace + breath * 0.015
-    body.rotation.set(
-      flying ? 0.55 : Math.cos(beat * 2) * 0.1 * pace - (asleep ? 0.12 : 0),
-      0,
-      Math.sin(beat) * 0.16 * pace,
-    )
-    const chew = alien.action === 'swarm' ? 0.35 + Math.abs(Math.sin(time * 11 + p.id)) * 0.4 : 0.06
-    jaw.rotation.x = -(flying ? 1.15 : alien.action === 'startle' ? 0.6 : asleep ? 0.02 : chew)
-    tail.rotation.set(0, Math.sin(time * (asleep ? 1 : 9) + p.id) * 0.5, 0)
-    for (const [index, leg] of legs.entries()) {
-      const side = index % 3 === 0 ? 0 : Math.PI
-      const swing = flying ? (index < 2 ? 1.1 : -1.1) : Math.sin(beat + side) * 0.8 * pace
-      leg.rotation.x = swing + (asleep ? (index < 2 ? 0.9 : -0.9) : 0)
-    }
-  }
-
-  private react(rig: Rig, p: Pilot, small: boolean) {
-    // A hit shoves the torso. The springs turn that into a stagger and recovery.
-    if (p.sinceHit < rig.sinceHit) {
-      const force = p.shield > 0 ? 2.2 : small ? 6 : 4.5
-      const side = Math.sin(p.life * 12.9 + p.shield * 7.1) < 0 ? -1 : 1
-      rig.pitch.rate += force
-      rig.roll.rate += force * 0.8 * side
-      rig.pose.leftOut.rate += force * 1.5
-    }
+  // Hits push along the line of fire. Springs turn that into a stagger and recovery.
+  private react(rig: Rig, frame: Frame) {
+    const { p, alien } = frame
+    const small = frame.kind === 'squeaker'
+    const { count, x, z, force } = alien.wound
+    if (count !== rig.wounds) {
+      const push = localize(x, z, p.yaw)
+      const power =
+        p.shield > 0 ? 1.6 : clamp(force * 34, 2.5, small ? 11 : 8) / Math.max(1, rig.plan.weight)
+      rig.pitch.rate += push.z * power
+      rig.roll.rate -= push.x * power
+      rig.twist.rate += (count % 2 ? 1 : -1) * power * 0.8
+      rig.pose.tilt.rate += push.z * power * 1.1
+      rig.pose.leftOut.rate += power * 1.4
+      rig.wounds = count
+    } else if (p.sinceHit < rig.hurt) rig.pitch.rate += 1.5
     if (p.cool > rig.cool + 0.02 && !p.meleeTime) {
       rig.pose.rightOn.rate -= small ? 11 : 7
       rig.pose.gun.rate += small ? 9 : 4
-      rig.pitch.rate += small ? 1.4 : 0.6
+      rig.pitch.rate += small ? 1.8 : 0.7
+      rig.pose.tilt.rate += small ? 1.5 : 0.5
     }
-    rig.sinceHit = p.sinceHit
+    rig.hurt = p.sinceHit
     rig.cool = p.cool
   }
 
-  private live(
-    rig: Rig,
-    plan: Build,
-    p: Pilot,
-    alien: Alien & { kind: Biped },
-    dt: number,
-    time: number,
-    calm: boolean,
-  ) {
-    const { body, head, jaw, lids } = rig
-    const small = alien.kind === 'squeaker'
-    const soldier = small || alien.kind === 'alpha'
-    const { action, held } = alien
-    const speed = Math.hypot(p.v.x, p.v.z)
-    const travel = speed > 0.3 ? wrap(Math.atan2(p.v.x, -p.v.z) - p.yaw) : 0
-    const diving = p.dash > 1.75
-    const roaring =
-      !small && (action === 'startle' || action === 'taunt' || (action === 'charge' && held < 0.55))
-    let stance: Stance = action
-    if (diving) stance = 'dive'
-    // Sink first, then explode upwards. The wind-up is what sells the roar.
-    else if (roaring) stance = held < 0.17 ? 'coil' : 'startle'
-    else if (action === 'throw' && held > 0.4) stance = 'release'
-    else if (action === 'peek') stance = 'fight'
-    else if (soldier && action === 'fight' && (small ? speed < 0.8 : p.crouched)) stance = 'low'
-    this.react(rig, p, small)
-
-    const forward = Math.cos(travel) * speed
-    rig.surge += ((forward - rig.forward) / Math.max(dt, 1 / 240) - rig.surge) * unit(dt * 9)
-    rig.forward = forward
-    const book = poses[alien.kind]
-    // Anything without a pose of its own borrows the closest useful one.
-    const calmly = action === 'guard' || action === 'search'
-    const target = book[stance] ?? (calmly ? book.guard : book.fight)
-    for (const key of channels) {
-      const quick: [number, number] =
-        key === 'jaw' || roaring || diving || action === 'throw'
-          ? [plan.spring[0] * 1.9, 0.62]
-          : plan.spring
-      settle(rig.pose[key], target[key], quick, dt)
+  private channel(rig: Rig, { alien, kind, dt }: Frame, stance: Stance, diving: boolean) {
+    const { target, pose, plan } = rig
+    Object.assign(target, stanceOf(kind, stance))
+    const abrupt = roarsAt(kind, alien) || alien.action === 'throw' || alien.action === 'slam'
+    let speed: [number, number] = abrupt ? [plan.spring[0] * 1.9, 0.62] : plan.spring
+    if (diving) {
+      Object.assign(target, { lean: 0.95, crane: 1.5, tilt: -0.7, drop: 0.85, jaw: 0.2, side: 0 })
+      Object.assign(target, { rightOut: -0.1, rightUp: -0.5, rightOn: 0.9 })
+      Object.assign(target, { leftOut: -0.1, leftUp: -0.5, leftOn: 0.9 })
+      speed = [6.5, 0.8]
     }
+    if (alien.gesture && !diving) {
+      play(kind, alien.gesture, alien.gestureAge, target)
+      speed = [snapOf(kind, alien.gesture), 0.66]
+    }
+    for (const key of channels) settle(pose[key], target[key], speed, dt)
+  }
+
+  private live(rig: Rig, frame: Frame) {
+    const { p, alien, kind, dt, time, calm } = frame
+    const { body, hips, lids, plan, feet } = rig
+    const small = frame.kind === 'squeaker'
+    const { action, move, gesture, gestureAge } = alien
     const at = (key: Channel) => rig.pose[key].at
+    if (rig.fall) {
+      rig.fall = 0
+      rig.gun.visible = true
+    }
+    // Locked feet still slide a little in the simulation. Do not animate that as a walk.
+    const planted = rooted(alien) && gesture !== 'stumble'
+    const speed = planted ? 0 : Math.hypot(p.v.x, p.v.z)
+    const travel = speed > 0.3 ? wrap(Math.atan2(p.v.x, -p.v.z) - p.yaw) : 0
+    if (p.dash > 2.1 && rig.dive.age > 1) {
+      const way = localize(p.v.x, p.v.z, p.yaw)
+      rig.dive = { x: way.x / (speed || 1), z: way.z / (speed || 1), age: 0 }
+    }
+    rig.dive.age += dt
+    const diving = rig.dive.age < rollTime
+    const stance = stanceFor(frame, speed)
+    this.react(rig, frame)
+    this.channel(rig, frame, stance, diving)
+    // The follow-through is a different action, so watch for the wind-up ending.
+    const winding = kind === 'crusher' && action === 'slam' && alien.held < slams.crusher.blow
+    if (rig.winding && !winding) {
+      rig.squash.rate -= 2.4
+      this.onSlam?.(p)
+    }
+    rig.winding = winding
+
+    // Lean into a push-off and sit back into a stop.
+    if (dt > 0) {
+      const push = 1 - Math.exp(-dt * 9)
+      rig.surge.x += ((p.v.x - rig.velocity.x) / dt - rig.surge.x) * push
+      rig.surge.z += ((p.v.z - rig.velocity.z) / dt - rig.surge.z) * push
+    }
+    // Dropping in from the sky lands like it.
+    if (rig.velocity.y < -14 && !p.v.y) {
+      rig.squash.rate -= 3.5
+      rig.bob.rate -= 6
+      this.onSlam?.(p)
+    }
+    rig.velocity.set(p.v.x, p.v.y, p.v.z)
+    const surge = localize(rig.surge.x, rig.surge.z, p.yaw)
     const pace = unit(speed / 1.2)
-    const effort = speed / plan.cruise
+    const { scale } = alien
+    const natural = gaits[gaitFor(kind, action, move, speed)]
+    const gait =
+      scale === 1
+        ? natural
+        : { ...natural, step: natural.step * scale, reach: natural.reach * scale }
 
-    // Legs. They face the way the body is going, up to a comfortable twist.
-    // Standing still, they stay put until the torso has wound up, then step.
+    // Legs follow the way the body is going, up to a comfortable twist.
     const backwards = Math.abs(travel) > 1.75
-    const along = backwards ? wrap(travel + Math.PI) : travel
-    const aimed = p.yaw + T.MathUtils.clamp(along * 0.7, -0.95, 0.95) * pace
-    const lag = wrap(aimed - rig.stance)
-    if (Math.abs(lag) > 0.6) rig.stepping = true
-    if (Math.abs(lag) < 0.05) rig.stepping = false
-    if (pace > 0.3 || rig.stepping) rig.stance += lag * (1 - Math.exp(-dt * (pace > 0.3 ? 11 : 7)))
-    const twist = -T.MathUtils.clamp(wrap(rig.stance - p.yaw), -1.2, 1.2)
+    const course = backwards ? wrap(travel + Math.PI) : travel
+    const toward = p.yaw + clamp(course * 0.7, -0.95, 0.95) * pace
+    rig.heading += wrap(toward - rig.heading) * (1 - Math.exp(-dt * 10))
+    const spread = at('spread')
+    const base = {
+      p: p.p,
+      v: planted ? { x: 0, y: 0, z: 0 } : p.v,
+      yaw: rig.heading,
+      width: scale * plan.width * spread * mix(1, 0.72, unit((speed - 3) / 5)),
+      split: scale * plan.split * at('split') * plan.leg,
+      gait,
+    }
+    // Off the ground there is nothing to plant. The feet find the floor on landing.
+    const leaping = Math.abs(p.v.y) > 0.5
+    if (diving || leaping) feet.plant(base)
+    else feet.update(base, dt)
+    for (const step of feet.landed) {
+      rig.bob.rate -= plan.weight * step.weight * (0.5 + speed * 0.12)
+      rig.squash.rate -= plan.squash * step.weight * (natural === gaits.scoot ? 3.4 : 1.1)
+      rig.rattle.rate += step.weight * 3
+      this.onStep?.(p, step, plan.weight * step.weight)
+    }
 
-    const amplitude = plan.stride * Math.min(1.15, 0.45 + effort * 0.6)
-    const duty = mix(0.62, 0.42, unit(effort - 0.3))
-    const shuffle = rig.stepping && pace < 0.3 ? 1 : 0
-    rig.phase += (speed * dt * duty) / (2 * amplitude) + shuffle * dt * 1.7
-    const active = Math.max(pace, shuffle)
-    const beat = rig.phase * 2 * Math.PI
-    const bounce = -Math.cos(beat * 2) * plan.bounce * active * Math.min(1.3, 0.5 + effort)
-    const sway = Math.sin(beat - 0.5) * active
-
-    // Torso. Lean into acceleration, pitch over the brakes and breathe at rest.
+    // The stride drives the hips. They sink at mid-stance and turn with the leading leg.
+    const { active } = feet
+    const beat = 2 * Math.PI * feet.phase
+    const middle = beat - Math.PI * gait.duty
+    const stride = Math.cos(beat) * active * gait.twist
+    const over = Math.cos(middle) * active * gait.roll
+    const flight = unit((feet.phase - gait.duty) / (1 - gait.duty))
+    const bounce =
+      'hop' in gait
+        ? 4 * flight * (1 - flight) * gait.bounce * active
+        : -Math.cos(middle * 2) * gait.bounce * active
     const panic = action === 'flee' || action === 'martyr' ? 1 : 0
-    const breath = Math.sin(time * (action === 'sleep' ? 1.7 : small ? 4.2 : 2.6) + p.id)
-    const shiver =
-      !calm && (action === 'cower' || (roaring && held > 0.2)) ? Math.sin(time * 50) : 0
-    const leap = diving ? Math.sin(unit((2.2 - p.dash) / 0.45) * Math.PI) : 0
-    const hop = small && action === 'startle' ? Math.max(0, Math.sin(held * 9)) * 0.42 : 0
-    const push = T.MathUtils.clamp(rig.surge * 0.016, -0.3, 0.3)
-    const pitch = settle(rig.pitch, 0, [plan.spring[0], 0.4], dt)
-    const tip = settle(rig.roll, 0, [plan.spring[0], 0.4], dt)
-    const swipe =
-      small || alien.kind === 'stalker' || !p.meleeTime ? 0 : unit((0.82 - p.meleeTime) / 0.34)
-    const lean = at('lean') + push + (panic ? 0.1 * Math.sin(beat * 2) : 0)
-    body.position.set(
-      Math.cos(twist) * sway * plan.waddle * 0.4,
-      Math.max(
-        plan.ankle + plan.leg * 0.55,
-        plan.hips - at('drop') * plan.leg * 1.25 + bounce + breath * 0.012,
-      ) +
-        hop +
-        leap * 0.45,
-      0,
+    const breath = Math.sin(time * (action === 'sleep' ? 1.7 : small ? 3.6 : 2.3) + p.id)
+    const shiver = !calm && (action === 'cower' || (gesture === 'roar' && gestureAge > 0.4)) ? 1 : 0
+    const shake = shiver * Math.sin(time * 50)
+    const idle = 1 - active
+    const sway = drift(time, p.id) * idle
+
+    const react: [number, number] = [plan.spring[0], 0.4]
+    const pitch = settle(rig.pitch, 0, react, dt)
+    const tip = settle(rig.roll, 0, react, dt)
+    const wring = settle(rig.twist, 0, react, dt)
+    const bob = settle(rig.bob, 0, [small ? 4 : 3, 0.5], dt)
+    const squash = clamp(
+      settle(rig.squash, 0, [4.4, 0.32], dt) + bounce * plan.squash * 0.35,
+      -0.24,
+      0.3,
     )
+    const swipe =
+      small || kind === 'stalker' || !p.meleeTime ? 0 : unit((0.82 - p.meleeTime) / 0.34)
+    const lean =
+      at('lean') +
+      gait.lean * unit(speed / 6) * Math.cos(travel) +
+      clamp(-surge.z * 0.013, -0.26, 0.26) +
+      (panic ? 0.1 * Math.sin(beat * 2) : 0)
+    const low = plan.ankle + (plan.hock ? plan.hock.length * 0.62 : 0) + plan.leg * 0.42
+    const height =
+      Math.max(low, plan.hips - at('drop') * plan.leg * 1.25 + bob * 0.09 + breath * 0.008) +
+      Math.max(0, at('hop')) +
+      bounce
+    // Hips sit back under a forward chest and shift over whichever foot is down.
+    const side = -Math.cos(middle) * active * gait.roll * 0.42 + sway * 0.04
+    hips.position.set(
+      Math.cos(rig.heading - p.yaw) * side,
+      height,
+      Math.sin(at('lean')) * plan.leg * (small ? 0.16 : 0.42),
+    )
+    const pelvis = -wrap(rig.heading - p.yaw)
+    hips.quaternion.setFromEuler(
+      euler.set(-lean * 0.32, pelvis - stride, over * 0.55 + tip * 0.05, 'YXZ'),
+    )
+    body.position.copy(hips.position)
     body.quaternion.setFromEuler(
       euler.set(
         -lean + pitch * 0.12,
         at('blade') +
-          twist * 0.35 -
-          Math.sin(beat) * active * 0.14 -
-          Math.sin(swipe * Math.PI) * 0.9,
-        -sway * plan.waddle * (1 + panic * 0.7) +
+          pelvis * 0.35 +
+          stride * 0.8 +
+          wring * 0.06 -
+          Math.sin(swipe * Math.PI) * 0.9 +
+          sway * 0.03,
+        over * (1 + panic * 0.7) +
           tip * 0.1 +
-          shiver * 0.025 -
-          Math.sin(travel) * (leap * 0.9 + pace * 0.09),
+          at('side') +
+          shake * 0.022 +
+          clamp(-surge.x * 0.009, -0.22, 0.22) +
+          sway * 0.02,
+        'YXZ',
       ),
     )
+    const puff = breath * (small ? 0.014 : 0.01)
+    body.scale.set(1 - squash * 0.5 + puff, 1 + squash, 1 - squash * 0.5 + puff)
 
-    // Heads dart between points of interest, then hold.
-    const idle = action === 'guard' || action === 'search'
-    const glance = Math.sin(Math.floor(time * 0.7 + p.id * 0.37) * 78.2 + p.id * 9.1)
-    const look = settle(rig.look, idle ? glance * 0.95 : 0, [3.4, 0.7], dt)
-    const aiming = action === 'fight' || action === 'suppress' || action === 'aim' ? p.pitch : 0
-    const chatter = alien.barkAge < 0.9 ? Math.abs(Math.sin(alien.barkAge * 17)) * 0.35 : 0
-    const gape = T.MathUtils.clamp(at('jaw') + chatter + breath * panic * 0.06, 0, 0.95)
-    headLevel(
-      rig,
-      look + shiver * 0.04,
-      at('tilt') + aiming * 0.8 + gape * (small ? 0.5 : 0.25),
-      0.85,
-    )
-    // Rear the skull back as the mouth opens, or the chest armour hides the scream.
-    head.position.y = plan.head[0] + gape * (small ? 0.17 : 0.06)
-    jaw.rotation.x = -gape
+    this.face(rig, frame, breath, shake, panic)
     if (lids) lids.visible = action === 'sleep' || (time * 0.31 + p.id * 0.37) % 1 < 0.035
+    if (rig.tanks) {
+      const rattle = settle(rig.rattle, 0, [5.5, 0.18], dt)
+      rig.tanks.rotation.set(
+        clamp(rattle * 0.03, -0.2, 0.2),
+        0,
+        clamp(-over * 0.6 + rattle * 0.012, -0.3, 0.3),
+      )
+    }
+    this.reach(rig, frame, {
+      stance,
+      beat,
+      active,
+      swing: gait.swing,
+      panic,
+      breath,
+      swipe,
+    })
+    this.stand(rig, frame, diving, leaping, bounce + Math.max(0, at('hop')))
+    this.flip(rig, gesture === 'stumble' ? gestureAge : -1, diving)
+  }
 
+  private face(rig: Rig, frame: Frame, breath: number, shake: number, panic: number) {
+    const { p, alien, time, dt } = frame
+    const { action, gesture, gaze, barkAge } = alien
+    const small = frame.kind === 'squeaker'
+    const at = (key: Channel) => rig.pose[key].at
+    // Eyes go to something specific. Off duty they dart between nothing in particular.
+    let aim = 0
+    if (!gesture && gaze)
+      aim = clamp(wrap(Math.atan2(gaze.x - p.p.x, p.p.z - gaze.z) - p.yaw), -1.25, 1.25)
+    else if (!gesture && (action === 'guard' || action === 'search'))
+      aim = Math.sin(Math.floor(time * 0.7 + p.id * 0.37) * 78.2 + p.id * 9.1) * 0.95
+    // Heads turn left for a positive angle, the opposite of yaw.
+    const look = settle(rig.look, -aim, [3.4, 0.7], dt) - at('look')
+    const level =
+      action === 'fight' || action === 'suppress' || action === 'aim' || action === 'charge'
+        ? p.pitch
+        : 0
+    const chatter = barkAge < 0.9 ? Math.abs(Math.sin(barkAge * 17)) * 0.35 : 0
+    const gape = clamp(at('jaw') + chatter + breath * panic * 0.06, 0, 0.95)
+    placeHead(
+      rig,
+      at('tilt') + level * 0.8 + gape * (small ? 0.5 : 0.22) + drift(time * 1.3, p.id) * 0.03,
+      look + shake * 0.04,
+      at('cock') + drift(time * 0.7, p.id + 3) * 0.05,
+      at('crane') + breath * 0.02,
+      gape,
+    )
+    rig.jaw.rotation.x = -gape
+    const flare = Math.max(at('flare'), chatter * 1.6)
+    // A croaking sac swells with each syllable. The Alpha's glows with its breath.
+    rig.sac?.scale.setScalar(
+      small ? 1 + flare * 0.75 + chatter : 1 + Math.max(0, flare) * 0.24 + breath * 0.02,
+    )
+    for (const [index, frill] of rig.frills.entries()) {
+      const mirror = index ? 1 : -1
+      const open = clamp(flare, 0, 1.1)
+      frill.rotation.set(-open * 0.18, mirror * (0.3 - open * 0.95), mirror * open * 0.3)
+      frill.scale.setScalar(1 + open * 0.28)
+    }
+  }
+
+  private reach(
+    rig: Rig,
+    { p, time }: Frame,
+    m: {
+      stance: Stance
+      beat: number
+      active: number
+      swing: number
+      panic: number
+      breath: number
+      swipe: number
+    },
+  ) {
+    const at = (key: Channel) => rig.pose[key].at
     for (const index of [0, 1]) {
       const side = index ? 1 : -1
-      const armed =
-        side > 0 &&
-        (stance === 'fight' ||
-          stance === 'low' ||
-          stance === 'aim' ||
-          stance === 'suppress' ||
-          stance === 'search')
-      const loose = armed ? 0.12 : 0.55
-      const flail = panic * Math.sin(time * 17 + index * 2.4 + p.id)
-      const hand: Hand =
+      const aiming =
+        rig.target.gun > -0.3 && rig.target.gun < 0.2 && (rig.target.rightOn > 1.4 || !!rig.beam)
+      const armed = side > 0 && aiming
+      const flail = m.panic * Math.sin(time * 17 + index * 2.4 + p.id)
+      const hand =
         side > 0
           ? [at('rightOut'), at('rightUp') + p.pitch * (armed ? 1.7 : 0), at('rightOn')]
           : [at('leftOut'), at('leftUp'), at('leftOn')]
       hand[0] += flail * 0.85
-      hand[1] += flail * side * 0.35 + breath * 0.02
+      hand[1] += flail * side * 0.35 + m.breath * 0.02
       // Arms swing against the legs unless they are busy with a weapon.
-      hand[2] += Math.sin(beat) * side * active * loose + flail * 0.25
-      if (swipe && side < 0) {
-        const cut = smooth((swipe - 0.3) / 0.45)
+      hand[2] +=
+        Math.cos(m.beat) * side * m.active * (armed || (rig.guard && side < 0) ? 0.08 : m.swing) +
+        flail * 0.25
+      if (m.swipe && side < 0) {
+        const cut = smooth((m.swipe - 0.3) / 0.45)
         hand[0] = mix(1.5, -1.1, cut)
         hand[1] = mix(0.7, -0.5, cut)
         hand[2] = mix(0.1, 1.5, Math.sin(cut * Math.PI * 0.6))
       }
-      placeArm(rig, plan, index, hand, at('gun') + (armed ? p.pitch : 0))
-
-      // A foot is planted for part of the stride and moves back exactly as fast
-      // as the body moves forward. The rest is a quick, high recovery.
-      const cycle = (((rig.phase + index * 0.5) % 1) + 1) % 1
-      const swing = unit((cycle - duty) / (1 - duty))
-      const reach = cycle < duty ? 1 - (2 * cycle) / duty : -1 + 2 * smooth(swing)
-      const lift =
-        Math.sin(swing * Math.PI) * plan.step * active * Math.min(1.25, 0.55 + effort * 0.6)
-      const stride = reach * amplitude * pace
-      const planted = 1 - pace
-      const ground = twist - travel
-      end.set(
-        side * plan.hip * plan.wide * mix(1, 0.8, unit(effort - 0.5)),
-        0,
-        -side * plan.stagger * plan.leg * planted * (stance === 'guard' ? 0.4 : 1),
-      )
-      end.applyAxisAngle(T.Object3D.DEFAULT_UP, twist)
-      end.x += Math.sin(travel) * stride + body.position.x * 0.3
-      end.z -= Math.cos(travel) * stride
-      end.y = plan.ankle + lift + hop + leap * 0.5
-      footing.copy(end)
-      rig.legs[index].foot.rotation.set(
-        -Math.sin(swing * Math.PI) * 0.75 * active * Math.cos(ground) - leap * 0.5,
-        twist - side * plan.toes,
-        0,
-      )
-      placeLeg(rig, plan, index, twist, footing)
+      placeArm(rig, index, hand, at('gun') + (armed ? p.pitch : 0))
     }
   }
 
-  // Knees go first, then the torso, then the arms slap down. Runners pitch
-  // onto their faces. Anything standing is as likely to fold over backwards.
-  private collapse(rig: Rig, plan: Build, p: Pilot, dt: number) {
-    const { body, jaw, lids, shield, gun } = rig
+  private stand(
+    rig: Rig,
+    { p, alien: { scale } }: Frame,
+    diving: boolean,
+    leaping: boolean,
+    airborne: number,
+  ) {
+    const { plan, feet, hips } = rig
+    for (const [index, foot] of feet.feet.entries()) {
+      const side = index ? 1 : -1
+      const spot = localize((foot.at.x - p.p.x) / scale, (foot.at.z - p.p.z) / scale, p.yaw)
+      const heading = -wrap(foot.yaw - p.yaw)
+      end.set(spot.x, (foot.at.y - p.p.y) / scale + plan.ankle + foot.lift + airborne * 0.8, spot.z)
+      // How far this foot trails behind the hip, along its own heading.
+      const trail =
+        (end.z - hips.position.z) * Math.cos(heading) +
+        (end.x - hips.position.x) * Math.sin(heading)
+      let peel = foot.air
+        ? Math.sin(Math.PI * Math.min(1, foot.swing * 1.25)) * 0.75
+        : unit((trail - 0.12) / 0.7) * 0.85 * feet.active
+      if (airborne > 0.12) peel = Math.max(peel, 0.5)
+      if (diving) {
+        // Knees to the chest while it goes over.
+        end.set(
+          side * plan.hip * 1.15,
+          hips.position.y - plan.leg * 0.75,
+          hips.position.z - plan.leg * 0.55,
+        )
+        peel = 0.2
+      }
+      if (leaping) {
+        // Reach back on the way up and forward again for the landing.
+        const falling = unit(0.5 - p.v.y / 16)
+        end.set(
+          side * plan.hip * 1.3,
+          hips.position.y - plan.leg * mix(1.55, 1.75, falling),
+          hips.position.z + plan.leg * mix(0.85, -0.35, falling) * (index ? 0.8 : 1.1),
+        )
+        peel = 0.7
+      }
+      // Toes hang through the first half of a swing and come up to meet the ground.
+      const flex = foot.air ? mix(-0.95, 0.4, smooth(foot.swing)) : -peel * (plan.hock ? 0.35 : 0.9)
+      rig.legs[index].foot.rotation.set(flex, heading - side * plan.toes, 0)
+      toe.copy(end)
+      placeLeg(rig, index, heading, root.copy(toe), peel)
+    }
+  }
+
+  private flip(rig: Rig, tripped: number, diving: boolean) {
+    const { frame, plan, dive } = rig
+    if (diving) {
+      const u = unit((dive.age - 0.05) / (rollTime - 0.1))
+      const arc = Math.sin(u * Math.PI)
+      tumble(rig, dive.x, dive.z, smooth(u) * 2 * Math.PI, plan.tuck)
+      frame.position.y += arc * 0.22 - Math.sin(smooth(u) * Math.PI) * 0.12
+      return
+    }
+    if (tripped >= 0) {
+      const down = unit(tripped / 0.3) ** 2
+      const rise = smooth((tripped - 0.8) / 0.3)
+      const skid = Math.sin(unit((tripped - 0.3) / 0.25) * Math.PI) * 0.14
+      tumble(rig, 0, -1, (down - rise) * 1.42, 0)
+      frame.position.y += (down - rise) * plan.girth * 0.75 + skid
+      return
+    }
+    frame.position.set(0, 0, 0)
+    frame.quaternion.identity()
+  }
+
+  private trail(rig: Rig, { p, alien, dt, time }: Frame) {
+    const { tail, plan, frame, hips, feet } = rig
+    if (!tail || !plan.tail) return
+    frame.updateMatrix()
+    root
+      .set(0, plan.tail.height, 0.2)
+      .applyQuaternion(hips.quaternion)
+      .add(hips.position)
+      .applyMatrix4(frame.matrix)
+      .multiplyScalar(alien.scale)
+      .applyAxisAngle(up, -p.yaw)
+      .add(rig.group.position)
+    // High and stiff when it is angry, dragging when it is calm or dead.
+    const angry = rig.pose.flare.at
+    const droop = p.dead ? 0.9 : mix(0.62, -0.05, unit(angry + feet.active * 0.45))
+    const lazy = Math.sin(time * (alien.action === 'guard' ? 1.3 : 2.4) + p.id) * 0.12
+    const swing = Math.cos(2 * Math.PI * feet.phase) * feet.active * 0.16
+    tail.update(root, p.yaw, droop, p.dead ? 0 : lazy + swing, p.p.y, dt)
+    tail.pose(frame)
+  }
+
+  // Hit, buckle, topple, settle. The shot decides which way it goes down, and a
+  // strong one takes small bodies off their feet.
+  private collapse(rig: Rig, frame: Frame) {
+    const { p, alien, dt } = frame
+    const { body, hips, jaw, lids, gun, plan } = rig
+    const small = frame.kind === 'squeaker'
     if (!rig.fall) {
-      euler.setFromQuaternion(body.quaternion)
-      rig.start = { y: body.position.y, lean: euler.x }
-      rig.sprawl = plan.name === 'Squeaker' || rig.forward > 2.5 ? 1 : -1
+      const push = localize(alien.wound.x, alien.wound.z, p.yaw)
+      rig.knock = { ...push, force: clamp(alien.wound.force, 0.25, 1.4) }
+      rig.wounds = alien.wound.count
     }
     rig.fall += dt
-    const buckle = smooth(rig.fall / 0.26)
-    const topple = unit((rig.fall - 0.12) / 0.42) ** 2
-    const rest = unit((rig.fall - 0.54) / 0.35)
-    const bump = Math.sin(rest * Math.PI) * 0.09 * plan.arm * (rig.fall > 0.54 ? 2 : 0)
-    const { sprawl } = rig
-    const roll = (p.id % 2 ? 1 : -1) * 0.22 * topple
-    const kneel = mix(rig.start.y, plan.ankle + plan.leg * 0.7, buckle)
-    body.position.set(0, mix(kneel, plan.girth, topple) + bump, 0)
+    const t = rig.fall
+    const { x, z, force } = rig.knock
+    // A whole somersault or none. Anything between lands on its head.
+    const launch = small && force > 0.95 ? 1 : 0
+    const span = 0.5 + launch * 0.2
+    const buckle = smooth(t / 0.2)
+    const topple = unit((t - 0.06) / span) ** 1.8
+    const landed = t - 0.06 - span
+    const bump = landed > 0 ? Math.abs(Math.sin(landed * 11)) * Math.exp(-landed * 9) * 0.16 : 0
+    const twitch = landed > 0 ? Math.sin(landed * 23) * Math.exp(-landed * 4) : 0
+    const slide = smooth(t / 0.7) * force * (small ? 1.2 : 0.55)
+    const drop = plan.hips * mix(1, small ? 0.8 : 0.66, buckle)
+
+    hips.position.set(0, drop, 0)
+    // The torso whips first and the hips follow it down.
+    const whip = Math.sin(unit(t / 0.42) * Math.PI) * 0.5
+    hips.quaternion.setFromEuler(euler.set(0, 0, 0, 'YXZ'))
+    body.position.copy(hips.position)
     body.quaternion.setFromEuler(
-      euler.set(mix(rig.start.lean, sprawl > 0 ? -1.5 : 1.42, topple), roll * 1.4, roll),
+      euler.set(z * whip + twitch * 0.03, (p.id % 2 ? 0.5 : -0.5) * topple, -x * whip * 0.8, 'YXZ'),
     )
-    headLevel(rig, roll * 2.5, sprawl > 0 ? 0.35 * topple : -0.25 * topple, 0.15)
-    jaw.rotation.x = -0.5 * topple
-    if (lids) lids.visible = rig.fall > 0.3
-    if (shield) shield.visible = false
+    body.scale.set(1, 1, 1)
+    const facedown = -z
+    const sprawl = sprawls[p.id % sprawls.length]
+    placeHead(
+      rig,
+      z * whip * 1.4 + facedown * topple * 0.3,
+      (p.id % 2 ? 0.7 : -0.7) * topple,
+      0,
+      mix(0.7, 0.35, topple),
+      0.4,
+    )
+    jaw.rotation.x = -0.75 * Math.sin(unit(t / 0.5) * Math.PI) - 0.3 * topple
+    if (lids) lids.visible = t > 0.35
+    rig.sac?.scale.setScalar(mix(1.1, 0.8, topple))
+    for (const [index, frill] of rig.frills.entries())
+      frill.rotation.set(0, (index ? 1 : -1) * 0.3 * topple, 0)
     gun.visible = false
+
     for (const index of [0, 1]) {
       const side = index ? 1 : -1
-      const limp = 1 - topple
+      const lag = unit((t - 0.05 - index * 0.04) / 0.42)
+      const fling = Math.sin(lag * Math.PI)
       placeArm(
         rig,
-        plan,
         index,
         [
-          mix(0.9, 1.25, topple),
-          0.7 * limp - 1.4 * topple,
-          sprawl * mix(0.2, 1.1 + index * 0.4, topple),
+          mix(0.9, sprawl[index], lag) + fling * 0.4,
+          mix(-0.6, sprawl[index + 2], smooth(lag)) + twitch * 0.12,
+          facedown * mix(0.3, 0.35, lag) - fling * z * 0.6,
         ],
         0,
       )
+      // One knee folds under and the other leg stretches out.
+      const fold = index === p.id % 2 ? sprawl[4] : 0.18
       end.set(
-        side * plan.hip * mix(plan.wide, 1.9, topple),
-        plan.ankle,
-        sprawl * plan.leg * mix(0.3, 1.6 - index * 0.35, topple),
+        side * plan.hip * mix(1.4, 1.9, topple),
+        plan.ankle + fold * plan.leg * topple + Math.max(0, twitch) * 0.1 * index,
+        (fold * 1.2 - 0.25) * plan.leg * (facedown > 0 ? 1 : -1) * topple,
       )
-      rig.legs[index].foot.rotation.set(sprawl * -1.1 * topple, -side * 0.7, 0)
-      placeLeg(rig, plan, index, 0, footing.copy(end))
+      rig.legs[index].foot.rotation.set(-0.9 * topple, -side * 0.5, 0)
+      placeLeg(rig, index, -side * 0.25 * topple, root.copy(end), 0.5 * topple)
     }
+    const spin = launch * 2 * Math.PI * smooth(unit((t - 0.02) / (span + 0.04)))
+    tumble(rig, x, z, topple * 1.5 + spin, spin ? plan.tuck * launch * (1 - topple) : 0)
+    rig.frame.position.x += x * slide
+    rig.frame.position.z += z * slide
+    rig.frame.position.y +=
+      topple * plan.girth * (small ? 0.72 : 1) +
+      bump +
+      launch * Math.sin(unit(t / (span + 0.06)) * Math.PI) * 1.1
   }
 }

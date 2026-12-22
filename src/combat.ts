@@ -15,7 +15,7 @@ import { chompCenter, chompRay, hurtChomp, tickChomp, type Chomp } from './chomp
 import { pass, allied } from './flags.ts'
 import { type Terrain, floorHeight } from './basinLayout.ts'
 import { canShoot, hurtVehicle, rocketReload, type Vehicle } from './vehicles.ts'
-import { boltPace, muzzleHeight } from './campaign/alien.ts'
+import { boltPace, muzzleHeight, wound } from './campaign/alien.ts'
 import { soak } from './campaign/armour.ts'
 import { applyHit, maxHealth, shieldLimit, zoomLock } from './vitals.ts'
 import {
@@ -350,6 +350,7 @@ export class Combat {
     shot.hit = q.id
     shot.crack = applyHit(q, damage)
     this.log.damage(q, p, before - q.life - q.shield)
+    if (q.alien) wound(q, q.alien, shot, before - q.life - q.shield)
     if (p && p !== q && p.kit) earn(p, (before - q.life - q.shield) * 0.115)
     if (q.life > 0) return
     spillWeapon(this.state, q, unit(sub(shot.end, shot.start)), this.nextId++)

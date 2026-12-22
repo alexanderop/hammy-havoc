@@ -646,7 +646,7 @@ test('old story links open the multiplayer lobby even with progress saved', asyn
     localStorage.setItem('starfallRoom', '4')
     localStorage.setItem('starfallFlight', '2')
   })
-  for (const query of ['starfall=2', 'marigold', 'campaign', 'escape', 'invasion']) {
+  for (const query of ['starfall=2', 'marigold', 'escape', 'invasion']) {
     await page.goto('/?' + query)
     await expect(button(page, 'Online')).toHaveAttribute('aria-pressed', 'true')
     await expect(button(page, 'Create room')).toBeVisible()
@@ -655,6 +655,43 @@ test('old story links open the multiplayer lobby even with progress saved', asyn
   }
   await button(page, 'Settings').click()
   await expect(page.getByRole('button', { name: /campaign/i })).toHaveCount(0)
+})
+
+test('Settings opens the Alien Lab and returns to the same lobby', async ({ page }) => {
+  await page.goto('/?map=sunspire')
+  await button(page, 'Settings').click()
+  await button(page, 'Alien Lab').click()
+  await expect(page.getByRole('heading', { name: 'Alien Lab' })).toBeVisible()
+  const tag = page.locator('.tag').last()
+  await tag.click()
+  await expect(tag).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('tab', { name: 'inspect' }).click()
+  await expect(page).toHaveURL(/campaign=lab/)
+  await button(page, 'Exit').click()
+  await expect(page).toHaveURL(/\?map=sunspire$/)
+  await expect(button(page, 'Create room')).toBeVisible()
+})
+
+test('the Mission Workshop finds a mistake, takes it back and plays the map', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await button(page, 'Settings').click()
+  await button(page, 'Missions').click()
+  await page.getByRole('button', { name: /Mission Workshop/ }).click()
+  await expect(page.getByText('Ready to play')).toBeVisible()
+  // A start inside the corner of the cliff leaves everything out of reach.
+  await page.getByRole('button', { name: /Player start/ }).click()
+  await page.getByLabel('Map. North is up.').click({ position: { x: 11, y: 11 } })
+  await expect(page.getByText(/cannot be reached/).first()).toBeVisible()
+  await expect(button(page, 'Play')).toBeDisabled()
+  await button(page, 'Undo').click()
+  await expect(page.getByText('Ready to play')).toBeVisible()
+  await button(page, 'Play').click()
+  await expect(page.getByText('Clear the camp')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/The relay is straight north/)).toBeVisible()
+  expect(errors).toEqual([])
 })
 
 async function playRoom(page: Page, match: Game, url = '/?map=sunspire') {

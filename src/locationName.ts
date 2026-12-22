@@ -1,4 +1,5 @@
 import type { State, Point } from './arena'
+import { inside } from './campaign/mission'
 import { gear } from './equipment'
 import type { Theme } from './maps/definition'
 
@@ -18,6 +19,8 @@ const centers: Record<Theme, string> = {
 }
 
 export function locationName(s: State, at: Point, theme: Theme) {
+  const area = s.campaign?.mission.areas?.find(({ zone }) => inside(at, zone))
+  if (area) return area.name
   const { x, y, z } = at
   const side = z < 0 ? 'North' : 'South'
   const lane = x < 0 ? 'West' : 'East'

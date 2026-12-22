@@ -1,7 +1,10 @@
-import { pilotCenterHeight, type Pilot, type Point } from '../arena.ts'
+import { pilotCenterHeight, type Pilot, type Point, type Shot } from '../arena.ts'
 import { equip, type Weapon } from '../equipment.ts'
+import { gestures, type Gesture } from './gestures.ts'
 
 export type AlienKind = 'squeaker' | 'alpha' | 'bulwark' | 'crusher' | 'stalker' | 'nibbler'
+/** Everything with a spine. A Nibbler is a mouth on legs and has a rig of its own. */
+export type Biped = Exclude<AlienKind, 'nibbler'>
 export type Action =
   | 'sleep'
   | 'guard'
@@ -23,6 +26,13 @@ export type Action =
   | 'aim'
   | 'leap'
   | 'swarm'
+  /** Shield bash or ground pound, with a wind-up and an opening after it. */
+  | 'slam'
+  /** Everything behind the shield until the shooting stops. */
+  | 'brace'
+
+/** How the feet carry out an action. The brain never looks at it. */
+export type Move = 'walk' | 'sidestep' | 'scoot' | 'backpedal'
 
 type Breed = {
   name: string
@@ -150,18 +160,40 @@ const paces: Record<AlienKind, Partial<Record<Action, number>> & { walk: number 
 }
 export const paceFor = (kind: AlienKind, action: Action) => paces[kind][action] ?? paces[kind].walk
 
+/** Half the angle an alien can see, either side of straight ahead. */
+export const halfView = 1.25
+
 /** Shots leave the outstretched gun arm, well above the middle of the body. */
 export const muzzleHeight = (p: Pilot) => pilotCenterHeight(p) * 1.35
 
 /** Plasma from an alien is slow enough to see coming and step around. */
 export const boltPace = 0.6
 
+type Wound = {
+  /** The way the hit travelled, flat and of unit length. */
+  x: number
+  z: number
+  /** Share of a full life bar removed. */
+  force: number
+  count: number
+}
 export type Alien = {
   kind: AlienKind
   squad: number
   action: Action
   /** Seconds spent in the current action. */
   held: number
+  move: Move
+  /** A one-off performance on top of the action, such as a roar or a stumble. */
+  gesture: Gesture | undefined
+  gestureAge: number
+  /** Seconds until another hit can knock a big body off balance. */
+  poise: number
+  /** What the head is pointed at. */
+  gaze: Point | undefined
+  /** The position it is heading for. Only the debug overlay reads it. */
+  goal: Point | undefined
+  wound: Wound
   pace: number
   life: number
   shield: number
@@ -171,11 +203,17 @@ export type Alien = {
   swing: number
   size: number
   girth: number
+  /** How much bigger it is drawn than the rest of its kind. */
+  scale: number
+  /** Fights in phases, under its own name. */
+  boss: boolean
   plate: number
   plateMax: number
   /** Seconds since the carried shield last took a hit. */
   plateHit: number
   stun: number
+  /** Not part of the fight yet. It arrives when the mission calls for it. */
+  waiting: boolean
   /** Charge building in a weapon, 0 to 1. Every big attack is announced. */
   heat: number
   /** Where a sniper's beam currently rests. */
@@ -189,6 +227,52 @@ export type Alien = {
   barks: number
 }
 
+export function perform(alien: Alien, gesture: Gesture) {
+  alien.gesture = gesture
+  alien.gestureAge = 0
+}
+/** The feet stay put while the whole body is busy. */
+export const rooted = ({ gesture, gestureAge }: Alien) =>
+  !!gesture && gestures[gesture].rooted > gestureAge
+
+export function advanceGesture(alien: Alien, dt: number) {
+  alien.poise = Math.max(0, alien.poise - dt)
+  if (!alien.gesture) return
+  alien.gestureAge += dt
+  if (alien.gestureAge >= gestures[alien.gesture].time) alien.gesture = undefined
+}
+
+// A heavy hit interrupts. A broken shield always does, so the player sees it land.
+const heavy = 0.3
+// The Crusher's back takes double damage, so only a shot there gets this far.
+const solid = { bulwark: 0.3, crusher: 0.12, stalker: 0.25 }
+export function wound(p: Pilot, alien: Alien, shot: Shot, dealt: number) {
+  const x = shot.end.x - shot.start.x,
+    z = shot.end.z - shot.start.z
+  const length = Math.hypot(x, z)
+  const vague = length < 0.01
+  const { count } = alien.wound
+  alien.wound = {
+    x: vague ? -Math.sin(p.yaw) : x / length,
+    z: vague ? Math.cos(p.yaw) : z / length,
+    force: dealt / alien.life,
+    count: count + 1,
+  }
+  if (!p.life || alien.kind === 'nibbler') return
+  if (shot.crack && alien.kind === 'alpha') return perform(alien, 'stun')
+  if (p.shield || rooted(alien)) return
+  const { kind, action } = alien
+  if (kind === 'squeaker' || kind === 'alpha') {
+    if (dealt > alien.life * heavy) perform(alien, 'stagger')
+    return
+  }
+  // Nothing stops a big body twice in a row, or once it has committed.
+  const committed = action === 'charge' || action === 'slam' || action === 'leap'
+  if (alien.poise || committed || dealt < alien.life * solid[kind]) return
+  alien.poise = 3.5
+  perform(alien, 'stagger')
+}
+
 export function enlist(p: Pilot, kind: AlienKind, squad: number, asleep: boolean, yaw: number) {
   const breed = breeds[kind]
   const { life, shield, damage, melee, reach, swing, size, girth, plate } = breed
@@ -197,6 +281,13 @@ export function enlist(p: Pilot, kind: AlienKind, squad: number, asleep: boolean
     squad,
     action: asleep ? 'sleep' : 'guard',
     held: 0,
+    move: 'walk',
+    gesture: undefined,
+    gestureAge: 0,
+    poise: 0,
+    gaze: undefined,
+    goal: undefined,
+    wound: { x: 0, z: 1, force: 0, count: 0 },
     pace: 1,
     life,
     shield,
@@ -206,10 +297,13 @@ export function enlist(p: Pilot, kind: AlienKind, squad: number, asleep: boolean
     swing,
     size,
     girth,
+    scale: 1,
+    boss: false,
     plate,
     plateMax: plate,
     plateHit: Infinity,
     stun: 0,
+    waiting: false,
     heat: 0,
     beam: undefined,
     enraged: false,
@@ -232,4 +326,23 @@ export function enlist(p: Pilot, kind: AlienKind, squad: number, asleep: boolean
         { ...gun, ammo: 0, reserve: 0 },
         { ...gun, ammo: 0, reserve: 0 },
       ]
+}
+
+export type Boss = {
+  name: string
+  /** Multiplies life and shield. */
+  tough: number
+  /** Multiplies its size. */
+  scale: number
+}
+/** Turns a fresh recruit into the one everybody remembers. */
+export function promote(p: Pilot, { name, tough, scale }: Boss) {
+  const { alien } = p
+  if (!alien) return
+  p.name = name
+  p.life = alien.life *= tough
+  p.shield = alien.shield *= tough
+  alien.boss = true
+  alien.scale = scale
+  for (const key of ['size', 'girth', 'reach', 'swing'] as const) alien[key] *= scale
 }
