@@ -279,7 +279,7 @@ function grass(
   geometry.setAttribute(
     'normal',
     new T.Float32BufferAttribute(
-      Array.from({ length: 9 }, (_, i) => (i % 3 === 1 ? 1 : 0)),
+      positions.map((_, i) => (i % 3 === 1 ? 1 : 0)),
       3,
     ),
   )
